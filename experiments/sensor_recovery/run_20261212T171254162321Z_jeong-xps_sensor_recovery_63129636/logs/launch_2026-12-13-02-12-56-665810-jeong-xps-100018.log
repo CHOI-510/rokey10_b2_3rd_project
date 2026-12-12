@@ -1,0 +1,7 @@
+1797095576.7422209 [INFO] [launch]: All log files can be found below /home/eunjeong/rokey_nav_parallel/ws_sensor/ros_logs/2026-12-13-02-12-56-665810-jeong-xps-100018
+1797095576.7433972 [INFO] [launch]: Default logging verbosity is set to INFO
+1797095576.7527335 [INFO] [python3-1]: process started with pid [100041]
+1797095584.7937789 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+1797095589.8005548 [ERROR] [python3-1]: process[python3-1] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+1797095589.8015573 [INFO] [python3-1]: sending signal 'SIGTERM' to process[python3-1]
+1797095590.2009978 [ERROR] [python3-1]: process has died [pid 100041, exit code 1, cmd '/usr/bin/python3 -m repair_navigation.wheel_odometry --ros-args -r __ns:=/wheel_recovery_99976/robot4 --params-file /tmp/wheel-recovery-94215al6/wheel.yaml --params-file /tmp/launch_params_sizqraso -r /clock:=clock'].

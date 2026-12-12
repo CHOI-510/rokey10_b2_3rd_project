@@ -38,3 +38,21 @@ launch에 `scan_refine:=true`를 주면 선택형 LiDAR 지도 정합을 사용�
 
 정밀 주차(트레이 앞 마커 · 마지막 30 cm 보정)와 카메라 장애물은 [로드맵 「비전」](../docs/ROADMAP.md#비전--셋으로-나눔). 2차: 관제가 잠근 동선 구역을 **Nav2 Keepout Filter** 마스크로 받아 경로가 구역을 피하게 ([장비 · 동선 잠금](../docs/EQUIPMENT.md#동선-잠금-차량--지게차)).
 Open-RMF 는 fleet adapter 가 `/robotN/move_to` 를 그대로 부르므로 이 패키지 변경은 없음.
+# Sensor odometry (experimental)
+
+기존 Ground Truth 주행은 기본값으로 유지한다. 센서 경로는 `robot.launch.py`
+또는 `pc_a.launch.py`에 `sensor_odom:=true`를 지정해야 선택된다. 현재 기본
+`params/wheel_kinematics.yaml`은 실제 바퀴 정보가 비어 있어 실행이 명확한
+오류로 거부된다. USD/실측으로 네 wheel joint 이름과 순서를 확인하고,
+행렬의 각 행을 `[vx(m/s), vy(m/s), wz(rad/s)]` → joint 속도(rad/s) 계수로
+채운 별도 YAML을 `wheel_kinematics_file:=/path/to/calibrated.yaml`로 전달한다.
+ROS 파라미터 배열은 평탄한 12개 row-major 값으로 기록한다(연속 3개가 각 wheel 행).
+테스트의 synthetic 행렬은 calibration이 아니며 기본 설정으로 쓰면 안 된다.
+
+`wheel_states`에서 설정한 네 관절의 속도를 읽어 pseudoinverse로 twist를
+복원하고 `/robotN/wheel/odom`을 발행한다. 속도 배열이 없으면 위치 변화와
+유효한 timestamp로 바퀴 속도를 계산한다. `/robotN/odom` Ground Truth는 EKF
+입력에서 제외하고 비교용으로 남긴다. wheel node는 TF를 발행하지 않는다.
+센서 모드 EKF만 `odom → base_link`를 발행하고 AMCL은 `map → odom`을 유지한다.
+EKF의 초기 covariance와 `max_dt`는 보정 시작점이며 튜닝되지 않았다.
+실제 기구학 계수·IMU·관절 graph 발행·EKF 물리 동작은 GPU_VALIDATION_PENDING이다.

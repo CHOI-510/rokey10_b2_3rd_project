@@ -1,0 +1,78 @@
+[INFO] [launch]: All log files can be found below /tmp/repair_pr30_roslogs/2026-12-12-23-44-35-155103-jeong-xps-60513
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [fake_move_to_server-1]: process started with pid [60519]
+[INFO] [fake_pick_place_server-2]: process started with pid [60520]
+[INFO] [fake_move_to_server-3]: process started with pid [60521]
+[INFO] [fake_pick_place_server-4]: process started with pid [60522]
+[INFO] [fake_move_to_server-5]: process started with pid [60523]
+[INFO] [fake_pick_place_server-6]: process started with pid [60524]
+[INFO] [fake_move_to_server-7]: process started with pid [60525]
+[INFO] [fake_pick_place_server-8]: process started with pid [60526]
+[INFO] [fake_detect_server-9]: process started with pid [60527]
+[INFO] [control_node-10]: process started with pid [60528]
+[fake_pick_place_server-4] [WARN] [1797086675.710101729] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_pick_place_server-4] [WARN] [1797086675.710123297] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_move_to_server-1] [WARN] [1797086675.812974676] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_move_to_server-1] [WARN] [1797086675.814471698] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_move_to_server-3] [WARN] [1797086675.873395871] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_move_to_server-3] [WARN] [1797086675.873411860] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_pick_place_server-2] [WARN] [1797086675.904810650] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_pick_place_server-2] [WARN] [1797086675.904826991] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_pick_place_server-8] [WARN] [1797086675.913624768] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_pick_place_server-8] [WARN] [1797086675.913641137] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_pick_place_server-6] [WARN] [1797086675.913613594] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_pick_place_server-6] [WARN] [1797086675.913641216] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_detect_server-9] [WARN] [1797086675.954901929] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_detect_server-9] [WARN] [1797086675.954916896] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_move_to_server-5] [WARN] [1797086675.986049104] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_move_to_server-5] [WARN] [1797086675.986064993] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_move_to_server-7] [WARN] [1797086675.999237700] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_move_to_server-7] [WARN] [1797086675.999252428] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_move_to_server-1] [INFO] [1797086676.004095775] [robot1.fake_move_to_server]: [fake] robot1 move_to 준비 · 시작 위치 charge_A
+[control_node-10] [WARN] [1797086676.040032519] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[control_node-10] [WARN] [1797086676.040052818] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_move_to_server-3] [INFO] [1797086676.136353328] [robot2.fake_move_to_server]: [fake] robot2 move_to 준비 · 시작 위치 charge_B
+[fake_move_to_server-5] [INFO] [1797086676.238321640] [robot3.fake_move_to_server]: [fake] robot3 move_to 준비 · 시작 위치 charge_C
+[fake_move_to_server-7] [INFO] [1797086676.243365686] [robot4.fake_move_to_server]: [fake] robot4 move_to 준비 · 시작 위치 charge_D
+[control_node-10] [INFO] [1797086676.328168732] [control_node]: 관제 시작 · 로봇 4대(robot1,robot2,robot3,robot4) · 장비 5대 · 이동 reservations · DB /tmp/repair_pr30_smoke_escalated/repair_fake.db
+[control_node-10] [INFO] [1797086681.825233342] [control_node]: T001 접수 · part_A→robot1, driver→robot2
+[fake_detect_server-9] [INFO] [1797086695.375850179] [fake_detect_server]: [fake] robot2 driver 인식
+[fake_pick_place_server-4] [INFO] [1797086695.398284856] [robot2.fake_pick_place_server]: [fake] PICK driver @ robot2/base_link
+[fake_detect_server-9] [INFO] [1797086699.305895067] [fake_detect_server]: [fake] robot1 part_A 인식
+[fake_pick_place_server-2] [INFO] [1797086699.328153485] [robot1.fake_pick_place_server]: [fake] PICK part_A @ robot1/base_link
+[fake_pick_place_server-4] [INFO] [1797086715.486977482] [robot2.fake_pick_place_server]: [fake] PLACE driver → tray
+[control_node-10] [INFO] [1797086725.601743761] [control_node]: lift_1_tray 사용 중 (robot2) → 대기
+[fake_pick_place_server-2] [INFO] [1797086729.543411160] [robot1.fake_pick_place_server]: [fake] PLACE part_A → tray
+[control_node-10] [INFO] [1797086734.526073146] [control_node]: 운반 완료 · 정비 시작 · 2대 작업장 대기
+[control_node-10] [INFO] [1797086735.039411914] [control_node]: T001 정비 완료 → 회수 시작
+[control_node-10] [INFO] [1797086735.041703705] [control_node]: 정비 완료 → 대기 로봇 2대 회수 시작
+[control_node-10] [INFO] [1797086735.045254026] [control_node]: lift_1_tray 사용 중 (robot1) → 대기
+[fake_detect_server-9] [INFO] [1797086738.470087536] [fake_detect_server]: [fake] robot1 waste 인식
+[fake_pick_place_server-2] [INFO] [1797086738.473653113] [robot1.fake_pick_place_server]: [fake] PICK waste @ robot1/base_link
+[fake_detect_server-9] [INFO] [1797086744.010815530] [fake_detect_server]: [fake] robot2 driver 인식
+[fake_pick_place_server-4] [INFO] [1797086744.070312181] [robot2.fake_pick_place_server]: [fake] PICK driver @ robot2/base_link
+[fake_pick_place_server-2] [INFO] [1797086758.839042522] [robot1.fake_pick_place_server]: [fake] PLACE waste → bin
+[fake_pick_place_server-4] [INFO] [1797086764.145570269] [robot2.fake_pick_place_server]: [fake] PLACE driver → rack
+[control_node-10] [INFO] [1797086776.809837160] [control_node]: 배터리 45% · 다시 자동 배정 가능
+[control_node-10] [INFO] [1797086806.250969658] [control_node]: 작업 SUCCESS · 완료
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [control_node-10]: sending signal 'SIGINT' to process[control_node-10]
+[INFO] [fake_detect_server-9]: sending signal 'SIGINT' to process[fake_detect_server-9]
+[INFO] [fake_pick_place_server-8]: sending signal 'SIGINT' to process[fake_pick_place_server-8]
+[INFO] [fake_move_to_server-7]: sending signal 'SIGINT' to process[fake_move_to_server-7]
+[INFO] [fake_pick_place_server-6]: sending signal 'SIGINT' to process[fake_pick_place_server-6]
+[INFO] [fake_move_to_server-5]: sending signal 'SIGINT' to process[fake_move_to_server-5]
+[INFO] [fake_pick_place_server-4]: sending signal 'SIGINT' to process[fake_pick_place_server-4]
+[INFO] [fake_move_to_server-3]: sending signal 'SIGINT' to process[fake_move_to_server-3]
+[INFO] [fake_pick_place_server-2]: sending signal 'SIGINT' to process[fake_pick_place_server-2]
+[INFO] [fake_move_to_server-1]: sending signal 'SIGINT' to process[fake_move_to_server-1]
+[INFO] [fake_detect_server-9]: process has finished cleanly [pid 60527]
+[INFO] [fake_pick_place_server-8]: process has finished cleanly [pid 60526]
+[INFO] [fake_pick_place_server-6]: process has finished cleanly [pid 60524]
+[INFO] [fake_move_to_server-1]: process has finished cleanly [pid 60519]
+[INFO] [fake_pick_place_server-2]: process has finished cleanly [pid 60520]
+[INFO] [fake_move_to_server-7]: process has finished cleanly [pid 60525]
+[INFO] [fake_move_to_server-3]: process has finished cleanly [pid 60521]
+[INFO] [fake_move_to_server-5]: process has finished cleanly [pid 60523]
+[INFO] [fake_pick_place_server-4]: process has finished cleanly [pid 60522]
+[INFO] [control_node-10]: process has finished cleanly [pid 60528]

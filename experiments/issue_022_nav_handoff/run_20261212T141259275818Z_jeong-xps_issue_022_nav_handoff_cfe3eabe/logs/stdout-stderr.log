@@ -1,0 +1,16 @@
+== 단위 테스트 ==
+........................................................................ [ 67%]
+..................................                                       [100%]
+106 passed in 17.95s
+......                                                                   [100%]
+6 passed in 0.03s
+stock_wait,samples=1927,occupied=0,unknown=0,outside=0
+tool_rack_wait,samples=1927,occupied=0,unknown=0,outside=0
+waste_wait,samples=1927,occupied=0,unknown=0,outside=0
+lift_1_wait,samples=1927,occupied=0,unknown=0,outside=0
+lift_2_wait,samples=1927,occupied=0,unknown=0,outside=0
+lift_1_park_1,samples=1927,occupied=0,unknown=0,outside=0
+lift_1_park_2,samples=1927,occupied=0,unknown=0,outside=0
+lift_2_park_1,samples=1927,occupied=0,unknown=0,outside=0
+lift_2_park_2,samples=1927,occupied=0,unknown=0,outside=0
+poses=9,footprint=1.2x1.0 m,grid_step=0.025 m,failures=0

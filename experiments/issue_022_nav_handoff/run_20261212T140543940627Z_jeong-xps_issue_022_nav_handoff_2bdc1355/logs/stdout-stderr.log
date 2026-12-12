@@ -1,0 +1,22 @@
+== 단위 테스트 ==
+.F...................................................................... [ 68%]
+.................................                                        [100%]
+=================================== FAILURES ===================================
+__________________ test_wait_points_exist_and_are_not_chained __________________
+
+    def test_wait_points_exist_and_are_not_chained():
+        import math
+        for name, d in PLACES.items():
+            if 'wait' in d:
+                assert d['wait'] in PLACES, f'{name}: wait {d["wait"]} 없음'
+                assert 'wait' not in PLACES[d['wait']], f'{d["wait"]} 에 또 wait 가 있음'
+                wait = PLACES[d['wait']]
+                distance = math.hypot(d['x'] - wait['x'], d['y'] - wait['y'])
+>               assert distance >= 1.5, f'{name} ↔ {d["wait"]}: {distance:.2f}m (최소 1.5m)'
+E               AssertionError: stock ↔ stock_wait: 0.00m (최소 1.5m)
+E               assert 0.0 >= 1.5
+
+repair_common/test/test_config.py:34: AssertionError
+=========================== short test summary info ============================
+FAILED repair_common/test/test_config.py::test_wait_points_exist_and_are_not_chained
+1 failed, 104 passed in 17.88s

@@ -1,0 +1,63 @@
+{
+  "meters_per_unit": 1.0,
+  "up_axis": "Z",
+  "articulation_root": "/World/robot1/chassis_link",
+  "wheels": [
+    {
+      "name": "front_left_wheel",
+      "center_m": [
+        0.3190000057220459,
+        0.27549999952316284,
+        0.05000000074505806
+      ],
+      "axis": "Y",
+      "local_rotation": "(1, 0, 0, 0)",
+      "roller_axis": "(0.7071068, -0.7071068, 4.6865208e-17)",
+      "roller_00_radial_extent_m": 0.0758999993890524,
+      "drive_row": null,
+      "drive_row_connections": []
+    },
+    {
+      "name": "front_right_wheel",
+      "center_m": [
+        0.3190000057220459,
+        -0.27549999952316284,
+        0.05000000074505806
+      ],
+      "axis": "Y",
+      "local_rotation": "(1, 0, 0, 0)",
+      "roller_axis": "(0.7071068, 0.7071068, -4.6865208e-17)",
+      "roller_00_radial_extent_m": 0.07589999938905238,
+      "drive_row": null,
+      "drive_row_connections": []
+    },
+    {
+      "name": "rear_left_wheel",
+      "center_m": [
+        -0.319000005722045,
+        0.27549999952316284,
+        0.05000000074505806
+      ],
+      "axis": "Y",
+      "local_rotation": "(1, 0, 0, 0)",
+      "roller_axis": "(0.7071068, 0.7071068, -4.6865208e-17)",
+      "roller_00_radial_extent_m": 0.07589999938905238,
+      "drive_row": null,
+      "drive_row_connections": []
+    },
+    {
+      "name": "rear_right_wheel",
+      "center_m": [
+        -0.3190000057220468,
+        -0.27549999952316284,
+        0.05000000074505806
+      ],
+      "axis": "Y",
+      "local_rotation": "(1, 0, 0, 0)",
+      "roller_axis": "(0.7071068, -0.7071068, 4.6865208e-17)",
+      "roller_00_radial_extent_m": 0.0758999993890524,
+      "drive_row": null,
+      "drive_row_connections": []
+    }
+  ]
+}

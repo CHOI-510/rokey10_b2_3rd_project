@@ -1,0 +1,60 @@
+# 장비 = 관제가 수동 명령으로 움직이는 정비소 설비 (로봇 배정 대상 아님 · robots.yaml 과 별개)
+# namespace = 키 이름 → 액션 /<키>/equipment_task (EquipmentTask) · Isaac 쪽 실제 서버는 상엽
+#
+# ops: 명령 → 허용 target 목록 ([] 이면 target 없음)
+#   lift     : raise · lower
+#   forklift : goto <장소> (부르기) · pick <장소> (꺼내기) · place <장소> (내려놓기) · home (복귀)
+#   vehicle  : enter <리프트> (입고: 주차 자리 → 정비구역 리프트) · exit <주차 자리> (출고: 리프트 → 건물 밖)
+#              차량 1대 = 장비 1개 (car_1 · car_2 …) · namespace /car_1
+# 모든 장비 공통으로 관제가 stop (진행 중 명령 취소) 을 받는다.
+# 안전 규칙(관제가 검사): 차량 입출고는 그 리프트가 내려가 있고 멈춰 있을 때만 ·
+#   차량이 드나드는 중인 리프트는 못 움직임 · 지게차는 들고 있을 때만 내려놓기, 빈손일 때만 꺼내기
+#   정비구역(리프트)에는 차 1대 · 주차 자리에도 1대 · 정비 작업이 진행 중인 구역의 차는 출고 못 함
+# 동선 잠금: 차량 · 지게차가 움직이는 동안 routes 의 구역(locations.yaml zones)을 잠근다 ·
+#   그 구역에 로봇이 있거나 가는 중이면 명령 거절 ("로봇을 옮겨 주세요") · 다른 장비가 쓰는 중이어도 거절
+# start: 관제를 켤 때 가정하는 위치 (없으면 리프트 lowered · 차량 outside · 지게차 home)
+
+equipment:
+  lift_1:
+    label: 리프트 1
+    kind: lift
+    ops: {raise: [], lower: []}
+  lift_2:
+    label: 리프트 2
+    kind: lift
+    ops: {raise: [], lower: []}
+  forklift:
+    label: 지게차
+    kind: forklift
+    home: forklift_home
+    ops:
+      goto:  [tire_rack, handoff, forklift_home]
+      pick:  [tire_rack, handoff]
+      place: [tire_rack, handoff]
+      home:  []
+  car_1:
+    label: 차량 1
+    kind: vehicle
+    start: lift_1          # 관제 시작 시 위치 · Isaac sim_config 의 lift_1 spawn car: true 와 맞춤
+    ops:
+      enter: [lift_1, lift_2]
+      exit:  [parking_1, parking_2]
+  car_2:
+    label: 차량 2
+    kind: vehicle
+    start: parking_1
+    ops:
+      enter: [lift_1, lift_2]
+      exit:  [parking_1, parking_2]
+
+# 건물 밖 입고 대기 자리 (차량이 정비 전 · 후에 서 있는 곳) · 좌표는 Isaac 쪽 (상엽 · 2차)
+parking: [parking_1, parking_2]
+
+# 명령이 잠그는 구역 (locations.yaml zones)
+#   vehicle : 리프트별 · 입고는 target 리프트, 출고는 차가 지금 있는 리프트 기준
+#   forklift: 지게차 명령 전부
+routes:
+  vehicle:
+    lift_1: [vehicle_entrance, lane_lift_1]
+    lift_2: [vehicle_entrance, lane_lift_2]
+  forklift: [forklift_area]

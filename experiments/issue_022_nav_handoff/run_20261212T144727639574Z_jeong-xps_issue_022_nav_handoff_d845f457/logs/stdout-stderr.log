@@ -1,0 +1,70 @@
+Starting >>> repair_common
+Starting >>> repair_interfaces
+Starting >>> repair_database
+Finished <<< repair_interfaces [1.02s]
+--- stderr: repair_database
+/usr/lib/python3/dist-packages/setuptools/command/easy_install.py:363: UserWarning: Unbuilt egg for pytest-repeat [unknown version] (/usr/lib/python3/dist-packages)
+  self.local_index = Environment(self.shadow_path + sys.path)
+---
+Finished <<< repair_database [2.73s]
+--- stderr: repair_common
+/usr/lib/python3/dist-packages/setuptools/command/easy_install.py:363: UserWarning: Unbuilt egg for pytest-repeat [unknown version] (/usr/lib/python3/dist-packages)
+  self.local_index = Environment(self.shadow_path + sys.path)
+---
+Finished <<< repair_common [2.78s]
+Starting >>> repair_control
+Starting >>> repair_equipment
+Starting >>> repair_gui
+Starting >>> repair_manipulator
+Starting >>> repair_navigation
+Starting >>> repair_vision
+Starting >>> repair_web
+Starting >>> mobile_manipulator_set
+Finished <<< mobile_manipulator_set [2.63s]
+--- stderr: repair_navigation
+/usr/lib/python3/dist-packages/setuptools/command/easy_install.py:363: UserWarning: Unbuilt egg for pytest-repeat [unknown version] (/usr/lib/python3/dist-packages)
+  self.local_index = Environment(self.shadow_path + sys.path)
+---
+Finished <<< repair_navigation [4.43s]
+--- stderr: repair_equipment
+/usr/lib/python3/dist-packages/setuptools/command/easy_install.py:363: UserWarning: Unbuilt egg for pytest-repeat [unknown version] (/usr/lib/python3/dist-packages)
+  self.local_index = Environment(self.shadow_path + sys.path)
+---
+Finished <<< repair_equipment [4.49s]
+--- stderr: repair_control
+/usr/lib/python3/dist-packages/setuptools/command/easy_install.py:363: UserWarning: Unbuilt egg for pytest-repeat [unknown version] (/usr/lib/python3/dist-packages)
+  self.local_index = Environment(self.shadow_path + sys.path)
+---
+Finished <<< repair_control [4.52s]
+--- stderr: repair_web
+/usr/lib/python3/dist-packages/setuptools/command/easy_install.py:363: UserWarning: Unbuilt egg for pytest-repeat [unknown version] (/usr/lib/python3/dist-packages)
+  self.local_index = Environment(self.shadow_path + sys.path)
+---
+Finished <<< repair_web [4.92s]
+--- stderr: repair_manipulator
+/usr/lib/python3/dist-packages/setuptools/command/easy_install.py:363: UserWarning: Unbuilt egg for pytest-repeat [unknown version] (/usr/lib/python3/dist-packages)
+  self.local_index = Environment(self.shadow_path + sys.path)
+---
+Finished <<< repair_manipulator [4.95s]
+--- stderr: repair_vision
+/usr/lib/python3/dist-packages/setuptools/command/easy_install.py:363: UserWarning: Unbuilt egg for pytest-repeat [unknown version] (/usr/lib/python3/dist-packages)
+  self.local_index = Environment(self.shadow_path + sys.path)
+---
+Finished <<< repair_vision [5.07s]
+--- stderr: repair_gui
+/usr/lib/python3/dist-packages/setuptools/command/easy_install.py:363: UserWarning: Unbuilt egg for pytest-repeat [unknown version] (/usr/lib/python3/dist-packages)
+  self.local_index = Environment(self.shadow_path + sys.path)
+---
+Finished <<< repair_gui [5.12s]
+Starting >>> repair_bringup
+--- stderr: repair_bringup
+/usr/lib/python3/dist-packages/setuptools/command/easy_install.py:363: UserWarning: Unbuilt egg for pytest-repeat [unknown version] (/usr/lib/python3/dist-packages)
+  self.local_index = Environment(self.shadow_path + sys.path)
+---
+Finished <<< repair_bringup [2.50s]
+
+Summary: 12 packages finished [10.7s]
+  10 packages had stderr output: repair_bringup repair_common repair_control repair_database repair_equipment repair_gui repair_manipulator repair_navigation repair_vision repair_web
+/home/eunjeong/3rd_project_ws/install/repair_control
+/home/eunjeong/3rd_project_ws/install/repair_navigation
+/home/eunjeong/3rd_project_ws/install/repair_bringup

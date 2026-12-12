@@ -1,0 +1,104 @@
+{
+  "meters_per_unit": 1.0,
+  "up_axis": "Z",
+  "articulation_root": "/World/robot1/chassis_link",
+  "wheel_order": [
+    "front_left_wheel",
+    "front_right_wheel",
+    "rear_left_wheel",
+    "rear_right_wheel"
+  ],
+  "wheels": [
+    {
+      "name": "front_left_wheel",
+      "joint": "/World/robot1/joints/front_left_wheel",
+      "row_links_verified": true,
+      "runtime_drive_row": null,
+      "center_m": [
+        0.3190000057220459,
+        0.27549999952316284,
+        0.05000000074505806
+      ],
+      "axis": "Y",
+      "local_rotation": "(1, 0, 0, 0)",
+      "roller_axis": "(0.7071068, -0.7071068, 4.6865208e-17)",
+      "roller_00_radial_extent_m": 0.0758999993890524,
+      "roller_colliders": 12,
+      "max_collider_radius_m": 0.07589999938905254,
+      "visual_references": "SdfReferenceListOp(Added Items: [SdfReference(, /Flattened_Prototype_29, SdfLayerOffset(0, 1), {})])",
+      "max_visual_radius_m": 0.0762000039706911,
+      "drive_row": null,
+      "drive_row_connections": []
+    },
+    {
+      "name": "front_right_wheel",
+      "joint": "/World/robot1/joints/front_right_wheel",
+      "row_links_verified": true,
+      "runtime_drive_row": null,
+      "center_m": [
+        0.3190000057220459,
+        -0.27549999952316284,
+        0.05000000074505806
+      ],
+      "axis": "Y",
+      "local_rotation": "(1, 0, 0, 0)",
+      "roller_axis": "(0.7071068, 0.7071068, -4.6865208e-17)",
+      "roller_00_radial_extent_m": 0.07589999938905238,
+      "roller_colliders": 12,
+      "max_collider_radius_m": 0.07589999938905254,
+      "visual_references": "SdfReferenceListOp(Added Items: [SdfReference(, /Flattened_Prototype_15, SdfLayerOffset(0, 1), {})])",
+      "max_visual_radius_m": 0.0762000039706911,
+      "drive_row": null,
+      "drive_row_connections": []
+    },
+    {
+      "name": "rear_left_wheel",
+      "joint": "/World/robot1/joints/rear_left_wheel",
+      "row_links_verified": true,
+      "runtime_drive_row": null,
+      "center_m": [
+        -0.319000005722045,
+        0.27549999952316284,
+        0.05000000074505806
+      ],
+      "axis": "Y",
+      "local_rotation": "(1, 0, 0, 0)",
+      "roller_axis": "(0.7071068, 0.7071068, -4.6865208e-17)",
+      "roller_00_radial_extent_m": 0.07589999938905238,
+      "roller_colliders": 12,
+      "max_collider_radius_m": 0.07589999938905324,
+      "visual_references": "SdfReferenceListOp(Added Items: [SdfReference(, /Flattened_Prototype_45, SdfLayerOffset(0, 1), {})])",
+      "max_visual_radius_m": 0.0762000039706911,
+      "drive_row": null,
+      "drive_row_connections": []
+    },
+    {
+      "name": "rear_right_wheel",
+      "joint": "/World/robot1/joints/rear_right_wheel",
+      "row_links_verified": true,
+      "runtime_drive_row": null,
+      "center_m": [
+        -0.3190000057220468,
+        -0.27549999952316284,
+        0.05000000074505806
+      ],
+      "axis": "Y",
+      "local_rotation": "(1, 0, 0, 0)",
+      "roller_axis": "(0.7071068, -0.7071068, 4.6865208e-17)",
+      "roller_00_radial_extent_m": 0.0758999993890524,
+      "roller_colliders": 12,
+      "max_collider_radius_m": 0.07589999938905324,
+      "visual_references": "SdfReferenceListOp(Added Items: [SdfReference(, /Flattened_Prototype_6, SdfLayerOffset(0, 1), {})])",
+      "max_visual_radius_m": 0.0762000039706911,
+      "drive_row": null,
+      "drive_row_connections": []
+    }
+  ],
+  "root_sublayers": [],
+  "used_layers": [
+    "isaacpjt/repair_shop/assets/environment_setting_robot1_nav_05.usd"
+  ],
+  "effective_rolling_radius_m": null,
+  "configuration_candidate": null,
+  "drive_topology_verified": true
+}

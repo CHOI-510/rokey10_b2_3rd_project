@@ -1,0 +1,46 @@
+/home/eunjeong/3rd_project_ws/install/repair_bringup
+== 단위 테스트 ==
+........................................................................ [ 67%]
+..................................                                       [100%]
+106 passed in 18.11s
+== smoke (fake_all, gui:=false) ==
+[WARN] [1797086580.505120003] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[WARN] [1797086580.505151691] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[37;1m2026-12-12 23:43:00.505 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mNode 'discoveryProtocol' with bad content[34;1m -> Function [36mgetXMLEnum[m
+[37;1m2026-12-12 23:43:00.505 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing participant profile[34;1m -> Function [36mparseXMLParticipantProf[m
+[37;1m2026-12-12 23:43:00.505 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing profile's tag participant[34;1m -> Function [36mparseProfiles[m
+[37;1m2026-12-12 23:43:00.505 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing '/tmp/repair_pr30_localhost.xml'[34;1m -> Function [36mloadXMLFile[m
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+[37;1m2026-12-12 23:43:00.506 [31;1m[[37;1mTRANSPORT_UDP[31;1m Error] [37mError creating socket: Operation not permitted[34;1m -> Function [36minit[m
+[37;1m2026-12-12 23:43:00.506 [31;1m[[37;1mRTPS_PARTICIPANT[31;1m Error] [37mUser transport failed to register.[34;1m -> Function [36mRTPSParticipantImpl[m
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+getifaddrs: Operation not permitted
+오류: /control/status 수신 없음 — 관제가 실행 중인지, DOMAIN_ID 가 같은지 확인
+[ros2run]: Process exited with failure 2
+launch 로그: /tmp/repair_pr30_smoke_final/repair_smoke_launch.log

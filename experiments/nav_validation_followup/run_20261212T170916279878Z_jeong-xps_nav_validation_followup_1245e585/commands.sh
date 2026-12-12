@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+bash -ec 'printf "%s\n" "Terminal pose timed out: position error=0.010 m, yaw error=0.060 rad, speed=0.010 m/s, yaw speed=0.010 rad/s" > "$EXPERIMENT_RUN_DIR/terminal-fixture.log"; python3 tools/experiment/summarize_move_to_terminal.py "$EXPERIMENT_RUN_DIR/terminal-fixture.log" | tee "$EXPERIMENT_RUN_DIR/terminal_summary.json"; rg -q "limit_exceeded:yaw_rad" "$EXPERIMENT_RUN_DIR/terminal_summary.json"'

@@ -1,0 +1,593 @@
+[INFO] [launch]: All log files can be found below /tmp/repair_pr30_roslogs/2026-12-12-23-42-54-278778-jeong-xps-677
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [fake_move_to_server-1]: process started with pid [681]
+[INFO] [fake_pick_place_server-2]: process started with pid [682]
+[INFO] [fake_move_to_server-3]: process started with pid [683]
+[INFO] [fake_pick_place_server-4]: process started with pid [684]
+[INFO] [fake_move_to_server-5]: process started with pid [685]
+[INFO] [fake_pick_place_server-6]: process started with pid [686]
+[INFO] [fake_move_to_server-7]: process started with pid [687]
+[INFO] [fake_pick_place_server-8]: process started with pid [688]
+[INFO] [fake_detect_server-9]: process started with pid [689]
+[INFO] [control_node-10]: process started with pid [690]
+[fake_pick_place_server-2] [WARN] [1797086574.837000652] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_pick_place_server-2] [WARN] [1797086574.837024572] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_pick_place_server-2] [37;1m2026-12-12 23:42:54.838 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mNode 'discoveryProtocol' with bad content[34;1m -> Function [36mgetXMLEnum[m
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] [37;1m2026-12-12 23:42:54.839 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing participant profile[34;1m -> Function [36mparseXMLParticipantProf[m
+[fake_pick_place_server-2] [37;1m2026-12-12 23:42:54.839 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing profile's tag participant[34;1m -> Function [36mparseProfiles[m
+[fake_pick_place_server-2] [37;1m2026-12-12 23:42:54.839 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing '/tmp/repair_pr30_localhost.xml'[34;1m -> Function [36mloadXMLFile[m
+[fake_pick_place_server-2] [37;1m2026-12-12 23:42:54.840 [31;1m[[37;1mTRANSPORT_UDP[31;1m Error] [37mError creating socket: Operation not permitted[34;1m -> Function [36minit[m
+[fake_pick_place_server-2] [37;1m2026-12-12 23:42:54.841 [31;1m[[37;1mRTPS_PARTICIPANT[31;1m Error] [37mUser transport failed to register.[34;1m -> Function [36mRTPSParticipantImpl[m
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_move_to_server-3] [WARN] [1797086574.983500808] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_move_to_server-3] [WARN] [1797086574.983517466] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_move_to_server-3] [37;1m2026-12-12 23:42:54.984 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mNode 'discoveryProtocol' with bad content[34;1m -> Function [36mgetXMLEnum[m
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] [37;1m2026-12-12 23:42:54.984 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing participant profile[34;1m -> Function [36mparseXMLParticipantProf[m
+[fake_move_to_server-3] [37;1m2026-12-12 23:42:54.984 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing profile's tag participant[34;1m -> Function [36mparseProfiles[m
+[fake_move_to_server-3] [37;1m2026-12-12 23:42:54.984 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing '/tmp/repair_pr30_localhost.xml'[34;1m -> Function [36mloadXMLFile[m
+[fake_move_to_server-3] [37;1m2026-12-12 23:42:54.986 [31;1m[[37;1mTRANSPORT_UDP[31;1m Error] [37mError creating socket: Operation not permitted[34;1m -> Function [36minit[m
+[fake_move_to_server-3] [37;1m2026-12-12 23:42:54.986 [31;1m[[37;1mRTPS_PARTICIPANT[31;1m Error] [37mUser transport failed to register.[34;1m -> Function [36mRTPSParticipantImpl[m
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_detect_server-9] [WARN] [1797086574.995944021] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_detect_server-9] [WARN] [1797086574.995962714] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_detect_server-9] [37;1m2026-12-12 23:42:54.996 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mNode 'discoveryProtocol' with bad content[34;1m -> Function [36mgetXMLEnum[m
+[fake_detect_server-9] [37;1m2026-12-12 23:42:54.997 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing participant profile[34;1m -> Function [36mparseXMLParticipantProf[m
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] [37;1m2026-12-12 23:42:54.997 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing profile's tag participant[34;1m -> Function [36mparseProfiles[m
+[fake_detect_server-9] [37;1m2026-12-12 23:42:54.997 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing '/tmp/repair_pr30_localhost.xml'[34;1m -> Function [36mloadXMLFile[m
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_detect_server-9] [37;1m2026-12-12 23:42:54.998 [31;1m[[37;1mTRANSPORT_UDP[31;1m Error] [37mError creating socket: Operation not permitted[34;1m -> Function [36minit[m
+[fake_detect_server-9] [37;1m2026-12-12 23:42:54.998 [31;1m[[37;1mRTPS_PARTICIPANT[31;1m Error] [37mUser transport failed to register.[34;1m -> Function [36mRTPSParticipantImpl[m
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] [WARN] [1797086575.060781192] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_pick_place_server-6] [WARN] [1797086575.060799692] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_pick_place_server-2] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] [37;1m2026-12-12 23:42:55.061 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mNode 'discoveryProtocol' with bad content[34;1m -> Function [36mgetXMLEnum[m
+[fake_pick_place_server-6] [37;1m2026-12-12 23:42:55.061 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing participant profile[34;1m -> Function [36mparseXMLParticipantProf[m
+[fake_pick_place_server-6] [37;1m2026-12-12 23:42:55.061 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing profile's tag participant[34;1m -> Function [36mparseProfiles[m
+[fake_pick_place_server-6] [37;1m2026-12-12 23:42:55.061 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing '/tmp/repair_pr30_localhost.xml'[34;1m -> Function [36mloadXMLFile[m
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] [WARN] [1797086575.063477842] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_pick_place_server-4] [WARN] [1797086575.063654421] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_pick_place_server-6] [37;1m2026-12-12 23:42:55.063 [31;1m[[37;1mTRANSPORT_UDP[31;1m Error] [37mError creating socket: Operation not permitted[34;1m -> Function [36minit[m
+[fake_pick_place_server-6] [37;1m2026-12-12 23:42:55.063 [31;1m[[37;1mRTPS_PARTICIPANT[31;1m Error] [37mUser transport failed to register.[34;1m -> Function [36mRTPSParticipantImpl[m
+[fake_pick_place_server-4] [37;1m2026-12-12 23:42:55.064 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mNode 'discoveryProtocol' with bad content[34;1m -> Function [36mgetXMLEnum[m
+[fake_pick_place_server-4] [37;1m2026-12-12 23:42:55.064 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing participant profile[34;1m -> Function [36mparseXMLParticipantProf[m
+[fake_pick_place_server-4] [37;1m2026-12-12 23:42:55.064 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing profile's tag participant[34;1m -> Function [36mparseProfiles[m
+[fake_pick_place_server-4] [37;1m2026-12-12 23:42:55.064 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing '/tmp/repair_pr30_localhost.xml'[34;1m -> Function [36mloadXMLFile[m
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] [37;1m2026-12-12 23:42:55.066 [31;1m[[37;1mTRANSPORT_UDP[31;1m Error] [37mError creating socket: Operation not permitted[34;1m -> Function [36minit[m
+[fake_pick_place_server-4] [37;1m2026-12-12 23:42:55.066 [31;1m[[37;1mRTPS_PARTICIPANT[31;1m Error] [37mUser transport failed to register.[34;1m -> Function [36mRTPSParticipantImpl[m
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] [WARN] [1797086575.067683527] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_pick_place_server-8] [WARN] [1797086575.067695771] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] [37;1m2026-12-12 23:42:55.068 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mNode 'discoveryProtocol' with bad content[34;1m -> Function [36mgetXMLEnum[m
+[fake_pick_place_server-8] [37;1m2026-12-12 23:42:55.068 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing participant profile[34;1m -> Function [36mparseXMLParticipantProf[m
+[fake_pick_place_server-8] [37;1m2026-12-12 23:42:55.068 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing profile's tag participant[34;1m -> Function [36mparseProfiles[m
+[fake_pick_place_server-8] [37;1m2026-12-12 23:42:55.068 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing '/tmp/repair_pr30_localhost.xml'[34;1m -> Function [36mloadXMLFile[m
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] [37;1m2026-12-12 23:42:55.070 [31;1m[[37;1mTRANSPORT_UDP[31;1m Error] [37mError creating socket: Operation not permitted[34;1m -> Function [36minit[m
+[fake_pick_place_server-8] [37;1m2026-12-12 23:42:55.070 [31;1m[[37;1mRTPS_PARTICIPANT[31;1m Error] [37mUser transport failed to register.[34;1m -> Function [36mRTPSParticipantImpl[m
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_detect_server-9] getifaddrs: Operation not permitted
+[fake_move_to_server-7] [WARN] [1797086575.145272459] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_move_to_server-7] [WARN] [1797086575.145339900] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_move_to_server-7] [37;1m2026-12-12 23:42:55.147 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mNode 'discoveryProtocol' with bad content[34;1m -> Function [36mgetXMLEnum[m
+[fake_move_to_server-7] [37;1m2026-12-12 23:42:55.148 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing participant profile[34;1m -> Function [36mparseXMLParticipantProf[m
+[fake_move_to_server-7] [37;1m2026-12-12 23:42:55.148 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing profile's tag participant[34;1m -> Function [36mparseProfiles[m
+[fake_move_to_server-7] [37;1m2026-12-12 23:42:55.148 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing '/tmp/repair_pr30_localhost.xml'[34;1m -> Function [36mloadXMLFile[m
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] [37;1m2026-12-12 23:42:55.152 [31;1m[[37;1mTRANSPORT_UDP[31;1m Error] [37mError creating socket: Operation not permitted[34;1m -> Function [36minit[m
+[fake_move_to_server-7] [37;1m2026-12-12 23:42:55.152 [31;1m[[37;1mRTPS_PARTICIPANT[31;1m Error] [37mUser transport failed to register.[34;1m -> Function [36mRTPSParticipantImpl[m
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_move_to_server-1] [WARN] [1797086575.153557188] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_move_to_server-1] [WARN] [1797086575.153568733] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-5] [WARN] [1797086575.153960325] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[fake_move_to_server-5] [WARN] [1797086575.153971463] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[fake_move_to_server-1] [37;1m2026-12-12 23:42:55.154 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mNode 'discoveryProtocol' with bad content[34;1m -> Function [36mgetXMLEnum[m
+[fake_move_to_server-1] [37;1m2026-12-12 23:42:55.154 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing participant profile[34;1m -> Function [36mparseXMLParticipantProf[m
+[fake_move_to_server-1] [37;1m2026-12-12 23:42:55.154 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing profile's tag participant[34;1m -> Function [36mparseProfiles[m
+[fake_move_to_server-1] [37;1m2026-12-12 23:42:55.154 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing '/tmp/repair_pr30_localhost.xml'[34;1m -> Function [36mloadXMLFile[m
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-5] [37;1m2026-12-12 23:42:55.154 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mNode 'discoveryProtocol' with bad content[34;1m -> Function [36mgetXMLEnum[m
+[fake_move_to_server-5] [37;1m2026-12-12 23:42:55.154 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing participant profile[34;1m -> Function [36mparseXMLParticipantProf[m
+[fake_move_to_server-5] [37;1m2026-12-12 23:42:55.154 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing profile's tag participant[34;1m -> Function [36mparseProfiles[m
+[fake_move_to_server-5] [37;1m2026-12-12 23:42:55.154 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing '/tmp/repair_pr30_localhost.xml'[34;1m -> Function [36mloadXMLFile[m
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-1] [37;1m2026-12-12 23:42:55.155 [31;1m[[37;1mTRANSPORT_UDP[31;1m Error] [37mError creating socket: Operation not permitted[34;1m -> Function [36minit[m
+[fake_move_to_server-1] [37;1m2026-12-12 23:42:55.155 [31;1m[[37;1mRTPS_PARTICIPANT[31;1m Error] [37mUser transport failed to register.[34;1m -> Function [36mRTPSParticipantImpl[m
+[fake_move_to_server-5] [37;1m2026-12-12 23:42:55.156 [31;1m[[37;1mTRANSPORT_UDP[31;1m Error] [37mError creating socket: Operation not permitted[34;1m -> Function [36minit[m
+[fake_move_to_server-5] [37;1m2026-12-12 23:42:55.156 [31;1m[[37;1mRTPS_PARTICIPANT[31;1m Error] [37mUser transport failed to register.[34;1m -> Function [36mRTPSParticipantImpl[m
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[control_node-10] [WARN] [1797086575.199780216] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[control_node-10] [WARN] [1797086575.199795458] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[control_node-10] [37;1m2026-12-12 23:42:55.200 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mNode 'discoveryProtocol' with bad content[34;1m -> Function [36mgetXMLEnum[m
+[control_node-10] [37;1m2026-12-12 23:42:55.200 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing participant profile[34;1m -> Function [36mparseXMLParticipantProf[m
+[control_node-10] [37;1m2026-12-12 23:42:55.200 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing profile's tag participant[34;1m -> Function [36mparseProfiles[m
+[control_node-10] [37;1m2026-12-12 23:42:55.200 [31;1m[[37;1mXMLPARSER[31;1m Error] [37mError parsing '/tmp/repair_pr30_localhost.xml'[34;1m -> Function [36mloadXMLFile[m
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] [37;1m2026-12-12 23:42:55.202 [31;1m[[37;1mTRANSPORT_UDP[31;1m Error] [37mError creating socket: Operation not permitted[34;1m -> Function [36minit[m
+[control_node-10] [37;1m2026-12-12 23:42:55.202 [31;1m[[37;1mRTPS_PARTICIPANT[31;1m Error] [37mUser transport failed to register.[34;1m -> Function [36mRTPSParticipantImpl[m
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-3] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-3] [INFO] [1797086575.281987624] [robot2.fake_move_to_server]: [fake] robot2 move_to 준비 · 시작 위치 charge_B
+[control_node-10] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[fake_pick_place_server-4] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] getifaddrs: Operation not permitted
+[fake_move_to_server-7] [INFO] [1797086575.335109844] [robot4.fake_move_to_server]: [fake] robot4 move_to 준비 · 시작 위치 charge_D
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[fake_pick_place_server-6] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_move_to_server-1] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_pick_place_server-8] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-5] getifaddrs: Operation not permitted
+[fake_move_to_server-1] [INFO] [1797086575.394285559] [robot1.fake_move_to_server]: [fake] robot1 move_to 준비 · 시작 위치 charge_A
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[fake_move_to_server-5] [INFO] [1797086575.410706680] [robot3.fake_move_to_server]: [fake] robot3 move_to 준비 · 시작 위치 charge_C
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] getifaddrs: Operation not permitted
+[control_node-10] [INFO] [1797086575.460516454] [control_node]: 관제 시작 · 로봇 4대(robot1,robot2,robot3,robot4) · 장비 5대 · 이동 reservations · DB /tmp/repair_pr30_smoke_final/repair_fake.db
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [control_node-10]: sending signal 'SIGINT' to process[control_node-10]
+[INFO] [fake_detect_server-9]: sending signal 'SIGINT' to process[fake_detect_server-9]
+[INFO] [fake_pick_place_server-8]: sending signal 'SIGINT' to process[fake_pick_place_server-8]
+[INFO] [fake_move_to_server-7]: sending signal 'SIGINT' to process[fake_move_to_server-7]
+[INFO] [fake_pick_place_server-6]: sending signal 'SIGINT' to process[fake_pick_place_server-6]
+[INFO] [fake_move_to_server-5]: sending signal 'SIGINT' to process[fake_move_to_server-5]
+[INFO] [fake_pick_place_server-4]: sending signal 'SIGINT' to process[fake_pick_place_server-4]
+[INFO] [fake_move_to_server-3]: sending signal 'SIGINT' to process[fake_move_to_server-3]
+[INFO] [fake_pick_place_server-2]: sending signal 'SIGINT' to process[fake_pick_place_server-2]
+[INFO] [fake_move_to_server-1]: sending signal 'SIGINT' to process[fake_move_to_server-1]
+[INFO] [fake_move_to_server-7]: process has finished cleanly [pid 687]
+[INFO] [fake_detect_server-9]: process has finished cleanly [pid 689]
+[INFO] [fake_pick_place_server-8]: process has finished cleanly [pid 688]
+[INFO] [fake_pick_place_server-6]: process has finished cleanly [pid 686]
+[INFO] [fake_move_to_server-5]: process has finished cleanly [pid 685]
+[INFO] [fake_pick_place_server-4]: process has finished cleanly [pid 684]
+[INFO] [fake_move_to_server-3]: process has finished cleanly [pid 683]
+[INFO] [fake_pick_place_server-2]: process has finished cleanly [pid 682]
+[INFO] [fake_move_to_server-1]: process has finished cleanly [pid 681]
+[INFO] [control_node-10]: process has finished cleanly [pid 690]

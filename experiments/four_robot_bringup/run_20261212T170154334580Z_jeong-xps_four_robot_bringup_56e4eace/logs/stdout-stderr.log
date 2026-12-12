@@ -1,0 +1,3 @@
+[WARN] [1797094917.599554575] [drive_gate_interprocess_92702.relay]: Drive blocked: waiting for Isaac drive_mode
+[WARN] [1797094920.807454391] [drive_gate_interprocess_92702.relay]: Drive blocked: Isaac drive_mode=sensor, ROS expects ground_truth
+Separate ROS processes verified matching relay and mismatched drive stop

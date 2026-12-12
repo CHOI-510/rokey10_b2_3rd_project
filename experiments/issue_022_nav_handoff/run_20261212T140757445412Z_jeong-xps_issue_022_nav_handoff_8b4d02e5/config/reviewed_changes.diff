@@ -1,0 +1,284 @@
+diff --git a/experiments/experiment_index.csv b/experiments/experiment_index.csv
+index 02ffd3f..2d1c81b 100644
+--- a/experiments/experiment_index.csv
++++ b/experiments/experiment_index.csv
+@@ -4,3 +4,9 @@ run_002_after_fix,issue_022_lift_integration,IsaacSim01,2026-12-12T15:01:03+09:0
+ run_003_control_bridge,issue_022_lift_integration,IsaacSim01,,,feat-22-lift-integration,562c5f8,22,PASS,,,,issue_022_lift_integration/run_003_control_bridge
+ run_004_dual_physics_scan,issue_022_lift_integration,IsaacSim01,,,feat-22-lift-integration,8edfad25a0f4c646a7a0836898a5b133303cce2c,,STOPPED_BY_USER,,GPU B local,,issue_022_lift_integration/run_004_dual_physics_scan
+ run_20261212T070303291744Z_IsaacSim16_issue_022_nav_handoff_36ff0bbb,issue_022_nav_handoff,IsaacSim16,2026-12-12T07:03:03.334297+00:00,2026-12-12T07:03:19.954740+00:00,feat-1st-prep,e370d3cb3e978a496dd78502b386db4e0a56dc53,#22,PASS,0,local,514376,issue_022_nav_handoff/run_20261212T070303291744Z_IsaacSim16_issue_022_nav_handoff_36ff0bbb
++run_20261212T140543940627Z_jeong-xps_issue_022_nav_handoff_2bdc1355,issue_022_nav_handoff,jeong-xps,2026-12-12T14:05:43.967777+00:00,2026-12-12T14:06:04.203326+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,FAIL,1,local,298399,issue_022_nav_handoff/run_20261212T140543940627Z_jeong-xps_issue_022_nav_handoff_2bdc1355
++run_20261212T140721736838Z_jeong-xps_issue_022_nav_handoff_3035d656,issue_022_nav_handoff,jeong-xps,2026-12-12T14:07:21.766240+00:00,2026-12-12T14:07:43.081413+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,FAIL,2,local,262174,issue_022_nav_handoff/run_20261212T140721736838Z_jeong-xps_issue_022_nav_handoff_3035d656
++run_20261212T140757445412Z_jeong-xps_issue_022_nav_handoff_8b4d02e5,issue_022_nav_handoff,jeong-xps,2026-12-12T14:07:57.474201+00:00,2026-12-12T14:08:26.831158+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,FAIL,1,local,277478,issue_022_nav_handoff/run_20261212T140757445412Z_jeong-xps_issue_022_nav_handoff_8b4d02e5
++run_20261212T140843436160Z_jeong-xps_issue_022_nav_handoff_85732811,issue_022_nav_handoff,jeong-xps,2026-12-12T14:08:43.464686+00:00,2026-12-12T14:08:45.313935+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,FAIL,2,local,242256,issue_022_nav_handoff/run_20261212T140843436160Z_jeong-xps_issue_022_nav_handoff_85732811
++run_20261212T140930544534Z_jeong-xps_issue_022_nav_handoff_d6c7d11e,issue_022_nav_handoff,jeong-xps,2026-12-12T14:09:30.572416+00:00,2026-12-12T14:09:51.792188+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,PASS,0,local,304408,issue_022_nav_handoff/run_20261212T140930544534Z_jeong-xps_issue_022_nav_handoff_d6c7d11e
++run_20261212T141123316913Z_jeong-xps_issue_022_nav_handoff_1ce5128b,issue_022_nav_handoff,jeong-xps,2026-12-12T14:11:23.345820+00:00,2026-12-12T14:11:23.425880+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,PASS,0,local,218724,issue_022_nav_handoff/run_20261212T141123316913Z_jeong-xps_issue_022_nav_handoff_1ce5128b
+diff --git a/experiments/issue_022_nav_handoff/comparison_report.md b/experiments/issue_022_nav_handoff/comparison_report.md
+index d8fcdb2..0f71949 100644
+--- a/experiments/issue_022_nav_handoff/comparison_report.md
++++ b/experiments/issue_022_nav_handoff/comparison_report.md
+@@ -29,3 +29,17 @@
+ 원본 및 계측은 GPU PC의 로컬 `/tmp/repair-issue22.1k1gJY/runs` 아래에 있다. 각 Run의 `metadata.json`, `commands.sh`, `config`, `logs`를 참조한다. 팀 공유 폴더에 업로드된 경로는 아니다. Isaac 및 Nav2의 원본 로그, 원시 CSV는 저장소에 복사하지 않았다.
+ 
+ 기본 RTX 재현 명령은 `ROS_DOMAIN_ID=138 isaacpjt/repair_shop/run_isaac.sh --headless --robots robot1,robot2`다. PhysX는 같은 명령에 `--physics-lidar`를 붙였다. 두 로봇의 최신 `/scan`·`/odom`, 스캔 프레임 TF와 `/clock`을 확인한 후 `ros2 launch repair_bringup pc_a.launch.py robots:=robot1,robot2 fake_manip:=true`로 Nav2를 시작했다. 로컬 시험의 헤드리스 실행·정리·측정 스크립트는 같은 PC의 `/tmp/repair-issue22.1k1gJY`에 있다.
++# PR #30 안정화 후속 기록 (2026-12-12)
++
++| Run ID | 조건 | 결과 | 한계 |
++|---|---|---|---|
++| `run_20261212T140543940627Z_jeong-xps_issue_022_nav_handoff_2bdc1355` | 좌표 변경 전 CPU unit | FAIL: 기존 stock/wait 간격 0m, 104 passed / 1 failed | 실패 진단 보존 |
++| `run_20261212T140721736838Z_jeong-xps_issue_022_nav_handoff_3035d656` | 좌표 수정 후 `./test.sh` 및 Nav test | `./test.sh` 105 passed; nav test collection failed | ROS `geometry_msgs` 모듈 미설치 |
++| `run_20261212T140757445412Z_jeong-xps_issue_022_nav_handoff_8b4d02e5` | isolated localhost domain 177 smoke | 105 unit passed; smoke FAIL | `repair_control` workspace overlay 미빌드 |
++| `run_20261212T140843436160Z_jeong-xps_issue_022_nav_handoff_85732811` | ROS Jazzy source 후 nav test | FAIL at collection | ROS 설치에 `geometry_msgs` Python 패키지 없음 |
++| `run_20261212T140930544534Z_jeong-xps_issue_022_nav_handoff_d6c7d11e` | 좌표·양보 geometry CPU 회귀 | PASS: 105 repo tests + 6 encounter geometry tests | physics/GPU 미실행 |
++| `run_20261212T141123316913Z_jeong-xps_issue_022_nav_handoff_1ce5128b` | 정적 occupancy map footprint 검사 | PASS: 9 pose × 1,927 samples, occupied/unknown/outside 모두 0 | 정적 map 및 가정 footprint만 |
++
++좌표 후보의 정적 점유 래스터 표본은 `tools/experiment/check_location_footprints.py`로 재현한다. 약 1.2m×1.0m 회전 footprint, 0.025m 표본 간격으로 9개 wait/park 각각 1,927점을 검사해 occupied/unknown/out-of-map이 모두 0이었다. 이는 실제 로봇 주행 안전 또는 전체 경로/통로 clearance 측정이 아니다. 실제 MoveTo 및 양보 검증은 GPU_VALIDATION_PENDING이다.
++
++기존 12/12 이슈 #22 로그 원본은 팀 공유 저장소에 없고 GPU PC의 `/tmp/repair-issue22.1k1gJY/runs` 경로에만 있다고 이전 기록에 명시돼 있다. 현재 호스트에서 `/tmp/repair-issue22.*`를 읽을 수 없어 복구 불가; 원본은 NOT RECOVERABLE in this session. 기존 보고에 적힌 두 로봇 Nav2 접근 오차 0.01193m/0.01218m와 중심 간격 2.955m는 해당 실행 보고 수치이며, 두 상위 MoveTo는 정차 timeout으로 abort였으므로 성공으로 해석하지 않는다.
+diff --git a/repair_bringup/launch/pc_a_integration.launch.py b/repair_bringup/launch/pc_a_integration.launch.py
+index 47c6be6..3609ad0 100644
+--- a/repair_bringup/launch/pc_a_integration.launch.py
++++ b/repair_bringup/launch/pc_a_integration.launch.py
+@@ -1,4 +1,4 @@
+-"""Run the two-robot automatic yield configuration for integration testing."""
++"""Run two-robot Nav2 integration with experimental local yield disabled by default."""
+ 
+ from pathlib import Path
+ 
+@@ -15,8 +15,9 @@ def generate_launch_description():
+             PythonLaunchDescriptionSource(str(pc_a)),
+             launch_arguments={
+                 'robots': 'robot1,robot2',
+-                'encounter_yield': 'true',
+-                'encounter_safety_verified': 'true',
++                # PR #30 local yield is two-robot only and has not passed GPU safety validation.
++                'encounter_yield': 'false',
++                'encounter_safety_verified': 'false',
+             }.items(),
+         ),
+     ])
+diff --git a/repair_common/config/locations.yaml b/repair_common/config/locations.yaml
+index b6427c1..29189f9 100644
+--- a/repair_common/config/locations.yaml
++++ b/repair_common/config/locations.yaml
+@@ -7,21 +7,21 @@
+ 
+ locations:
+   stock:          {x: -16.5, y:  5.800000000000001, yaw:  3.141592653589793, wait: stock_wait}       # 부품 창고
+-  stock_wait:     {x: -16.5, y:  5.800000000000001, yaw:  3.141592653589793}
++  stock_wait:     {x: -14.5, y:  5.8, yaw:  3.141592653589793} # 임시: 맵 빈 셀, stock에서 2m
+   tool_rack:      {x: -2.04234, y: -8.082120000000002, yaw: -1.565814, wait: tool_rack_wait}   # 공구 보관소
+-  tool_rack_wait: {x: -2.04234, y: -8.082120000000002, yaw: -1.565814}
++  tool_rack_wait: {x: -0.3, y: -8.08, yaw: -1.565814} # 임시: 맵 빈 셀, tool_rack에서 약 1.74m
+   waste:          {x:  17.203999999999997, y: 7.944, yaw:  0.0,  wait: waste_wait}       # 폐부품 회수 구역
+-  waste_wait:     {x:  17.203999999999997, y: 7.944, yaw:  0.0}
++  waste_wait:     {x:  15.4, y: 7.944, yaw:  0.0} # 임시: 맵 빈 셀, waste에서 약 1.8m
+   lift_1_tray:    {x: 2.6937300000000004, y: 5.56887, yaw: -3.141593, wait: lift_1_wait}      # 정비구역 1 트레이 (전달 · 회수)
+-  lift_1_wait:    {x: 2.6937300000000004, y: 5.56887, yaw: -3.141593}
++  lift_1_wait:    {x: 2.69373, y: 3.6, yaw: -3.141593} # 임시: 맵 빈 셀, tray에서 약 1.97m
+   lift_2_tray:    {x:  13.68, y:  5.64, yaw:  3.14, wait: lift_2_wait}
+-  lift_2_wait:    {x:  13.68, y:  5.64, yaw:  3.14}
++  lift_2_wait:    {x:  13.68, y:  3.64, yaw:  3.14} # 임시: 맵 빈 셀, tray에서 2m
+   # 작업장 옆 대기 칸 (1차 · 운반 로봇이 정비 끝날 때까지 서 있는 자리) · !! 임시 좌표 · 우현이 실제 값으로 !!
+   #   트레이 옆 · 통로를 막지 않고 · 서로 안 겹치게. 작업장마다 동시 출동 대수(2)만큼
+-  lift_1_park_1:  {x:  0.9200000000000017, y:  1.8, yaw: 1.56}
+-  lift_1_park_2:  {x:  -5.249999999999998, y:  1.8, yaw: 1.564024}
+-  lift_2_park_1:  {x:  5.0, y:  1.8, yaw:  1.57}
+-  lift_2_park_2:  {x:  12.302000000000001, y:  1.8, yaw:  1.57}
++  lift_1_park_1:  {x:  1.4, y:  3.6, yaw: 1.56} # 임시: 트레이에서 약 2.36m
++  lift_1_park_2:  {x:  4.0, y:  3.6, yaw: 1.56} # 임시: 트레이에서 약 2.36m
++  lift_2_park_1:  {x:  11.9, y:  3.64, yaw:  1.57} # 임시: 트레이에서 약 2.68m
++  lift_2_park_2:  {x:  15.4, y:  3.64, yaw:  1.57} # 임시: 트레이에서 약 2.64m
+   charge_A:       {x: -15.5, y: -7.7, yaw: 1.570796}  # 통합 장면 시작 시 amcl_pose
+   charge_B:       {x: -12.5, y: -7.7, yaw: 1.570796}   # world_layout ChargingArea/Robot2
+   charge_C:       {x: -15.5, y: -10.3, yaw: 1.570796}  # world_layout ChargingArea/Robot3
+diff --git a/repair_common/test/test_config.py b/repair_common/test/test_config.py
+index 6d7121e..8a3e242 100644
+--- a/repair_common/test/test_config.py
++++ b/repair_common/test/test_config.py
+@@ -24,10 +24,14 @@ def test_every_location_has_xyyaw():
+ 
+ 
+ def test_wait_points_exist_and_are_not_chained():
++    import math
+     for name, d in PLACES.items():
+         if 'wait' in d:
+             assert d['wait'] in PLACES, f'{name}: wait {d["wait"]} 없음'
+             assert 'wait' not in PLACES[d['wait']], f'{d["wait"]} 에 또 wait 가 있음'
++            wait = PLACES[d['wait']]
++            distance = math.hypot(d['x'] - wait['x'], d['y'] - wait['y'])
++            assert distance >= 1.5, f'{name} ↔ {d["wait"]}: {distance:.2f}m (최소 1.5m)'
+ 
+ 
+ def test_robot_homes_exist_and_unique():
+@@ -68,12 +72,21 @@ def test_names_match_config():
+ 
+ 
+ def test_workplace_parks_exist_and_unique():
++    import math
+     seen = set()
+     for wp, d in LOCS['workplaces'].items():
++        tray = PLACES[d['tray']]
++        parks = []
+         for p in d.get('park', []):
+             assert p in PLACES, f'{wp}: park {p} 없음'
+             assert p not in seen, f'{p} 가 두 작업장에 있음'
+             seen.add(p)
++            pose = PLACES[p]
++            distance = math.hypot(pose['x'] - tray['x'], pose['y'] - tray['y'])
++            assert distance >= 1.2, f'{p} ↔ {d["tray"]}: {distance:.2f}m (최소 1.2m)'
++            assert all(math.hypot(pose['x'] - other['x'], pose['y'] - other['y']) >= 1.2
++                       for other in parks), f'{wp}: park 간 중심 거리 1.2m 미만'
++            parks.append(pose)
+     assert (LOCS.get('scenario') or {}).get('after_deliver', 'return') in ('stay', 'return')
+ 
+ 
+
+diff --git a/HANDOFF.md b/HANDOFF.md
+new file mode 100644
+index 0000000..c39ec51
+--- /dev/null
++++ b/HANDOFF.md
+@@ -0,0 +1,53 @@
++# PR #30 주행 안정화 인수인계
++
++## 브랜치 / 기반
++
++- 작업 브랜치: `fix/pr30-navigation-stabilization`
++- 분기 기반: `origin/feat-27-dual-navigation` @ `556c36b`
++- `git fetch origin` 완료. 다만 GitHub API 연결 오류로 PR #30의 실제 head/ref를 조회하지 못했다. PR #30과 이 기반 커밋의 동일성은 미확인이다.
++- 원격에는 push하지 않았다. P0 변경만 로컬 커밋했다.
++
++## P0 결과
++
++- 다섯 wait가 목적지와 같은 좌표였던 문제를 수정했다. 목표 중심에서 1.74–2.00m 떨어진 후보로 옮겼다.
++- lift_1/2 park를 각 트레이에서 약 1.99–2.68m 떨어지고 서로 2.6m/3.5m 떨어지는 후보로 옮겼다.
++- 좌표는 `shop.yaml`의 맵 원점/해상도와 점유 이미지를 기준으로 선택했다. 후보 지점의 회전 1.2m×1.0m footprint 내 점유 셀 표본은 0, 맵 밖 표본은 0이었다. 이는 정적 래스터 검사이며 현장 좌표, 전체 경로, 로봇 간 동적 충돌 안전성을 증명하지 않는다. 새 좌표는 모두 임시다.
++- config 검사에서 wait 목적지 간 중심 간격 1.5m 이상, park-트레이와 park 간 1.2m 이상을 검사한다. 중심 거리 검사는 충돌 검증이 아니다.
++- `pc_a_integration.launch.py`에서 `encounter_yield`와 `encounter_safety_verified`를 false로 바꿨다. 양보 coordinator는 정확히 2대로 제한되어 있으며 4대에서는 활성화하지 않는다.
++- RMF 예약/양보 취소 및 경로 복귀의 물리 연동은 GPU 환경에서 확인하지 않았다.
++
++## 실험 및 검증
++
++- `run_20261212T140543940627Z_jeong-xps_issue_022_nav_handoff_2bdc1355`: 변경 전 실패 증거. `stock`과 `stock_wait`가 0m로 동일함을 확인. 104 passed, 1 failed.
++- `run_20261212T140721736838Z_jeong-xps_issue_022_nav_handoff_3035d656`: 변경 후 `./test.sh` 105 passed. Navigation 전체 수집은 설치된 ROS에 `geometry_msgs` Python 모듈이 없어 중단됨.
++- `run_20261212T140757445412Z_jeong-xps_issue_022_nav_handoff_8b4d02e5`: localhost 전용 DDS, domain 177로 `./test.sh --smoke` 시도. 단위 105 passed, smoke는 미빌드 overlay에서 `repair_control` 패키지를 찾지 못해 실패.
++- `run_20261212T140843436160Z_jeong-xps_issue_022_nav_handoff_85732811`: ROS Jazzy를 source해도 `geometry_msgs`가 설치되어 있지 않아 navigation 전체 테스트 수집 불가.
++- `run_20261212T140930544534Z_jeong-xps_issue_022_nav_handoff_d6c7d11e`: `./test.sh` 105 passed, encounter geometry 6 passed.
++- `run_20261212T141123316913Z_jeong-xps_issue_022_nav_handoff_1ce5128b`: wait/park 9개, 각 1,927개 footprint 표본에서 occupied/unknown/out-of-map 모두 0. 정적 점유 지도 검사이며 물리 안전 증거는 아니다.
++- Run 폴더는 `experiments/issue_022_nav_handoff/`에 보존했다. 모든 Run은 CPU/mock/static이며 Isaac Sim/실물 물리 시험이 아니다.
++
++## GPU_VALIDATION_PENDING
++
++GPU PC에서 아래 순서로 확인한다. DDS 팀 파일을 수정하지 말고 기존 독립 domain/localhost 격리를 유지한다.
++
++```bash
++ROS_DOMAIN_ID=138 isaacpjt/repair_shop/run_isaac.sh --headless --robots robot1,robot2 --physics-lidar
++ROS_DOMAIN_ID=138 ros2 launch repair_bringup pc_a_integration.launch.py fake_manip:=true
++```
++
++1. 두 로봇 서로 다른 목적지 동시 주행 및 동일 목적지 예약/대기, 예약 해제 뒤 후속 이동.
++2. 교차 경로에서 양보 기능은 `encounter_yield:=true encounter_safety_verified:=true`를 명시적으로 줘서 별도 시험한다. 이 설정은 안전 승인 표식이며 이번 작업에서 검증 완료가 아니다. 장애물/scan 단절 정지, 취소·재개, 경로 이탈, MoveTo 완료 통보를 확인한다.
++3. 종료 오차, 벽시계 소요시간, 최소 로봇 간 거리, 장애물 clearance를 단위와 샘플링 방법을 기록해 측정한다.
++4. 새 wait/park 후보의 경로 접근성과 회전 footprint를 맵/장면에서 검토하고 필요하면 실제 담당자가 좌표를 확정한다.
++
++현재 GPU 노트북에서 Isaac Sim을 실행하지 않았다. 로봇 footprint 안전, 정차오차, 센서 단절 정지, 실제 양보의 안전성은 미검증이다.
++
++## 후속 범위
++
++- P1 IMU, wheel_states, wheel odometry, sensor EKF 및 비교 도구: 미착수.
++- P2 4대 구성 확장 및 GPU 시험 수집 자동화: 미착수. 자동 양보 4대 확장은 제외.
++- 다음 작업자는 이 브랜치의 P0 커밋을 기준으로 별도 `feat-sensor-odom` 브랜치를 만든다.
++
++## 우현님께 전달
++
++PR #30 기반 주행 안정화 변경을 별도 브랜치에 커밋했습니다. wait/park 임시 좌표와 거리 회귀 검사를 추가했고, 안전 검증 전 자동 양보 기본 활성화를 껐습니다. CPU 단위 테스트는 통과했으며 실제 이동·양보 안전은 GPU 확인이 필요합니다.
+
+diff --git a/tools/experiment/check_location_footprints.py b/tools/experiment/check_location_footprints.py
+new file mode 100644
+index 0000000..1b3857a
+--- /dev/null
++++ b/tools/experiment/check_location_footprints.py
+@@ -0,0 +1,83 @@
++#!/usr/bin/env python3
++"""Sample candidate wait/park poses against the saved occupancy raster.
++
++This is a static map check only. It does not validate paths, map registration,
++robot-to-robot clearance, dynamic obstacles, or physical safety.
++"""
++import math
++from pathlib import Path
++
++import yaml
++
++
++REPO = Path(__file__).resolve().parents[2]
++
++
++def read_pgm(path):
++    data = path.read_bytes()
++    tokens, i = [], 0
++    while len(tokens) < 4:
++        while i < len(data) and data[i] in b" \t\r\n":
++            i += 1
++        if data[i:i + 1] == b"#":
++            i = data.index(b"\n", i) + 1
++            continue
++        start = i
++        while i < len(data) and data[i] not in b" \t\r\n":
++            i += 1
++        tokens.append(data[start:i].decode("ascii"))
++    magic, width, height, maximum = tokens
++    if magic != "P5" or int(maximum) > 255:
++        raise ValueError("Expected 8-bit binary PGM (P5)")
++    while i < len(data) and data[i] in b" \t\r\n":
++        i += 1
++    return int(width), int(height), data[i:]
++
++
++def main():
++    map_path = REPO / "repair_navigation/maps/shop.yaml"
++    meta = yaml.safe_load(map_path.read_text(encoding="utf-8"))
++    width, height, pixels = read_pgm(map_path.parent / meta["image"])
++    if len(pixels) != width * height:
++        raise ValueError("PGM pixel count does not match map dimensions")
++    resolution = float(meta["resolution"])
++    origin_x, origin_y, origin_yaw = map(float, meta["origin"])
++    c0, s0 = math.cos(origin_yaw), math.sin(origin_yaw)
++    locations = yaml.safe_load((REPO / "repair_common/config/locations.yaml").read_text(
++        encoding="utf-8"))["locations"]
++    names = [name for name, pose in locations.items()
++             if name.endswith("_wait") or "_park_" in name]
++    half_length, half_width, step = 0.6, 0.5, resolution / 2
++    failures = 0
++    for name in names:
++        pose = locations[name]
++        occupied = unknown = outside = samples = 0
++        for u in range(math.ceil(-half_length / step), math.floor(half_length / step) + 1):
++            along = u * step
++            for v in range(math.ceil(-half_width / step), math.floor(half_width / step) + 1):
++                across = v * step
++                x = pose["x"] + math.cos(pose["yaw"]) * along - math.sin(pose["yaw"]) * across
++                y = pose["y"] + math.sin(pose["yaw"]) * along + math.cos(pose["yaw"]) * across
++                dx, dy = x - origin_x, y - origin_y
++                mx = c0 * dx + s0 * dy
++                my = -s0 * dx + c0 * dy
++                px = round(mx / resolution)
++                py = height - 1 - round(my / resolution)
++                samples += 1
++                if not (0 <= px < width and 0 <= py < height):
++                    outside += 1
++                    continue
++                value = pixels[py * width + px]
++                occupancy = (255 - value) / 255
++                if occupancy >= float(meta["occupied_thresh"]):
++                    occupied += 1
++                elif occupancy > float(meta["free_thresh"]):
++                    unknown += 1
++        print(f"{name},samples={samples},occupied={occupied},unknown={unknown},outside={outside}")
++        failures += bool(occupied or unknown or outside)
++    print(f"poses={len(names)},footprint=1.2x1.0 m,grid_step={step:.3f} m,failures={failures}")
++    return 1 if failures else 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())

@@ -1,0 +1,495 @@
+diff --git a/experiments/experiment_index.csv b/experiments/experiment_index.csv
+index 02ffd3f..9cba29a 100644
+--- a/experiments/experiment_index.csv
++++ b/experiments/experiment_index.csv
+@@ -4,3 +4,31 @@ run_002_after_fix,issue_022_lift_integration,IsaacSim01,2026-12-12T15:01:03+09:0
+ run_003_control_bridge,issue_022_lift_integration,IsaacSim01,,,feat-22-lift-integration,562c5f8,22,PASS,,,,issue_022_lift_integration/run_003_control_bridge
+ run_004_dual_physics_scan,issue_022_lift_integration,IsaacSim01,,,feat-22-lift-integration,8edfad25a0f4c646a7a0836898a5b133303cce2c,,STOPPED_BY_USER,,GPU B local,,issue_022_lift_integration/run_004_dual_physics_scan
+ run_20261212T070303291744Z_IsaacSim16_issue_022_nav_handoff_36ff0bbb,issue_022_nav_handoff,IsaacSim16,2026-12-12T07:03:03.334297+00:00,2026-12-12T07:03:19.954740+00:00,feat-1st-prep,e370d3cb3e978a496dd78502b386db4e0a56dc53,#22,PASS,0,local,514376,issue_022_nav_handoff/run_20261212T070303291744Z_IsaacSim16_issue_022_nav_handoff_36ff0bbb
++run_20261212T140543940627Z_jeong-xps_issue_022_nav_handoff_2bdc1355,issue_022_nav_handoff,jeong-xps,2026-12-12T14:05:43.967777+00:00,2026-12-12T14:06:04.203326+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,FAIL,1,local,298399,issue_022_nav_handoff/run_20261212T140543940627Z_jeong-xps_issue_022_nav_handoff_2bdc1355
++run_20261212T140721736838Z_jeong-xps_issue_022_nav_handoff_3035d656,issue_022_nav_handoff,jeong-xps,2026-12-12T14:07:21.766240+00:00,2026-12-12T14:07:43.081413+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,FAIL,2,local,262174,issue_022_nav_handoff/run_20261212T140721736838Z_jeong-xps_issue_022_nav_handoff_3035d656
++run_20261212T140757445412Z_jeong-xps_issue_022_nav_handoff_8b4d02e5,issue_022_nav_handoff,jeong-xps,2026-12-12T14:07:57.474201+00:00,2026-12-12T14:08:26.831158+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,FAIL,1,local,277478,issue_022_nav_handoff/run_20261212T140757445412Z_jeong-xps_issue_022_nav_handoff_8b4d02e5
++run_20261212T140843436160Z_jeong-xps_issue_022_nav_handoff_85732811,issue_022_nav_handoff,jeong-xps,2026-12-12T14:08:43.464686+00:00,2026-12-12T14:08:45.313935+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,FAIL,2,local,242256,issue_022_nav_handoff/run_20261212T140843436160Z_jeong-xps_issue_022_nav_handoff_85732811
++run_20261212T140930544534Z_jeong-xps_issue_022_nav_handoff_d6c7d11e,issue_022_nav_handoff,jeong-xps,2026-12-12T14:09:30.572416+00:00,2026-12-12T14:09:51.792188+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,PASS,0,local,304408,issue_022_nav_handoff/run_20261212T140930544534Z_jeong-xps_issue_022_nav_handoff_d6c7d11e
++run_20261212T141123316913Z_jeong-xps_issue_022_nav_handoff_1ce5128b,issue_022_nav_handoff,jeong-xps,2026-12-12T14:11:23.345820+00:00,2026-12-12T14:11:23.425880+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,PASS,0,local,218724,issue_022_nav_handoff/run_20261212T141123316913Z_jeong-xps_issue_022_nav_handoff_1ce5128b
++run_20261212T141259275818Z_jeong-xps_issue_022_nav_handoff_cfe3eabe,issue_022_nav_handoff,jeong-xps,2026-12-12T14:12:59.304735+00:00,2026-12-12T14:13:20.623658+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,PASS,0,local,289284,issue_022_nav_handoff/run_20261212T141259275818Z_jeong-xps_issue_022_nav_handoff_cfe3eabe
++run_20261212T141423333904Z_jeong-xps_issue_022_nav_handoff_a631e8da,issue_022_nav_handoff,jeong-xps,2026-12-12T14:14:23.360548+00:00,2026-12-12T14:14:44.809894+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,FAIL,1,local,283037,issue_022_nav_handoff/run_20261212T141423333904Z_jeong-xps_issue_022_nav_handoff_a631e8da
++run_20261212T141513767563Z_jeong-xps_issue_022_nav_handoff_6b252f83,issue_022_nav_handoff,jeong-xps,2026-12-12T14:15:13.804465+00:00,2026-12-12T14:15:13.936569+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,PASS,0,local,210874,issue_022_nav_handoff/run_20261212T141513767563Z_jeong-xps_issue_022_nav_handoff_6b252f83
++run_20261212T141528430681Z_jeong-xps_issue_022_nav_handoff_9c098218,issue_022_nav_handoff,jeong-xps,2026-12-12T14:15:28.457657+00:00,2026-12-12T14:15:50.168301+00:00,fix/pr30-navigation-stabilization,556c36b43db38d984ea819eca7ab4123cd536175,#30,PASS,0,local,304671,issue_022_nav_handoff/run_20261212T141528430681Z_jeong-xps_issue_022_nav_handoff_9c098218
++run_20261212T144134432074Z_jeong-xps_issue_022_nav_handoff_a87686e6,issue_022_nav_handoff,jeong-xps,2026-12-12T14:41:34.459402+00:00,2026-12-12T14:42:02.907017+00:00,fix/pr30-navigation-stabilization,dd374b1f97e55c799800addddf0564257aa23301,#30,FAIL,1,local,277982,issue_022_nav_handoff/run_20261212T144134432074Z_jeong-xps_issue_022_nav_handoff_a87686e6
++run_20261212T144232748054Z_jeong-xps_issue_022_nav_handoff_562ea36d,issue_022_nav_handoff,jeong-xps,2026-12-12T14:42:32.773428+00:00,2026-12-12T14:43:11.363452+00:00,fix/pr30-navigation-stabilization,dd374b1f97e55c799800addddf0564257aa23301,#30,FAIL,2,local,333428,issue_022_nav_handoff/run_20261212T144232748054Z_jeong-xps_issue_022_nav_handoff_562ea36d
++run_20261212T144414268533Z_jeong-xps_issue_022_nav_handoff_ea6ff757,issue_022_nav_handoff,jeong-xps,2026-12-12T14:44:14.299507+00:00,2026-12-12T14:46:47.121895+00:00,fix/pr30-navigation-stabilization,dd374b1f97e55c799800addddf0564257aa23301,#30,PASS,0,local,504167,issue_022_nav_handoff/run_20261212T144414268533Z_jeong-xps_issue_022_nav_handoff_ea6ff757
++run_20261212T144727639574Z_jeong-xps_issue_022_nav_handoff_d845f457,issue_022_nav_handoff,jeong-xps,2026-12-12T14:47:27.670153+00:00,2026-12-12T14:47:40.158458+00:00,fix/pr30-navigation-stabilization,dd374b1f97e55c799800addddf0564257aa23301,#30,PASS,0,local,407432,issue_022_nav_handoff/run_20261212T144727639574Z_jeong-xps_issue_022_nav_handoff_d845f457
++run_20261212T164845875556Z_jeong-xps_sensor_input_8d7f63e1,sensor_input,jeong-xps,2026-12-12T16:48:45.913442+00:00,2026-12-12T16:48:51.256095+00:00,agent/sensor-input,3952d8c83d655c5865bb750e22d001b598ebbdf9,,PASS,0,local,249374,sensor_input/run_20261212T164845875556Z_jeong-xps_sensor_input_8d7f63e1
++run_20261212T165022681558Z_jeong-xps_sensor_input_96d263e4,sensor_input,jeong-xps,2026-12-12T16:50:22.710215+00:00,2026-12-12T16:50:25.966908+00:00,agent/sensor-input,abf458428734acc007b54def85f66ef395b2ed31,,FAIL,1,local,261371,sensor_input/run_20261212T165022681558Z_jeong-xps_sensor_input_96d263e4
++run_20261212T165053370535Z_jeong-xps_sensor_input_73527c83,sensor_input,jeong-xps,2026-12-12T16:50:53.416526+00:00,2026-12-12T16:50:53.853222+00:00,agent/sensor-input,abf458428734acc007b54def85f66ef395b2ed31,,PASS,0,local,208816,sensor_input/run_20261212T165053370535Z_jeong-xps_sensor_input_73527c83
++run_20261212T165057318651Z_jeong-xps_sensor_input_eec2206c,sensor_input,jeong-xps,2026-12-12T16:50:57.362416+00:00,2026-12-12T16:51:04.409835+00:00,agent/sensor-input,abf458428734acc007b54def85f66ef395b2ed31,,FAIL,1,local,343096,sensor_input/run_20261212T165057318651Z_jeong-xps_sensor_input_eec2206c
++run_20261212T165324933603Z_jeong-xps_sensor_input_7ec88ef4,sensor_input,jeong-xps,2026-12-12T16:53:24.973369+00:00,2026-12-12T16:53:27.622922+00:00,agent/sensor-input,abf458428734acc007b54def85f66ef395b2ed31,,FAIL,1,local,348490,sensor_input/run_20261212T165324933603Z_jeong-xps_sensor_input_7ec88ef4
++run_20261212T165404098589Z_jeong-xps_sensor_input_36b6800e,sensor_input,jeong-xps,2026-12-12T16:54:04.157193+00:00,2026-12-12T16:54:14.182881+00:00,agent/sensor-input,abf458428734acc007b54def85f66ef395b2ed31,,FAIL,1,local,375284,sensor_input/run_20261212T165404098589Z_jeong-xps_sensor_input_36b6800e
++run_20261212T165448711375Z_jeong-xps_sensor_input_addc3560,sensor_input,jeong-xps,2026-12-12T16:54:48.759510+00:00,2026-12-12T16:54:57.031911+00:00,agent/sensor-input,abf458428734acc007b54def85f66ef395b2ed31,,PASS,0,local,282504,sensor_input/run_20261212T165448711375Z_jeong-xps_sensor_input_addc3560
++run_20261212T165451894887Z_jeong-xps_sensor_input_09ec8bb7,sensor_input,jeong-xps,2026-12-12T16:54:51.954316+00:00,2026-12-12T16:55:02.856754+00:00,agent/sensor-input,abf458428734acc007b54def85f66ef395b2ed31,,FAIL,1,local,399762,sensor_input/run_20261212T165451894887Z_jeong-xps_sensor_input_09ec8bb7
++run_20261212T165632445552Z_jeong-xps_sensor_input_06eeb650,sensor_input,jeong-xps,2026-12-12T16:56:32.493110+00:00,2026-12-12T16:56:52.794853+00:00,agent/sensor-input,abf458428734acc007b54def85f66ef395b2ed31,,FAIL,1,local,430845,sensor_input/run_20261212T165632445552Z_jeong-xps_sensor_input_06eeb650
++run_20261212T165807547512Z_jeong-xps_sensor_input_7da3bf87,sensor_input,jeong-xps,2026-12-12T16:58:07.599282+00:00,2026-12-12T16:58:24.316305+00:00,agent/sensor-input,82c539be6a5cc6474b03190e0eb55ce7fa2281d7,,PASS,0,local,523132,sensor_input/run_20261212T165807547512Z_jeong-xps_sensor_input_7da3bf87
++run_20261212T170034364812Z_jeong-xps_sensor_input_36ae4354,sensor_input,jeong-xps,2026-12-12T17:00:34.408182+00:00,2026-12-12T17:00:54.222760+00:00,agent/sensor-input,82c539be6a5cc6474b03190e0eb55ce7fa2281d7,,PASS,0,local,436696,sensor_input/run_20261212T170034364812Z_jeong-xps_sensor_input_36ae4354
++run_20261212T142559424139Z_jeong-xps_sensor_odom_1e3f5e37,sensor_odom,jeong-xps,2026-12-12T14:25:59.449799+00:00,2026-12-12T14:26:01.207891+00:00,feat-sensor-odom,dd374b1f97e55c799800addddf0564257aa23301,#30,PASS,0,local,240284,sensor_odom/run_20261212T142559424139Z_jeong-xps_sensor_odom_1e3f5e37
++run_20261212T142653578020Z_jeong-xps_sensor_odom_1cf89851,sensor_odom,jeong-xps,2026-12-12T14:26:53.603281+00:00,2026-12-12T14:26:55.159325+00:00,feat-sensor-odom,dd374b1f97e55c799800addddf0564257aa23301,#30,PASS,0,local,245646,sensor_odom/run_20261212T142653578020Z_jeong-xps_sensor_odom_1cf89851
++run_20261212T171132130513Z_jeong-xps_sensor_recovery_b08423f6,sensor_recovery,jeong-xps,2026-12-12T17:11:32.170767+00:00,2026-12-12T17:11:49.787781+00:00,agent/sensor-input,6b735be07411d5cf9190e8ee4345d52d20dc69a5,,PASS,0,local,484814,sensor_recovery/run_20261212T171132130513Z_jeong-xps_sensor_recovery_b08423f6
+diff --git a/isaacpjt/repair_shop/sensor_input.py b/isaacpjt/repair_shop/sensor_input.py
+index 6e7b746..a3ecf2c 100644
+--- a/isaacpjt/repair_shop/sensor_input.py
++++ b/isaacpjt/repair_shop/sensor_input.py
+@@ -6,6 +6,8 @@ from sensor_msgs.msg import Imu, JointState
+ 
+ 
+ def _stamp(seconds):
++    if not math.isfinite(seconds) or not 0 < seconds < 2**31:
++        raise ValueError("sensor timestamp outside ROS Time range")
+     nanos = round(seconds * 1_000_000_000)
+     sec, nanosec = divmod(nanos, 1_000_000_000)
+     if nanos <= 0 or sec >= 2**31:
+diff --git a/isaacpjt/repair_shop/tools/check_sensor_ekf.py b/isaacpjt/repair_shop/tools/check_sensor_ekf.py
+index 8f785d4..0638328 100644
+--- a/isaacpjt/repair_shop/tools/check_sensor_ekf.py
++++ b/isaacpjt/repair_shop/tools/check_sensor_ekf.py
+@@ -18,6 +18,7 @@ from rcl_interfaces.srv import GetParameters
+ from rosgraph_msgs.msg import Clock
+ from sensor_msgs.msg import Imu, JointState
+ from tf2_msgs.msg import TFMessage
++from std_srvs.srv import Empty
+ 
+ 
+ def main():
+@@ -77,11 +78,11 @@ def main():
+ 
+         wait_for_ekf(10)
+ 
+-        def feed(epoch):
+-            for step in range(1, 81):
++        def feed(epoch, rates=(1., 3., 1., 3.), count=80):
++            for step in range(1, count + 1):
+                 stamp = Time(sec=epoch + step // 30, nanosec=(step % 30) * 1_000_000_000 // 30)
+                 clock.publish(Clock(clock=stamp))
+-                joint = JointState(name=names, velocity=[1., 3., 1., 3.])
++                joint = JointState(name=names, velocity=rates)
+                 joint.header.stamp = stamp
+                 wheels.publish(joint)
+                 gyro = Imu()
+@@ -104,12 +105,27 @@ def main():
+         assert abs(samples[-1].twist.twist.angular.z - 0.2) < 0.04
+         assert any(t.header.frame_id == "odom" and t.child_frame_id == "base_link"
+                    for message in transforms for t in message.transforms)
+-        processes[1].terminate()
+-        processes[1].wait(timeout=5)
+-        feed(1)
+-        assert wheel_samples[-1].header.stamp.sec < 4
+-        processes[1] = subprocess.Popen(ekf_command)
+-        wait_for_ekf(4)
++        if "--reset-service" in sys.argv:
++            feed(1, count=40)
++            assert wheel_samples[-1].header.stamp.sec < 4
++            print(f"automatic rewind EKF stamp={samples[-1].header.stamp.sec}", flush=True)
++            reset_services = [name for name, types in node.get_service_names_and_types()
++                              if name.startswith(namespace + "/") and name.endswith("/reset")
++                              and "std_srvs/srv/Empty" in types]
++            assert len(reset_services) == 1, node.get_service_names_and_types()
++            reset = node.create_client(Empty, reset_services[0])
++            assert reset.wait_for_service(timeout_sec=3.)
++            response = reset.call_async(Empty.Request())
++            rclpy.spin_until_future_complete(node, response, timeout_sec=3.)
++            assert response.done() and response.result() is not None
++            print(f"called {reset_services[0]}", flush=True)
++        else:
++            processes[1].terminate()
++            processes[1].wait(timeout=5)
++            feed(1)
++            assert wheel_samples[-1].header.stamp.sec < 4
++            processes[1] = subprocess.Popen(ekf_command)
++            wait_for_ekf(4)
+         feed(4)
+         assert 4 <= samples[-1].header.stamp.sec < 7
+         assert abs(samples[-1].twist.twist.linear.x - 0.2) < 0.03
+diff --git a/isaacpjt/repair_shop/tools/inspect_navigation_usd.py b/isaacpjt/repair_shop/tools/inspect_navigation_usd.py
+index a338878..ec17e0e 100644
+--- a/isaacpjt/repair_shop/tools/inspect_navigation_usd.py
++++ b/isaacpjt/repair_shop/tools/inspect_navigation_usd.py
+@@ -1,22 +1,35 @@
+ """Inspect the authored navigation USD without starting Isaac Sim."""
++import argparse
+ import json
+ import math
+ from pathlib import Path
+-import sys
+ 
+ from pxr import Gf, Usd, UsdGeom, UsdPhysics
+ 
+ 
+-def main(path):
+-    stage = Usd.Stage.Open(str(path))
++def inspect(stage, graph_path, runtime=False, config=None):
++    import numpy as np
++
++    if not stage:
++        raise ValueError("USD stage is unavailable")
++    if runtime:
++        import omni.graph.core as og
++        from isaacsim.core.experimental.prims import Articulation
++
++    if config:
++        from repair_navigation.wheel_kinematics import MecanumKinematics, validate_wheel_names
++
+     cache = UsdGeom.XformCache()
+-    graph = stage.GetPrimAtPath("/World/Robot1ROS2")
++    graph = stage.GetPrimAtPath(graph_path)
+     actuation = graph.GetChild("Actuation")
+     root_path, = actuation.GetRelationship("inputs:targetPrim").GetTargets()
+     root = stage.GetPrimAtPath(root_path)
+     meters = UsdGeom.GetStageMetersPerUnit(stage)
++    if not root.HasAPI(UsdPhysics.ArticulationRootAPI):
++        raise ValueError(f"{root_path} is not an Articulation Root")
++    actuator_names = list(actuation.GetAttribute("inputs:jointNames").Get())
+     wheels = []
+-    for index, name in enumerate(actuation.GetAttribute("inputs:jointNames").Get()):
++    for index, name in enumerate(actuator_names):
+         robot = root.GetParent()
+         joint = UsdPhysics.RevoluteJoint(robot.GetChild("joints").GetChild(name))
+         body_path, = joint.GetBody1Rel().GetTargets()
+@@ -33,17 +46,82 @@ def main(path):
+         node = graph.GetChild(f"Wheel{index}")
+         coefficients = node.GetAttribute("inputs:b")
+         row = coefficients.Get()
+-        wheels.append(dict(name=name, center_m=[meters * v for v in relative],
+-                           axis=str(joint.GetAxisAttr().Get()),
++        runtime_row = None
++        if runtime:
++            runtime_attr = og.Controller.attribute(f"{node.GetPath()}.inputs:b")
++            runtime_row = runtime_attr.get()
++        axis = joint.GetAxisAttr().Get()
++        wheel_array = graph.GetChild("WheelSpeeds")
++        row_links = (
++            wheel_array.GetAttribute(f"inputs:input{index}").GetConnections()
++            == [node.GetPath().AppendProperty("outputs:product")]
++            and actuation.GetAttribute("inputs:velocityCommand").GetConnections()
++            == [wheel_array.GetPath().AppendProperty("outputs:array")]
++            and node.GetAttribute("inputs:a").GetConnections()
++            == [graph.GetChild("Velocity").GetPath().AppendProperty("outputs:tuple")]
++        )
++        wheels.append(dict(name=name, joint=str(joint.GetPath()), row_links_verified=row_links,
++                           runtime_drive_row=None if runtime_row is None else list(map(float, runtime_row)), center_m=[meters * v for v in relative],
++                           axis=str(axis),
+                            local_rotation=str(joint.GetLocalRot0Attr().Get()),
+                            roller_axis=str(pivot.GetLocalRot0Attr().Get().Transform(Gf.Vec3f(1., 0., 0.))),
+                            roller_00_radial_extent_m=meters * max(
+                                math.hypot(v[0], v[2]) for v in vertices),
+                            drive_row=list(row) if row is not None else None,
+                            drive_row_connections=list(map(str, coefficients.GetConnections()))))
+-    print(json.dumps(dict(meters_per_unit=meters, up_axis=str(UsdGeom.GetStageUpAxis(stage)),
+-                          articulation_root=str(root_path), wheels=wheels), indent=2))
++    rows = [wheel["runtime_drive_row" if runtime else "drive_row"] for wheel in wheels]
++    result = dict(meters_per_unit=meters, up_axis=str(UsdGeom.GetStageUpAxis(stage)),
++                  articulation_root=str(root_path), wheel_order=actuator_names, wheels=wheels,
++                  root_sublayers=list(stage.GetRootLayer().subLayerPaths),
++                  used_layers=[layer.identifier for layer in stage.GetUsedLayers() if not layer.anonymous],
++                  effective_rolling_radius_m=None, configuration_candidate=None)
++    topology = all(wheel["row_links_verified"] for wheel in wheels)
++    velocity = graph.GetChild("Velocity")
++    topology &= all(
++        velocity.GetAttribute(f"inputs:{component}").GetConnections()
++        == [graph.GetChild(source).GetPath().AppendProperty(f"outputs:{output}")]
++        for component, source, output in (("x", "Linear", "x"), ("y", "Linear", "y"),
++                                           ("z", "Angular", "z"))
++    )
++    if len(rows) == 4 and all(row is not None for row in rows):
++        matrix = np.asarray(rows, dtype=float)
++        if matrix.shape == (4, 3) and np.isfinite(matrix).all():
++            result["drive_rank"] = int(np.linalg.matrix_rank(matrix))
++            if topology and result["drive_rank"] == 3 and math.isclose(meters, 1.0):
++                result["configuration_candidate"] = {
++                    "/**": {"ros__parameters": {"wheel_names": actuator_names,
++                                                "wheel_rate_matrix": matrix.ravel().tolist()}}}
++    if runtime:
++        articulation = Articulation(str(root_path))
++        dofs = list(articulation.dof_names)
++        if any(dofs.count(name) != 1 for name in actuator_names):
++            raise ValueError("drive graph names do not identify distinct Articulation DOFs")
++        indices = [dofs.index(name) for name in actuator_names]
++        result["runtime_position_rad"] = articulation.get_dof_positions(dof_indices=indices).numpy()[0].tolist()
++        result["runtime_velocity_rad_s"] = articulation.get_dof_velocities(dof_indices=indices).numpy()[0].tolist()
++    if config:
++        import yaml
++
++        params = yaml.safe_load(Path(config).read_text())["/**"]["ros__parameters"]
++        names = validate_wheel_names(params["wheel_names"])
++        kinematics = MecanumKinematics(params["wheel_rate_matrix"])
++        if set(names) != set(actuator_names):
++            raise ValueError("configured wheel joint set differs from the drive graph")
++        ordered = kinematics.matrix[[names.index(name) for name in actuator_names]]
++        result["config_matches_drive"] = (bool(np.allclose(ordered, matrix))
++                                           if result["configuration_candidate"] else None)
++    return result
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("usd", type=Path)
++    parser.add_argument("--graph", default="/World/Robot1ROS2")
++    parser.add_argument("--config", type=Path)
++    args = parser.parse_args()
++    print(json.dumps(inspect(Usd.Stage.Open(str(args.usd)), args.graph, config=args.config),
++                     indent=2, allow_nan=False))
+ 
+ 
+ if __name__ == "__main__":
+-    main(Path(sys.argv[1]))
++    main()
+diff --git a/repair_navigation/params/wheel_kinematics.yaml b/repair_navigation/params/wheel_kinematics.yaml
+index 3e8711e..d8ea680 100644
+--- a/repair_navigation/params/wheel_kinematics.yaml
++++ b/repair_navigation/params/wheel_kinematics.yaml
+@@ -6,7 +6,7 @@
+   ros__parameters:
+     wheel_names: []
+     wheel_rate_matrix: []
+-    max_dt: 0.5               # Reject longer encoder intervals; tune after measurement.
++    max_dt: 0.35              # Align with default bringup sensor_freshness_sec.
+     odom_frame_id: odom
+     base_frame_id: base_link
+     # Initial, uncalibrated covariance placeholders. Tune with real data before use.
+diff --git a/repair_navigation/repair_navigation/tools/odom_compare.py b/repair_navigation/repair_navigation/tools/odom_compare.py
+index 0411058..9d5fb2e 100644
+--- a/repair_navigation/repair_navigation/tools/odom_compare.py
++++ b/repair_navigation/repair_navigation/tools/odom_compare.py
+@@ -88,6 +88,8 @@ def compare_series(raw_series):
+     output = []
+     max_position = {name: 0.0 for name in SERIES}
+     max_yaw = {name: 0.0 for name in SERIES}
++    squared_position = dict.fromkeys(SERIES, 0.0)
++    squared_yaw = dict.fromkeys(SERIES, 0.0)
+     for stamp in timeline:
+         reference = interpolate_pose(series['ground_truth'], stamp)
+         poses = {'ground_truth': reference}
+@@ -107,6 +109,8 @@ def compare_series(raw_series):
+                 reference_turn = wrap_angle(reference[2] - old_reference[2])
+                 cumulative_yaw[name] += abs(wrap_angle(source_turn - reference_turn))
+             previous[name] = (pose, reference)
++            squared_position[name] += pos_error ** 2
++            squared_yaw[name] += yaw_error ** 2
+             max_position[name] = max(max_position[name], pos_error)
+             max_yaw[name] = max(max_yaw[name], abs(yaw_error))
+             output.append({
+@@ -120,6 +124,12 @@ def compare_series(raw_series):
+         'interpolation': 'linear x/y; shortest-arc yaw; no extrapolation',
+         'alignment': 'rigid x/y/yaw transform at first common timestamp',
+         'samples': len(timeline), 'start_s': start, 'end_s': end,
++        'position_rmse_m': {name: math.sqrt(value / len(timeline))
++                            for name, value in squared_position.items()},
++        'yaw_rmse_rad': {name: math.sqrt(value / len(timeline))
++                         for name, value in squared_yaw.items()},
++        'source_timing': {name: timing_stats(raw_series.get(name, []), data)
++                          for name, data in series.items()},
+         'max_position_error_m': max_position, 'max_abs_yaw_error_rad': max_yaw,
+         'final_cumulative_path_drift_m': cumulative_distance,
+         'final_cumulative_yaw_drift_rad': cumulative_yaw,
+@@ -127,6 +137,19 @@ def compare_series(raw_series):
+     return output, summary
+ 
+ 
++def timing_stats(raw, samples):
++    from statistics import median
++
++    intervals = [b[0] - a[0] for a, b in zip(samples, samples[1:])]
++    return {
++        'received': len(raw),
++        'unique_valid': len(samples),
++        'duplicate_or_invalid': len(raw) - len(samples),
++        'median_period_s': median(intervals) if intervals else None,
++        'max_gap_s': max(intervals, default=None),
++    }
++
++
+ def read_csv(path):
+     series = {name: [] for name in SERIES}
+     with Path(path).open(newline='', encoding='utf-8') as stream:
+@@ -183,21 +206,32 @@ def plot_comparison(rows, path):
+     plt.close(fig)
+ 
+ 
+-def collect_ros(namespace, duration, output, plot):
++def collect_ros(namespace, duration, output, plot, ground_truth_topic="odom"):
+     import rclpy
+     from geometry_msgs.msg import PoseWithCovarianceStamped
+     from nav_msgs.msg import Odometry
+     from rclpy.clock import Clock, ClockType
+     from rclpy.node import Node
++    from rclpy.parameter import Parameter
+ 
+     class Collector(Node):
+         def __init__(self):
+-            super().__init__('odom_compare')
++            super().__init__('odom_compare', parameter_overrides=[
++                Parameter('use_sim_time', value=True)])
++            self.frames = {name: set() for name in SERIES}
++            self.age = {name: [] for name in SERIES}
++            self.clock_rewound = False
++            from rclpy.clock import JumpThreshold
++            from rclpy.duration import Duration
++            self.jump = self.get_clock().create_jump_callback(
++                JumpThreshold(None, Duration(nanoseconds=-1), False),
++                post_callback=self.on_rewind)
++
+             self.data = {name: [] for name in SERIES}
+             prefix = '/' + namespace.strip('/') + '/'
+-            for name, topic in (('ground_truth', 'odom'), ('wheel_odom', 'wheel/odom'),
++            for name, topic in (('ground_truth', ground_truth_topic), ('wheel_odom', 'wheel/odom'),
+                                 ('filtered', 'odometry/filtered')):
+-                self.create_subscription(Odometry, prefix + topic,
++                self.create_subscription(Odometry, topic if topic.startswith("/") else prefix + topic,
+                                          lambda msg, key=name: self.add_odom(key, msg), 50)
+             self.create_subscription(PoseWithCovarianceStamped, prefix + 'amcl_pose',
+                                      lambda msg: self.add_pose('amcl_pose', msg), 50)
+@@ -209,21 +243,40 @@ def collect_ros(namespace, duration, output, plot):
+         def stamp(msg):
+             return msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+ 
++        def on_rewind(self, _jump):
++            self.clock_rewound = True
++
+         def add_odom(self, name, msg):
+-            p, q = msg.pose.pose.position, msg.pose.pose.orientation
+-            yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y*q.y + q.z*q.z))
+-            self.data[name].append((self.stamp(msg), p.x, p.y, yaw))
++            self.add_pose(name, msg)
+ 
+         def add_pose(self, name, msg):
+             p, q = msg.pose.pose.position, msg.pose.pose.orientation
++            stamp = self.stamp(msg)
++            now = self.get_clock().now().nanoseconds * 1e-9
++            if stamp <= 0:
++                return
++            if now > 0:
++                self.age[name].append(now - stamp)
++            self.frames[name].add(msg.header.frame_id)
+             yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y*q.y + q.z*q.z))
+-            self.data[name].append((self.stamp(msg), p.x, p.y, yaw))
++            self.data[name].append((stamp, p.x, p.y, yaw))
+ 
+         def check_done(self):
+             if time.monotonic() - self.started < duration:
+                 return
+             try:
++                if self.clock_rewound:
++                    raise ValueError('simulation clock rewound; collect one epoch per run')
++                if any(len(frames) > 1 or '' in frames for frames in self.frames.values()):
++                    raise ValueError('an input changed frames or omitted its frame_id')
+                 rows, summary = compare_series(self.data)
++                summary['source_frames'] = {name: sorted(frames)
++                                            for name, frames in self.frames.items()}
++                summary['receipt_age_sim_s'] = {
++                    name: {'samples': len(ages), 'min': min(ages, default=None),
++                           'max': max(ages, default=None)}
++                    for name, ages in self.age.items()
++                }
+                 write_outputs(rows, summary, output, plot)
+                 self.get_logger().info(f'Wrote {len(rows)} comparison rows to {output}')
+             except ValueError as exc:
+@@ -246,6 +299,7 @@ def collect_ros(namespace, duration, output, plot):
+ def main():
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument('--namespace', default='robot1')
++    parser.add_argument('--ground-truth-topic', default='odom', help='relative to namespace or absolute')
+     parser.add_argument('--duration', type=float, default=60.0, help='wall-time collection duration, seconds')
+     parser.add_argument('--output', default='odom_compare.csv')
+     parser.add_argument('--plot', default='odom_compare.png')
+@@ -257,7 +311,7 @@ def main():
+         rows, summary = compare_series(read_csv(args.input_csv))
+         write_outputs(rows, summary, args.output, args.plot)
+         return 0
+-    return collect_ros(args.namespace, args.duration, args.output, args.plot)
++    return collect_ros(args.namespace, args.duration, args.output, args.plot, args.ground_truth_topic)
+ 
+ 
+ if __name__ == '__main__':
+diff --git a/repair_navigation/repair_navigation/wheel_odometry.py b/repair_navigation/repair_navigation/wheel_odometry.py
+index c87ce76..7bb9308 100644
+--- a/repair_navigation/repair_navigation/wheel_odometry.py
++++ b/repair_navigation/repair_navigation/wheel_odometry.py
+@@ -55,6 +55,7 @@ class WheelOdometry(Node):
+     def reset_odometry(self, _jump=None):
+         self.last_stamp = None
+         self.last_positions = None
++        self.baseline_valid = False
+         self.x = self.y = self.yaw = 0.0
+ 
+     @staticmethod
+@@ -63,45 +64,45 @@ class WheelOdometry(Node):
+ 
+     def on_joint_state(self, msg):
+         stamp = self.stamp_seconds(msg.header.stamp)
+-        if not math.isfinite(stamp) or stamp <= 0:
+-            self.get_logger().warning('Ignoring wheel_states with invalid/zero timestamp')
++        if stamp <= 0 or not 0 <= msg.header.stamp.nanosec < 1_000_000_000:
++            self.baseline_valid = False
+             return
++        if self.get_parameter('use_sim_time').value:
++            now = self.get_clock().now().nanoseconds * 1e-9
++            if now <= 0 or abs(now - stamp) > self.max_dt:
++                return  # stale or implausibly far ahead of /clock
++        interval_status, dt = classify_interval(self.last_stamp, stamp, self.max_dt)
++        if interval_status == 'backward':
++            return  # measured timestamp alone cannot reset the ROS clock epoch
++        if interval_status == 'excessive' or not self.baseline_valid:
++            dt = None
++
+         try:
+-            if msg.position and len(msg.position) != len(msg.name):
+-                raise ValueError('JointState position length does not match names')
+-            if msg.velocity and len(msg.velocity) != len(msg.name):
+-                raise ValueError('JointState velocity length does not match names')
+             positions = (reorder_joint_values(msg.name, msg.position, self.wheel_names)
+                          if msg.position else None)
+-            interval_status, dt = classify_interval(self.last_stamp, stamp, self.max_dt)
+-            if interval_status == 'backward':
+-                self.get_logger().warning('Ignoring wheel_states with backward timestamp')
+-                return
+-            if interval_status == 'excessive':
+-                self.last_stamp, self.last_positions = stamp, positions
+-                self.get_logger().warning('Skipping wheel_states with excessive dt; reset encoder baseline')
+-                return
+             if msg.velocity:
+                 rates = reorder_joint_values(msg.name, msg.velocity, self.wheel_names)
+-            elif positions is not None and self.last_positions is not None:
+-                if dt is None or dt <= 0:
+-                    self.get_logger().warning('Need a positive timestamp interval to derive wheel rates')
++            elif positions is not None:
++                if dt is None or self.last_positions is None:
++                    self.last_stamp, self.last_positions = stamp, positions
++                    self.baseline_valid = True
+                     return
+                 rates = (positions - self.last_positions) / dt
+-            elif positions is not None and interval_status == 'first':
+-                self.last_stamp, self.last_positions = stamp, positions
+-                return  # establish a position encoder baseline
+             else:
+-                raise ValueError('need four wheel velocities or positions at two valid timestamps')
++                raise ValueError('need four wheel velocities or positions')
++            vx, vy, wz = self.kinematics.forward(rates)
++            if dt is not None:
++                self.x, self.y, self.yaw = integrate_body_twist(
++                    self.x, self.y, self.yaw, vx, vy, wz, dt)
+         except ValueError as exc:
+-            self.get_logger().warning(f'Ignoring incomplete wheel_states: {exc}')
++            self.baseline_valid = False
++            self.last_positions = None
++            self.get_logger().warning(f'Ignoring invalid wheel_states: {exc}',
++                                      throttle_duration_sec=2.0)
+             return
+ 
+-        vx, vy, wz = self.kinematics.forward(rates)
+-        if dt is not None:
+-            self.x, self.y, self.yaw = integrate_body_twist(self.x, self.y, self.yaw, vx, vy, wz, dt)
+-        self.last_stamp = stamp
+-        self.last_positions = positions
++        self.last_stamp, self.last_positions = stamp, positions
++        self.baseline_valid = True
+         self.publish(msg, vx, vy, wz)
+ 
+     def publish(self, joint_state, vx, vy, wz):

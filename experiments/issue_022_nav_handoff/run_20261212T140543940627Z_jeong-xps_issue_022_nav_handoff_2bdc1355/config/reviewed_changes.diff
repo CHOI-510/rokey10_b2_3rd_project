@@ -1,0 +1,14 @@
+--- base/repair_bringup/launch/pc_a_integration.launch.py
++++ run/repair_bringup/launch/pc_a_integration.launch.py
+@@ -15,8 +15,9 @@
+             PythonLaunchDescriptionSource(str(pc_a)),
+             launch_arguments={
+                 'robots': 'robot1,robot2',
+-                'encounter_yield': 'true',
+-                'encounter_safety_verified': 'true',
++                # PR #30 local yield is two-robot only and has not passed GPU safety validation.
++                'encounter_yield': 'false',
++                'encounter_safety_verified': 'false',
+             }.items(),
+         ),
+     ])

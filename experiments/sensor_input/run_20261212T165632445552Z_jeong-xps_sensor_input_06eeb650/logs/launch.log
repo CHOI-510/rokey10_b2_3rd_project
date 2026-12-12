@@ -1,0 +1,4 @@
+1797094593.7601869 [INFO] [launch]: All log files can be found below /home/eunjeong/rokey_nav_parallel/ws_sensor/ros_logs/2026-12-13-01-56-33-714236-jeong-xps-89291
+1797094593.7603405 [INFO] [launch]: Default logging verbosity is set to INFO
+1797094593.7625921 [INFO] [python3-1]: process started with pid [89310]
+1797094608.2927799 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)

@@ -1,0 +1,5 @@
+....................................................                     [100%]
+52 passed in 2.40s
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ImportError: cannot import name 'RCLError' from 'rclpy.exceptions' (/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/exceptions.py)

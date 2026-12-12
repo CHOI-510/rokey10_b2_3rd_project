@@ -1,0 +1,23 @@
+diff --git a/repair_navigation/repair_navigation/wheel_odometry.py b/repair_navigation/repair_navigation/wheel_odometry.py
+index 28c7f4c..7a2d3d1 100644
+--- a/repair_navigation/repair_navigation/wheel_odometry.py
++++ b/repair_navigation/repair_navigation/wheel_odometry.py
+@@ -6,6 +6,7 @@ import rclpy
+ from rclpy.clock import JumpThreshold
+ from rclpy.duration import Duration
+ from rclpy.node import Node
++from rclpy.parameter import Parameter
+ from sensor_msgs.msg import JointState
+ 
+ from .wheel_kinematics import (
+@@ -17,8 +18,8 @@ from .wheel_kinematics import (
+ class WheelOdometry(Node):
+     def __init__(self):
+         super().__init__('wheel_odometry')
+-        names = self.declare_parameter('wheel_names', []).value
+-        matrix = self.declare_parameter('wheel_rate_matrix', []).value
++        names = self.declare_parameter('wheel_names', Parameter.Type.STRING_ARRAY).value
++        matrix = self.declare_parameter('wheel_rate_matrix', Parameter.Type.DOUBLE_ARRAY).value
+         self.max_dt = float(self.declare_parameter('max_dt', 0.5).value)
+         self.odom_frame = self.declare_parameter('odom_frame_id', 'odom').value
+         self.base_frame = self.declare_parameter('base_frame_id', 'base_link').value
