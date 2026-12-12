@@ -1,0 +1,13 @@
+# 로봇 = 주행 + 팔 세트 · namespace = 키 이름 (/robot1/...)
+# 로봇을 늘릴 땐 여기 한 줄 + locations.yaml 충전소 한 줄만 추가
+robots:
+  robot1: {label: A, home: charge_A, battery: 95.0}   # battery: 시작 배터리 (가짜 모델)
+  robot2: {label: B, home: charge_B, battery: 85.0}
+  robot3: {label: C, home: charge_C, battery: 70.0}
+  robot4: {label: D, home: charge_D, battery: 60.0}   # 기준 미달 → 자동 배정 제외 확인용
+
+battery:                 # Isaac 에 배터리가 없어서 관제가 흉내 냄 (%/s)
+  assign_min: 40.0       # 이 값 이상인 대기 로봇만 자동 배정 · 높은 순 · 밑으로 떨어지면 알림 1번
+  drain_moving: 0.05     # 계속 달리면 100 → 0 약 33 분 (한 사이클 4 ~ 5 분 ≈ 10 % 안팎)
+  drain_working: 0.01    # 인식 · 집기 · 놓기 · 작업장 대기
+  charge_rate: 0.10      # 충전소 대기 · 35 → 100 약 11 분 (robot4 는 시작 35 % → 약 50 초 뒤 배정 가능)

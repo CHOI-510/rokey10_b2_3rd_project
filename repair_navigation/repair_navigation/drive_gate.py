@@ -11,11 +11,14 @@ from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
 from sensor_msgs.msg import Imu, JointState
 from std_msgs.msg import String
+from std_srvs.srv import Empty
 from tf2_ros import TransformException
 
 
 # Initial wall-time limit for loss of the Collision Monitor output stream.
 MONITORED_COMMAND_TIMEOUT_SEC = 0.35
+# Wait between EKF reset retries after a failed or timed-out request.
+EKF_RESET_RETRY_SEC = 1.0
 
 
 def vector(value):
@@ -43,12 +46,25 @@ class DriveGate:
             raise ValueError('sensor_freshness_sec must be finite and positive')
         self.require_mode = node.declare_parameter('require_sim_mode', True).value or sensor
         self.wheels = tuple(node.declare_parameter('sensor_wheel_names', ['']).value)
-        self.lock = threading.Lock()
+        self.reset_timeout = node.declare_parameter('ekf_reset_timeout_sec', 3.0).value
+        if not math.isfinite(self.reset_timeout) or self.reset_timeout <= 0:
+            raise ValueError('ekf_reset_timeout_sec must be finite and positive')
+        # Reentrant: a future that completes early runs its callback in the caller.
+        self.lock = threading.RLock()
         self.samples = {}
         self.stamps = {}
         self.mode = None
         self.last_clock = None
         self.clock_advanced = 0.0
+        # EKF recovery after a simulation clock reversal (sensor mode only).
+        self.reset_client = node.create_client(Empty, 'reset') if sensor else None
+        self.reset_needed = False
+        self.reset_since = 0.0
+        self.reset_future = None
+        self.reset_sent = 0.0
+        self.reset_retry = 0.0
+        self.reset_failure = None
+        self.odom_not_before = 0
         self.active = False
         self.fault = None
         self.last_reason = None
@@ -106,6 +122,8 @@ class DriveGate:
             previous = self.samples.get(source)
             if previous is not None and wall - previous[1] > self.timeout:
                 self._trip(f'{source} reception gap')
+            if source == 'odometry/filtered' and 0 < stamp < self.odom_not_before:
+                return  # output produced before the EKF reset completed
             if not valid or not self._fresh(stamp, now) or stamp <= self.stamps.get(source, 0):
                 self.samples.pop(source, None)
                 self._trip(f'invalid {source} data or timestamp')
@@ -120,10 +138,57 @@ class DriveGate:
             self.samples.clear()
             self.stamps.clear()
             self._trip('simulation clock reset')
+            if self.sensor:
+                self._require_ekf_reset(wall)
         if now != self.last_clock:
             self.clock_advanced = wall
         self.last_clock = now
         return now, wall
+
+    def _require_ekf_reset(self, wall):
+        self.reset_needed = True
+        self.reset_since = wall
+        self.reset_future = None
+        self.reset_retry = 0.0
+        self.reset_failure = None
+        self.odom_not_before = 0
+        self.node.get_logger().warning('Simulation clock reversed: requesting EKF reset')
+
+    def _ekf_reset_reason(self, wall):
+        """Drive stays blocked until the EKF acknowledges a reset."""
+        if not self.reset_needed:
+            return None
+        if self.reset_future is not None and wall - self.reset_sent > self.reset_timeout:
+            self.reset_failure = 'EKF reset timeout'
+            self.reset_future = None
+            self.reset_retry = wall + EKF_RESET_RETRY_SEC
+        if self.reset_future is None and wall >= self.reset_retry:
+            if self.reset_client.service_is_ready():
+                future = self.reset_client.call_async(Empty.Request())
+                self.reset_future, self.reset_sent = future, wall
+                future.add_done_callback(self._ekf_reset_done)
+            elif wall - self.reset_since > self.reset_timeout:
+                self.reset_failure = 'EKF reset service unavailable'
+                self.reset_retry = wall + EKF_RESET_RETRY_SEC
+        return self.reset_failure or 'waiting for EKF reset'
+
+    def _ekf_reset_done(self, future):
+        with self.lock:
+            if future is not self.reset_future:
+                return  # superseded by a newer clock reversal or a timeout
+            self.reset_future = None
+            try:
+                future.result()
+            except Exception as error:  # noqa: BLE001 - any failure keeps drive blocked
+                self.reset_failure = f'EKF reset failed: {error}'
+                self.reset_retry = time.monotonic() + EKF_RESET_RETRY_SEC
+                return
+            self.reset_needed = False
+            self.reset_failure = None
+            self.samples.clear()
+            self.stamps.clear()
+            self.odom_not_before = self.node.get_clock().now().nanoseconds
+            self.node.get_logger().info('EKF reset acknowledged; waiting for fresh sensor data')
 
     def _fresh(self, stamp, now):
         return stamp > 0 and -0.05 <= (now - stamp) / 1e9 <= self.timeout
@@ -143,6 +208,8 @@ class DriveGate:
             return None
         if now <= 0 or wall - self.clock_advanced > self.timeout:
             return 'simulation clock unavailable or stalled'
+        if reason := self._ekf_reset_reason(wall):
+            return reason
         for source in ('imu', 'wheel_states', 'odometry/filtered'):
             sample = self.samples.get(source)
             if sample is None or not self._fresh(sample[0], now) or wall - sample[1] > self.timeout:

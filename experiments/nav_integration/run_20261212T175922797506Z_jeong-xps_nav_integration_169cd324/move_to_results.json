@@ -1,0 +1,26 @@
+{
+  "robot1": {
+    "location": "stock_wait",
+    "x_m": -14.5,
+    "y_m": 5.8,
+    "yaw_rad": 3.141592653589793,
+    "sent_wall_s": 3.261865,
+    "status": 4,
+    "success": true,
+    "uuid_hex": "5779723843114dacb2b756e116290f0f",
+    "accepted_wall_s": 3.263192,
+    "result_wall_s": 20.194808
+  },
+  "robot2": {
+    "location": "tool_rack_wait",
+    "x_m": -0.3,
+    "y_m": -8.08,
+    "yaw_rad": -1.565814,
+    "sent_wall_s": 3.262106,
+    "status": 4,
+    "success": true,
+    "uuid_hex": "ee586928290640af8ea4346bf88c6856",
+    "accepted_wall_s": 3.263414,
+    "result_wall_s": 18.492988
+  }
+}

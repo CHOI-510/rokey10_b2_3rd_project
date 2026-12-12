@@ -189,3 +189,118 @@ def test_fresh_relay_does_not_forward_old_sensor_goal(rig):
     gate.publisher.reset_mock()
     gate.command(old_command)
     gate.publisher.publish.assert_not_called()
+
+
+class FakeResetClient:
+    def __init__(self, ready=True):
+        self.ready = ready
+        self.futures = []
+
+    def service_is_ready(self):
+        return self.ready
+
+    def call_async(self, _request):
+        future = Future()
+        self.futures.append(future)
+        return future
+
+
+class Future:
+    def __init__(self):
+        self.callbacks, self.error, self.done = [], None, False
+
+    def add_done_callback(self, callback):
+        self.callbacks.append(callback)
+
+    def result(self):
+        if self.error:
+            raise self.error
+        return object()
+
+    def finish(self, error=None):
+        self.error, self.done = error, True
+        for callback in self.callbacks:
+            callback(self)
+
+
+def reversed_clock(rig, ready=True):
+    gate, clock, feed, buffer = rig()
+    client = gate.reset_client = FakeResetClient(ready)
+    gate.receive_mode(String(data='sensor:startup'))
+    feed()
+    assert gate.begin()
+    clock.ns -= 1_000_000_000
+    gate.tick()
+    with pytest.raises(RuntimeError, match='clock reset'):
+        gate.require_healthy()       # the active goal is latched faulted
+    gate.end()                       # MoveTo aborts; new goals face the reset gate
+    return gate, clock, feed, client
+
+
+def advance(clock, seconds):
+    clock.wall += seconds
+    clock.ns += int(seconds * 1e9)
+
+
+def reason(gate):
+    gate.receive_mode(String(data='sensor:startup'))   # keep the Isaac heartbeat alive
+    with gate.lock:
+        return gate._check()
+
+
+def test_clock_reversal_requests_ekf_reset_and_blocks_until_ack(rig):
+    gate, clock, feed, client = reversed_clock(rig)
+    assert len(client.futures) == 1
+    feed()
+    assert reason(gate) == 'waiting for EKF reset'
+    assert not gate.begin()
+    client.futures[0].finish()
+    assert not gate.begin()          # fresh post-reset samples still required
+    feed()
+    assert gate.begin()
+
+
+def test_ekf_reset_failure_blocks_and_retries(rig):
+    gate, clock, feed, client = reversed_clock(rig)
+    client.futures[0].finish(RuntimeError('boom'))
+    feed()
+    assert 'EKF reset failed' in reason(gate)
+    assert len(client.futures) == 1  # retry waits for the back-off
+    advance(clock, 1.1)
+    feed()
+    assert 'EKF reset failed' in reason(gate)
+    assert len(client.futures) == 2
+    client.futures[1].finish()
+    feed()
+    assert reason(gate) is None
+
+
+def test_ekf_reset_timeout_and_missing_service_block_drive(rig):
+    gate, clock, feed, client = reversed_clock(rig)
+    advance(clock, 3.5)
+    feed()
+    assert reason(gate) == 'EKF reset timeout'
+    client.futures[0].finish()       # late ack of an abandoned request is ignored
+    assert reason(gate) == 'EKF reset timeout'
+    assert not gate.begin()
+
+    gate, clock, feed, client = reversed_clock(rig, ready=False)
+    advance(clock, 3.5)
+    feed()
+    assert reason(gate) == 'EKF reset service unavailable'
+    assert not client.futures
+    assert not gate.begin()
+
+
+def test_pre_reset_ekf_output_is_not_accepted_after_ack(rig):
+    gate, clock, feed, client = reversed_clock(rig)
+    client.futures[0].finish()
+    clock.ns += 100_000_000
+    gate.odom_not_before = clock.ns + 50_000_000
+    feed()
+    assert 'odometry/filtered' not in gate.samples
+
+
+def test_ground_truth_gate_never_calls_ekf_reset(rig):
+    gate, _, _, _ = rig(False)
+    assert gate.reset_client is None

@@ -1,0 +1,50 @@
+{
+  "robot1": {
+    "location": "stock_wait",
+    "x_m": -14.5,
+    "y_m": 5.8,
+    "yaw_rad": 3.141592653589793,
+    "sent_wall_s": 3.017303,
+    "status": 4,
+    "success": true,
+    "uuid_hex": "fe12d765725d43fcbef35c9109eedeb2",
+    "accepted_wall_s": 3.019835,
+    "result_wall_s": 19.945418
+  },
+  "robot2": {
+    "location": "tool_rack_wait",
+    "x_m": -0.3,
+    "y_m": -8.08,
+    "yaw_rad": -1.565814,
+    "sent_wall_s": 3.017727,
+    "status": 4,
+    "success": true,
+    "uuid_hex": "c662a32cbbcf4402a6e173059961e6a8",
+    "accepted_wall_s": 3.021257,
+    "result_wall_s": 18.243586
+  },
+  "robot3": {
+    "location": "waste_wait",
+    "x_m": 15.4,
+    "y_m": 7.944,
+    "yaw_rad": 0.0,
+    "sent_wall_s": 3.017942,
+    "status": 4,
+    "success": true,
+    "uuid_hex": "0cec32cc96554bdbb8a8b37ec224cf64",
+    "accepted_wall_s": 3.02177,
+    "result_wall_s": 47.898272
+  },
+  "robot4": {
+    "location": "lift_1_wait",
+    "x_m": 2.69373,
+    "y_m": 2.8,
+    "yaw_rad": -3.141593,
+    "sent_wall_s": 3.018149,
+    "status": 4,
+    "success": true,
+    "uuid_hex": "afdfac2f0516450a859bf263739d725d",
+    "accepted_wall_s": 3.022116,
+    "result_wall_s": 28.063088
+  }
+}

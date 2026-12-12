@@ -36,11 +36,13 @@ def main():
             rclpy.spin_once(probe, timeout_sec=0.01)
         return predicate()
 
-    def set_clock(seconds):
+    def set_clock(seconds, nanoseconds=0):
         message = Clock()
         message.clock.sec = seconds
+        message.clock.nanosec = nanoseconds
         clock_publisher.publish(message)
-        assert spin_until(lambda: wheel.get_clock().now().nanoseconds == seconds * 10**9)
+        assert spin_until(
+            lambda: wheel.get_clock().now().nanoseconds == seconds * 10**9 + nanoseconds)
 
     def send(seconds, nanoseconds, expect=True, twist=(1.0, 0.0, 0.0), bad_joint=False):
         message = JointState()
@@ -54,6 +56,10 @@ def main():
         if bad_joint:
             message.name[0] = 'unexpected_joint'
         initial_count = len(received)
+        # WheelOdometry rejects samples far from /clock; advance sim time with the data
+        # (never backward: stale-stamp cases keep the later clock).
+        if seconds * 10**9 + nanoseconds > wheel.get_clock().now().nanoseconds:
+            set_clock(seconds, nanoseconds)
         publisher.publish(message)
         observed = spin_until(lambda: len(received) > initial_count)
         assert observed == expect, f'wheel/odom at {seconds}.{nanoseconds:09d}: {observed}'
@@ -75,7 +81,8 @@ def main():
             send(1, 100_000_000)
             assert received[-1].header.stamp.sec == 1
         else:
-            send(102, 0, expect=False)
+            send(102, 0)   # gap sample: velocity published, pose not integrated across the gap
+            assert math.isclose(received[-1].pose.pose.position.x, 0.1, abs_tol=1e-9)
             send(102, 100_000_000)
             assert math.isclose(received[-1].pose.pose.position.x, 0.2, abs_tol=1e-9)
             print('Synthetic: gap skipped and sampling recovered without integrating the gap')
