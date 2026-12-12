@@ -1,0 +1,5 @@
+robot,final_vx_mps,final_wz_radps,input_samples,input_stamp_hz_sim
+robot1,0.2000,0.0250,100,30
+robot2,0.4000,0.0500,100,30
+robot3,0.6000,0.0750,100,30
+robot4,0.8000,0.1000,100,30
