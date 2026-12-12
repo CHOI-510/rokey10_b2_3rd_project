@@ -1,0 +1,8 @@
+{
+  "exit_code": 1,
+  "status": "FAIL",
+  "artifact_errors": [
+    "[Errno 17] File exists: '/home/eunjeong/3rd_project_ws/src/repair_project/experiments/sensor_odom/run_20261212T150630304188Z_jeong-xps_sensor_odom_8b867061/config/odom_compare.py'"
+  ],
+  "wall_elapsed_s": 21.512
+}
