@@ -1,0 +1,9 @@
+fault,cancel_policy,wall_s_fault_to_first_zero,nav2_terminal_status,move_to_status
+imu,delay,0.379032806999021,5,6
+wheel,delay,0.39707391200136044,5,6
+ekf,delay,0.3535481439976138,5,6
+clock,delay,0.35950135399980354,5,6
+heartbeat,delay,0.9965085779986111,5,6
+restart,delay,0.038339284001267515,5,6
+command,delay,0.3851007869998284,5,6
+imu,reject,0.3958227449984406,6,6

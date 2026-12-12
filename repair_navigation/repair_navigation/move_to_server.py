@@ -18,9 +18,11 @@ from tf2_ros import TransformException
 from .terminal_alignment import TerminalAlignment
 
 
-def wait_for_result(future, goal, timeout):
+def wait_for_result(future, goal, timeout, check=None):
     deadline = time.monotonic() + timeout
     while rclpy.ok() and not goal.is_cancel_requested and time.monotonic() < deadline:
+        if check is not None:
+            check()
         if future.done():
             try:
                 return future.result()
@@ -37,8 +39,15 @@ class MoveToServer(Node):
         self._alignment = TerminalAlignment(self)
         group = ReentrantCallbackGroup()
         self.nav = ActionClient(self, NavigateToPose, names.NAV2_ACTION, callback_group=group)
+        self._gate = None
+        sensor = self.declare_parameter('sensor_odom', False).value
+        if self.declare_parameter('drive_gate', False).value or sensor:
+            from .drive_gate import DriveGate
+            self._gate = DriveGate(self, self._alignment.buffer, sensor)
         self._encounter = None
         if self.declare_parameter('encounter_yield', False).value:
+            if sensor:
+                raise ValueError('Sensor drive does not support encounter_yield')
             from .encounter_move import EncounterMove
 
             self._encounter = EncounterMove(self, self.nav, group, wait_for_result)
@@ -51,7 +60,30 @@ class MoveToServer(Node):
     def _accept(self, goal):
         if not all(map(math.isfinite, (goal.x, goal.y, goal.yaw))):
             return GoalResponse.REJECT
-        return GoalResponse.ACCEPT if self._motion_slot.acquire(blocking=False) else GoalResponse.REJECT
+        if not self._motion_slot.acquire(blocking=False):
+            return GoalResponse.REJECT
+        if self._gate and not self._gate.begin():
+            self._motion_slot.release()
+            return GoalResponse.REJECT
+        return GoalResponse.ACCEPT
+
+    def _release_motion(self, _future=None):
+        if self._gate:
+            self._gate.end()
+        self._motion_slot.release()
+
+    def _nav_ended(self, future):
+        try:
+            if future.result().status in (GoalStatus.STATUS_SUCCEEDED, GoalStatus.STATUS_CANCELED,
+                                           GoalStatus.STATUS_ABORTED):
+                self._release_motion()
+                return
+        except Exception as error:
+            self.get_logger().warning(f"Unable to confirm Nav2 termination: {error}")
+        if self._gate:
+            self.get_logger().error("Drive held until restart: Nav2 termination unconfirmed")
+        else:
+            self._release_motion()
 
     def _cancel_approach(self, submission):
         try:
@@ -59,22 +91,28 @@ class MoveToServer(Node):
             if handle is not None and handle.accepted:
                 handle.cancel_goal_async()
                 # Keep exclusive ownership until the old Nav2 goal actually ends.
-                handle.get_result_async().add_done_callback(lambda _: self._motion_slot.release())
+                handle.get_result_async().add_done_callback(self._nav_ended)
                 return
         except Exception as error:
             self.get_logger().warning(f"Failed to cancel Nav2 goal: {error}")
-        self._motion_slot.release()
+            if self._gate:
+                self.get_logger().error("Drive held until restart: Nav2 cancellation unconfirmed")
+                return
+        self._release_motion()
 
     def _execute(self, goal_handle):
         target = goal_handle.request
         result = MoveTo.Result()
         submission = None
+        check = self._gate.require_healthy if self._gate else None
         try:
             if not self.nav.wait_for_server(timeout_sec=5.0):
                 raise RuntimeError("Nav2 navigate_to_pose server is unavailable")
             if goal_handle.is_cancel_requested:
                 raise RuntimeError("MoveTo canceled before Nav2 approach")
 
+            if check:
+                check()
             goal = NavigateToPose.Goal()
             goal.pose.header.frame_id = 'map'
             goal.pose.header.stamp = self.get_clock().now().to_msg()
@@ -87,15 +125,17 @@ class MoveToServer(Node):
                 self._encounter.approach(goal_handle, goal)
             else:
                 submission = self.nav.send_goal_async(goal)
-                nav_goal = wait_for_result(submission, goal_handle, 5.0)
+                nav_goal = wait_for_result(submission, goal_handle, 5.0, check)
                 if not nav_goal.accepted:
                     raise RuntimeError("Nav2 rejected the approach goal")
-                approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 240.0)
+                approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 240.0, check)
                 submission = None
                 if approach.status != GoalStatus.STATUS_SUCCEEDED:
                     raise RuntimeError(f"Nav2 approach ended with status {approach.status}")
 
-            self._alignment.settle(goal_handle, goal.pose.pose)
+            self._alignment.settle(goal_handle, goal.pose.pose, check)
+            if check:
+                check()
             if goal_handle.is_cancel_requested:
                 raise RuntimeError("MoveTo canceled during terminal alignment")
             goal_handle.succeed()
@@ -110,10 +150,12 @@ class MoveToServer(Node):
             if self._encounter is not None:
                 submission, self._encounter.pending = self._encounter.pending, None
             try:
+                if self._gate:
+                    self._gate.stop()
                 self._alignment.stop()
             finally:
                 if submission is None:
-                    self._motion_slot.release()
+                    self._release_motion()
                 else:
                     submission.add_done_callback(self._cancel_approach)
         return result

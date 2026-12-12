@@ -104,7 +104,7 @@ class TerminalAlignment:
         return np.r_[fit[:2] + rotation(fit[2]-seed[2]) @ (latest[:2]-seed[:2]),
                     fit[2]+latest[2]-seed[2]]
 
-    def settle(self, goal, target):
+    def settle(self, goal, target, check=None):
         deadline = time.monotonic() + (45.0 if self.terminal_timeout_sim else 16.0)
         sim_started = self.node.get_clock().now().nanoseconds
         stable_since = None
@@ -115,6 +115,8 @@ class TerminalAlignment:
         clock_seen = time.monotonic()
         last_sample = "no valid pose"
         while rclpy.ok() and time.monotonic() < deadline:
+            if check is not None:
+                check()
             if goal.is_cancel_requested:
                 raise RuntimeError("Terminal correction canceled")
             clock = self.node.get_clock().now().nanoseconds

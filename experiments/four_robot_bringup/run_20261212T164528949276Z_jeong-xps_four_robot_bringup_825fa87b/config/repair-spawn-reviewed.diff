@@ -1,0 +1,296 @@
+diff --git a/isaacpjt/repair_shop/run_sim.py b/isaacpjt/repair_shop/run_sim.py
+index c982420..7048d6d 100644
+--- a/isaacpjt/repair_shop/run_sim.py
++++ b/isaacpjt/repair_shop/run_sim.py
+@@ -12,11 +12,13 @@
+ """
+ import argparse
+ 
+-from isaacsim import SimulationApp
++from spawn import load_config, select_robots
+ 
+ parser = argparse.ArgumentParser(description='Run the Isaac repair shop scene')
+ parser.add_argument('--headless', action='store_true', help='Run without opening the Isaac GUI')
+ parser.add_argument('--robots', help='Comma-separated robot names from sim_config.yaml')
++parser.add_argument('--sensor-odom', action='store_true',
++                    help='Use Isaac wheel and IMU inputs with ROS sensor_odom:=true')
+ parser.add_argument('--physics-lidar', action='store_true',
+                     help='Use PhysX planar scans with the USD scene delegate')
+ parser.add_argument('--physics-lidar-noise-sigma', type=float, default=0.0,
+@@ -28,6 +30,19 @@ if args.physics_lidar_noise_sigma and not args.physics_lidar:
+     parser.error('--physics-lidar-noise-sigma requires --physics-lidar')
+ if args.physics_lidar:
+     kit_args.append('--/app/useFabricSceneDelegate=false')
++if args.sensor_odom:
++    parser.error('--sensor-odom is unavailable until the Isaac sensor input module is integrated. '
++                 'For Ground Truth use ROS sensor_odom:=false.')
++
++cfg = load_config()
++try:
++    select_robots(cfg, args.robots)
++except ValueError as exc:
++    parser.error(str(exc))
++cfg['require_selected_robots'] = args.robots is not None
++
++from isaacsim import SimulationApp  # noqa: E402
++
+ simulation_app = SimulationApp({
+     'headless': args.headless,
+     'enable_motion_bvh': True,
+@@ -46,7 +61,7 @@ import time  # noqa: E402
+ from arm_link import ArmLink, ArmTask, q_mul, q_rot, set_world_pose, world_pose  # noqa: E402
+ from arm_motion import ArmMotion  # noqa: E402
+ from graphs import build_robot_graph  # noqa: E402
+-from spawn import load_config, select_robots, spawn_world  # noqa: E402
++from spawn import spawn_world  # noqa: E402
+ 
+ 
+ class RobotArm:
+@@ -132,11 +147,6 @@ class RobotArm:
+ 
+ 
+ def main():
+-    cfg = load_config()
+-    try:
+-        select_robots(cfg, args.robots)
+-    except ValueError as exc:
+-        parser.error(str(exc))
+     cfg['physics_lidar'] = args.physics_lidar
+     world = spawn_world(cfg)                 # 환경 · 로봇 · 품목 (spawn_from_config: false 면 env_usd 만)
+     equip_cfg = {}
+@@ -178,8 +188,10 @@ def main():
+ 
+     for a in arms + equipment:
+         a.link.close()
+-    simulation_app.close()
+ 
+ 
+ if __name__ == '__main__':
+-    main()
++    try:
++        main()
++    finally:
++        simulation_app.close()
+diff --git a/isaacpjt/repair_shop/spawn.py b/isaacpjt/repair_shop/spawn.py
+index 49c5514..8248def 100644
+--- a/isaacpjt/repair_shop/spawn.py
++++ b/isaacpjt/repair_shop/spawn.py
+@@ -20,7 +20,10 @@ def select_robots(cfg, selection):
+     """Select the named robots and check that each clone source is available."""
+     if selection is None:
+         return
+-    selected = {name.strip() for name in selection.split(',') if name.strip()}
++    names = [name.strip() for name in selection.split(',') if name.strip()]
++    selected = set(names)
++    if len(names) != len(selected):
++        raise ValueError(f'--robots: 중복 로봇 ID: {selection}')
+     available = {r['name'] for r in cfg.get('robots', [])}
+     if not selected or selected - available:
+         raise ValueError(f'--robots: YAML에 없는 로봇 또는 빈 목록: {selection}')
+@@ -85,12 +88,19 @@ def spawn_world(cfg):
+                             prim = stage.GetPrimAtPath(f'{graph}/{node}')
+                             if prim and prim.IsActive():
+                                 prim.CreateAttribute('inputs:enabled', Sdf.ValueTypeNames.Bool, custom=False).Set(False)
+-        odom_tf = stage.GetPrimAtPath('/World/Robot1ROS2/OdomTF')
+-        if odom_tf and odom_tf.IsActive():
+-            with Usd.EditContext(stage, stage.GetSessionLayer()):
+-                odom_tf.SetActive(False)
++        with Usd.EditContext(stage, stage.GetSessionLayer()):
++            for robot in cfg.get('robots', []):
++                if robot.get('graph'):
++                    odom_tf = stage.GetPrimAtPath(f'{robot["graph"]}/OdomTF')
++                    if odom_tf and odom_tf.IsActive():
++                        odom_tf.SetActive(False)
+         print(f'[spawn] 장면 열기: {path}')
+-    cfg['robots'] = active_robot_configs(cfg, get_current_stage())
++    active = active_robot_configs(cfg, get_current_stage())
++    if cfg.get('spawn_from_config', False) or cfg.get('require_selected_robots', False):
++        missing = [robot['name'] for robot in cfg['robots'] if robot not in active]
++        if missing:
++            raise RuntimeError(f'[spawn] 요청한 로봇의 Prim 또는 그래프를 열 수 없습니다: {missing}')
++    cfg['robots'] = active
+     world = World(
+         physics_dt=1.0 / 240.0, rendering_dt=1.0 / 60.0, stage_units_in_meters=1.0,
+     )
+diff --git a/repair_bringup/launch/pc_a.launch.py b/repair_bringup/launch/pc_a.launch.py
+index 4195959..e8bc11f 100644
+--- a/repair_bringup/launch/pc_a.launch.py
++++ b/repair_bringup/launch/pc_a.launch.py
+@@ -15,6 +15,7 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, Opaq
+ from launch.launch_description_sources import PythonLaunchDescriptionSource
+ from launch.substitutions import LaunchConfiguration
+ from launch_ros.actions import Node
++from launch_ros.parameter_descriptions import ParameterValue
+ 
+ from repair_common.config_loader import load_robots
+ 
+@@ -22,7 +23,7 @@ from repair_common.config_loader import load_robots
+ def generate_launch_description():
+     robot_launch = os.path.join(get_package_share_directory('repair_bringup'), 'launch', 'robot.launch.py')
+     args = ('use_fake', 'fake_nav', 'fake_manip', 'encounter_yield',
+-            'sensor_odom', 'wheel_kinematics_file')
++            'sensor_odom', 'wheel_kinematics_file', 'use_sim_time', 'scan_refine')
+ 
+     def robots(context):
+         all_ids = list(load_robots()['robots'])
+@@ -30,13 +31,15 @@ def generate_launch_description():
+         unknown = [r for r in want if r not in all_ids]
+         if unknown:
+             raise RuntimeError(f'robots.yaml 에 없는 로봇: {unknown}')
++        if len(want) != len(set(want)):
++            raise RuntimeError(f'중복 로봇 ID: {want}')
+         selected = want or all_ids
+         out = []
+         if LaunchConfiguration('encounter_yield').perform(context).lower() == 'true':
+             verified = LaunchConfiguration('encounter_safety_verified').perform(context).lower() == 'true'
+             fake_nav = (LaunchConfiguration('fake_nav').perform(context)
+                         or LaunchConfiguration('use_fake').perform(context)).lower() == 'true'
+-            if not verified or fake_nav or len(selected) != 2 or len(set(selected)) != 2:
++            if not verified or fake_nav or len(selected) != 2:
+                 raise RuntimeError('양보 기능에는 안전 검증과 실제 Nav2 로봇 2대가 필요합니다.')
+             params_path = Path(get_package_share_directory('repair_navigation')) / 'params/nav2_params.yaml'
+             params = yaml.safe_load(params_path.read_text(encoding='utf-8'))
+@@ -46,7 +49,7 @@ def generate_launch_description():
+             local = params['local_costmap']['local_costmap']['ros__parameters']
+             footprint = yaml.safe_load(local['footprint'])
+             out.append(Node(package='repair_navigation', executable='encounter_coordinator', output='screen',
+-                            parameters=[{'use_sim_time': True, 'robots': selected,
++                            parameters=[{'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool), 'robots': selected,
+                                          'safety_verified': verified,
+                                          'half_length': max(abs(x) for x, _ in footprint),
+                                          'half_width': max(abs(y) for _, y in footprint)}]))
+@@ -58,6 +61,8 @@ def generate_launch_description():
+         return out
+ 
+     return LaunchDescription([
++        DeclareLaunchArgument('use_sim_time', default_value='true'),
++        DeclareLaunchArgument('scan_refine', default_value='false'),
+         DeclareLaunchArgument('use_fake', default_value='false'),
+         DeclareLaunchArgument('fake_nav', default_value=''),
+         DeclareLaunchArgument('fake_manip', default_value=''),
+diff --git a/repair_bringup/launch/pc_a_integration.launch.py b/repair_bringup/launch/pc_a_integration.launch.py
+index 3609ad0..81f8536 100644
+--- a/repair_bringup/launch/pc_a_integration.launch.py
++++ b/repair_bringup/launch/pc_a_integration.launch.py
+@@ -4,17 +4,19 @@ from pathlib import Path
+ 
+ from ament_index_python.packages import get_package_share_directory
+ from launch import LaunchDescription
+-from launch.actions import IncludeLaunchDescription
++from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+ from launch.launch_description_sources import PythonLaunchDescriptionSource
++from launch.substitutions import LaunchConfiguration
+ 
+ 
+ def generate_launch_description():
+     pc_a = Path(get_package_share_directory('repair_bringup')) / 'launch' / 'pc_a.launch.py'
+     return LaunchDescription([
++        DeclareLaunchArgument('robots', default_value='robot1,robot2'),
+         IncludeLaunchDescription(
+             PythonLaunchDescriptionSource(str(pc_a)),
+             launch_arguments={
+-                'robots': 'robot1,robot2',
++                'robots': LaunchConfiguration('robots'),
+                 # PR #30 local yield is two-robot only and has not passed GPU safety validation.
+                 'encounter_yield': 'false',
+                 'encounter_safety_verified': 'false',
+diff --git a/repair_bringup/launch/robot.launch.py b/repair_bringup/launch/robot.launch.py
+index 002c504..b886b28 100644
+--- a/repair_bringup/launch/robot.launch.py
++++ b/repair_bringup/launch/robot.launch.py
+@@ -12,8 +12,10 @@ import yaml
+ from ament_index_python.packages import get_package_share_directory
+ from launch import LaunchDescription
+ from launch.actions import (
+-    DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, OpaqueFunction,
++    DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, LogInfo, OpaqueFunction,
++    RegisterEventHandler,
+ )
++from launch.event_handlers import OnShutdown
+ from launch.launch_description_sources import PythonLaunchDescriptionSource
+ from launch.substitutions import LaunchConfiguration
+ from launch_ros.actions import Node, PushRosNamespace
+@@ -31,13 +33,18 @@ def _params_for(ns: str, src: Path) -> str:
+         x, y, yaw = location_xyyaw(load_locations(), home)
+         amcl = params.setdefault('amcl', {}).setdefault('ros__parameters', {})
+         amcl['initial_pose'] = {'x': x, 'y': y, 'z': 0.0, 'yaw': yaw}
+-    out = Path(tempfile.gettempdir()) / f'repair_nav2_{ns}.yaml'
+-    out.write_text(yaml.safe_dump(params, allow_unicode=True, sort_keys=False), encoding='utf-8')
+-    return str(out)
++    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', prefix=f'repair_nav2_{ns}_',
++                                     suffix='.yaml', delete=False) as output:
++        yaml.safe_dump(params, output, allow_unicode=True, sort_keys=False)
++    return output.name
+ 
+ 
+ def _setup(context):
+     ns = LaunchConfiguration('ns').perform(context)
++    if ns not in load_robots()['robots']:
++        raise RuntimeError(f'robots.yaml 에 없는 로봇: {ns}')
++    sim_time = LaunchConfiguration('use_sim_time')
++    sim_time_parameter = ParameterValue(sim_time, value_type=bool)
+     fake = LaunchConfiguration('use_fake').perform(context).lower() == 'true'
+ 
+     def flag(name):   # 비워두면 use_fake 를 따른다
+@@ -54,6 +61,8 @@ def _setup(context):
+         sensor_odom = LaunchConfiguration('sensor_odom').perform(context).lower() == 'true'
+         ekf_config = navigation / 'params/ekf_sensor.yaml' if sensor_odom else navigation / 'params/ekf.yaml'
+         if sensor_odom:
++            actions.append(LogInfo(msg=f'[{ns}] sensor_odom requires matching Isaac --sensor-odom '
++                                       'or external sensor publishers. Ground Truth odom is ignored.'))
+             wheel_config_path = Path(LaunchConfiguration('wheel_kinematics_file').perform(context))
+             wheel_document = yaml.safe_load(wheel_config_path.read_text(encoding='utf-8')) or {}
+             wheel_params = (wheel_document.get('/**') or {}).get('ros__parameters') or {}
+@@ -66,9 +75,16 @@ def _setup(context):
+                     f'wheel_rate_matrix in {wheel_config_path}')
+             nodes.append(Node(
+                 package='repair_navigation', executable='wheel_odometry', output='screen',
+-                parameters=[str(wheel_config_path), {'use_sim_time': True}],
++                parameters=[str(wheel_config_path), {'use_sim_time': sim_time_parameter}],
+             ))
+         # Nav2 owns its namespace and remaps /tf and /tf_static to relative names.
++        params_file = _params_for(ns, navigation / 'params/nav2_params.yaml')
++
++        def remove_params(_context):
++            Path(params_file).unlink(missing_ok=True)
++
++        actions.append(RegisterEventHandler(OnShutdown(
++            on_shutdown=[OpaqueFunction(function=remove_params)])))
+         actions.append(GroupAction([
+             IncludeLaunchDescription(
+                 PythonLaunchDescriptionSource(str(nav2 / 'launch/bringup_launch.py')),
+@@ -76,8 +92,8 @@ def _setup(context):
+                     'namespace': ns,
+                     'use_namespace': 'True',
+                     'map': str(navigation / 'maps/shop.yaml'),
+-                    'params_file': _params_for(ns, navigation / 'params/nav2_params.yaml'),
+-                    'use_sim_time': 'true',
++                    'params_file': params_file,
++                    'use_sim_time': sim_time,
+                     'autostart': 'true',
+                     'use_composition': 'True',
+                 }.items(),
+@@ -87,13 +103,13 @@ def _setup(context):
+         nodes.extend([
+             Node(
+                 package='robot_localization', executable='ekf_node', name='ekf',
+-                parameters=[str(ekf_config)],
++                parameters=[str(ekf_config), {'use_sim_time': sim_time_parameter}],
+                 remappings=tf_remappings, output='screen',
+             ),
+             Node(
+                 package='repair_navigation', executable='move_to_server', output='screen',
+                 parameters=[{
+-                    'use_sim_time': True,
++                    'use_sim_time': sim_time_parameter,
+                     'scan_refine': ParameterValue(LaunchConfiguration('scan_refine'), value_type=bool),
+                     'encounter_yield': ParameterValue(LaunchConfiguration('encounter_yield'), value_type=bool),
+                 }],
+@@ -109,6 +125,7 @@ def _setup(context):
+ 
+ def generate_launch_description():
+     return LaunchDescription([
++        DeclareLaunchArgument('use_sim_time', default_value='true'),
+         DeclareLaunchArgument('ns', default_value='robot1'),
+         DeclareLaunchArgument('use_fake', default_value='false'),
+         DeclareLaunchArgument('fake_nav', default_value=''),

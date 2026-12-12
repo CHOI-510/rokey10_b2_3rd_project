@@ -11,12 +11,22 @@
 0.5차: 장면(env_usd) 하나 = 우현 맵 장면 + 상엽 팔 동작. 팔은 /<ns>/arm_cmd 를 받으면 ArmTask 로 실행.
 """
 import argparse
+from contextlib import ExitStack
+from importlib.util import find_spec
+from uuid import uuid4
 
-from isaacsim import SimulationApp
+import yaml
+
+from spawn import load_config, select_robots
 
 parser = argparse.ArgumentParser(description='Run the Isaac repair shop scene')
 parser.add_argument('--headless', action='store_true', help='Run without opening the Isaac GUI')
 parser.add_argument('--robots', help='Comma-separated robot names from sim_config.yaml')
+parser.add_argument('--navigation-robots',
+                    help='Comma-separated subset of spawned robots with navigation enabled')
+parser.add_argument('--sensor-odom', action='store_true',
+                    help='Use Isaac wheel and IMU inputs with ROS sensor_odom:=true')
+parser.add_argument('--sensor-config', help='YAML mapping robot names to verified SensorInput arguments')
 parser.add_argument('--physics-lidar', action='store_true',
                     help='Use PhysX planar scans with the USD scene delegate')
 parser.add_argument('--physics-lidar-noise-sigma', type=float, default=0.0,
@@ -28,25 +38,66 @@ if args.physics_lidar_noise_sigma and not args.physics_lidar:
     parser.error('--physics-lidar-noise-sigma requires --physics-lidar')
 if args.physics_lidar:
     kit_args.append('--/app/useFabricSceneDelegate=false')
+cfg = load_config()
+try:
+    select_robots(cfg, args.robots)
+except ValueError as exc:
+    parser.error(str(exc))
+spawned = {robot['name'] for robot in cfg['robots']}
+navigation_robots = spawned
+if args.navigation_robots is not None:
+    names = [name.strip() for name in args.navigation_robots.split(',') if name.strip()]
+    navigation_robots = set(names)
+    if not names or len(names) != len(navigation_robots) or navigation_robots - spawned:
+        parser.error('--navigation-robots must be a nonempty, unique subset of spawned robots')
+cfg['require_selected_robots'] = args.robots is not None or args.sensor_odom
+if args.sensor_odom:
+    if find_spec('sensor_input') is None:
+        parser.error('--sensor-odom is unavailable until the Isaac sensor input module is integrated. '
+                     'For Ground Truth use ROS sensor_odom:=false.')
+    if not args.sensor_config:
+        parser.error('--sensor-odom requires --sensor-config with verified settings per robot')
+    try:
+        with open(args.sensor_config, encoding='utf-8') as stream:
+            sensor_configs = yaml.safe_load(stream)
+        for name in navigation_robots:
+            settings = sensor_configs[name]
+            required = {'articulation_root', 'imu_parent', 'imu_frame', 'wheel_names',
+                        'angular_velocity_variance', 'linear_acceleration_variance'}
+            if not isinstance(settings, dict) or not required <= settings.keys():
+                raise ValueError(f'{name}: missing required SensorInput arguments')
+            if settings.keys() - required - {'publish_hz'}:
+                raise ValueError(f'{name}: unknown SensorInput arguments')
+    except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError) as exc:
+        parser.error(f'--sensor-config: {exc}')
+elif args.sensor_config:
+    parser.error('--sensor-config requires --sensor-odom')
+
+from isaacsim import SimulationApp  # noqa: E402
+
 simulation_app = SimulationApp({
     'headless': args.headless,
     'enable_motion_bvh': True,
     'extra_args': kit_args,
 })
 
-# SimulationApp 생성 이후에만 omni / isaacsim 모듈 import 가능
-from isaacsim.core.utils.extensions import enable_extension  # noqa: E402
+try:
+    # SimulationApp 생성 이후에만 omni / isaacsim 모듈 import 가능
+    from isaacsim.core.utils.extensions import enable_extension  # noqa: E402
 
-enable_extension('isaacsim.ros2.bridge')
-enable_extension('isaacsim.sensors.rtx')
-simulation_app.update()                      # bridge 가 켜진 뒤에 rclpy import (arm_link)
+    enable_extension('isaacsim.ros2.bridge')
+    enable_extension('isaacsim.sensors.rtx')
+    simulation_app.update()                      # bridge 가 켜진 뒤에 rclpy import (arm_link)
 
-import time  # noqa: E402
+    import time  # noqa: E402
 
-from arm_link import ArmLink, ArmTask, q_mul, q_rot, set_world_pose, world_pose  # noqa: E402
-from arm_motion import ArmMotion  # noqa: E402
-from graphs import build_robot_graph  # noqa: E402
-from spawn import load_config, select_robots, spawn_world  # noqa: E402
+    from arm_link import ArmLink, ArmTask, q_mul, q_rot, set_world_pose, world_pose  # noqa: E402
+    from arm_motion import ArmMotion  # noqa: E402
+    from graphs import build_robot_graph  # noqa: E402
+    from spawn import spawn_world  # noqa: E402
+except BaseException:
+    simulation_app.close()
+    raise
 
 
 class RobotArm:
@@ -131,12 +182,7 @@ class RobotArm:
             self._busy()
 
 
-def main():
-    cfg = load_config()
-    try:
-        select_robots(cfg, args.robots)
-    except ValueError as exc:
-        parser.error(str(exc))
+def main(resources):
     cfg['physics_lidar'] = args.physics_lidar
     world = spawn_world(cfg)                 # 환경 · 로봇 · 품목 (spawn_from_config: false 면 env_usd 만)
     equip_cfg = {}
@@ -146,14 +192,47 @@ def main():
     if cfg.get('build_graphs', False):
         for robot in cfg['robots']:
             build_robot_graph(robot, cfg)    # 로봇별 ROS2 Bridge OmniGraph (namespace 적용)
+    sensors = []
+    if args.sensor_odom:
+        from isaacsim.core.utils.stage import get_current_stage
+        from sensor_input import SensorInput
+
+        stage = get_current_stage()
+        for robot in cfg['robots']:
+            if robot['name'] not in navigation_robots:
+                continue
+            sensor = SensorInput(stage=stage, namespace=robot['name'], robot_prim=robot['prim'],
+                                 **sensor_configs[robot['name']])
+            resources.callback(sensor.close)
+            sensors.append(sensor)
     world.reset()
-    arms = [RobotArm(world, r, cfg) for r in cfg['robots']]
+    for sensor in sensors:
+        sensor.reset()
+
+    arms = []
+    for robot in cfg['robots']:
+        arm = RobotArm(world, robot, cfg)
+        resources.callback(arm.link.close)
+        arms.append(arm)
+    from std_msgs.msg import String
+
+    mode_publishers = []
+    drive_session = uuid4().hex
+    active_mode = 'sensor' if args.sensor_odom else 'ground_truth'
+    for arm in arms:
+        name = arm.rcfg['name']
+        publisher = arm.link.node.create_publisher(String, f'/{name}/drive_mode', 1)
+        mode = active_mode if name in navigation_robots else 'parked'
+        mode_publishers.append((publisher, String(data=f'{mode}:{drive_session}')))
+
     lidars = []
     if args.physics_lidar:
         import omni.usd
         from physics_lidar import PhysicsLidar
         stage = omni.usd.get_context().get_stage()
         for arm in arms:
+            if arm.rcfg['name'] not in navigation_robots:
+                continue
             try:
                 lidars.append(PhysicsLidar(arm.link.node, stage, arm.rcfg,
                                            noise_sigma=args.physics_lidar_noise_sigma))
@@ -162,11 +241,40 @@ def main():
     equipment = []
     if equip_cfg:                            # 리프트 · 지게차 · 차량 명령 수신 (/<장비>/equip_cmd)
         from equipment_link import EquipmentRunner
-        equipment = [EquipmentRunner(eid, ec) for eid, ec in equip_cfg.items()]
+        for eid, ec in equip_cfg.items():
+            runner = EquipmentRunner(eid, ec)
+            resources.callback(runner.link.close)
+            equipment.append(runner)
     print(f'[run_sim] 로봇 {[r["name"] for r in cfg["robots"]]} · grasp_mode={cfg.get("grasp_mode", "attach")}')
 
+    if sensors:
+        from isaacsim.core.simulation_manager import IsaacEvents, SimulationManager
+
+        previous_time = world.current_time
+
+        def step_sensors(*_event):
+            nonlocal previous_time
+            now = world.current_time
+            if now < previous_time:
+                for sensor in sensors:
+                    sensor.reset()
+            previous_time = now
+            if world.is_playing():
+                for sensor in sensors:
+                    sensor.step(now)
+
+        callback = SimulationManager.register_callback(
+            step_sensors, event=IsaacEvents.POST_PHYSICS_STEP, name='navigation_sensor_input')
+        resources.callback(SimulationManager.deregister_callback, callback)
+
+    next_heartbeat = 0.0
     while simulation_app.is_running():
         world.step(render=True)
+        wall = time.monotonic()
+        if wall >= next_heartbeat:
+            for publisher, message in mode_publishers:
+                publisher.publish(message)
+            next_heartbeat = wall + 0.2
         if world.is_playing():
             for a in arms:
                 a.step()
@@ -176,10 +284,8 @@ def main():
         for e in equipment:
             e.step(sim_time)
 
-    for a in arms + equipment:
-        a.link.close()
-    simulation_app.close()
-
 
 if __name__ == '__main__':
-    main()
+    with ExitStack() as resources:
+        resources.callback(simulation_app.close)
+        main(resources)

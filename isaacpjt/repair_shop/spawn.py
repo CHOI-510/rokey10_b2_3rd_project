@@ -20,7 +20,10 @@ def select_robots(cfg, selection):
     """Select the named robots and check that each clone source is available."""
     if selection is None:
         return
-    selected = {name.strip() for name in selection.split(',') if name.strip()}
+    names = [name.strip() for name in selection.split(',') if name.strip()]
+    selected = set(names)
+    if len(names) != len(selected):
+        raise ValueError(f'--robots: 중복 로봇 ID: {selection}')
     available = {r['name'] for r in cfg.get('robots', [])}
     if not selected or selected - available:
         raise ValueError(f'--robots: YAML에 없는 로봇 또는 빈 목록: {selection}')
@@ -85,12 +88,19 @@ def spawn_world(cfg):
                             prim = stage.GetPrimAtPath(f'{graph}/{node}')
                             if prim and prim.IsActive():
                                 prim.CreateAttribute('inputs:enabled', Sdf.ValueTypeNames.Bool, custom=False).Set(False)
-        odom_tf = stage.GetPrimAtPath('/World/Robot1ROS2/OdomTF')
-        if odom_tf and odom_tf.IsActive():
-            with Usd.EditContext(stage, stage.GetSessionLayer()):
-                odom_tf.SetActive(False)
+        with Usd.EditContext(stage, stage.GetSessionLayer()):
+            for robot in cfg.get('robots', []):
+                if robot.get('graph'):
+                    odom_tf = stage.GetPrimAtPath(f'{robot["graph"]}/OdomTF')
+                    if odom_tf and odom_tf.IsActive():
+                        odom_tf.SetActive(False)
         print(f'[spawn] 장면 열기: {path}')
-    cfg['robots'] = active_robot_configs(cfg, get_current_stage())
+    active = active_robot_configs(cfg, get_current_stage())
+    if cfg.get('spawn_from_config', False) or cfg.get('require_selected_robots', False):
+        missing = [robot['name'] for robot in cfg['robots'] if robot not in active]
+        if missing:
+            raise RuntimeError(f'[spawn] 요청한 로봇의 Prim 또는 그래프를 열 수 없습니다: {missing}')
+    cfg['robots'] = active
     world = World(
         physics_dt=1.0 / 240.0, rendering_dt=1.0 / 60.0, stage_units_in_meters=1.0,
     )

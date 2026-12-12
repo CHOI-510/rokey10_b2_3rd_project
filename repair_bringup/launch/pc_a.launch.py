@@ -15,6 +15,7 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, Opaq
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 from repair_common.config_loader import load_robots
 
@@ -22,7 +23,8 @@ from repair_common.config_loader import load_robots
 def generate_launch_description():
     robot_launch = os.path.join(get_package_share_directory('repair_bringup'), 'launch', 'robot.launch.py')
     args = ('use_fake', 'fake_nav', 'fake_manip', 'encounter_yield',
-            'sensor_odom', 'wheel_kinematics_file')
+            'sensor_odom', 'wheel_kinematics_file', 'use_sim_time', 'scan_refine',
+            'require_sim_mode', 'sensor_freshness_sec')
 
     def robots(context):
         all_ids = list(load_robots()['robots'])
@@ -30,13 +32,15 @@ def generate_launch_description():
         unknown = [r for r in want if r not in all_ids]
         if unknown:
             raise RuntimeError(f'robots.yaml 에 없는 로봇: {unknown}')
+        if len(want) != len(set(want)):
+            raise RuntimeError(f'중복 로봇 ID: {want}')
         selected = want or all_ids
         out = []
         if LaunchConfiguration('encounter_yield').perform(context).lower() == 'true':
             verified = LaunchConfiguration('encounter_safety_verified').perform(context).lower() == 'true'
             fake_nav = (LaunchConfiguration('fake_nav').perform(context)
                         or LaunchConfiguration('use_fake').perform(context)).lower() == 'true'
-            if not verified or fake_nav or len(selected) != 2 or len(set(selected)) != 2:
+            if not verified or fake_nav or len(selected) != 2:
                 raise RuntimeError('양보 기능에는 안전 검증과 실제 Nav2 로봇 2대가 필요합니다.')
             params_path = Path(get_package_share_directory('repair_navigation')) / 'params/nav2_params.yaml'
             params = yaml.safe_load(params_path.read_text(encoding='utf-8'))
@@ -46,7 +50,7 @@ def generate_launch_description():
             local = params['local_costmap']['local_costmap']['ros__parameters']
             footprint = yaml.safe_load(local['footprint'])
             out.append(Node(package='repair_navigation', executable='encounter_coordinator', output='screen',
-                            parameters=[{'use_sim_time': True, 'robots': selected,
+                            parameters=[{'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool), 'robots': selected,
                                          'safety_verified': verified,
                                          'half_length': max(abs(x) for x, _ in footprint),
                                          'half_width': max(abs(y) for _, y in footprint)}]))
@@ -58,11 +62,15 @@ def generate_launch_description():
         return out
 
     return LaunchDescription([
+        DeclareLaunchArgument('use_sim_time', default_value='true'),
+        DeclareLaunchArgument('scan_refine', default_value='false'),
         DeclareLaunchArgument('use_fake', default_value='false'),
         DeclareLaunchArgument('fake_nav', default_value=''),
         DeclareLaunchArgument('fake_manip', default_value=''),
         DeclareLaunchArgument('encounter_yield', default_value='false'),
         DeclareLaunchArgument('encounter_safety_verified', default_value='false'),
+        DeclareLaunchArgument('require_sim_mode', default_value='true'),
+        DeclareLaunchArgument('sensor_freshness_sec', default_value='0.35'),
         DeclareLaunchArgument('sensor_odom', default_value='false'),
         DeclareLaunchArgument(
             'wheel_kinematics_file',
