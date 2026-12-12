@@ -40,6 +40,8 @@ def test_cumulative_drift_tracks_path_length_difference_after_alignment():
     wheel = [row for row in rows if row['series'] == 'wheel_odom']
     assert wheel[-1]['position_error_m'] == pytest.approx(0.4)
     assert summary['final_cumulative_path_drift_m']['wheel_odom'] == pytest.approx(0.4)
+    assert summary['position_rmse_m']['wheel_odom'] == pytest.approx(0.4 / math.sqrt(3))
+    assert summary['source_timing']['wheel_odom']['max_gap_s'] == 1.0
 
 
 def test_sampling_uses_overlap_only_and_interpolates_other_streams():

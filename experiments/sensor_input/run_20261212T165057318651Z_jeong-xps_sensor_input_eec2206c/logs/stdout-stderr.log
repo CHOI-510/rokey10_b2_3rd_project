@@ -1,0 +1,30 @@
+[ERROR] [1797094258.055855715] [rcl]: Failed to parse global arguments
+terminate called after throwing an instance of 'rclcpp::exceptions::RCLInvalidROSArgsError'
+  what():  failed to initialize rcl: Couldn't parse params file: '--params-file repair_navigation/params/ekf_sensor.yaml'. Error: Sequence should be of same type. Value type 'integer' do not belong at line_num 48, at ./src/parse.c:350, at ./src/rcl/arguments.c:415
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/eunjeong/rokey_nav_parallel/ws_sensor/src/repair_project/repair_navigation/repair_navigation/wheel_odometry.py", line 141, in <module>
+    main()
+  File "/home/eunjeong/rokey_nav_parallel/ws_sensor/src/repair_project/repair_navigation/repair_navigation/wheel_odometry.py", line 130, in main
+    rclpy.spin(node)
+  File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/__init__.py", line 247, in spin
+    executor.spin_once()
+  File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 934, in spin_once
+    self._spin_once_impl(timeout_sec)
+  File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 915, in _spin_once_impl
+    handler, entity, node = self.wait_for_ready_callbacks(
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 885, in wait_for_ready_callbacks
+    return next(self._cb_iter)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 793, in _wait_for_ready_callbacks
+    raise ExternalShutdownException()
+rclpy.executors.ExternalShutdownException
+Traceback (most recent call last):
+  File "/home/eunjeong/rokey_nav_parallel/ws_sensor/src/repair_project/isaacpjt/repair_shop/tools/check_sensor_ekf.py", line 101, in <module>
+    main()
+  File "/home/eunjeong/rokey_nav_parallel/ws_sensor/src/repair_project/isaacpjt/repair_shop/tools/check_sensor_ekf.py", line 65, in main
+    assert samples and samples[-1].header.frame_id == "odom"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

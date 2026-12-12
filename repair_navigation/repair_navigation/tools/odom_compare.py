@@ -88,6 +88,8 @@ def compare_series(raw_series):
     output = []
     max_position = {name: 0.0 for name in SERIES}
     max_yaw = {name: 0.0 for name in SERIES}
+    squared_position = dict.fromkeys(SERIES, 0.0)
+    squared_yaw = dict.fromkeys(SERIES, 0.0)
     for stamp in timeline:
         reference = interpolate_pose(series['ground_truth'], stamp)
         poses = {'ground_truth': reference}
@@ -107,6 +109,8 @@ def compare_series(raw_series):
                 reference_turn = wrap_angle(reference[2] - old_reference[2])
                 cumulative_yaw[name] += abs(wrap_angle(source_turn - reference_turn))
             previous[name] = (pose, reference)
+            squared_position[name] += pos_error ** 2
+            squared_yaw[name] += yaw_error ** 2
             max_position[name] = max(max_position[name], pos_error)
             max_yaw[name] = max(max_yaw[name], abs(yaw_error))
             output.append({
@@ -120,11 +124,30 @@ def compare_series(raw_series):
         'interpolation': 'linear x/y; shortest-arc yaw; no extrapolation',
         'alignment': 'rigid x/y/yaw transform at first common timestamp',
         'samples': len(timeline), 'start_s': start, 'end_s': end,
+        'position_rmse_m': {name: math.sqrt(value / len(timeline))
+                            for name, value in squared_position.items()},
+        'yaw_rmse_rad': {name: math.sqrt(value / len(timeline))
+                         for name, value in squared_yaw.items()},
+        'source_timing': {name: timing_stats(raw_series.get(name, []), data)
+                          for name, data in series.items()},
         'max_position_error_m': max_position, 'max_abs_yaw_error_rad': max_yaw,
         'final_cumulative_path_drift_m': cumulative_distance,
         'final_cumulative_yaw_drift_rad': cumulative_yaw,
     }
     return output, summary
+
+
+def timing_stats(raw, samples):
+    from statistics import median
+
+    intervals = [b[0] - a[0] for a, b in zip(samples, samples[1:])]
+    return {
+        'received': len(raw),
+        'unique_valid': len(samples),
+        'duplicate_or_invalid': len(raw) - len(samples),
+        'median_period_s': median(intervals) if intervals else None,
+        'max_gap_s': max(intervals, default=None),
+    }
 
 
 def read_csv(path):
@@ -183,21 +206,32 @@ def plot_comparison(rows, path):
     plt.close(fig)
 
 
-def collect_ros(namespace, duration, output, plot):
+def collect_ros(namespace, duration, output, plot, ground_truth_topic="odom"):
     import rclpy
     from geometry_msgs.msg import PoseWithCovarianceStamped
     from nav_msgs.msg import Odometry
     from rclpy.clock import Clock, ClockType
     from rclpy.node import Node
+    from rclpy.parameter import Parameter
 
     class Collector(Node):
         def __init__(self):
-            super().__init__('odom_compare')
+            super().__init__('odom_compare', parameter_overrides=[
+                Parameter('use_sim_time', value=True)])
+            self.frames = {name: set() for name in SERIES}
+            self.age = {name: [] for name in SERIES}
+            self.clock_rewound = False
+            from rclpy.clock import JumpThreshold
+            from rclpy.duration import Duration
+            self.jump = self.get_clock().create_jump_callback(
+                JumpThreshold(None, Duration(nanoseconds=-1), False),
+                post_callback=self.on_rewind)
+
             self.data = {name: [] for name in SERIES}
             prefix = '/' + namespace.strip('/') + '/'
-            for name, topic in (('ground_truth', 'odom'), ('wheel_odom', 'wheel/odom'),
+            for name, topic in (('ground_truth', ground_truth_topic), ('wheel_odom', 'wheel/odom'),
                                 ('filtered', 'odometry/filtered')):
-                self.create_subscription(Odometry, prefix + topic,
+                self.create_subscription(Odometry, topic if topic.startswith("/") else prefix + topic,
                                          lambda msg, key=name: self.add_odom(key, msg), 50)
             self.create_subscription(PoseWithCovarianceStamped, prefix + 'amcl_pose',
                                      lambda msg: self.add_pose('amcl_pose', msg), 50)
@@ -209,21 +243,40 @@ def collect_ros(namespace, duration, output, plot):
         def stamp(msg):
             return msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
 
+        def on_rewind(self, _jump):
+            self.clock_rewound = True
+
         def add_odom(self, name, msg):
-            p, q = msg.pose.pose.position, msg.pose.pose.orientation
-            yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y*q.y + q.z*q.z))
-            self.data[name].append((self.stamp(msg), p.x, p.y, yaw))
+            self.add_pose(name, msg)
 
         def add_pose(self, name, msg):
             p, q = msg.pose.pose.position, msg.pose.pose.orientation
+            stamp = self.stamp(msg)
+            now = self.get_clock().now().nanoseconds * 1e-9
+            if stamp <= 0:
+                return
+            if now > 0:
+                self.age[name].append(now - stamp)
+            self.frames[name].add(msg.header.frame_id)
             yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y*q.y + q.z*q.z))
-            self.data[name].append((self.stamp(msg), p.x, p.y, yaw))
+            self.data[name].append((stamp, p.x, p.y, yaw))
 
         def check_done(self):
             if time.monotonic() - self.started < duration:
                 return
             try:
+                if self.clock_rewound:
+                    raise ValueError('simulation clock rewound; collect one epoch per run')
+                if any(len(frames) > 1 or '' in frames for frames in self.frames.values()):
+                    raise ValueError('an input changed frames or omitted its frame_id')
                 rows, summary = compare_series(self.data)
+                summary['source_frames'] = {name: sorted(frames)
+                                            for name, frames in self.frames.items()}
+                summary['receipt_age_sim_s'] = {
+                    name: {'samples': len(ages), 'min': min(ages, default=None),
+                           'max': max(ages, default=None)}
+                    for name, ages in self.age.items()
+                }
                 write_outputs(rows, summary, output, plot)
                 self.get_logger().info(f'Wrote {len(rows)} comparison rows to {output}')
             except ValueError as exc:
@@ -246,6 +299,7 @@ def collect_ros(namespace, duration, output, plot):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--namespace', default='robot1')
+    parser.add_argument('--ground-truth-topic', default='odom', help='relative to namespace or absolute')
     parser.add_argument('--duration', type=float, default=60.0, help='wall-time collection duration, seconds')
     parser.add_argument('--output', default='odom_compare.csv')
     parser.add_argument('--plot', default='odom_compare.png')
@@ -257,7 +311,7 @@ def main():
         rows, summary = compare_series(read_csv(args.input_csv))
         write_outputs(rows, summary, args.output, args.plot)
         return 0
-    return collect_ros(args.namespace, args.duration, args.output, args.plot)
+    return collect_ros(args.namespace, args.duration, args.output, args.plot, args.ground_truth_topic)
 
 
 if __name__ == '__main__':

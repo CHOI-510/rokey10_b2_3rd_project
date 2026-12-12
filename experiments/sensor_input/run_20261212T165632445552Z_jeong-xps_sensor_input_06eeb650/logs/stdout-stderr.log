@@ -1,0 +1,19 @@
+[INFO] [launch]: All log files can be found below /home/eunjeong/rokey_nav_parallel/ws_sensor/ros_logs/2026-12-13-01-56-33-714236-jeong-xps-89291
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [python3-1]: process started with pid [89310]
+ROS launch delivered STRING_ARRAY, DOUBLE_ARRAY and use_sim_time
+[INFO] [1797094596.752415094] [sensor_input_check.ekf_filter_node]: Waiting for clock to start...
+first epoch wheel=80, filtered=79, last vx=0.2044
+[INFO] [1797094602.537473343] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [1797094605.594954445] [sensor_input_check.ekf_filter_node]: Waiting for clock to start...
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [1797094611.297572095] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+terminate called after throwing an instance of 'rclcpp::exceptions::RCLError'
+  what():  could not create publisher: rcl node's context is invalid, at ./src/rcl/node.c:404
+Traceback (most recent call last):
+  File "/home/eunjeong/rokey_nav_parallel/ws_sensor/src/repair_project/isaacpjt/repair_shop/tools/check_sensor_ekf.py", line 156, in <module>
+    main()
+  File "/home/eunjeong/rokey_nav_parallel/ws_sensor/src/repair_project/isaacpjt/repair_shop/tools/check_sensor_ekf.py", line 109, in main
+    assert 4 <= samples[-1].header.stamp.sec < 7
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

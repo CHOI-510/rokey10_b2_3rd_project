@@ -6,7 +6,7 @@
   ros__parameters:
     wheel_names: []
     wheel_rate_matrix: []
-    max_dt: 0.5               # Reject longer encoder intervals; tune after measurement.
+    max_dt: 0.35              # Align with default bringup sensor_freshness_sec.
     odom_frame_id: odom
     base_frame_id: base_link
     # Initial, uncalibrated covariance placeholders. Tune with real data before use.

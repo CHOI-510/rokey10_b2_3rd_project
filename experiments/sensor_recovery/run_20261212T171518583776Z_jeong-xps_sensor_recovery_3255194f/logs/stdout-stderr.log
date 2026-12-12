@@ -1,0 +1,42 @@
+....................................................                     [100%]
+52 passed in 2.31s
+[INFO] [launch]: All log files can be found below /home/eunjeong/rokey_nav_parallel/ws_sensor/ros_logs/2026-12-13-02-15-25-902228-jeong-xps-101509
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [python3-1]: process started with pid [101553]
+[INFO] [launch]: All log files can be found below /home/eunjeong/rokey_nav_parallel/ws_sensor/ros_logs/2026-12-13-02-15-26-140888-jeong-xps-101513
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [python3-1]: process started with pid [101556]
+[INFO] [launch]: All log files can be found below /home/eunjeong/rokey_nav_parallel/ws_sensor/ros_logs/2026-12-13-02-15-26-192765-jeong-xps-101512
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [launch]: All log files can be found below /home/eunjeong/rokey_nav_parallel/ws_sensor/ros_logs/2026-12-13-02-15-26-185776-jeong-xps-101514
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [python3-1]: process started with pid [101557]
+[INFO] [python3-1]: process started with pid [101558]
+[python3-1] [WARN] [1797095732.980372004] [wheel_recovery_101488.robot1.wheel_odometry]: Ignoring invalid wheel_states: missing wheel joints: ['rr']
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[ERROR] [python3-1]: process[python3-1] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[ERROR] [python3-1]: process[python3-1] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[ERROR] [python3-1]: process[python3-1] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[INFO] [python3-1]: sending signal 'SIGTERM' to process[python3-1]
+[INFO] [python3-1]: sending signal 'SIGTERM' to process[python3-1]
+[INFO] [python3-1]: sending signal 'SIGTERM' to process[python3-1]
+[INFO] [python3-1]: process has finished cleanly [pid 101556]
+[INFO] [python3-1]: process has finished cleanly [pid 101558]
+[INFO] [python3-1]: process has finished cleanly [pid 101557]
+32 twist comparisons, 9 rejected samples, 4 independent namespaces; invalid data, silence and clock rewind recovery passed
+[INFO] [launch]: All log files can be found below /home/eunjeong/rokey_nav_parallel/ws_sensor/ros_logs/2026-12-13-02-15-41-212805-jeong-xps-101782
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [python3-1]: process started with pid [101790]
+ROS launch delivered STRING_ARRAY, DOUBLE_ARRAY and use_sim_time
+[INFO] [1797095744.209540848] [sensor_input_check_101766.ekf_filter_node]: Waiting for clock to start...
+first epoch wheel=80, filtered=79, last vx=0.2044
+[WARN] [1797095750.127221055] [tf2_buffer]: Detected jump back in time. Clearing TF buffer.
+automatic rewind EKF stamp=12
+[INFO] [1797095751.505375407] [sensor_input_check_101766.ekf_filter_node]: Received a request to reset filter.
+called /sensor_input_check_101766/reset
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [1797095757.266065434] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+filtered=158, wheel=200, tf=158

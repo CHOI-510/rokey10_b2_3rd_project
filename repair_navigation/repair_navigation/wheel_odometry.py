@@ -3,7 +3,11 @@ import math
 
 from nav_msgs.msg import Odometry
 import rclpy
+from rclpy.executors import ExternalShutdownException
+from rclpy.clock import JumpThreshold
+from rclpy.duration import Duration
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 from sensor_msgs.msg import JointState
 
 from .wheel_kinematics import (
@@ -15,8 +19,8 @@ from .wheel_kinematics import (
 class WheelOdometry(Node):
     def __init__(self):
         super().__init__('wheel_odometry')
-        names = self.declare_parameter('wheel_names', []).value
-        matrix = self.declare_parameter('wheel_rate_matrix', []).value
+        names = self.declare_parameter('wheel_names', Parameter.Type.STRING_ARRAY).value
+        matrix = self.declare_parameter('wheel_rate_matrix', Parameter.Type.DOUBLE_ARRAY).value
         self.max_dt = float(self.declare_parameter('max_dt', 0.5).value)
         self.odom_frame = self.declare_parameter('odom_frame_id', 'odom').value
         self.base_frame = self.declare_parameter('base_frame_id', 'base_link').value
@@ -39,11 +43,20 @@ class WheelOdometry(Node):
                 f'Invalid wheel odometry configuration: {exc}. '
                 'Set actual wheel_names and 4x3 wheel_rate_matrix before enabling sensor_odom.') from exc
 
-        self.last_stamp = None
-        self.last_positions = None
-        self.x = self.y = self.yaw = 0.0
+        self.reset_odometry()
+        self.clock_jump = self.get_clock().create_jump_callback(
+            JumpThreshold(min_forward=None, min_backward=Duration(nanoseconds=-1),
+                          on_clock_change=True),
+            post_callback=self.reset_odometry,
+        )
         self.publisher = self.create_publisher(Odometry, 'wheel/odom', 10)
         self.subscription = self.create_subscription(JointState, 'wheel_states', self.on_joint_state, 20)
+
+    def reset_odometry(self, _jump=None):
+        self.last_stamp = None
+        self.last_positions = None
+        self.baseline_valid = False
+        self.x = self.y = self.yaw = 0.0
 
     @staticmethod
     def stamp_seconds(stamp):
@@ -51,45 +64,45 @@ class WheelOdometry(Node):
 
     def on_joint_state(self, msg):
         stamp = self.stamp_seconds(msg.header.stamp)
-        if not math.isfinite(stamp) or stamp <= 0:
-            self.get_logger().warning('Ignoring wheel_states with invalid/zero timestamp')
+        if stamp <= 0 or not 0 <= msg.header.stamp.nanosec < 1_000_000_000:
+            self.baseline_valid = False
             return
+        if self.get_parameter('use_sim_time').value:
+            now = self.get_clock().now().nanoseconds * 1e-9
+            if now <= 0 or abs(now - stamp) > self.max_dt:
+                return  # stale or implausibly far ahead of /clock
+        interval_status, dt = classify_interval(self.last_stamp, stamp, self.max_dt)
+        if interval_status == 'backward':
+            return  # measured timestamp alone cannot reset the ROS clock epoch
+        if interval_status == 'excessive' or not self.baseline_valid:
+            dt = None
+
         try:
-            if msg.position and len(msg.position) != len(msg.name):
-                raise ValueError('JointState position length does not match names')
-            if msg.velocity and len(msg.velocity) != len(msg.name):
-                raise ValueError('JointState velocity length does not match names')
             positions = (reorder_joint_values(msg.name, msg.position, self.wheel_names)
                          if msg.position else None)
-            interval_status, dt = classify_interval(self.last_stamp, stamp, self.max_dt)
-            if interval_status == 'backward':
-                self.get_logger().warning('Ignoring wheel_states with backward timestamp')
-                return
-            if interval_status == 'excessive':
-                self.last_stamp, self.last_positions = stamp, positions
-                self.get_logger().warning('Skipping wheel_states with excessive dt; reset encoder baseline')
-                return
             if msg.velocity:
                 rates = reorder_joint_values(msg.name, msg.velocity, self.wheel_names)
-            elif positions is not None and self.last_positions is not None:
-                if dt is None or dt <= 0:
-                    self.get_logger().warning('Need a positive timestamp interval to derive wheel rates')
+            elif positions is not None:
+                if dt is None or self.last_positions is None:
+                    self.last_stamp, self.last_positions = stamp, positions
+                    self.baseline_valid = True
                     return
                 rates = (positions - self.last_positions) / dt
-            elif positions is not None and interval_status == 'first':
-                self.last_stamp, self.last_positions = stamp, positions
-                return  # establish a position encoder baseline
             else:
-                raise ValueError('need four wheel velocities or positions at two valid timestamps')
+                raise ValueError('need four wheel velocities or positions')
+            vx, vy, wz = self.kinematics.forward(rates)
+            if dt is not None:
+                self.x, self.y, self.yaw = integrate_body_twist(
+                    self.x, self.y, self.yaw, vx, vy, wz, dt)
         except ValueError as exc:
-            self.get_logger().warning(f'Ignoring incomplete wheel_states: {exc}')
+            self.baseline_valid = False
+            self.last_positions = None
+            self.get_logger().warning(f'Ignoring invalid wheel_states: {exc}',
+                                      throttle_duration_sec=2.0)
             return
 
-        vx, vy, wz = self.kinematics.forward(rates)
-        if dt is not None:
-            self.x, self.y, self.yaw = integrate_body_twist(self.x, self.y, self.yaw, vx, vy, wz, dt)
-        self.last_stamp = stamp
-        self.last_positions = positions
+        self.last_stamp, self.last_positions = stamp, positions
+        self.baseline_valid = True
         self.publish(msg, vx, vy, wz)
 
     def publish(self, joint_state, vx, vy, wz):
@@ -117,7 +130,11 @@ def main(args=None):
     try:
         node = WheelOdometry()
         rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
     except RuntimeError as exc:
+        if node is not None and not rclpy.ok():
+            return
         print(str(exc))
         raise
     finally:

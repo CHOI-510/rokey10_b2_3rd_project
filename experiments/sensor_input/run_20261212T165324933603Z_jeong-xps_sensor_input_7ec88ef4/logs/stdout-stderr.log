@@ -1,0 +1,9 @@
+[INFO] [1797094405.847655777] [sensor_input_check.ekf_filter_node]: Waiting for clock to start...
+[INFO] [1797094407.157605685] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+Traceback (most recent call last):
+  File "/home/eunjeong/rokey_nav_parallel/ws_sensor/src/repair_project/isaacpjt/repair_shop/tools/check_sensor_ekf.py", line 101, in <module>
+    main()
+  File "/home/eunjeong/rokey_nav_parallel/ws_sensor/src/repair_project/isaacpjt/repair_shop/tools/check_sensor_ekf.py", line 67, in main
+    assert abs(samples[-1].twist.twist.linear.x - 0.2) < 0.03
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
