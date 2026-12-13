@@ -1,0 +1,3 @@
+[WARN] [1797093242.709172167] [control_node]: 관제 재시작 · 미완료 작업 1건 취소 처리 (T002) · 트레이 · 로봇 위치 · 재고를 확인하세요
+[INFO] [1797093242.789049344] [control_node]: 관제 시작 · 로봇 2대(robot1,robot2) · 장비 5대 · 이동 fsm · DB fsm.db
+{"case": "fsm_restart", "observed": "CANCELED", "expected": "no implicit cancellation", "classification": "documented_restart_policy", "task_id": "T002", "note": "관제 재시작으로 중단", "duplicate_steps": 0}

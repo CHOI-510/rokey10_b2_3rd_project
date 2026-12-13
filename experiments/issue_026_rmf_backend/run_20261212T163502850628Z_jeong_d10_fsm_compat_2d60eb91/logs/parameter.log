@@ -1,0 +1,2 @@
+[INFO] [1797093367.246549168] [control_node]: 관제 시작 · 로봇 1대(robot1) · 장비 5대 · 이동 rmf · DB rmf_control.db
+{"case": "live_switch", "expected": "FSM backend", "observed": "rmf", "declared": "fsm", "classification": "unimplemented_switch"}

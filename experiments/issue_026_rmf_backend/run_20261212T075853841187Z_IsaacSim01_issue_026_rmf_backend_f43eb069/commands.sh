@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+bash -c 'set -e; colcon --log-base /home/rokey/repair_rmf_ws/runtime/coop/log build --base-paths /home/rokey/repair_rmf_ws/worktrees/feat-26 --build-base /home/rokey/repair_rmf_ws/runtime/coop/build --install-base /home/rokey/repair_rmf_ws/runtime/coop/install >/dev/null; source /home/rokey/repair_rmf_ws/runtime/coop/install/setup.bash; source /home/rokey/repair_rmf_ws/src/repair_rmf/scripts/env_poc.sh; REPAIR_SMOKE_DIR=/home/rokey/repair_rmf_ws/runtime/smoke timeout 420 ./test.sh --smoke'

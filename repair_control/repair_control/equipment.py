@@ -12,7 +12,9 @@ GUI · CLI → /equipment/command → 여기서 검사 → /<장비>/equipment_t
     지게차: 빈손일 때만 꺼내기(pick) · 들고 있을 때만 내려놓기(place)
 - 동선 잠금 (equipment.yaml routes → locations.yaml zones): 차량 · 지게차는 로봇을 피하지 않으므로
     명령을 받을 때 그 동선 구역을 잠근다. 구역에 로봇이 있거나 가는 중이면 거절 ("로봇을 옮겨 주세요"),
-    잠긴 동안 로봇은 그 구역 장소로 못 들어가고 wait 지점에서 기다린다. 명령이 끝나면(성공 · 실패 · 정지) 푼다.
+    잠긴 동안 로봇은 그 구역 장소로 못 들어가고 wait 지점에서 기다린다. 장비 서버가 결과를 돌려주면(성공 · 실패 · 정지) 푼다.
+    결과를 모르면(수락 · 결과 시간 초과, 통신 오류, 관제 재시작) 잠금을 유지하고, 같은 장비의 명령이 성공해야 푼다.
+    잠금은 DB(equipment_locks)에 구동 전에 남겨 관제를 다시 켜도 복원한다.
 - 정비구역(BayState): 작업장(locations.yaml workplaces) ↔ 리프트(workplaces.*.lift) · 차량 · 진행 중 작업을 묶어 보여준다.
 - 위치 · 화물 상태는 '성공한 명령'으로 관제가 기억한다 (장비 서버가 실제 상태를 확인한 뒤 성공을 돌려주는 계약).
 """
@@ -65,6 +67,45 @@ class EquipmentManager:
         self.parking = list(cfg.get('parking') or [])
         self.bays = dict(bays or {})
         self.routes = dict(cfg.get('routes') or {})
+        self.unknown = set()                 # 정지를 확인하지 못한 채 구역을 잡고 있는 장비
+        self.recovering = set()
+        self._restore_locks()
+        if self.recovering and hasattr(node, 'create_timer'):
+            node.create_timer(0.5, self.recover_orphans)
+
+    def recover_orphans(self):
+        """Reconcile the old action server without reissuing the command or unlocking its route."""
+        with self.lock:
+            for eid in sorted(self.recovering):
+                equipment = self.items[eid]
+                probe = getattr(equipment.client, 'recover_orphan', None)
+                active = probe() if probe else None
+                if active is False:
+                    self.recovering.remove(eid)
+                    equipment.message = '이전 목표 종료 확인 · 장비 상태 확인 전 구역 잠금 유지'
+                elif active:
+                    equipment.message = '이전 목표 활성 · 정지 요청 중 (구역 잠금 유지)'
+
+    def _restore_locks(self):
+        db, res = getattr(self.node, 'db', None), getattr(self.node, 'reservations', None)
+        if db is None or res is None or not hasattr(db, 'equipment_locks'):
+            return
+        for row in db.equipment_locks():
+            eid = row['equipment_id']
+            res.hold_zones([row['zone']], eid)
+            self.unknown.add(eid)
+            e = self.items.get(eid)
+            if e is not None:
+                if getattr(getattr(self.node, 'mover', None), 'name', None) == 'rmf':
+                    self.recovering.add(eid)
+                    enable = getattr(e.client, 'enable_orphan_recovery', None)
+                    if enable:
+                        enable()
+                e.state, e.message = EquipmentState.FAILED, '관제 재시작 · 장비 정지 확인 필요 (구역 잠금 유지)'
+                if e.kind == 'lift':
+                    e.position = 'unknown'
+        for eid in sorted(self.unknown):
+            self.node.events.error(f'장비 {eid}: 지난 명령의 종료를 모름 → 동선 구역 잠금 유지. 장비 확인 후 다시 명령')
 
     def to_msgs(self):
         return [e.to_msg() for e in self.items.values()]
@@ -112,7 +153,7 @@ class EquipmentManager:
         return out
 
     # ── 명령
-    def command(self, eid: str, op: str, target: str = ''):
+    def command(self, eid: str, op: str, target: str = '', *, on_result=None):
         """→ (accepted, message). 수락하면 백그라운드 스레드에서 실행."""
         e = self.items.get(eid)
         if e is None:
@@ -138,13 +179,15 @@ class EquipmentManager:
         with self.lock:
             if self.node.estop:          # 준비 확인하는 사이 비상정지가 눌렸을 수 있음 → 잠금 안에서 다시
                 return False, '비상정지 중'
+            if eid in self.recovering:
+                return False, f'{e.label}: 이전 목표 종료 확인 필요'
             if e.busy():
                 return False, f'{e.label}: 실행 중 ({e.command})'
             why = self._blocked(e, op, target)
             if why:
                 e.message = why
                 return False, f'{e.label}: {why}'
-            why = self._lock_route(e, op, target)
+            why = self._lock_route(e, op, target) or self._save_route(e, op, target)
             if why:
                 e.message = why
                 return False, f'{e.label}: {why}'
@@ -154,7 +197,7 @@ class EquipmentManager:
             e.phase, e.message = '', ''
             if e.kind == 'lift':
                 e.position = 'moving'
-        threading.Thread(target=self._run, args=(e, op, target), daemon=True).start()
+        threading.Thread(target=self._run, args=(e, op, target, on_result), daemon=True).start()
         msg = f'{e.label} {e.command}'
         self.node.events.info(f'장비 {msg}')
         return True, msg
@@ -215,20 +258,45 @@ class EquipmentManager:
             return f'로봇이 동선에 있어 {verb}할 수 없습니다 [{why[4:]}] · 해당 로봇을 옮긴 뒤 다시 눌러 주세요'
         return why
 
-    def _unlock_route(self, e):
+    def _save_route(self, e, op, target):
+        """잠근 구역을 구동 전에 DB 에 남긴다 · 못 남기면 이유."""
+        db, zones = getattr(self.node, 'db', None), self.route_zones(e, op, target)
+        if db is None or not zones or not hasattr(db, 'save_equipment_locks'):
+            return None
+        try:
+            db.save_equipment_locks(e.id, zones)
+            return None
+        except Exception as ex:
+            if e.id not in self.unknown:
+                self._unlock_route(e, durable=False)
+            return f'동선 잠금을 기록할 수 없음: {ex}'
+
+    def _unlock_route(self, e, durable=True):
+        db = getattr(self.node, 'db', None)
+        if durable and db is not None and hasattr(db, 'clear_equipment_locks'):
+            if not db.clear_equipment_locks(e.id):
+                return False
         res = getattr(self.node, 'reservations', None)
         if res is not None and hasattr(res, 'unlock_zones'):
             res.unlock_zones(e.id)
+        return True
 
-    def _run(self, e, op, target):
+    def _run(self, e, op, target, on_result=None):
         def on_phase(p):
             e.phase = p
         t0 = time.time()
         try:
             ok, msg = e.client.send(op, target, on_phase)
+            unknown = getattr(e.client, 'unknown', False)
         except Exception as ex:                       # 장비 문제로 관제가 멈추면 안 된다
-            ok, msg = False, f'내부 오류: {ex}'
-        self._unlock_route(e)                         # 성공 · 실패 · 정지 모두 (실패로 멈춘 차는 로봇 LiDAR 가 피함)
+            ok, msg, unknown = False, f'내부 오류: {ex}', True
+        with self.lock:
+            # 서버가 끝을 알려 준 결과만 푼다. 모르는 상태였던 장비는 성공해야 푼다.
+            if (ok or not (unknown or e.id in self.unknown)) and self._unlock_route(e):
+                self.unknown.discard(e.id)
+            else:
+                self.unknown.add(e.id)
+                self.node.events.error(f'장비 {e.label}: 정지 미확인 → 동선 구역 잠금 유지')
         db = getattr(self.node, 'db', None)
         if db is not None:
             result = 'SUCCESS' if ok else ('STOPPED' if msg in ('stopped', 'CANCELED', 'FAKE_CANCELED') else 'FAILED')
@@ -247,6 +315,9 @@ class EquipmentManager:
                     e.position = 'unknown'            # 중간에 멈춤 → 작업자 확인
         log = self.node.events.info if ok else self.node.events.warn
         log(f'장비 {e.label} {e.command} {"완료" if ok else "실패"}' + (f' · {msg}' if msg and not ok else ''))
+
+        if on_result is not None:
+            on_result((ok, msg))
 
     @staticmethod
     def _apply(e, op, target):
@@ -286,12 +357,44 @@ class EquipmentClient:
         self._goal = None
         self._lock = threading.Lock()
         self._cancel_pending = False      # goal 수락 전에 들어온 stop · 비상정지 (핸들 받는 즉시 전달)
-        self._sending = False             # 명령 하나가 진행 중일 때만 정지를 기억 (끝난 뒤 온 정지가 다음 명령을 죽이지 않게)
+        self._sending = False             # 명령 하나가 진행 중일 때만 정지를 기억
+        self._node, self._cb = node, cb
+        self._cancel_service = None
+
+    def enable_orphan_recovery(self):
+        from action_msgs.msg import GoalStatusArray
+        from action_msgs.srv import CancelGoal
+        from rclpy.qos import DurabilityPolicy, QoSProfile
+
+        self._observed_active = None
+        self._cancel_at = 0.0
+        self._CancelGoal = CancelGoal
+        self._cancel_service = self._node.create_client(
+            CancelGoal, self.name + '/_action/cancel_goal', callback_group=self._cb)
+        self._node.create_subscription(
+            GoalStatusArray, self.name + '/_action/status', self._observe_status,
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL), callback_group=self._cb)
+
+    def _observe_status(self, msg):
+        self._observed_active = any(goal.status in (1, 2, 3) for goal in msg.status_list)
+
+    def recover_orphan(self):
+        # With no persisted UUID, the dedicated equipment server is the cancellation scope.
+        # A cancel acknowledgement is not a terminal goal status.
+        if self._cancel_service is None or not self.ready() or not self._cancel_service.service_is_ready():
+            return None
+        active = self._observed_active
+        now = time.monotonic()
+        if active and now >= self._cancel_at:
+            self._cancel_service.call_async(self._CancelGoal.Request())
+            self._cancel_at = now + 2.0
+        return active
 
     def begin(self):
         """관제가 명령을 접수(BUSY)하는 순간 부른다."""
         with self._lock:
             self._sending, self._cancel_pending = True, False
+            self.unknown = False
 
     def ready(self) -> bool:
         return self.client.server_is_ready()
@@ -315,6 +418,7 @@ class EquipmentClient:
             if gh is None:
                 # 수락 응답이 늦음 → 포기하되, 나중에라도 수락되면 그 goal 을 바로 취소 (장비가 혼자 움직이지 않게)
                 fut.add_done_callback(cancel_late_goal)
+                self.unknown = True
                 return False, f'수락 응답 없음 ({self.accept_timeout:.0f}s) · 늦게 수락되면 취소'
             if not gh.accepted:
                 return False, f'{self.name} goal 거절'
@@ -326,6 +430,7 @@ class EquipmentClient:
             res = wait_future(gh.get_result_async(), self.timeout)
             if res is None:
                 gh.cancel_goal_async()
+                self.unknown = True
                 return False, f'시간 초과 ({self.timeout:.0f}s) → 취소'
             return bool(res.result.success), res.result.message
         finally:

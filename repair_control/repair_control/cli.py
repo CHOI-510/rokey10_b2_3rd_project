@@ -20,7 +20,8 @@ import time
 import rclpy
 from rclpy.node import Node
 from repair_interfaces.msg import EquipmentState, ItemRequest, RobotState, SystemStatus, TaskState
-from repair_interfaces.srv import EquipmentCommand, InventoryAdjust, Summon, TaskCancel, WorkDone, WorkRequest
+from repair_interfaces.srv import (EquipmentCommand, IdempotentWorkRequest, InventoryAdjust, Summon,
+                                   TaskCancel, WorkDone, WorkRequest)
 from std_srvs.srv import SetBool
 
 from repair_common import names
@@ -134,6 +135,7 @@ def main(argv=None):
     r = sub.add_parser('request')
     r.add_argument('items', nargs='+')
     r.add_argument('--workplace', default='')
+    r.add_argument('--request-id', help='같은 요청을 재시도할 때 재사용할 ID')
     r.add_argument('--robots', default='', help='items 순서대로 쉼표 구분, 비우면 자동 (예: robot3,)')
     d = sub.add_parser('done')
     d.add_argument('task_id')
@@ -162,11 +164,16 @@ def main(argv=None):
         if args.cmd == 'status':
             print_status(cli.wait_status())
         elif args.cmd == 'request':
-            req = WorkRequest.Request()
+            service, endpoint = WorkRequest, names.WORK_REQUEST
+            if args.request_id is not None:
+                service, endpoint = IdempotentWorkRequest, names.WORK_REQUEST_IDEMPOTENT
+            req = service.Request()
+            if args.request_id is not None:
+                req.request_id = args.request_id
             req.items = [ItemRequest(item=i, count=1) for i in args.items]
             req.workplace = args.workplace
             req.robot_ids = args.robots.split(',') if args.robots else []
-            res = cli.call(WorkRequest, names.WORK_REQUEST, req)
+            res = cli.call(service, endpoint, req)
             print(res.message)
             code = 0 if res.accepted else 1
         elif args.cmd == 'done':

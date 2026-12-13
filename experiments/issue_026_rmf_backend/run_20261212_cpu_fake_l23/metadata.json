@@ -1,0 +1,3 @@
+{"run_id": "run_20261212_cpu_fake_l23", "issue": "#26", "environment": "CPU/Fake, Docker --network none, ROS 2 Jazzy, ROS_DOMAIN_ID 141",
+ "coop_code_sha": "0095986f7a11112dc537e7a3124e559e3bfadbff", "repair_rmf_code_sha": "be87fba2122d77da43bdaeeadcbf29914713b79b",
+ "isaac": "NOT TESTED", "gpu": "NOT USED", "record_method": "equivalent layout written by hand (no resource samples)"}

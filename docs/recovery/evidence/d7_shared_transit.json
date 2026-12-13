@@ -1,0 +1,17 @@
+{
+  "after": {
+    "robot2_can_start": false,
+    "status": "SAFE_HOLD",
+    "transit": [
+      "robot1"
+    ]
+  },
+  "before": {
+    "robot2_can_start": false,
+    "status": "FAIL",
+    "transit": [
+      "robot1"
+    ]
+  },
+  "scenario": "d7_shared_transit"
+}

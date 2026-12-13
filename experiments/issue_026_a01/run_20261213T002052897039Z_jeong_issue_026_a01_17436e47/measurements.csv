@@ -1,0 +1,12 @@
+scenario,outcome,rmf_status,starts,reservation_retained,in_progress_wall_s,terminal_wall_s,robot,rejected_robot
+complete,COMPLETE,completed,1,False,2.5124859159986954,2.797074119996978,robot2,
+failure,FAILED,canceled,1,False,2.459495467999659,2.7567393709978205,robot2,
+delayed,COMPLETE,completed,1,False,2.4571157719983603,3.118564605996653,robot2,
+offline,OFFLINE,canceled,0,False,,2.3007886659979704,robot2,
+missing,TIMEOUT,canceled,1,True,2.350040015997365,3.370188804998179,robot2,
+redelivery,COMPLETE,completed,1,False,2.1478987469963613,2.461903432995314,robot2,
+cancel,CANCELED,canceled,1,False,2.44524134000676,2.487990913003159,robot2,
+identity_robot1,COMPLETE,completed,1,False,2.3126656569947954,2.617207827999664,robot1,robot2
+identity_robot2,COMPLETE,completed,1,False,2.3029991279981914,2.6195926559958025,robot2,robot1
+duplicate_completion,COMPLETE,completed,1,False,2.4429407190036727,2.748609258000215,robot2,
+offline_during_run,COMPLETE,completed,1,False,2.4618699040001957,3.2787518620025367,robot2,

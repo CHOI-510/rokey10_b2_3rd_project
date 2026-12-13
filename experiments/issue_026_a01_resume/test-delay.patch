@@ -1,0 +1,20 @@
+--- a/repair_rmf/adapter.py
++++ b/repair_rmf/adapter.py
+@@ -3,0 +4 @@
++import sqlite3
+@@ -221,0 +223,15 @@
++        # Validation-only delay to give the controller-first branch a wider window.
++        db = getattr(self.node, 'ownership_db', '')
++        if db:
++            booking = self.update_handle.more().current_task_id()
++            try:
++                with sqlite3.connect(f'file:{db}?mode=ro', uri=True) as con:
++                    retired = con.execute(
++                        'SELECT 1 FROM rmf_requests WHERE wire_request_id=? AND released_at IS NOT NULL',
++                        (booking,),
++                    ).fetchone()
++            except sqlite3.Error:
++                retired = None
++            if retired:
++                self.get_logger().info(f'TEST_DELAY released task={booking} delay_s=0.5')
++                time.sleep(0.5)

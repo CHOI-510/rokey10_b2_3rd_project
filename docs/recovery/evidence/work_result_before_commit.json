@@ -1,0 +1,49 @@
+{
+  "after": {
+    "state": {
+      "bookings": [
+        {
+          "active": false,
+          "executions": 1,
+          "robot": "robot1",
+          "status": "completed"
+        }
+      ],
+      "fake_pose": {
+        "robot1": [
+          -8.0,
+          4.0
+        ],
+        "robot2": [
+          -12.5,
+          -7.7
+        ]
+      },
+      "ledger": [
+        {
+          "final_status": "completed",
+          "phase": "terminal",
+          "released": 1,
+          "robot_id": "robot1"
+        }
+      ],
+      "reported_location": {
+        "robot1": "stock",
+        "robot2": "charge_B"
+      },
+      "reservations": {
+        "charge_B": "robot2",
+        "stock": "robot1"
+      },
+      "submission_count": 1,
+      "tasks": {
+        "T001": "CANCELED"
+      },
+      "transit": [],
+      "zone_locks": {}
+    },
+    "status": "SAFE_HOLD"
+  },
+  "before": null,
+  "scenario": "work_result_before_commit"
+}

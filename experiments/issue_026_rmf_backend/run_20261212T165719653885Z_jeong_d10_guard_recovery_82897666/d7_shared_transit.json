@@ -1,0 +1,7 @@
+{
+  "robot2_can_start": false,
+  "status": "SAFE_HOLD",
+  "transit": [
+    "robot1"
+  ]
+}

@@ -128,11 +128,16 @@ class ScenarioRunner:
             th.join()
 
     def _finish(self, state, step):
+        if self.task.finished():
+            return
+        if self.db:
+            recorded = self.db.task_finished(self.task, STATE_NAME[state], step)
+            if recorded is False or (recorded is None and self.node.mover.name == 'rmf'):
+                self.log.error('작업 종결 DB 반영 실패 · 기존 결과 유지', task_id=self.task.id)
+                return
         self.task.state, self.task.step = state, step
         level = 'info' if state == TaskState.SUCCESS else 'warn'
         getattr(self.log, level)(f'작업 {STATE_NAME[state]} · {step}', task_id=self.task.id)
-        if self.db:
-            self.db.task_finished(self.task, STATE_NAME[state], step)
 
     def _allocate(self, n):
         n_ = self.node

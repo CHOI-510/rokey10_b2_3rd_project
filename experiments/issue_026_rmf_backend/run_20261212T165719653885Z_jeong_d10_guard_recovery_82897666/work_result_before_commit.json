@@ -1,0 +1,74 @@
+{
+  "state": {
+    "bookings": {
+      "repair-control-6adceb5e-89e3-49b4-b1d9-722338e91d5d": {
+        "active": false,
+        "executions": 1,
+        "labels": [
+          "l3-idem-repair-control-6adceb5e-89e3-49b4-b1d9-722338e91d5d"
+        ],
+        "robot": "robot1",
+        "status": "completed",
+        "waypoint": "stock"
+      }
+    },
+    "equipment_locks": [],
+    "fake_pose": {
+      "robot1": [
+        -8.0,
+        4.0
+      ],
+      "robot2": [
+        -12.5,
+        -7.7
+      ],
+      "robot3": [
+        -15.5,
+        -10.3
+      ],
+      "robot4": [
+        -12.5,
+        -10.3
+      ]
+    },
+    "motion_cancels": [],
+    "reported_location": {
+      "robot1": "stock",
+      "robot2": "charge_B",
+      "robot3": "charge_C",
+      "robot4": "charge_D"
+    },
+    "reported_robot_state": {
+      "robot1": 1,
+      "robot2": 0,
+      "robot3": 0,
+      "robot4": 0
+    },
+    "requests": [
+      {
+        "booking_id": "repair-control-6adceb5e-89e3-49b4-b1d9-722338e91d5d",
+        "final_status": "completed",
+        "phase": "terminal",
+        "released": 1,
+        "request_id": "T001:robot1:stock:0",
+        "robot_id": "robot1",
+        "wire_request_id": "repair-control-6adceb5e-89e3-49b4-b1d9-722338e91d5d"
+      }
+    ],
+    "reservations": {
+      "charge_B": "robot2",
+      "charge_C": "robot3",
+      "charge_D": "robot4",
+      "stock": "robot1"
+    },
+    "submissions": [
+      "repair-control-6adceb5e-89e3-49b4-b1d9-722338e91d5d"
+    ],
+    "tasks": {
+      "T001": "CANCELED"
+    },
+    "transit": [],
+    "zones": {}
+  },
+  "status": "SAFE_HOLD"
+}

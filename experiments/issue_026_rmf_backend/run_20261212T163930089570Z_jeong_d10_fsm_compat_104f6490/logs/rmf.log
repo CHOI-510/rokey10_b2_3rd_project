@@ -1,0 +1,126 @@
+[INFO] [1797093647.270851333] [d10_fake]: Registering to query topic rmf_traffic/query_update_1
+[INFO] [1797093647.284286548] [d10_fake]: Mirror handling new sync of 1 queries from schedule node [b3a4d841-1270-460c-bd35-70871f2c93f8]
+Your navigation graph does not provide lift information. This may cause problems with behaviors around lifts. Please consider regenerating your navigration graph with the latest version of rmf_building_map_tools (from the rmf_traffic_editor repo).
+[retreat_to_charger_interval] value is not provided, default to 10 seconds
+Finishing request: nothing
+Fleet is not configured to perform any finishing request
+Maximum delay is not provided, default to 10.0
+[INFO] [1797093647.289784899] [d10_fake]: Attempting to connect to ws://127.0.0.1:34533
+[INFO] [1797093647.290336053] [d10_fake]: Fleet [l3_fake] is configured to perform patrol tasks
+[INFO] [1797093647.290358081] [d10_fake]: Finished configuring Easy Full Control adapter for fleet [l3_fake]
+[INFO] [1797093647.290514760] [d10_fake]: Adding robot [robot1] to fleet [l3_fake].
+[INFO] [1797093647.290608940] [d10_fake]: Adding robot [robot2] to fleet [l3_fake].
+[INFO] [1797093647.291776776] [d10_fake]: Succesfully connected to ws://127.0.0.1:34533
+[INFO] [1797093647.291798157] [d10_fake]: Connected to server
+[INFO] [1797093647.291808042] [d10_fake]: Sent all updates
+[INFO] [1797093647.291812900] [d10_fake]: Attempting queue flush if connected
+[INFO] [1797093647.292108585] [d10_fake]: Added a robot named [robot1] with participant ID [0]
+[INFO] [1797093647.292913921] [d10_fake]: Successfully added robot [robot1] to the fleet [l3_fake].
+[INFO] [1797093647.292941420] [d10_fake]: Charger waypoint for robot [l3_fake/robot1] set to index [0]
+[INFO] [1797093647.293469834] [d10_fake]: Added a robot named [robot2] with participant ID [1]
+[INFO] [1797093647.294132023] [d10_fake]: Successfully added robot [robot2] to the fleet [l3_fake].
+[INFO] [1797093647.294160744] [d10_fake]: Charger waypoint for robot [l3_fake/robot2] set to index [2]
+[INFO] [1797093647.365482088] [d10_fake]: [Bidder] Received Bidding notice for task_id [compose.dispatch-0]
+[INFO] [1797093647.365814340] [d10_fake]: Planning for [2] robot(s) and [1] request(s)
+[INFO] [1797093647.365994969] [d10_fake]: Submitted BidProposal to accommodate task [compose.dispatch-0] by robot [robot2] with new cost [1.000014]
+[INFO] [1797093649.565378856] [d10_fake]: Bid for task_id [compose.dispatch-0] awarded to fleet [l3_fake]. Processing request...
+[INFO] [1797093649.566185555] [d10_fake]: Beginning next task [compose.dispatch-0] for robot [l3_fake/robot2]
+[INFO] [1797093649.566295831] [d10_fake]: Beginning new task [compose.dispatch-0] for [l3_fake/robot2]. Remaining queue size: 0
+[INFO] [1797093649.566339301] [d10_fake]: TaskAssignments updated for robots in fleet [l3_fake] to accommodate task_id [compose.dispatch-0]
+{"case": "invalid_booking", "booking": "compose.dispatch-0", "rejected": ["empty", "unrelated"], "starts": 0}
+[INFO] [1797093649.606891343] [d10_fake_control]: 장비 지게차 home
+[INFO] [1797093649.884256768] [d10_fake_control]: 장비 지게차 home 완료
+{"scenario": "complete", "outcome": "COMPLETE", "rmf_status": "completed", "starts": 1, "reservation_retained": false, "in_progress_wall_s": 2.2667900739979814, "terminal_wall_s": 2.5723055219968955, "booking": "compose.dispatch-0", "robot": "robot2"}
+[INFO] [1797093649.965353724] [d10_fake]: [Bidder] Received Bidding notice for task_id [compose.dispatch-1]
+[INFO] [1797093649.965587220] [d10_fake]: Planning for [2] robot(s) and [1] request(s)
+[INFO] [1797093649.965777397] [d10_fake]: Submitted BidProposal to accommodate task [compose.dispatch-1] by robot [robot2] with new cost [1.000009]
+[INFO] [1797093652.165368506] [d10_fake]: Bid for task_id [compose.dispatch-1] awarded to fleet [l3_fake]. Processing request...
+[INFO] [1797093652.165453968] [d10_fake]: Beginning next task [compose.dispatch-1] for robot [l3_fake/robot2]
+[INFO] [1797093652.165554406] [d10_fake]: Beginning new task [compose.dispatch-1] for [l3_fake/robot2]. Remaining queue size: 0
+[INFO] [1797093652.165606100] [d10_fake]: TaskAssignments updated for robots in fleet [l3_fake] to accommodate task_id [compose.dispatch-1]
+[INFO] [1797093652.185197270] [d10_fake_control]: 장비 지게차 home
+[WARN] [1797093652.485391847] [d10_fake_control]: 장비 지게차 home 실패 · FAKE_FAILED
+{"scenario": "failure", "outcome": "FAILED", "rmf_status": "canceled", "starts": 1, "reservation_retained": false, "in_progress_wall_s": 2.23496719400282, "terminal_wall_s": 2.5413246600001003, "booking": "compose.dispatch-1", "robot": "robot2"}
+[INFO] [1797093652.565373592] [d10_fake]: [Bidder] Received Bidding notice for task_id [compose.dispatch-2]
+[INFO] [1797093652.565600740] [d10_fake]: Planning for [2] robot(s) and [1] request(s)
+[INFO] [1797093652.565773756] [d10_fake]: Submitted BidProposal to accommodate task [compose.dispatch-2] by robot [robot2] with new cost [1.000008]
+[INFO] [1797093654.565485917] [d10_fake]: Bid for task_id [compose.dispatch-2] awarded to fleet [l3_fake]. Processing request...
+[INFO] [1797093654.565574310] [d10_fake]: Beginning next task [compose.dispatch-2] for robot [l3_fake/robot2]
+[INFO] [1797093654.565688501] [d10_fake]: Beginning new task [compose.dispatch-2] for [l3_fake/robot2]. Remaining queue size: 0
+[INFO] [1797093654.565754022] [d10_fake]: TaskAssignments updated for robots in fleet [l3_fake] to accommodate task_id [compose.dispatch-2]
+[INFO] [1797093654.583890575] [d10_fake_control]: 장비 지게차 home
+[INFO] [1797093655.234107466] [d10_fake_control]: 장비 지게차 home 완료
+{"scenario": "delayed", "outcome": "COMPLETE", "rmf_status": "completed", "starts": 1, "reservation_retained": false, "in_progress_wall_s": 2.0546312169972225, "terminal_wall_s": 2.73684203099765, "booking": "compose.dispatch-2", "robot": "robot2"}
+[INFO] [1797093655.365394466] [d10_fake]: [Bidder] Received Bidding notice for task_id [compose.dispatch-3]
+[INFO] [1797093655.365639441] [d10_fake]: Planning for [2] robot(s) and [1] request(s)
+[INFO] [1797093655.365851442] [d10_fake]: Submitted BidProposal to accommodate task [compose.dispatch-3] by robot [robot2] with new cost [1.000009]
+[INFO] [1797093657.565461411] [d10_fake]: Bid for task_id [compose.dispatch-3] awarded to fleet [l3_fake]. Processing request...
+[INFO] [1797093657.565549854] [d10_fake]: Beginning next task [compose.dispatch-3] for robot [l3_fake/robot2]
+[INFO] [1797093657.565668822] [d10_fake]: Beginning new task [compose.dispatch-3] for [l3_fake/robot2]. Remaining queue size: 0
+[INFO] [1797093657.565711745] [d10_fake]: TaskAssignments updated for robots in fleet [l3_fake] to accommodate task_id [compose.dispatch-3]
+{"scenario": "offline", "outcome": "OFFLINE", "rmf_status": "canceled", "starts": 0, "reservation_retained": false, "in_progress_wall_s": null, "terminal_wall_s": 2.286740709998412, "booking": "compose.dispatch-3", "robot": "robot2"}
+[INFO] [1797093657.765341939] [d10_fake]: [Bidder] Received Bidding notice for task_id [compose.dispatch-4]
+[INFO] [1797093657.765525629] [d10_fake]: Planning for [2] robot(s) and [1] request(s)
+[INFO] [1797093657.765641200] [d10_fake]: Submitted BidProposal to accommodate task [compose.dispatch-4] by robot [robot2] with new cost [1.000008]
+[INFO] [1797093659.965386704] [d10_fake]: Bid for task_id [compose.dispatch-4] awarded to fleet [l3_fake]. Processing request...
+[INFO] [1797093659.965478142] [d10_fake]: Beginning next task [compose.dispatch-4] for robot [l3_fake/robot2]
+[INFO] [1797093659.965599236] [d10_fake]: Beginning new task [compose.dispatch-4] for [l3_fake/robot2]. Remaining queue size: 0
+[INFO] [1797093659.965644097] [d10_fake]: TaskAssignments updated for robots in fleet [l3_fake] to accommodate task_id [compose.dispatch-4]
+[INFO] [1797093659.969599459] [d10_fake_control]: 장비 지게차 home
+[ERROR] [1797093660.969678407] [d10_fake_control]: 장비 지게차: 정지 미확인 → 동선 구역 잠금 유지
+[WARN] [1797093660.970176031] [d10_fake_control]: 장비 지게차 home 실패 · TIMEOUT
+{"scenario": "missing", "outcome": "TIMEOUT", "rmf_status": "canceled", "starts": 1, "reservation_retained": true, "in_progress_wall_s": 2.329215599998861, "terminal_wall_s": 3.369684707999113, "booking": "compose.dispatch-4", "robot": "robot2"}
+[INFO] [1797093661.165377310] [d10_fake]: [Bidder] Received Bidding notice for task_id [compose.dispatch-5]
+[INFO] [1797093661.165589491] [d10_fake]: Planning for [2] robot(s) and [1] request(s)
+[INFO] [1797093661.165771313] [d10_fake]: Submitted BidProposal to accommodate task [compose.dispatch-5] by robot [robot2] with new cost [1.000008]
+[INFO] [1797093663.365359634] [d10_fake]: Bid for task_id [compose.dispatch-5] awarded to fleet [l3_fake]. Processing request...
+[INFO] [1797093663.365453856] [d10_fake]: Beginning next task [compose.dispatch-5] for robot [l3_fake/robot2]
+[INFO] [1797093663.365573830] [d10_fake]: Beginning new task [compose.dispatch-5] for [l3_fake/robot2]. Remaining queue size: 0
+[INFO] [1797093663.365621459] [d10_fake]: TaskAssignments updated for robots in fleet [l3_fake] to accommodate task_id [compose.dispatch-5]
+[INFO] [1797093663.367921565] [d10_fake_control]: 장비 지게차 home
+[INFO] [1797093663.668226928] [d10_fake_control]: 장비 지게차 home 완료
+{"scenario": "redelivery", "outcome": "COMPLETE", "rmf_status": "completed", "starts": 1, "reservation_retained": false, "in_progress_wall_s": 2.3208199290020275, "terminal_wall_s": 2.658070213001338, "booking": "compose.dispatch-5", "robot": "robot2"}
+[INFO] [1797093663.765312937] [d10_fake]: [Bidder] Received Bidding notice for task_id [compose.dispatch-6]
+[INFO] [1797093663.765538627] [d10_fake]: Planning for [2] robot(s) and [1] request(s)
+[INFO] [1797093663.765672453] [d10_fake]: Submitted BidProposal to accommodate task [compose.dispatch-6] by robot [robot2] with new cost [1.000010]
+[INFO] [1797093665.965468190] [d10_fake]: Bid for task_id [compose.dispatch-6] awarded to fleet [l3_fake]. Processing request...
+[INFO] [1797093665.965559529] [d10_fake]: Beginning next task [compose.dispatch-6] for robot [l3_fake/robot2]
+[INFO] [1797093665.965683925] [d10_fake]: Beginning new task [compose.dispatch-6] for [l3_fake/robot2]. Remaining queue size: 0
+[INFO] [1797093665.965726710] [d10_fake]: TaskAssignments updated for robots in fleet [l3_fake] to accommodate task_id [compose.dispatch-6]
+[INFO] [1797093665.969110168] [d10_fake_control]: 장비 지게차 home
+[WARN] [1797093665.991386939] [d10_fake_control]: 장비 지게차 home 실패 · FAKE_CANCELED
+{"scenario": "cancel", "outcome": "CANCELED", "rmf_status": "canceled", "starts": 1, "reservation_retained": false, "in_progress_wall_s": 2.2240192139979627, "terminal_wall_s": 2.2659645159983484, "booking": "compose.dispatch-6", "robot": "robot2"}
+[INFO] [1797093666.165376746] [d10_fake]: [Bidder] Received Bidding notice for task_id [compose.dispatch-7]
+[INFO] [1797093666.165580568] [d10_fake]: Planning for [2] robot(s) and [1] request(s)
+[INFO] [1797093666.165714860] [d10_fake]: Submitted BidProposal to accommodate task [compose.dispatch-7] by robot [robot2] with new cost [1.000008]
+[INFO] [1797093667.272061971] [d10_fake]: Requesting new schedule update because update timed out
+[INFO] [1797093667.272105036] [d10_fake]: [rmf_traffic_ros2::MirrorManager::request_update] Requesting changes for query ID [1] since beginning of recorded history
+[INFO] [1797093668.365420555] [d10_fake]: Bid for task_id [compose.dispatch-7] awarded to fleet [l3_fake]. Processing request...
+[INFO] [1797093668.365536413] [d10_fake]: Beginning next task [compose.dispatch-7] for robot [l3_fake/robot2]
+[INFO] [1797093668.365691120] [d10_fake]: Beginning new task [compose.dispatch-7] for [l3_fake/robot2]. Remaining queue size: 0
+[INFO] [1797093668.365765070] [d10_fake]: TaskAssignments updated for robots in fleet [l3_fake] to accommodate task_id [compose.dispatch-7]
+[INFO] [1797093668.367949246] [d10_fake_control]: 장비 지게차 home
+[INFO] [1797093668.668214923] [d10_fake_control]: 장비 지게차 home 완료
+{"scenario": "duplicate_completion", "outcome": "COMPLETE", "rmf_status": "completed", "starts": 1, "reservation_retained": false, "in_progress_wall_s": 2.3183397529974172, "terminal_wall_s": 2.655486571999063, "booking": "compose.dispatch-7", "robot": "robot2"}
+[INFO] [1797093668.765274617] [d10_fake]: [Bidder] Received Bidding notice for task_id [compose.dispatch-8]
+[INFO] [1797093668.765500535] [d10_fake]: Planning for [2] robot(s) and [1] request(s)
+[INFO] [1797093668.765626637] [d10_fake]: Submitted BidProposal to accommodate task [compose.dispatch-8] by robot [robot2] with new cost [1.000009]
+[INFO] [1797093670.965453148] [d10_fake]: Bid for task_id [compose.dispatch-8] awarded to fleet [l3_fake]. Processing request...
+[INFO] [1797093670.965568718] [d10_fake]: Beginning next task [compose.dispatch-8] for robot [l3_fake/robot2]
+[INFO] [1797093670.965889154] [d10_fake]: Beginning new task [compose.dispatch-8] for [l3_fake/robot2]. Remaining queue size: 0
+[INFO] [1797093670.965958215] [d10_fake]: TaskAssignments updated for robots in fleet [l3_fake] to accommodate task_id [compose.dispatch-8]
+[INFO] [1797093670.973780431] [d10_fake_control]: 장비 지게차 home
+{"case": "offline_during_run", "booking": "compose.dispatch-8", "executor_ready": false, "observed_route_lock": "held", "classification": "no_inflight_offline_contract"}
+[INFO] [1797093671.774120136] [d10_fake_control]: 장비 지게차 home 완료
+{"scenario": "offline_during_run", "outcome": "COMPLETE", "rmf_status": "completed", "starts": 1, "reservation_retained": false, "in_progress_wall_s": 2.228911745001824, "terminal_wall_s": 3.0630288979991747, "booking": "compose.dispatch-8", "robot": "robot2"}
+[INFO] [1797093671.967941755] [d10_fake]: [Bidder] Received Bidding notice for task_id [compose.dispatch-9]
+[INFO] [1797093671.968170637] [d10_fake]: Planning for [2] robot(s) and [1] request(s)
+[INFO] [1797093671.968335356] [d10_fake]: Submitted BidProposal to accommodate task [compose.dispatch-9] by robot [robot2] with new cost [1.000010]
+[INFO] [1797093674.165338452] [d10_fake]: Bid for task_id [compose.dispatch-9] awarded to fleet [l3_fake]. Processing request...
+[INFO] [1797093674.165434231] [d10_fake]: Beginning next task [compose.dispatch-9] for robot [l3_fake/robot2]
+[INFO] [1797093674.165562231] [d10_fake]: Beginning new task [compose.dispatch-9] for [l3_fake/robot2]. Remaining queue size: 0
+[INFO] [1797093674.165672067] [d10_fake]: TaskAssignments updated for robots in fleet [l3_fake] to accommodate task_id [compose.dispatch-9]
+[INFO] [1797093674.185239112] [d10_fake_control]: 장비 지게차 home
+{"case": "foreign_robot_delivery", "booking": "compose.dispatch-9", "assigned_robot": "robot2", "supplied_robot": "robot1", "expected": "rejected", "accepted": true, "classification": "existing_defect"}
+[INFO] [1797093674.485447770] [d10_fake_control]: 장비 지게차 home 완료
+{"case": "foreign_robot_terminal", "booking": "compose.dispatch-9", "assigned_robot": "robot2", "sqlite_robot": "robot1", "state": "SUCCESS", "starts": 1, "rmf_status": "completed"}

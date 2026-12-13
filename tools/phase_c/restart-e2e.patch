@@ -1,0 +1,58 @@
+--- a/tests/control_restart_e2e.py
++++ b/tests/control_restart_e2e.py
+@@ -40,0 +41 @@
++task_updates = []
+@@ -55,0 +57 @@
++    task_updates.append((d['booking']['id'], d.get('status'), d.get('unix_millis_start_time') or 0))
+@@ -90,0 +93,5 @@
++def robot_online():
++    robot = seen['robot']
++    return robot is not None and robot.state != robot.OFFLINE
++
++
+@@ -91,0 +99 @@
++    wait(robot_online, 'control sees both robot servers')
+@@ -123 +131 @@
+-    wait(lambda: seen['pose'] and seen['robot'], 'control ready')
++    wait(lambda: seen['pose'] and robot_online(), 'control ready')
+@@ -141 +148,0 @@
+-    wait(lambda: seen['robot'], 'control2 status')
+@@ -163 +170,3 @@
+-    goals = (out / 'rmf.log').read_text().count('NAVIGATE task=')
++    goals = set(seen['goals'])
++    navigations = (out / 'rmf.log').read_text().count('NAVIGATE task=')
++    states_before = ledger()
+@@ -164,0 +174,5 @@
++        # The old booking was already canceled. Match the terminal update
++        # to a newer booking start time.
++        start_update = len(task_updates)
++        prior_starts = [stamp for booking, _, stamp in task_updates if booking == request_id]
++        prior_start = max(prior_starts, default=0)
+@@ -170,3 +184,21 @@
+-        wait(lambda: f'REFUSED task={request_id}' in (out / 'rmf.log').read_text(), 'refused')
+-        wait(lambda: seen['tasks'].get(request_id) == 'canceled' and not seen['active'], 'refused task canceled')
+-    assert (out / 'rmf.log').read_text().count('NAVIGATE task=') == goals
++        def fresh_cancellation():
++            return any(booking == request_id and status == 'canceled' and stamp > prior_start
++                       for booking, status, stamp in task_updates[start_update:])
++
++        try:
++            wait(fresh_cancellation, f'{request_id}: fresh cancellation')
++        finally:
++            print('ownership updates:', request_id, 'prior_start_ms=', prior_start,
++                  [update for update in task_updates[start_update:] if update[0] == request_id], flush=True)
++        if request_id == wire:
++            # The controller may cancel before navigate reaches the adapter guard.
++            wait(lambda: (
++                f'REFUSED task={request_id}' in (out / 'rmf.log').read_text()
++                or f'RMF 작업 재실행 감지 {request_id}' in (out / 'control2.log').read_text()
++            ), 'replay guard')
++        else:
++            wait(lambda: f'REFUSED task={request_id}' in (out / 'rmf.log').read_text(), 'foreign guard')
++        assert not seen['active']
++    assert seen['goals'] == goals
++    assert ledger() == states_before
++    assert (out / 'rmf.log').read_text().count('NAVIGATE task=') == navigations
+@@ -240 +272 @@
+-    wait(lambda: seen['robot'], 'control4 status')
++    wait(robot_online, 'control4 sees both robot servers')

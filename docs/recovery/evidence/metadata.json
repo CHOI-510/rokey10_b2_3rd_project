@@ -1,0 +1,76 @@
+{
+  "configuration": {
+    "baseline_revision": "2c6c5fe8e7dc26b528832b9836157f698d6461da",
+    "branch": "agent/l23-d7-d11-recovery-fix",
+    "dirty_at_recorded_fixed_runs": false,
+    "discovery": "LOCALHOST",
+    "fix_code_revision": "c317c7b2bf04ac820e53cd6166998505479118d8",
+    "host": {
+      "architecture": "x86_64",
+      "kernel": "6.8.0-151-generic",
+      "os": "Linux"
+    },
+    "image": "repair-rmf:jazzy",
+    "image_id": "sha256:9b04c567fa221b3a5dfd47ab6f1549deda221c00cf5be224f008c1ad28ed1d51",
+    "network": "none",
+    "pose_unit": "m, Fake",
+    "qa_revision": "651d90f5977a8525724dddfd9176233bb279bfe1",
+    "real_robot_measurements": null,
+    "ros_domain_id": 141,
+    "test_model": "CPU/Fake, committed SQLite snapshot, no ROS nodes"
+  },
+  "experiment": "D7/D11 recovery fix",
+  "hypothesis": "Persist terminal results before publishing; release holds only on matching RMF, action and pose evidence.",
+  "runs": [
+    {
+      "command": "bash tests/recovery_qa/run.sh COOP_FIX_WORKTREE",
+      "coop_revision": "2c6c5fe8e7dc26b528832b9836157f698d6461da",
+      "exit_code": 1,
+      "path": "/tmp/repair-rmf-d7-d11.vf15GrV1",
+      "pytest_fail": 5,
+      "pytest_pass": 4,
+      "utc_window_by_log_mtime": [
+        "2026-12-12T16:26:38Z",
+        "2026-12-12T16:26:41Z"
+      ]
+    },
+    {
+      "command": "bash tools/recovery_qa/verify.sh REPAIR_RMF_QA_CHECKOUT",
+      "coop_revision": "c317c7b2bf04ac820e53cd6166998505479118d8",
+      "exit_code": 0,
+      "outcomes": {
+        "PASS": 10,
+        "SAFE_HOLD": 3
+      },
+      "path": "/tmp/repair-rmf-d7-d11.Zl063jwd",
+      "pytest_pass": 13,
+      "utc_window": [
+        "2026-12-12T16:39:08Z",
+        "2026-12-12T16:39:10Z"
+      ]
+    },
+    {
+      "command": "bash tests/recovery_qa/run.sh COOP_FIX_WORKTREE",
+      "coop_revision": "c317c7b2bf04ac820e53cd6166998505479118d8",
+      "exit_code": 1,
+      "path": "/tmp/repair-rmf-d7-d11.VQLm97eK",
+      "pytest_fail": 8,
+      "pytest_pass": 1,
+      "utc_window_by_log_mtime": [
+        "2026-12-12T16:39:35Z",
+        "2026-12-12T16:39:38Z"
+      ]
+    },
+    {
+      "command": "Docker regression command in HANDOFF.md",
+      "coop_revision": "c317c7b2bf04ac820e53cd6166998505479118d8",
+      "exit_code": 0,
+      "path": "/tmp/repair-rmf-recovery-regression.9vNMh3pV",
+      "pytest_pass": 142,
+      "utc_window": [
+        "2026-12-12T16:39:29Z",
+        "2026-12-12T16:39:54Z"
+      ]
+    }
+  ]
+}

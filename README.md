@@ -132,13 +132,18 @@ GUI와 웹은 `/control/status`를 구독하고 `/work/request` 등 관제 서�
 
 ## Open-RMF
 
-별도 저장소 `repair_rmf`에 nav graph와 fleet adapter를 둘 예정이다. 기반 데모는 [OpenRMF_Jazzy_Demo](https://github.com/CHOI-510/OpenRMF_Jazzy_Demo) · 연결 계획과 DDS 차이는 [로드맵](docs/ROADMAP.md#관제--open-rmf---확장).
-관제는 `node.mover.go(로봇, 장소)`를 통해 이동한다. 현재 실행 가능한 백엔드는 `reservations`이며, `rmf`를 선택하면 오류를 기록하고 이동에 실패한다.
+nav graph 와 fleet adapter 는 별도 저장소 [repair_rmf](https://github.com/CHOI-510/repair_rmf) · 연결 계획과 DDS 차이는 [로드맵](docs/ROADMAP.md#관제--open-rmf---확장).
+관제는 `node.mover.go(로봇, 장소)`를 통해 이동한다. 기본은 `fsm`(`reservations`는 별칭)이고 RMF 없이 빌드 · 실행된다.
 
 ```bash
-ros2 run repair_control control_node --ros-args -p move_backend:=reservations   # 기본: 관제가 장소 예약
+ros2 run repair_control control_node --ros-args -p move_backend:=fsm   # 기본: 관제가 장소 예약 · 직접 MoveTo
+ros2 launch repair_bringup pc_b.launch.py move_backend:=rmf rmf_waypoints:=charge_B:test_goal   # repair_rmf 실행 필요
 ```
 
+- `rmf`: 관제가 목적지 예약(장비 인터락)을 잡은 뒤에만 RMF 태스크를 보낸다. 도착 또는 정지가 확인되기 전에는 예약을 풀지 않고, 그동안 로봇 동선 구역은 잠글 수 없다
 - fleet adapter 는 기존 `/robotN/move_to` 를 그대로 부른다 → 주행 코드 변경 없음
-- `locations.yaml` 장소 이름 = nav graph waypoint 이름, `robot1~4` = fleet 로봇 이름
-- 배정은 `allocator.py`, 이동은 `move_backend.py` (`RmfBackend` 에 TODO 정리)
+- **검증 범위(PARTIAL)**: Fake robot1 · 합성 그래프(charge_A ↔ test_goal)의 소환 · 복귀 · 비상정지만. 작업 전체 사이클, 다중 로봇, 실제 정비소 그래프, Isaac · 실주행은 미검증
+- 위치 소스: 기본 `rmf_pose_source:=amcl`(Fake). 실 AMCL 은 정지 중 pose 를 안 내므로 `rmf_pose_source:=tf`(TF + sim time freshness · `/robotN/odometry/filtered` 최신성 · 정지 판정에 odom 속도 결합) · Isaac 에서는 위치 · stale 판정만 관측 (이동 없음, odom 조건은 Fake 만)
+- 응답이 없던 RMF 요청은 다음 이동 때 늦은 응답을 확인해 취소 · 정지 확인 후에만 해제한다. 응답이 끝내 없으면 계속 격리
+- 한계: RMF 경로를 관제가 알 수 없어 동선 구역이 하나라도 잠기면 새 RMF 이동을 보류한다. sim clock 을 reset 하면 Nav2 재시작이 필요하다
+

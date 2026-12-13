@@ -1,0 +1,133 @@
+{
+  "after": {
+    "booking_conflict": {
+      "bookings": [
+        {
+          "active": false,
+          "executions": 1,
+          "robot": "robot1",
+          "status": "canceled"
+        }
+      ],
+      "fake_pose": {
+        "robot1": [
+          -8.0,
+          4.0
+        ],
+        "robot2": [
+          -12.5,
+          -7.7
+        ]
+      },
+      "ledger": [
+        {
+          "final_status": "completed",
+          "phase": "terminal",
+          "released": 1,
+          "robot_id": "robot1"
+        }
+      ],
+      "reported_location": {
+        "robot1": "",
+        "robot2": "charge_B"
+      },
+      "reservations": {
+        "charge_A": "robot1",
+        "charge_B": "robot2",
+        "stock": "robot1"
+      },
+      "submission_count": 1,
+      "tasks": {},
+      "transit": [
+        "robot1:position"
+      ],
+      "zone_locks": {}
+    },
+    "pose_conflict": {
+      "bookings": [
+        {
+          "active": false,
+          "executions": 1,
+          "robot": "robot1",
+          "status": "completed"
+        }
+      ],
+      "fake_pose": {
+        "robot1": [
+          -12.5,
+          -7.7
+        ],
+        "robot2": [
+          -12.5,
+          -7.7
+        ]
+      },
+      "ledger": [
+        {
+          "final_status": "completed",
+          "phase": "terminal",
+          "released": 1,
+          "robot_id": "robot1"
+        }
+      ],
+      "reported_location": {
+        "robot1": "",
+        "robot2": "charge_B"
+      },
+      "reservations": {
+        "charge_A": "robot1",
+        "charge_B": "robot2",
+        "stock": "robot1"
+      },
+      "submission_count": 1,
+      "tasks": {},
+      "transit": [
+        "robot1:position"
+      ],
+      "zone_locks": {}
+    },
+    "reconciled": {
+      "bookings": [
+        {
+          "active": false,
+          "executions": 1,
+          "robot": "robot1",
+          "status": "completed"
+        }
+      ],
+      "fake_pose": {
+        "robot1": [
+          -8.0,
+          4.0
+        ],
+        "robot2": [
+          -12.5,
+          -7.7
+        ]
+      },
+      "ledger": [
+        {
+          "final_status": "completed",
+          "phase": "terminal",
+          "released": 1,
+          "robot_id": "robot1"
+        }
+      ],
+      "reported_location": {
+        "robot1": "stock",
+        "robot2": "charge_B"
+      },
+      "reservations": {
+        "charge_B": "robot2",
+        "stock": "robot1"
+      },
+      "submission_count": 1,
+      "tasks": {},
+      "transit": [],
+      "zone_locks": {}
+    },
+    "status": "SAFE_HOLD"
+  },
+  "before": null,
+  "scenario": "booking_conflict"
+}

@@ -10,6 +10,7 @@
 원칙: 기능 노드끼리는 직접 통신하지 않는다. 모든 흐름은 여기를 거친다.
 """
 import functools
+import json
 import threading
 import traceback
 
@@ -18,7 +19,8 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from repair_interfaces.msg import RobotState, TaskState  # noqa: F401
-from repair_interfaces.srv import EquipmentCommand, InventoryAdjust, Summon, TaskCancel, WorkDone, WorkRequest
+from repair_interfaces.srv import (EquipmentCommand, IdempotentWorkRequest, InventoryAdjust, Summon,
+                                   TaskCancel, WorkDone, WorkRequest)
 from std_srvs.srv import SetBool
 
 from repair_common import names
@@ -64,6 +66,7 @@ class ControlNode(Node):
         self.db, db_warning = open_db(self.declare_parameter('db_path', default_path()).value,
                                       on_error=self._on_db_error)
         self.events = EventLog(self.get_logger(), self.db)
+        self.db_warning = db_warning
         if db_warning:
             self.events.error(db_warning)
         orphans = self.db.abort_unfinished()            # 지난 실행에서 끝나지 않은 작업 → 취소로 닫음
@@ -89,13 +92,15 @@ class ControlNode(Node):
         self.reservations = Reservations(self.locs.get('zones'))
         for r in self.robots.values():
             self.reservations.try_acquire(r.home, r.id)
-        self.mover = make_backend(self.declare_parameter('move_backend', 'reservations').value, self)
+        self.mover = make_backend(self.declare_parameter('move_backend', 'fsm').value, self)
         self.equipment = EquipmentManager(
             self, load_equipment(), lambda eid: EquipmentClient(self, eid, self.cb),
             bays={wp: c['lift'] for wp, c in self.locs['workplaces'].items() if c.get('lift')})
         self.monitor = StatusMonitor(self, self.cb)
 
         self.create_service(WorkRequest, names.WORK_REQUEST, self.on_work_request, callback_group=self.cb)
+        self.create_service(IdempotentWorkRequest, names.WORK_REQUEST_IDEMPOTENT,
+                            self.on_idempotent_work_request, callback_group=self.cb)
         self.create_service(WorkDone, names.WORK_DONE, self.on_work_done, callback_group=self.cb)
         self.create_service(TaskCancel, names.TASK_CANCEL, self.on_task_cancel, callback_group=self.cb)
         self.create_service(Summon, names.SUMMON, self.on_summon, callback_group=self.cb)
@@ -116,29 +121,61 @@ class ControlNode(Node):
     # ── 작업 지시
     @safe
     def on_work_request(self, req, res):
+        return self._admit_work(req, res)
+
+    @safe
+    def on_idempotent_work_request(self, req, res):
+        if not req.request_id.strip() or len(req.request_id) > 128:
+            res.message = 'request_id는 공백이 아닌 1~128자여야 합니다'
+            return res
+        if self.db.path == ':memory:' or self.db_warning:
+            res.message = '영속 요청 원장 사용 불가'
+            return res
+        payload = json.dumps([[(row.item, row.count) for row in req.items],
+                              req.workplace, list(req.robot_ids)], separators=(',', ':'))
+        return self._admit_work(req, res, req.request_id, payload)
+
+    def _admit_work(self, req, res, request_id=None, payload=None):
+        with self.lock:
+            if request_id is not None:
+                existing = self.db.work_request(request_id)
+                if existing is not None:
+                    if existing['payload'] == payload:
+                        res.task_id = existing['task_id'] or ''
+                        res.accepted, res.message = bool(res.task_id), existing['message']
+                    else:
+                        res.message = '같은 request_id에 다른 요청 내용이 등록되어 있습니다'
+                    return res
+            return self._create_work(req, res, request_id, payload)
+
+    def _create_work(self, req, res, request_id, payload):
         items = [r.item for r in req.items for _ in range(max(1, r.count))]
         workplace = req.workplace or self.tasks.default_workplace
-        with self.lock:
-            off = [r for r in req.robot_ids if r and r not in self.robots]
-            err = f'가동 중이 아닌 로봇 지정: {off}' if off else self._validate(items, workplace)
-            robots = None if err else self.allocator.pick(self.robots, len(items), req.robot_ids)
-            if not err and robots is None:
-                err = '배정 가능한 로봇 없음 (대기 중 · 배터리 기준 확인)'
-            if err:
-                res.accepted, res.message = False, err
-                self.events.warn(f'작업 거절: {err}')
-                return res
-            task = self.tasks.create(items, workplace, robots)
-            try:                                     # 작업 등록 + 재고 차감 = 한 트랜잭션 (반쪽 기록 없음)
-                self.inventory.take_all(items, persist=lambda c: self.db.task_created(task, task.seq, stock=c))
-            except Exception:
-                self.tasks.discard(task.id)
-                raise                                # @safe 가 '관제 내부 오류' 로 거절 응답
-            for r in robots:
-                r.task_id = task.id
-        ScenarioRunner(self, task, robots).start()
+        off = [r for r in req.robot_ids if r and r not in self.robots]
+        err = f'가동 중이 아닌 로봇 지정: {off}' if off else self._validate(items, workplace)
+        robots = None if err else self.allocator.pick(self.robots, len(items), req.robot_ids)
+        if not err and robots is None:
+            err = '배정 가능한 로봇 없음 (대기 중 · 배터리 기준 확인)'
+        if err:
+            if request_id is not None:
+                self.db.record_work_request(request_id, payload, err)
+            res.accepted, res.message = False, err
+            self.events.warn(f'작업 거절: {err}')
+            return res
+        task = self.tasks.create(items, workplace, robots)
         pairs = ', '.join(f'{i}→{r.id}' for i, r in zip(items, robots))
-        res.accepted, res.task_id, res.message = True, task.id, f'{task.id} 접수 · {pairs}'
+        message = f'{task.id} 접수 · {pairs}'
+        admission = (request_id, payload, message) if request_id is not None else None
+        try:
+            self.inventory.take_all(items, persist=lambda c: self.db.task_created(
+                task, task.seq, stock=c, admission=admission))
+        except Exception:
+            self.tasks.discard(task.id)
+            raise                                # @safe 가 '관제 내부 오류' 로 거절 응답
+        for r in robots:
+            r.task_id = task.id
+        ScenarioRunner(self, task, robots).start()
+        res.accepted, res.task_id, res.message = True, task.id, message
         self.events.info(res.message, task_id=task.id)
         return res
 

@@ -1,0 +1,23 @@
+rmf_fleet:
+  name: l3_fake
+  limits:
+    linear: [0.8, 0.8]
+    angular: [0.6, 2.0]
+  # vicinity: footprint + 0.2 (기존 설정의 여유폭 유지 · 실측값 아님)
+  profile: {footprint: 0.67, vicinity: 0.87}
+  reversible: true
+  battery_system: {voltage: 12.0, capacity: 24.0, charging_current: 5.0}
+  mechanical_system: {mass: 20.0, moment_of_inertia: 10.0, friction_coefficient: 0.22}
+  ambient_system: {power: 20.0}
+  tool_system: {power: 0.0}
+  recharge_threshold: 0.1
+  recharge_soc: 1.0
+  account_for_battery_drain: false
+  publish_fleet_state: 5.0
+  task_capabilities: {loop: true}
+  finishing_request: nothing
+  responsive_wait: false
+  skip_rotation_commands: true
+  robots:
+    robot1: {charger: charge_A}
+    robot2: {charger: charge_B}

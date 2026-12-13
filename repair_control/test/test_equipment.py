@@ -373,6 +373,7 @@ def test_goal_accepted_after_timeout_is_cancelled(monkeypatch):
     c.cancel()                                           # 수락 전 정지도 들어온 상태
     ok, msg = c.send('raise', '', lambda p: None)
     assert ok is False and msg != 'stopped' and '수락 응답 없음' in msg   # 정지 확인 전엔 stopped 아님
+    assert c.unknown                                     # 구역 잠금을 유지할 근거
     assert not late.gh.cancelled
     late.arrive()
     assert late.gh.cancelled                             # 늦게 온 goal 도 바로 취소

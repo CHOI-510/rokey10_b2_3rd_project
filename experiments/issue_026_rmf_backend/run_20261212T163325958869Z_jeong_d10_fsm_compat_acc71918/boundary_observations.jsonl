@@ -1,0 +1,2 @@
+{"case": "invalid_booking", "booking": "compose.dispatch-0", "rejected": ["empty", "unrelated"], "starts": 0}
+{"case": "offline_during_run", "booking": "compose.dispatch-8", "executor_ready": false, "observed_route_lock": "held", "classification": "no_inflight_offline_contract"}

@@ -1,0 +1,4 @@
+{"case": "invalid_booking", "booking": "compose.dispatch-0", "rejected": ["empty", "unrelated"], "starts": 0}
+{"case": "offline_during_run", "booking": "compose.dispatch-8", "executor_ready": false, "observed_route_lock": "held", "classification": "no_inflight_offline_contract"}
+{"case": "foreign_robot_delivery", "booking": "compose.dispatch-9", "assigned_robot": "robot2", "supplied_robot": "robot1", "expected": "rejected", "accepted": true, "classification": "existing_defect"}
+{"case": "foreign_robot_terminal", "booking": "compose.dispatch-9", "assigned_robot": "robot2", "sqlite_robot": "robot1", "state": "SUCCESS", "starts": 1, "rmf_status": "completed"}
