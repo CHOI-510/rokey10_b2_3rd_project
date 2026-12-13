@@ -306,7 +306,45 @@ def test_claim_atomically_persists_one_target_bound_permit(tmp_path):
     assert ledger.register('key', PAYLOAD, 'scope', 'robot1', 'charge_A')
     assert ledger.claim('key', (-15.5, -7.7), [-16, -8, -15, -7])
     assert not ledger.claim('key', (-12.5, -7.7), [-13, -8, -12, -7])
-    permit, = db._all('SELECT * FROM rmf_move_permits')
+    permit, = db._all('SELECT * FROM rmf_execution_grants')
     assert permit['wire_request_id'] == ledger.get('key')['wire_request_id']
-    assert (permit['target_x'], permit['target_y'], permit['consumed_at']) == (-15.5, -7.7, None)
+    assert (permit['x'], permit['y'], permit['consumed_at']) == (-15.5, -7.7, None)
+    db.close()
+
+
+def test_recovery_arrival_keeps_old_reservation_until_release_commits(tmp_path):
+    db_path = tmp_path / 'r.db'
+    wire = seed(db_path, 'accepted')
+    node, robot, io = control(db_path)
+    loc = node.locs['locations']['stock']
+    io.dest = (loc['x'], loc['y'])
+    all_places = {'charge_A': robot.id, 'stock': robot.id}
+    node.db._exec("CREATE TRIGGER fail_recovery_release BEFORE UPDATE OF released_at ON rmf_requests "
+                  "BEGIN SELECT RAISE(ABORT, 'injected recovery commit failure'); END")
+    assert not node.mover._confirm_stop(robot, wire)
+    assert node.reservations.snapshot() == all_places and robot.location == ''
+    assert node.reservations.transit == {robot.id}
+    assert not node.reservations.lock_zones(['lane_lift_1'], 'lift', [])[0]
+    node.db._exec('DROP TRIGGER fail_recovery_release')
+    assert node.mover._confirm_stop(robot, wire)
+    assert rows(node)[0]['released_at'] is not None
+    assert node.reservations.snapshot() == {'stock': robot.id} and robot.location == 'stock'
+    assert node.reservations.lock_zones(['lane_lift_1'], 'lift', [])[0]
+
+
+def test_a03_v7_grants_upgrade_without_resetting_consumption(tmp_path):
+    import sqlite3
+
+    path = str(tmp_path / 'a03.db')
+    with sqlite3.connect(path) as connection:
+        connection.executescript("""
+            CREATE TABLE rmf_execution_grants (
+                wire_request_id TEXT PRIMARY KEY, x REAL NOT NULL, y REAL NOT NULL, consumed_at REAL);
+            INSERT INTO rmf_execution_grants VALUES ('old', -15.5, -7.7, 123);
+            PRAGMA user_version=7;
+        """)
+    db = RepairDB(path)
+    assert db.schema_version == SCHEMA_VERSION
+    assert db._all('SELECT * FROM rmf_execution_grants') == [
+        {'wire_request_id': 'old', 'x': -15.5, 'y': -7.7, 'consumed_at': 123.0, 'bounds_json': None}]
     db.close()

@@ -54,7 +54,7 @@ class RequestLedger:
                 "error='submission_in_doubt' WHERE request_id=? AND phase='new'", (now, now, key)).rowcount == 1
             if claimed and target is not None:
                 self.db._exec(
-                    'INSERT INTO rmf_move_permits (wire_request_id,target_x,target_y,bounds_json) '
+                    'INSERT INTO rmf_execution_grants (wire_request_id,x,y,bounds_json) '
                     'SELECT wire_request_id,?,?,? FROM rmf_requests WHERE request_id=?',
                     (*target, json.dumps(bounds) if bounds is not None else None, key))
             return claimed

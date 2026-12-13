@@ -113,7 +113,7 @@ def row(destination):
     with sqlite3.connect(f'{DB.as_uri()}?mode=ro', uri=True) as conn:
         return conn.execute(
             'SELECT r.wire_request_id,r.released_at,p.consumed_at FROM rmf_requests r '
-            'JOIN rmf_move_permits p USING(wire_request_id) WHERE r.destination=? ORDER BY r.rowid DESC',
+            'JOIN rmf_execution_grants p USING(wire_request_id) WHERE r.destination=? ORDER BY r.rowid DESC',
             (destination,)).fetchone()
 
 

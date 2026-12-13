@@ -20,7 +20,7 @@
 +                if con.execute(QUERY, (task_id, robot_id, started_at)).fetchone() is None:
 +                    return False, 'not_owned_by_control'
 +                permit = con.execute(
-+                    'SELECT target_x,target_y,bounds_json,consumed_at FROM rmf_move_permits '
++                    'SELECT x,y,bounds_json,consumed_at FROM rmf_execution_grants '
 +                    'WHERE wire_request_id=?', (task_id,)).fetchone()
 +                if permit is None or permit[3] is not None:
 +                    return False, 'no_unused_move_permit'
@@ -32,7 +32,7 @@
 +                            or not all(box[0] <= point[0] <= box[2] and box[1] <= point[1] <= box[3]
 +                                       for point in (pose, target))):
 +                        return False, 'outside_move_partition'
-+                con.execute('UPDATE rmf_move_permits SET consumed_at=? WHERE wire_request_id=?',
++                con.execute('UPDATE rmf_execution_grants SET consumed_at=? WHERE wire_request_id=?',
 +                            (time.time(), task_id))
 +                return True, ''
 +        finally:

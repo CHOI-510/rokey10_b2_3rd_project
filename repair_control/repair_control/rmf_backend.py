@@ -308,11 +308,12 @@ class RmfBackend:
                 pose = self._still(rid)
                 if pose is None or self.io.status(booking) != 'completed' or rid in self._replays:
                     continue
-                if self._restore_arrival(self.node.robots[rid], row['destination'], pose):
+                if self._reserve_arrival(self.node.robots[rid], row['destination'], pose):
+                    self._publish_arrival(self.node.robots[rid], row['destination'])
                     self.node.reservations.end_transit(f'{rid}:position')
                     del self._position_recovery[rid]
 
-    def _restore_arrival(self, robot, destination, pose):
+    def _reserve_arrival(self, robot, destination, pose):
         x, y, _ = location_xyyaw(self.node.locs, destination)
         if not math.dist(pose[:2], (x, y)) <= ARRIVE_TOL_M:
             return False
@@ -321,9 +322,11 @@ class RmfBackend:
         robot.x, robot.y = pose[:2]
         if len(pose) > 2:
             robot.yaw = pose[2]
+        return True
+
+    def _publish_arrival(self, robot, destination):
         robot.location = destination
         self.node.reservations.release_all(robot.id, keep=destination)
-        return True
 
     def _on_replay(self, booking):
         row = self.ledger.by_booking(self.scope, booking)
@@ -487,10 +490,9 @@ class RmfBackend:
                 if status in TERMINAL:
                     if status == 'completed' and self._arrived(robot, loc):
                         done = True
-                        if not self._release(rid, 'completed', task_id):
+                        if not self._release(rid, 'completed', task_id, arrival=loc):
                             self._unconfirmed[rid] = Pending(request) if request else task_id
                             return False
-                        robot.location = loc
                         return True
                     self.node.events.error(f'RMF 작업 {task_id} {status} · 도착 확인 안 됨', robot_id=rid)
                     break
@@ -548,7 +550,7 @@ class RmfBackend:
             time.sleep(POLL)
         return False
 
-    def _release(self, rid, outcome='stopped', booking=None):
+    def _release(self, rid, outcome='stopped', booking=None, *, arrival=None):
         key = self._keys.get(rid)
         if key is not None:
             try:
@@ -561,6 +563,8 @@ class RmfBackend:
             except Exception as error:
                 self.node.events.error(f'RMF 요청 원장 해제 실패: {error}', robot_id=rid)
                 return False
+        if arrival is not None:
+            self._publish_arrival(self.node.robots[rid], arrival)
         self.node.reservations.end_transit(rid)
         self._unconfirmed.pop(rid, None)
         self._keys.pop(rid, None)
@@ -606,9 +610,9 @@ class RmfBackend:
                         row = self.ledger.get(key)
                         if not row or row['booking_id'] != task_id:
                             return False
-                        if not self._restore_arrival(robot, row['destination'], pose):
+                        if not self._reserve_arrival(robot, row['destination'], pose):
                             return False
-                        return self._release(robot.id, 'completed', task_id)
+                        return self._release(robot.id, 'completed', task_id, arrival=row['destination'])
                     return self._release(robot.id, booking=task_id)
             time.sleep(POLL)
         return False

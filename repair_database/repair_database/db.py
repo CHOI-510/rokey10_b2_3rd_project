@@ -31,7 +31,7 @@ import threading
 import time
 
 # R2 and A03 used v5 for different admission tables.
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS inventory (
@@ -62,8 +62,8 @@ CREATE TABLE IF NOT EXISTS rmf_requests (
     wire_request_id TEXT NOT NULL UNIQUE, robot_id TEXT NOT NULL, destination TEXT NOT NULL,
     created_at REAL NOT NULL, submitted_at REAL, updated_at REAL NOT NULL, phase TEXT NOT NULL,
     booking_id TEXT, final_status TEXT, response_json TEXT, error TEXT, released_at REAL, task_id TEXT);
-CREATE TABLE IF NOT EXISTS rmf_move_permits (
-    wire_request_id TEXT PRIMARY KEY, target_x REAL NOT NULL, target_y REAL NOT NULL,
+CREATE TABLE IF NOT EXISTS rmf_execution_grants (
+    wire_request_id TEXT PRIMARY KEY, x REAL NOT NULL, y REAL NOT NULL,
     bounds_json TEXT, consumed_at REAL);
 CREATE TABLE IF NOT EXISTS work_requests (
     request_id TEXT PRIMARY KEY, payload TEXT NOT NULL, task_id TEXT, message TEXT NOT NULL);
@@ -169,6 +169,8 @@ class RepairDB:
         with self.transaction():
             if 'task_id' not in [c['name'] for c in self._all('PRAGMA table_info(rmf_requests)')]:   # v3
                 self._con.execute('ALTER TABLE rmf_requests ADD COLUMN task_id TEXT')
+            if 'bounds_json' not in [c['name'] for c in self._all('PRAGMA table_info(rmf_execution_grants)')]:
+                self._con.execute('ALTER TABLE rmf_execution_grants ADD COLUMN bounds_json TEXT')
             for t in self._all('SELECT task_id, items, robots FROM tasks WHERE task_id NOT IN '
                                '(SELECT DISTINCT task_id FROM task_items)'):
                 self._write_links(t['task_id'], _split(t['items']), _split(t['robots']))
