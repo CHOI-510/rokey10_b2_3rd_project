@@ -24,6 +24,7 @@ import time
 from repair_interfaces.msg import BayState, EquipmentState
 
 STOP = 'stop'
+LIFT_CONFIRMATIONS = {'confirm_stopped_lowered': 'lowered', 'confirm_stopped_raised': 'raised'}
 
 
 class Equipment:
@@ -36,6 +37,7 @@ class Equipment:
         self.client = client
         self.state = EquipmentState.IDLE
         self.position = cfg.get('start') or {'lift': 'lowered'}.get(self.kind, self.home)
+        self.stop_requested = False
         self.holding = False
         self.command = ''
         self.op, self.target = '', ''
@@ -69,9 +71,42 @@ class EquipmentManager:
         self.routes = dict(cfg.get('routes') or {})
         self.unknown = set()                 # 정지를 확인하지 못한 채 구역을 잡고 있는 장비
         self.recovering = set()
+        # Configured starting positions are useful only in in-memory test rigs.
+        if getattr(node, 'db', None) is not None:
+            for lift in self.items.values():
+                if lift.kind == 'lift':
+                    self._lift_unknown(lift)
+            if hasattr(node, 'create_timer'):
+                node.create_timer(0.5, self._check_lift_connections)
         self._restore_locks()
         if self.recovering and hasattr(node, 'create_timer'):
             node.create_timer(0.5, self.recover_orphans)
+
+    @staticmethod
+    def _lift_unknown(lift):
+        lift.position = 'unknown'
+        lift.state = EquipmentState.FAILED
+        lift.message = '리프트 정지 및 실제 위치 확인 필요'
+
+    def _check_lift_connections(self):
+        with self.lock:
+            for lift in self.items.values():
+                if lift.kind == 'lift' and not lift.busy() and not lift.client.ready():
+                    self._lift_unknown(lift)
+
+    def _confirm_lift(self, lift, position):
+        with self.lock:
+            if (self.node.estop or lift.kind != 'lift' or not lift.client.ready()
+                    or lift.busy() or lift.id in self.recovering or lift.id in self.unknown
+                    or self._vehicle_in_motion(lift.id)):
+                return False, '리프트 상태 확인 접수 불가'
+            lift.position, lift.state = position, EquipmentState.IDLE
+            lift.message = '운영자가 실제 정지 및 위치 확인'
+            self.node.events.warn(f'{lift.label}: {lift.message} ({position})')
+            return True, lift.message
+
+    def _vehicle_in_motion(self, lift_id):
+        return any(v.busy() and lift_id in (v.target, v.position) for v in self._vehicles())
 
     def recover_orphans(self):
         """Reconcile the old action server without reissuing the command or unlocking its route."""
@@ -158,10 +193,13 @@ class EquipmentManager:
         e = self.items.get(eid)
         if e is None:
             return False, f'없는 장비: {eid}'
+        if op in LIFT_CONFIRMATIONS:
+            return self._confirm_lift(e, LIFT_CONFIRMATIONS[op])
         if op == STOP:
             with self.lock:              # 접수(BUSY 표시 + begin)와 같은 잠금 → 접수 도중 들어온 정지도 이 명령에 걸림
                 if not e.busy():
                     return False, f'{e.label}: 진행 중인 명령 없음'
+                e.stop_requested = True
                 e.client.cancel()
             return True, f'{e.label} 정지 요청'
         if op not in e.ops:
@@ -191,6 +229,7 @@ class EquipmentManager:
             if why:
                 e.message = why
                 return False, f'{e.label}: {why}'
+            e.stop_requested = False
             e.state, e.op, e.target = EquipmentState.BUSY, op, target
             getattr(e.client, 'begin', lambda: None)()   # 이 순간부터 들어온 정지는 이 명령의 것
             e.command = f'{op} {target}'.strip()
@@ -211,6 +250,8 @@ class EquipmentManager:
                 return f'이미 {e.position} 에 있음'
             if lift is None or lift.kind != 'lift':
                 return f'리프트에 있지 않음 (지금 {e.position})' if op == 'exit' else f'{target} 리프트 없음'
+            if not lift.client.ready() and not lift.busy():
+                self._lift_unknown(lift)
             if lift.busy() or lift.position != 'lowered':
                 return f'{lift.label} 이 내려가 있지 않음 ({lift.position})'
             if op == 'enter':
@@ -226,9 +267,10 @@ class EquipmentManager:
                 if other is not None and other is not e:
                     return f'{target} 에 이미 {other.label}'
         if e.kind == 'lift':
-            for v in self._vehicles():
-                if v.busy() and (v.target == e.id or v.position == e.id):
-                    return f'{v.label} 이 드나드는 중'
+            if self._vehicle_in_motion(e.id):
+                return '차량이 드나드는 중'
+            if e.position == 'unknown':
+                return '리프트 정지 및 실제 위치 확인 필요'
         if e.kind == 'forklift':
             if op == 'pick' and e.holding:
                 return '이미 화물을 들고 있음'
@@ -291,20 +333,21 @@ class EquipmentManager:
         except Exception as ex:                       # 장비 문제로 관제가 멈추면 안 된다
             ok, msg, unknown = False, f'내부 오류: {ex}', True
         with self.lock:
+            if e.kind == 'lift' and (e.stop_requested or not e.client.ready()):
+                ok, msg, unknown = False, '리프트 정지 및 실제 위치 확인 필요', True
             # 서버가 끝을 알려 준 결과만 푼다. 모르는 상태였던 장비는 성공해야 푼다.
             if (ok or not (unknown or e.id in self.unknown)) and self._unlock_route(e):
                 self.unknown.discard(e.id)
-            else:
+            elif e.kind != 'lift' or self.route_zones(e, op, target):
                 self.unknown.add(e.id)
                 self.node.events.error(f'장비 {e.label}: 정지 미확인 → 동선 구역 잠금 유지')
-        db = getattr(self.node, 'db', None)
-        if db is not None:
-            result = 'SUCCESS' if ok else ('STOPPED' if msg in ('stopped', 'CANCELED', 'FAKE_CANCELED') else 'FAILED')
-            try:
-                db.equipment_done(e.id, op, target, result, msg or '', t0, time.time())
-            except Exception as ex:                   # DB 문제로 관제가 멈추면 안 된다
-                self.node.events.error(f'장비 이력 DB 기록 실패: {ex}')
-        with self.lock:
+            db = getattr(self.node, 'db', None)
+            if db is not None:
+                result = 'SUCCESS' if ok else ('STOPPED' if msg in ('stopped', 'CANCELED', 'FAKE_CANCELED') else 'FAILED')
+                try:
+                    db.equipment_done(e.id, op, target, result, msg or '', t0, time.time())
+                except Exception as ex:               # DB 문제로 관제가 멈추면 안 된다
+                    self.node.events.error(f'장비 이력 DB 기록 실패: {ex}')
             e.message = msg or ''
             if ok:
                 self._apply(e, op, target)
@@ -312,7 +355,7 @@ class EquipmentManager:
             else:
                 e.state = EquipmentState.FAILED
                 if e.kind == 'lift':
-                    e.position = 'unknown'            # 중간에 멈춤 → 작업자 확인
+                    e.position = 'unknown'
         log = self.node.events.info if ok else self.node.events.warn
         log(f'장비 {e.label} {e.command} {"완료" if ok else "실패"}' + (f' · {msg}' if msg and not ok else ''))
 
@@ -338,6 +381,7 @@ class EquipmentManager:
         with self.lock:
             for e in self.items.values():
                 if e.busy():
+                    e.stop_requested = True
                     e.client.cancel()
 
 

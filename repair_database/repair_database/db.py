@@ -119,6 +119,10 @@ class RepairDB:
                 self._con.execute('PRAGMA journal_mode=WAL')
                 self._con.execute('PRAGMA synchronous=FULL')     # 작업 접수와 장비 인터락을 전원 차단에도 보존
             self._migrate()
+            # Additive v8 extension. Older v8 readers can still open the database.
+            self._con.execute("""CREATE TABLE IF NOT EXISTS arm_command_holds (
+                robot_id TEXT PRIMARY KEY, command_id TEXT NOT NULL, task_id TEXT NOT NULL,
+                location TEXT NOT NULL)""")
 
     # ── 기본
     def _exec(self, sql, args=()):
@@ -198,6 +202,19 @@ class RepairDB:
             except sqlite3.Error:
                 pass
             self._con.close()
+
+    def arm_holds(self):
+        return self._all('SELECT robot_id, command_id, task_id, location FROM arm_command_holds')
+
+    def claim_arm(self, robot_id, command_id, task_id, location):
+        if self.path == ':memory:':
+            raise ValueError('Arm requires persistent command ownership')
+        self._exec('INSERT INTO arm_command_holds VALUES (?,?,?,?)',
+                   (robot_id, command_id, task_id, location))
+
+    def release_arm(self, robot_id, command_id):
+        return self._exec('DELETE FROM arm_command_holds WHERE robot_id=? AND command_id=?',
+                          (robot_id, command_id)).rowcount == 1
 
     # ── 재고
     def load_inventory(self, yaml_cfg: dict) -> dict:

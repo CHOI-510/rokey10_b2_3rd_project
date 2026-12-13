@@ -21,7 +21,7 @@ from rclpy.node import Node
 from repair_interfaces.msg import RobotState, TaskState  # noqa: F401
 from repair_interfaces.srv import (EquipmentCommand, IdempotentWorkRequest, InventoryAdjust, Summon,
                                    TaskCancel, WorkDone, WorkRequest)
-from std_srvs.srv import SetBool
+from std_srvs.srv import SetBool, Trigger
 
 from repair_common import names
 from repair_common.config_loader import load_equipment, load_inventory, load_locations, load_robots
@@ -86,12 +86,26 @@ class ControlNode(Node):
                        for rid, rc in robots_cfg['robots'].items() if not active or rid in active}
         self.detector = DetectClient(self, self.cb)
         self.tasks = TaskManager(self.locs, start_seq=self.db.next_task_seq())
+        self.tasks.restore_history(self.db.tasks(n=self.tasks.KEEP))
         self.allocator = Allocator(robots_cfg['battery']['assign_min'])
         self.battery = BatteryModel(robots_cfg['battery'])
         self.inventory = Inventory(self.db.load_inventory(load_inventory()), on_change=self.db.save_inventory)
         self.reservations = Reservations(self.locs.get('zones'))
         for r in self.robots.values():
             self.reservations.try_acquire(r.home, r.id)
+            if db_warning or self.db.path == ':memory:':
+                r.restore_arm_hold(None)
+        for hold in self.db.arm_holds():
+            robot = self.robots.get(hold['robot_id'])
+            location = hold['location']
+            if location not in self.locs['locations']:
+                raise RuntimeError(f"팔 확인 보류 위치를 복원할 수 없음: {hold['robot_id']}")
+            if not self.reservations.try_acquire(location, hold['robot_id']):
+                raise RuntimeError(f"팔 확인 보류 위치가 이미 점유됨: {location}")
+            if robot is not None:
+                robot.location = location
+                robot.restore_arm_hold(hold['command_id'])
+                self.events.warn('이전 팔 명령 종료 및 위치 확인 필요', robot_id=robot.id)
         self.mover = make_backend(self.declare_parameter('move_backend', 'fsm').value, self)
         self.equipment = EquipmentManager(
             self, load_equipment(), lambda eid: EquipmentClient(self, eid, self.cb),
@@ -107,6 +121,10 @@ class ControlNode(Node):
         self.create_service(InventoryAdjust, names.INVENTORY_ADJUST, self.on_inventory_adjust, callback_group=self.cb)
         self.create_service(SetBool, names.ESTOP, self.on_estop, callback_group=self.cb)
         self.create_service(EquipmentCommand, names.EQUIPMENT_COMMAND, self.on_equipment, callback_group=self.cb)
+
+        for rid in self.robots:
+            self.create_service(Trigger, names.ns(rid, names.CONFIRM_ARM_STOPPED),
+                                functools.partial(self.on_confirm_arm_stopped, rid), callback_group=self.cb)
 
         self.events.info(f'관제 시작 · 로봇 {len(self.robots)}대({",".join(self.robots)}) · 장비 {len(self.equipment.items)}대 · '
                          f'이동 {self.mover.name} · DB {self.db.path}')
@@ -215,14 +233,15 @@ class ControlNode(Node):
 
     @safe
     def on_task_cancel(self, req, res):
-        task = self.tasks.get(req.task_id)
-        if task is None or task.finished():
-            res.accepted, res.message = False, f'진행 중인 작업 아님: {req.task_id}'
-            return res
-        task.cancel_event.set()
-        for r in self.robots.values():
-            if r.task_id == task.id:
-                r.cancel()
+        with self.lock:
+            task = self.tasks.get(req.task_id)
+            if task is None or task.finished():
+                res.accepted, res.message = False, f'진행 중인 작업 아님: {req.task_id}'
+                return res
+            task.cancel_event.set()
+            for r in self.robots.values():
+                if r.task_id == task.id:
+                    r.cancel()
         res.accepted, res.message = True, f'{task.id} 취소 → 로봇 충전소 복귀'
         self.events.warn(res.message, task_id=task.id)
         return res
@@ -242,12 +261,21 @@ class ControlNode(Node):
                 res.accepted, res.message = False, f'{r.id} 작업 중 · 소환 불가'
                 return res
             if not r.arm_safe:
-                self.events.warn('팔 상태 확인 필요였던 로봇을 작업자가 소환 → 확인한 것으로 처리', robot_id=r.id)
-                r.arm_safe = True        # 작업자가 장면을 보고 소환 = 팔이 접혀 있음을 확인한 것
+                res.accepted, res.message = False, '팔 정지·접힘과 적재 확인 필요'
+                return res
             r.state = RobotState.MOVING
         SummonRunner(self, r, req.location).start()
         res.accepted, res.message = True, f'{r.id} → {req.location}'
         self.events.info(f'소환 {res.message}', robot_id=r.id)
+        return res
+
+    @safe
+    def on_confirm_arm_stopped(self, robot_id, req, res):
+        with self.lock:
+            res.success = self.robots[robot_id].confirm_arm_stopped()
+        res.message = '운영자 팔 상태 확인 기록' if res.success else '팔 상태 확인 접수 불가'
+        if res.success:
+            self.events.warn(res.message, robot_id=robot_id)
         return res
 
     # ── 재고
@@ -278,7 +306,8 @@ class ControlNode(Node):
     # ── 장비 (리프트 · 지게차 · 차량)
     @safe
     def on_equipment(self, req, res):
-        res.accepted, res.message = self.equipment.command(req.equipment_id, req.operation, req.target)
+        with self.lock:
+            res.accepted, res.message = self.equipment.command(req.equipment_id, req.operation, req.target)
         if not res.accepted:
             self.events.warn(f'장비 명령 거절: {res.message}')
         return res

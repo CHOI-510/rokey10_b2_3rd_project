@@ -20,6 +20,7 @@ EQUIPMENT_COMMAND = '/equipment/command'  # EquipmentCommand.srv   GUI → 관�
 
 # ── 로봇별 (namespace 상대 이름)
 MOVE_TO = 'move_to'                      # MoveTo.action           관제 → 주행
+CONFIRM_ARM_STOPPED = 'confirm_arm_stopped'     # Trigger: operator inspection
 PICK_PLACE = 'pick_place'                # PickPlace.action        관제 → 팔
 ROBOT_POSE = 'amcl_pose'                 # PoseWithCovarianceStamped  주행 → 관제 (표준)
 NAV2_ACTION = 'navigate_to_pose'         # Nav2 표준 (move_to_server 만 사용)

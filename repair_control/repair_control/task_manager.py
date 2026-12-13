@@ -62,11 +62,13 @@ class Task:
 
 
 class TaskManager:
+    TERMINAL_STATES = {'SUCCESS': TaskState.SUCCESS, 'FAILED': TaskState.FAILED, 'CANCELED': TaskState.CANCELED}
     KEEP = 20   # GUI 에 보낼 최근 작업 수
 
     def __init__(self, locs: dict, start_seq: int = 1):
         self.locs = locs
         self.tasks = {}
+        self.history = []
         self._seq = itertools.count(start_seq)       # DB 가 있으면 이어서 (T001 중복 방지)
         self.default_workplace = next(iter(locs['workplaces']))
 
@@ -90,8 +92,22 @@ class TaskManager:
     def get(self, tid: str):
         return self.tasks.get(tid)
 
+    def restore_history(self, rows):
+        """Read-only terminal rows, ordered from oldest to newest for publication."""
+        self.history = [
+            Task(row['task_id'], (row['items'] or '').split(',') if row['items'] else [],
+                 row['workplace'] or '', (row['robots'] or '').split(',') if row['robots'] else [],
+                 state=self.TERMINAL_STATES[row['state']], step=row['note'] or '', seq=row['seq'])
+            for row in reversed(rows) if row['state'] in self.TERMINAL_STATES
+        ]
+
     def to_msgs(self):
-        return [t.to_msg() for t in list(self.tasks.values())[-self.KEEP:]]
+        current = list(self.tasks.values())
+        terminal, active = list(self.history), []
+        for task in current:
+            (terminal if task.finished() else active).append(task)
+        recent_terminal = terminal[-self.KEEP:]
+        return [t.to_msg() for t in sorted(recent_terminal + active, key=lambda t: t.seq or 0)]
 
     def tray(self, task: Task) -> str:
         return self.locs['workplaces'][task.workplace]['tray']

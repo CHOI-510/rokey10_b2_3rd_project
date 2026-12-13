@@ -40,7 +40,7 @@ function toast(msg) {
 
 // ── 서비스 호출 (관제만)
 const SRV = {
-  work: ['/work/request', 'repair_interfaces/srv/WorkRequest'],
+  work: ['/work/request_idempotent', 'repair_interfaces/srv/IdempotentWorkRequest'],
   done: ['/work/done', 'repair_interfaces/srv/WorkDone'],
   cancel: ['/work/cancel', 'repair_interfaces/srv/TaskCancel'],
   summon: ['/robot/summon', 'repair_interfaces/srv/Summon'],
@@ -51,10 +51,33 @@ const SRV = {
 function call(key, req) {
   if (DEMO) { toast(`[demo] ${key} ${JSON.stringify(req)}`); return; }
   if (!ros || !ros.isConnected) { toast('관제 연결 안 됨'); return; }
+  let pendingKey;
+  if (key === 'work') {
+    pendingKey = 'repair.pending_work:' + JSON.stringify(req);
+    try {
+      const requestId = localStorage.getItem(pendingKey) ||
+        Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem(pendingKey, requestId);
+      req = { ...req, request_id: requestId };
+    } catch (error) {
+      toast('작업 요청 키를 저장할 수 없음');
+      return;
+    }
+  }
   const [name, type] = SRV[key];
   new ROSLIB.Service({ ros, name, serviceType: type }).callService(
     new ROSLIB.ServiceRequest(req),
-    (res) => (key === 'equip' && res.accepted === false ? popup : toast)(res.message || (res.success ? '완료' : '응답')),
+    (res) => {
+      if (pendingKey) {
+        try {
+          if (localStorage.getItem(pendingKey) === req.request_id) localStorage.removeItem(pendingKey);
+        } catch (error) {
+          toast('작업 응답 키 정리 실패');
+          return;
+        }
+      }
+      (key === 'equip' && res.accepted === false ? popup : toast)(res.message || (res.success ? '완료' : '응답'));
+    },
     (err) => toast(`오류: ${err}`));
 }
 
@@ -116,7 +139,6 @@ function buildForms() {
       workplace: ui.workplace,
       robot_ids: checked.map((i) => document.querySelector(`select[data-robot="${i}"]`).value),
     });
-    document.querySelectorAll('#itemList input:checked').forEach((i) => { i.checked = false; i.closest('.item').classList.remove('sel'); });
   };
   $('btnSummon').onclick = () => {
     if (!ui.summonRobot) { toast('로봇을 선택하세요'); return; }

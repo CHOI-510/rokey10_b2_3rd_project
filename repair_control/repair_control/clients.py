@@ -8,8 +8,10 @@
 시나리오는 로봇마다 별도 스레드에서 실행되므로 한 로봇이 기다리는 동안
 다른 로봇의 결과 수신이 막히지 않는다. (spin_until_future_complete 금지)
 """
+import sqlite3
 import threading
 import time
+from uuid import uuid4
 
 from rclpy.action import ActionClient
 from repair_interfaces.action import MoveTo, PickPlace
@@ -59,6 +61,8 @@ class RobotHandle:
         self._pp_name = names.ns(robot_id, names.PICK_PLACE)
         self._move = ActionClient(node, MoveTo, self._move_name, callback_group=cb)
         self._pp = ActionClient(node, PickPlace, self._pp_name, callback_group=cb)
+        self._arm_hold = None
+        self.arm_payload_unknown = False
         self._goal = None
         self._goal_lock = threading.Lock()
         self._cancel_pending = False      # goal 수락 전에 들어온 취소 · 비상정지 (핸들 받는 즉시 전달)
@@ -74,7 +78,7 @@ class RobotHandle:
         return self._move.server_is_ready() and self._pp.server_is_ready()
 
     def available(self) -> bool:
-        return (self.task_id == '' and self.state in (RobotState.CHARGING, RobotState.WAITING)
+        return (self.arm_safe and self.task_id == '' and self.state in (RobotState.CHARGING, RobotState.WAITING)
                 and self.online())
 
     def to_msg(self) -> RobotState:
@@ -110,34 +114,53 @@ class RobotHandle:
         goal.mode = PickPlace.Goal.PICK
         goal.item = item
         goal.pose = pose
-        self.state = RobotState.PICKING
-        return self._arm(goal, timeout)
+        return self._arm(goal, timeout, state=RobotState.PICKING)
 
     def place(self, item: str, preset: str, timeout: float = 120.0) -> bool:
         goal = PickPlace.Goal()
         goal.mode = PickPlace.Goal.PLACE
         goal.item = item
         goal.preset = preset
-        self.state = RobotState.PLACING
-        return self._arm(goal, timeout)
+        return self._arm(goal, timeout, state=RobotState.PLACING)
 
     UNSAFE_ARM = ('stop_unconfirmed', 'stop_home_failed', 'timeout', 'no_result')
 
-    def _arm(self, goal, timeout) -> bool:
-        ok = self._run(self._pp, self._pp_name, goal, timeout)
-        self.arm_safe = ok or self.last_message not in self.UNSAFE_ARM
-        if not self.arm_safe:
-            self.node.events.error(f'팔 상태 확인 필요 ({self.last_message}) · 주행 안 함', robot_id=self.id)
-        return ok
+    def _arm(self, goal, timeout, state=None) -> bool:
+        return self._run(self._pp, self._pp_name, goal, timeout, state=state)
+
+    def restore_arm_hold(self, command_id):
+        self._arm_hold = command_id
+        self.arm_payload_unknown = True
+        self.arm_safe = False
+        self.state = RobotState.FAILED
+
+    def _clear_arm_hold(self):
+        db = getattr(self.node, 'db', None)
+        if db is not None:
+            if self._arm_hold:
+                if not db.release_arm(self.id, self._arm_hold):
+                    return False
+            elif any(hold['robot_id'] == self.id for hold in db.arm_holds()):
+                return False
+        self._arm_hold = None
+        self.arm_safe = True
+        return True
+
+    def confirm_arm_stopped(self):
+        """Call only after local inspection of terminal motion, arm and payload."""
+        with self._goal_lock:
+            if self._sending or self.task_id or not self.online() or not self._clear_arm_hold():
+                return False
+            self.arm_payload_unknown = False
+            return True
 
     def cancel(self):
         with self._goal_lock:
             gh = self._goal
-            if gh is None:                # 수락 전 → 기억했다가 수락되는 순간 취소 (보내는 중일 때만)
-                if self._sending:
-                    self._cancel_pending = True
-                return
-        gh.cancel_goal_async()
+            if self._sending:
+                self._cancel_pending = True
+        if gh is not None:
+            gh.cancel_goal_async()
 
     def set_estop(self, on: bool):
         if on:
@@ -148,48 +171,90 @@ class RobotHandle:
         elif self.state == RobotState.ESTOP:
             self.state = self._pre_estop if self._pre_estop is not None else RobotState.CHARGING
 
-    def _run(self, client, name, goal, timeout, accept_timeout: float = 5.0) -> bool:
+    def _run(self, client, name, goal, timeout, accept_timeout: float = 5.0, *, state=None) -> bool:
         log = self.node.events
+        arm = client is self._pp
         with self._goal_lock:
+            if self._sending or not self.arm_safe:
+                return False
             self._sending, self._cancel_pending = True, False
         self.last_message = 'not_sent'
-        # 위 줄 '전에' 들어온 취소 · 비상정지는 cancel() 이 무시했으므로 여기서 직접 확인.
-        # (관제는 취소 플래그 · estop 을 먼저 세우고 cancel() 을 부른다 → 둘 중 하나에서 반드시 잡힘)
-        guard = self.guard
-        if getattr(self.node, 'estop', False) or (guard is not None and guard()):
-            with self._goal_lock:
-                self._sending = self._cancel_pending = False
-            return False
+        guard, task_id = self.guard, self.task_id
         try:
+            if self._command_canceled(guard, task_id):
+                return False
             if not client.wait_for_server(timeout_sec=3.0):
                 log.error(f'{name} 서버 없음', robot_id=self.id)
                 return False
+            if arm:
+                command_id = uuid4().hex
+                db = getattr(self.node, 'db', None)
+                if db is not None:
+                    try:
+                        db.claim_arm(self.id, command_id, task_id, self.location)
+                    except (sqlite3.Error, ValueError) as error:
+                        self.last_message = f'팔 명령 소유권 기록 실패: {error}'
+                        self.arm_safe = False
+                        return False
+                self._arm_hold, self.arm_safe = command_id, False
+                if self._command_canceled(guard, task_id):
+                    self._clear_arm_hold()  # No goal was sent.
+                    return False
+                self.arm_payload_unknown = True
+            if state is not None:
+                self.state = state
             fut = client.send_goal_async(goal)
             gh = wait_future(fut, accept_timeout)
             if gh is None:
                 fut.add_done_callback(cancel_late_goal)
+                self.last_message = 'accept_unknown'
                 log.error(f'{name} 수락 응답 없음 ({accept_timeout:.0f}s) · 늦게 수락되면 취소', robot_id=self.id)
                 return False
             if not gh.accepted:
+                if arm:
+                    if self._clear_arm_hold():
+                        self.arm_payload_unknown = False
                 log.error(f'{name} goal 거절', robot_id=self.id)
                 return False
             with self._goal_lock:
                 self._goal = gh
-                pending = self._cancel_pending
+                pending = self._command_canceled(guard, task_id)
             if pending:
                 gh.cancel_goal_async()
+            # This future belongs to this goal handle (ROS Action UUID) and this Core client.
             res = wait_future(gh.get_result_async(), timeout)
             if res is None:
                 log.error(f'{name} 시간 초과 ({timeout:.0f}s) → 취소', robot_id=self.id)
                 gh.cancel_goal_async()
                 self.last_message = 'no_result'
                 return False
-            self.last_message = getattr(res.result, 'message', '') or ''
-            return bool(res.result.success) and not pending
+            with self._goal_lock:
+                self.last_message = getattr(res.result, 'message', '') or ''
+                canceled = self._command_canceled(guard, task_id)
+                # ROS GoalStatus: SUCCEEDED=4, CANCELED=5, ABORTED=6.
+                status = getattr(res, 'status', None)
+                succeeded = bool(res.result.success) and status in (None, 4)
+                if arm:
+                    stopped = not res.result.success and self.last_message == 'stopped' and status in (None, 5, 6)
+                    known = (not canceled and status in (None, 4, 6)
+                             and self.last_message not in self.UNSAFE_ARM)
+                    if stopped or known:
+                        if not self._clear_arm_hold():
+                            return False
+                        self.arm_payload_unknown = canceled or stopped
+                    else:
+                        return False
+                return succeeded and not canceled
         finally:
             with self._goal_lock:
                 self._goal = None
                 self._sending = self._cancel_pending = False
+            if arm and not self.arm_safe:
+                log.error(f'팔 상태 확인 필요 ({self.last_message}) · 명령 및 주행 보류', robot_id=self.id)
+
+    def _command_canceled(self, guard, task_id):
+        return (self._cancel_pending or self.task_id != task_id or getattr(self.node, 'estop', False)
+                or (guard is not None and guard()))
 
 
 class DetectClient:
