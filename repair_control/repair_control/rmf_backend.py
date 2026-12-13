@@ -169,6 +169,7 @@ class RmfBackend:
         if io.action_active(rid):
             return self._refuse(robot, 'move_to 가 이미 실행 중')
         waypoint = self.waypoints.get(loc, loc)
+        yaw = location_xyyaw(self.node.locs, loc)[2]   # 생략하면 RMF 가 도착 방향을 lane 에서 고른다
         told = False
         while not res.start_transit(rid):  # 로봇 동선 구역이 잠겨 있으면 RMF 경로를 확인할 수 없으므로 제자리 대기
             check()
@@ -187,7 +188,7 @@ class RmfBackend:
                 'type': 'robot_task_request', 'fleet': self.fleet, 'robot': rid,
                 'request': {'category': 'compose', 'description': {
                     'category': 'go_to_place', 'phases': [{'activity': {
-                        'category': 'go_to_place', 'description': {'one_of': [{'waypoint': waypoint}]}}}]}}})
+                        'category': 'go_to_place', 'description': {'one_of': [{'waypoint': waypoint, 'orientation': yaw}]}}}]}}})
             reply = self._wait(lambda: io.response(request), RESPONSE_SEC)
             if reply is None:              # 수락 여부를 모름 → 격리
                 self._unconfirmed[rid] = Pending(request)    # 늦은 응답이 오면 다음 이동 때 회수
