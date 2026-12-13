@@ -23,6 +23,12 @@ LIFT_USD = os.path.join(ASSET, 'car-lift.usdc')
 CAR_USD = os.path.join(ASSET, 'Sonata_Maintenance_V5.usda')
 DEMO_USD = os.path.normpath(os.path.join(HERE, '..', '..', 'repair_equipment', 'repair_world_12.11.usd'))
 TRAVEL = 0.45                      # 리프트 최대 상승 (m) · 원본 값
+GROUND_CLEARANCE = 0.008            # 차체가 바닥에 내려앉기 전 시작 여유 (m)
+CAR_ROOT_Z_OFFSET = -0.232          # 차 에셋 최저점과 lift pad 상단 간 기준 오프셋 (m)
+RAISED_POSITION = 0.20              # 천장 여유 확보를 위한 낮춘 상승 목표 (m)
+DRIVE_STIFFNESS = 3_500_000.0
+DRIVE_DAMPING = 160_000.0
+TRAVEL_SPEED = 0.12
 PLACEHOLDERS = ('LiftBase', 'LiftPost0', 'LiftPost1')
 
 
@@ -150,6 +156,64 @@ def _configure_vehicle_contact(stage, car, base):
     UsdPhysics.CollisionAPI.Apply(proxy.GetPrim())
 
 
+def _joint_coordinate(stage, joint):
+    """Return authored prismatic coordinate and its world axis."""
+    body_paths = [rel.GetTargets() for rel in (joint.GetBody0Rel(), joint.GetBody1Rel())]
+    if any(len(paths) != 1 for paths in body_paths):
+        raise ValueError(f'{joint.GetPath()}: expected one body on each joint relation')
+    bodies = [stage.GetPrimAtPath(paths[0]) for paths in body_paths]
+    cache = UsdGeom.XformCache()
+    anchors = [cache.GetLocalToWorldTransform(body).Transform(Gf.Vec3d(pos.Get()))
+               for body, pos in zip(bodies, (joint.GetLocalPos0Attr(), joint.GetLocalPos1Attr()))]
+    axis_name = joint.GetAxisAttr().Get()
+    axis = {'X': Gf.Vec3d(1, 0, 0), 'Y': Gf.Vec3d(0, 1, 0), 'Z': Gf.Vec3d(0, 0, 1)}[axis_name]
+    frame0 = Gf.Quatd(joint.GetLocalRot0Attr().Get()).Transform(axis)
+    world_axis = Gf.Transform(cache.GetLocalToWorldTransform(bodies[0])).GetRotation().TransformDir(frame0)
+    world_axis.Normalize()
+    return Gf.Dot(anchors[1] - anchors[0], world_axis), world_axis
+
+
+def _grounded_lower_target(stage, joint):
+    """Find q where the standard Sonata tire bottom sits at the stage floor."""
+    q, _ = _joint_coordinate(stage, joint)
+    cache = UsdGeom.XformCache()
+    carriage = stage.GetPrimAtPath(joint.GetBody1Rel().GetTargets()[0])
+    pads = [p for p in carriage.GetChildren() if p.GetName().startswith('LiftPad')]
+    if len(pads) != 4:
+        raise ValueError(f'{carriage.GetPath()}: expected four lift pads')
+    pad_tops = [cache.GetLocalToWorldTransform(pad).Transform(
+        Gf.Vec3d(0, 0, UsdGeom.Cylinder(pad).GetHeightAttr().Get() / 2))[2] for pad in pads]
+    pad_top_at_zero = sum(pad_tops) / len(pad_tops) - q
+    vehicle = Usd.Stage.Open(CAR_USD)
+    if not vehicle:
+        raise ValueError(f'cannot open vehicle asset: {CAR_USD}')
+    car_range = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render']) \
+        .ComputeWorldBound(vehicle.GetDefaultPrim()).ComputeAlignedRange()
+    car_bottom = car_range.GetMin()[2]
+    return GROUND_CLEARANCE - pad_top_at_zero - CAR_ROOT_Z_OFFSET - car_bottom
+
+
+def _lower_spawn_pose(stage, joint_path, carriage_path, target_q, car_path=None):
+    """Move a saved raised lift and optional car to the requested start coordinate."""
+    joint = UsdPhysics.PrismaticJoint.Get(stage, joint_path)
+    q, world_axis = _joint_coordinate(stage, joint)
+    cache = UsdGeom.XformCache()
+    delta_q = target_q - q
+    if abs(delta_q) < 1e-5:
+        return
+
+    world_delta = world_axis * delta_q
+    for path in (carriage_path, car_path):
+        if path is None:
+            continue
+        prim = stage.GetPrimAtPath(path)
+        parent = prim.GetParent()
+        parent_world = cache.GetLocalToWorldTransform(parent)
+        local_delta = parent_world.GetInverse().TransformDir(world_delta)
+        UsdGeom.Xformable(prim).AddTranslateOp(UsdGeom.XformOp.PrecisionDouble,
+                                                'liftSpawnCorrection').Set(local_delta)
+
+
 def spawn_lift(stage, eid: str, spawn: dict):
     """통합 장면의 Station 자리에 리프트를 불러온다. Play 전에 부른다.
 
@@ -186,16 +250,26 @@ def spawn_lift(stage, eid: str, spawn: dict):
     base = root.AppendChild('Lift').AppendChild('car_lift')
     joint = base.AppendChild('LiftPrismaticJoint')
     assert stage.GetPrimAtPath(joint), f'{src} 의 리프트에 LiftPrismaticJoint 없음 (carlift_test.py 를 한 번 돌려 저장해야 함)'
-    # 데모 장면은 검증 때 '올린 상태(0.45)' 로 저장돼 있다 → 시작은 내린 상태
+    carriage = base.AppendChild('car_lift_carriage')
+    car_path = root.AppendChild('Car') if spawn.get('car') else None
+    joint_schema = UsdPhysics.PrismaticJoint.Get(stage, joint)
+    lowered = _grounded_lower_target(stage, joint_schema)
+    joint_schema.GetLowerLimitAttr().Set(lowered)
+    joint_schema.GetUpperLimitAttr().Set(RAISED_POSITION)
+    # Start with the lift low enough for the car tires to rest on the floor.
+    _lower_spawn_pose(stage, joint, carriage, lowered, car_path)
     drive = UsdPhysics.DriveAPI(stage.GetPrimAtPath(joint), 'linear')
-    drive.GetTargetPositionAttr().Set(0.0)
+    drive.GetTargetPositionAttr().Set(lowered)
+    drive.GetStiffnessAttr().Set(DRIVE_STIFFNESS)
+    drive.GetDampingAttr().Set(DRIVE_DAMPING)
     if spawn.get('car'):
-        _configure_vehicle_contact(stage, car.GetPrim(), base)
-        # The original 4e5 drive sags about 43 mm under the Sonata.
-        # 3.5e6 keeps the static error of the 1,740 kg load under 10 mm.
-        drive.GetStiffnessAttr().Set(3_500_000.0)
-        drive.GetDampingAttr().Set(120_000.0)
-    return {'joint': str(joint), 'carriage': str(base.AppendChild('car_lift_carriage'))}
+        _configure_vehicle_contact(stage, stage.GetPrimAtPath(car_path), base)
+    return {
+        'joint': str(joint),
+        'carriage': str(base.AppendChild('car_lift_carriage')),
+        'heights': {'lowered': lowered, 'raised': RAISED_POSITION},
+        'travel_speed': TRAVEL_SPEED,
+    }
 
 
 class LiftJoint:

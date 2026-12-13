@@ -49,6 +49,27 @@ ros2 run repair_database db_report --db /tmp/lift_test.db
 
 [기준 실행](run_001_baseline/report.md) · [수정 후 직접 제어](run_002_after_fix/report.md) · [관제·DB 검증](run_003_control_bridge/report.md) · [pytest](pytest.log)
 
+## 2026-12-13 초기 자세 수정
+
+`fix-22-lift-car-contact`에서 저장된 조인트 q만큼 캐리지와 차량을 Play 전에
+함께 q=0으로 옮기고, 적재 리프트 속도를 0.08 m/s, 감쇠를 160,000으로 조정했다.
+무부하 lift_2는 기존 속도 0.18 m/s를 유지한다. 오프라인 USD 검사에서 두
+리프트 q=0, 패드 높이 편차 0, proxy 간격 0.008 m, lift_1 속도 0.08 m/s를
+확인했다. `py_compile` 및 `./test.sh`(106 passed)도 PASS. 통합 장면에는
+리프트 위 차량 XY 투영 영역에 천장/상부 Gprim이 없었다. GPU 물리·실제 천장·ROS/GUI는
+NOT TESTED. 기록: [오프라인 USD 검사](run_20261213T063007630170Z_IsaacSim01_issue_022_lift_integration_bb97ab42/report.md) ·
+[회귀 검사](run_20261213T063013451380Z_IsaacSim01_issue_022_lift_integration_6d5ae28c/report.md).
+
+## 2026-12-13 지상 하강 및 천장 여유
+
+통합 장면 바닥은 z=0이다. 차량 타이어 바닥이 지상에 오도록 계산한 하강 목표는
+q=-0.9438 m이며, 바퀴 시작 여유는 0.008 m이다. 최고 q를 0.20 m로 낮춰
+차량 지붕 최고점은 z=2.635 m로 계산됐다. 적재 리프트 속도는 0.12 m/s,
+무부하 lift_2는 0.18 m/s다. 오프라인 USD 검사와 `./test.sh` 106개 통과.
+PhysX 승강·지상 접촉·실제 천장 충돌·ROS/GUI는 NOT TESTED. 기록:
+[USD 계측](run_20261213T070112866353Z_IsaacSim01_issue_022_lift_integration_8dfb4c8b/report.md) ·
+[회귀 검사](run_20261213T070118951012Z_IsaacSim01_issue_022_lift_integration_9bfee50f/report.md).
+
 ### 로컬 물리 LiDAR 검증 구성
 
 기본 RTX 렌더 경로에서 복제 충돌이 남아 있어, 별도 실행 옵션에서 USD
@@ -76,3 +97,35 @@ robot2 Nav2 lifecycle 활성화와 동시 MoveTo는 남아 있다. Fake smoke는
 운반 단계에서 실패했다. GUI/Web 직접 조작은 수행하지 않았다.
 
 [두 로봇 Run 보고서](run_004_dual_physics_scan/report.md) · [센서 그래프](run_004_dual_physics_scan/figures/measurements.png)
+
+## lift_2 설정 통일
+
+사용자 요청으로 lift_2도 lift_1과 동일한 하한 -0.9438 m, 상한 0.20 m,
+속도 0.12 m/s, stiffness 3,500,000, damping 160,000을 사용하도록 수정했다.
+오프라인 USD 검사에서 양 리프트 값 일치, `./test.sh` 106개 통과.
+동적 무부하/적재 동작은 NOT TESTED. 기록:
+[USD 비교](run_20261213T070709855100Z_IsaacSim01_issue_022_lift_integration_dab72175/report.md) ·
+[회귀 검사](run_20261213T070714954403Z_IsaacSim01_issue_022_lift_integration_262f8574/report.md).
+
+## robot1·robot2 및 리프트 통합 재검증
+
+2026-12-13 ROS_DOMAIN_ID=137에서 PhysX LiDAR 구성으로 Play 300.10초를 유지했다.
+양 scan 수신을 시작 조건으로 한 시간 동안 robot1·2 각각 scan 1,696건,
+odom 10,176건, drive_mode 1,369건을 받았고 각 cmd_vel subscriber에 zero 명령을
+전달했다. lift_1·2 각각 상승·하강 ROS 명령이 모두 `ok`로 끝났다. 로봇 AABB와
+환경/리프트/차량의 정적 겹침은 없었다. AABB는 정적 근사이며 PhysX 접촉 pair,
+수동 GUI 버튼, 주행 명령 및 화면 캡처는 미검증/N/A다. Isaac 앱은 검증 종료 후
+수동 종료했다.
+
+같은 2로봇 구성의 기본 RTX LiDAR 비교는 약 23.5초에 scan 메시지 없이
+`free(): corrupted unsorted chunks` 및 Carb crash reporter 경고로 실패했다.
+덤프와 로그를 보존했으며 우현님 담당 LiDAR·복제·주행 코드는 수정하지 않았다.
+PhysX 결과, 토픽 측정, AABB 검사 및 RTX 실패 로그:
+[300초 Isaac 실행](../two_robot_lift_validation/run_20261213T072423765598Z_IsaacSim01_two_robot_lift_validation_03680ee3/report.md) ·
+[ROS 모니터](../two_robot_lift_validation/run_20261213T072639708141Z_IsaacSim01_two_robot_lift_validation_58ac102f/report.md) ·
+[정적 AABB](../two_robot_lift_validation/run_20261213T072912716686Z_IsaacSim01_two_robot_lift_validation_d6e55f4c/report.md) ·
+[RTX 비교](../two_robot_lift_validation/run_20261213T073220497516Z_IsaacSim01_two_robot_lift_validation_fd83cfa1/report.md).
+
+PR 전 회귀 확인으로 `./test.sh` 106개와 `ROS_DOMAIN_ID=137 ./test.sh --smoke`
+한 사이클이 모두 통과했다. [단위 테스트 Run](run_20261213T075429153577Z_IsaacSim01_issue_022_lift_integration_fd7b3409/report.md) ·
+[Fake smoke Run](run_20261213T075536266401Z_IsaacSim01_issue_022_lift_integration_134b6931/report.md).

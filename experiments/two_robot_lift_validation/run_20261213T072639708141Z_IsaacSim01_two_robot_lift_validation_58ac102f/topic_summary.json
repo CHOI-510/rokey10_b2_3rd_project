@@ -1,0 +1,59 @@
+{
+  "status": "PASS",
+  "outcome": "both scans remained active; cmd_vel subscribers received zeros; all lift cycles ok",
+  "wall_s": 300.10032186599983,
+  "robots": {
+    "robot1": {
+      "scan": 1696,
+      "odom": 10176,
+      "drive_mode": 1369,
+      "last_scan": 7149.240672773,
+      "pose_first": [
+        -0.01977634363014421,
+        -0.006260874872757974
+      ],
+      "pose_last": [
+        -0.019777774137755354,
+        -0.00628948510240527
+      ],
+      "valid_beams_last_scan": 305
+    },
+    "robot2": {
+      "scan": 1696,
+      "odom": 10176,
+      "drive_mode": 1369,
+      "last_scan": 7149.246253687,
+      "pose_first": [
+        -0.017720698439316368,
+        -0.007674219910723977
+      ],
+      "pose_last": [
+        -0.017708300674640808,
+        -0.007671358888119884
+      ],
+      "valid_beams_last_scan": 305
+    }
+  },
+  "lift_results": {
+    "robot2qa-1": {
+      "lift": "lift_1",
+      "response": "ok",
+      "wall_s": 19.597888451000472
+    },
+    "robot2qa-2": {
+      "lift": "lift_1",
+      "response": "ok",
+      "wall_s": 37.858757343000434
+    },
+    "robot2qa-3": {
+      "lift": "lift_2",
+      "response": "ok",
+      "wall_s": 55.762490601000536
+    },
+    "robot2qa-4": {
+      "lift": "lift_2",
+      "response": "ok",
+      "wall_s": 73.42705632800062
+    }
+  }
+}

@@ -31,6 +31,8 @@ parser.add_argument('--physics-lidar', action='store_true',
                     help='Use PhysX planar scans with the USD scene delegate')
 parser.add_argument('--physics-lidar-noise-sigma', type=float, default=0.0,
                     help='Gaussian distance noise sigma in meters (PhysX lidar only; default: 0)')
+parser.add_argument('--play-on-start', action='store_true',
+                    help='Start the timeline after scene initialization (automated validation)')
 args, kit_args = parser.parse_known_args()
 if not (0.0 <= args.physics_lidar_noise_sigma < float('inf')):
     parser.error('--physics-lidar-noise-sigma must be finite and non-negative')
@@ -246,6 +248,9 @@ def main(resources):
             resources.callback(runner.link.close)
             equipment.append(runner)
     print(f'[run_sim] 로봇 {[r["name"] for r in cfg["robots"]]} · grasp_mode={cfg.get("grasp_mode", "attach")}')
+
+    if args.play_on_start:
+        world.play()
 
     if sensors:
         from isaacsim.core.simulation_manager import IsaacEvents, SimulationManager
