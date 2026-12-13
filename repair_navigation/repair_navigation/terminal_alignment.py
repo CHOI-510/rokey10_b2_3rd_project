@@ -14,6 +14,18 @@ from sensor_msgs.msg import LaserScan
 from tf2_ros import Buffer, TransformException, TransformListener
 
 
+POSITION_TOLERANCE_M = .10
+HEADING_TOLERANCE_RAD = math.radians(3.)
+STOP_HOLD_NS = 1_000_000_000
+MAX_SAMPLE_AGE_NS = 350_000_000
+STOP_DRIFT_M = .01
+STOP_DRIFT_RAD = math.radians(1.)
+# Same instantaneous ceilings as the Nav2 StoppedGoalChecker. Terminal
+# alignment also requires a full second without measurable odometry drift.
+STOP_SPEED_LIMIT_MPS = .03
+STOP_TURN_LIMIT_RADPS = .06
+
+
 def yaw(q):
     return math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
 
@@ -45,8 +57,9 @@ class TerminalAlignment:
         self.publisher.publish(Twist())
 
     def receive_odom(self, msg):
+        pose = msg.pose.pose
         self.odom = (time.monotonic(), Time.from_msg(msg.header.stamp).nanoseconds,
-                     msg.twist.twist)
+                     msg.twist.twist, (pose.position.x, pose.position.y, yaw(pose.orientation)))
 
     def receive_scan(self, msg):
         self.scans.append((time.monotonic(), msg))
@@ -67,7 +80,7 @@ class TerminalAlignment:
 
         latest_tf = self.buffer.lookup_transform("map", "base_link", Time())
         stamp = Time.from_msg(latest_tf.header.stamp).nanoseconds
-        if abs(self.node.get_clock().now().nanoseconds - stamp) > 350_000_000:
+        if abs(self.node.get_clock().now().nanoseconds - stamp) > MAX_SAMPLE_AGE_NS:
             raise RuntimeError("Terminal pose TF is stale")
         latest = vector(latest_tf.transform)
         if not self.refine:
@@ -95,9 +108,8 @@ class TerminalAlignment:
         deadline = time.monotonic() + (45.0 if self.terminal_timeout_sim else 16.0)
         sim_started = self.node.get_clock().now().nanoseconds
         stable_since = None
-        holding = False
-        departed_since = None
-        reentries = 0
+        previous_stable_stamp = None
+        stable_poses = []
         invalid_since = None
         last_clock = self.node.get_clock().now().nanoseconds
         clock_seen = time.monotonic()
@@ -116,18 +128,18 @@ class TerminalAlignment:
             if (time.monotonic()-clock_seen > .35 or measurement is None
                     or time.monotonic()-measurement[0] > .35):
                 raise RuntimeError("Terminal correction lost the clock or filtered odometry")
-            stamp, motion = measurement[1:]
-            if abs(clock - stamp) > 350_000_000:
+            stamp, motion, odom_pose = measurement[1:]
+            if abs(clock - stamp) > MAX_SAMPLE_AGE_NS:
                 raise RuntimeError("Filtered odometry stamp is stale")
             speed = math.hypot(motion.linear.x, motion.linear.y)
             turn_rate = abs(motion.angular.z)
-            stopped = speed <= .005 and turn_rate <= .01
+            stopped = speed <= STOP_SPEED_LIMIT_MPS and turn_rate <= STOP_TURN_LIMIT_RADPS
             try:
                 px, py, angle = self.estimated_pose()
             except (RuntimeError, TransformException) as error:
                 self.publisher.publish(Twist())
-                if not holding or not stopped:
-                    stable_since = None
+                stable_since = previous_stable_stamp = None
+                stable_poses.clear()
                 invalid_since = time.monotonic() if invalid_since is None else invalid_since
                 if time.monotonic()-invalid_since > .35:
                     raise RuntimeError(f"Terminal pose unavailable for 0.35 seconds: {error}") from error
@@ -136,6 +148,8 @@ class TerminalAlignment:
             invalid_since = None
             x, y = target.position.x-px, target.position.y-py
             heading = yaw(target.orientation)-angle
+            if not all(map(math.isfinite, (x, y, heading, speed, turn_rate, *odom_pose))):
+                raise RuntimeError("Terminal pose or velocity is not finite")
             heading = math.atan2(math.sin(heading), math.cos(heading))
             distance = math.hypot(x, y)
             last_sample = (f"position error={distance:.3f} m, yaw error={heading:.3f} rad, "
@@ -143,30 +157,36 @@ class TerminalAlignment:
             if distance > .18 or abs(heading) > .35:
                 raise RuntimeError("Pose is outside the terminal correction envelope")
             command = Twist()
-            if not holding and distance <= .012 and abs(heading) <= .017:
-                holding = True
-            if holding and (distance > .018 or abs(heading) > .027):
-                departed_since = clock if departed_since is None else departed_since
-                if clock-departed_since >= 200_000_000:
-                    if reentries:
-                        raise RuntimeError("Terminal pose did not remain in its hold envelope")
-                    holding = False
-                    reentries += 1
-                    stable_since = None
-            else:
-                departed_since = None
-            if not holding and distance > .012:
+            if distance > POSITION_TOLERANCE_M:
                 gain = min(.075, max(.035, .9*distance))/distance
                 c, s = math.cos(angle), math.sin(angle)
                 command.linear.x, command.linear.y = gain*(c*x+s*y), gain*(-s*x+c*y)
-            if not holding and abs(heading) > .017:
+            if abs(heading) > HEADING_TOLERANCE_RAD:
                 command.angular.z = math.copysign(min(.14, max(.05, 1.1*abs(heading))), heading)
-            if holding and departed_since is None and stopped:
-                stable_since = clock if stable_since is None else stable_since
-                if clock-stable_since >= 1_000_000_000:
+            in_tolerance = distance <= POSITION_TOLERANCE_M and abs(heading) <= HEADING_TOLERANCE_RAD
+            if in_tolerance and stopped:
+                map_pose = (px, py, angle)
+                drifted = any(
+                    math.dist(current[:2], previous[:2]) > STOP_DRIFT_M
+                    or abs(math.remainder(current[2] - previous[2], 2. * math.pi)) > STOP_DRIFT_RAD
+                    for old_map, old_odom in stable_poses
+                    for current, previous in ((map_pose, old_map), (odom_pose, old_odom))
+                )
+                # A fresh speed sample alone cannot establish a stop. Track
+                # displacement from the first stationary sample as well.
+                if (stable_since is None or previous_stable_stamp is None
+                        or not 0 <= stamp - previous_stable_stamp <= MAX_SAMPLE_AGE_NS or drifted):
+                    stable_since = clock
+                    stable_poses.clear()
+                if not stable_poses or stamp != previous_stable_stamp:
+                    stable_poses.append((map_pose, odom_pose))
+                previous_stable_stamp = stamp
+                if min(clock, stamp) - stable_since >= STOP_HOLD_NS:
+                    self.node.get_logger().info(f"Terminal pose held for at least 1.0 s: {last_sample}")
                     return
             else:
-                stable_since = None
+                stable_since = previous_stable_stamp = None
+                stable_poses.clear()
             self.publisher.publish(command)
             time.sleep(.05)
         raise RuntimeError(f"Terminal pose timed out: {last_sample}")

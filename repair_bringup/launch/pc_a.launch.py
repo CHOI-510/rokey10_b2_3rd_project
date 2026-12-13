@@ -5,19 +5,23 @@ Isaac Sim 자체는 isaacpjt/repair_shop/run_isaac.sh 로 따로 실행한다.
   ros2 launch repair_bringup pc_a.launch.py robots:=robot1,robot2     # 1차: 출동하는 2대만 Nav2 · 팔 (3 · 4 는 Isaac 에 spawn 만)
 """
 import os
+from pathlib import Path
+
+import yaml
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
 
 from repair_common.config_loader import load_robots
 
 
 def generate_launch_description():
     robot_launch = os.path.join(get_package_share_directory('repair_bringup'), 'launch', 'robot.launch.py')
-    args = ('use_fake', 'fake_nav', 'fake_manip')
+    args = ('use_fake', 'fake_nav', 'fake_manip', 'encounter_yield')
 
     def robots(context):
         all_ids = list(load_robots()['robots'])
@@ -25,8 +29,27 @@ def generate_launch_description():
         unknown = [r for r in want if r not in all_ids]
         if unknown:
             raise RuntimeError(f'robots.yaml 에 없는 로봇: {unknown}')
+        selected = want or all_ids
         out = []
-        for rid in want or all_ids:
+        if LaunchConfiguration('encounter_yield').perform(context).lower() == 'true':
+            verified = LaunchConfiguration('encounter_safety_verified').perform(context).lower() == 'true'
+            fake_nav = (LaunchConfiguration('fake_nav').perform(context)
+                        or LaunchConfiguration('use_fake').perform(context)).lower() == 'true'
+            if not verified or fake_nav or len(selected) != 2 or len(set(selected)) != 2:
+                raise RuntimeError('양보 기능에는 안전 검증과 실제 Nav2 로봇 2대가 필요합니다.')
+            params_path = Path(get_package_share_directory('repair_navigation')) / 'params/nav2_params.yaml'
+            params = yaml.safe_load(params_path.read_text(encoding='utf-8'))
+            monitor = params['collision_monitor']['ros__parameters']
+            if not monitor['Stop']['enabled'] or not monitor['scan']['enabled'] or monitor['source_timeout'] <= 0:
+                raise RuntimeError('Collision Monitor 정지 및 센서 단절 보호를 먼저 복구해야 합니다.')
+            local = params['local_costmap']['local_costmap']['ros__parameters']
+            footprint = yaml.safe_load(local['footprint'])
+            out.append(Node(package='repair_navigation', executable='encounter_coordinator', output='screen',
+                            parameters=[{'use_sim_time': True, 'robots': selected,
+                                         'safety_verified': verified,
+                                         'half_length': max(abs(x) for x, _ in footprint),
+                                         'half_width': max(abs(y) for _, y in footprint)}]))
+        for rid in selected:
             la = {'ns': rid}
             la.update({a: LaunchConfiguration(a) for a in args})
             out.append(IncludeLaunchDescription(
@@ -37,6 +60,8 @@ def generate_launch_description():
         DeclareLaunchArgument('use_fake', default_value='false'),
         DeclareLaunchArgument('fake_nav', default_value=''),
         DeclareLaunchArgument('fake_manip', default_value=''),
+        DeclareLaunchArgument('encounter_yield', default_value='false'),
+        DeclareLaunchArgument('encounter_safety_verified', default_value='false'),
         DeclareLaunchArgument('robots', default_value='', description='쉼표로 구분 · 비우면 robots.yaml 전체'),
         OpaqueFunction(function=robots),
     ])

@@ -1,0 +1,22 @@
+"""Run the two-robot automatic yield configuration for integration testing."""
+
+from pathlib import Path
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import IncludeLaunchDescription
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+
+
+def generate_launch_description():
+    pc_a = Path(get_package_share_directory('repair_bringup')) / 'launch' / 'pc_a.launch.py'
+    return LaunchDescription([
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(str(pc_a)),
+            launch_arguments={
+                'robots': 'robot1,robot2',
+                'encounter_yield': 'true',
+                'encounter_safety_verified': 'true',
+            }.items(),
+        ),
+    ])

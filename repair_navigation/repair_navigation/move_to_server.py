@@ -37,6 +37,11 @@ class MoveToServer(Node):
         self._alignment = TerminalAlignment(self)
         group = ReentrantCallbackGroup()
         self.nav = ActionClient(self, NavigateToPose, names.NAV2_ACTION, callback_group=group)
+        self._encounter = None
+        if self.declare_parameter('encounter_yield', False).value:
+            from .encounter_move import EncounterMove
+
+            self._encounter = EncounterMove(self, self.nav, group, wait_for_result)
         self._server = ActionServer(
             self, MoveTo, names.MOVE_TO, execute_callback=self._execute,
             goal_callback=self._accept, cancel_callback=lambda _: CancelResponse.ACCEPT,
@@ -78,14 +83,17 @@ class MoveToServer(Node):
             goal.pose.pose.orientation.z = math.sin(target.yaw / 2.0)
             goal.pose.pose.orientation.w = math.cos(target.yaw / 2.0)
 
-            submission = self.nav.send_goal_async(goal)
-            nav_goal = wait_for_result(submission, goal_handle, 5.0)
-            if not nav_goal.accepted:
-                raise RuntimeError("Nav2 rejected the approach goal")
-            approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 240.0)
-            submission = None
-            if approach.status != GoalStatus.STATUS_SUCCEEDED:
-                raise RuntimeError(f"Nav2 approach ended with status {approach.status}")
+            if self._encounter is not None:
+                self._encounter.approach(goal_handle, goal)
+            else:
+                submission = self.nav.send_goal_async(goal)
+                nav_goal = wait_for_result(submission, goal_handle, 5.0)
+                if not nav_goal.accepted:
+                    raise RuntimeError("Nav2 rejected the approach goal")
+                approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 240.0)
+                submission = None
+                if approach.status != GoalStatus.STATUS_SUCCEEDED:
+                    raise RuntimeError(f"Nav2 approach ended with status {approach.status}")
 
             self._alignment.settle(goal_handle, goal.pose.pose)
             if goal_handle.is_cancel_requested:
@@ -99,6 +107,8 @@ class MoveToServer(Node):
             else:
                 goal_handle.abort()
         finally:
+            if self._encounter is not None:
+                submission, self._encounter.pending = self._encounter.pending, None
             try:
                 self._alignment.stop()
             finally:

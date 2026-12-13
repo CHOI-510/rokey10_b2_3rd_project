@@ -23,6 +23,7 @@ setup(
     entry_points={
         'console_scripts': [
             'move_to_server = repair_navigation.move_to_server:main',
+            'encounter_coordinator = repair_navigation.encounter_coordinator:main',
             'ground_truth_localization = repair_navigation.ground_truth_localization:main',
             'fake_move_to_server = repair_navigation.fake_move_to_server:main',
         ],

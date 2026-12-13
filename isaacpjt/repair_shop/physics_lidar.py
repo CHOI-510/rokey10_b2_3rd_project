@@ -66,7 +66,9 @@ class PhysicsLidar:
 
             def record(hit):
                 nonlocal distance
-                if not str(hit.rigid_body).startswith(own_prefix) and hit.distance >= self.RANGE_MIN:
+                hit_path = str(hit.rigid_body)
+                is_self = hit_path == self.root or hit_path.startswith(own_prefix)
+                if not is_self and hit.distance >= self.RANGE_MIN:
                     distance = min(distance, hit.distance)
                 return True
 

@@ -1,1 +1,6 @@
 run_id,experiment,host,started,finished,branch,commit,issue,status,exit_code,storage,bytes,path
+run_001_baseline,issue_022_lift_integration,IsaacSim01,2026-12-12T14:48:56+09:00,2026-12-12T14:49:51+09:00,main,254c811847886df5aaf39c6d9af6219d813ec6db,22,FAIL,,GPU B local,,issue_022_lift_integration/run_001_baseline
+run_002_after_fix,issue_022_lift_integration,IsaacSim01,2026-12-12T15:01:03+09:00,2026-12-12T15:01:36+09:00,feat-22-lift-integration,409e1ec,22,PASS,,GPU B local,,issue_022_lift_integration/run_002_after_fix
+run_003_control_bridge,issue_022_lift_integration,IsaacSim01,,,feat-22-lift-integration,562c5f8,22,PASS,,,,issue_022_lift_integration/run_003_control_bridge
+run_004_dual_physics_scan,issue_022_lift_integration,IsaacSim01,,,feat-22-lift-integration,8edfad25a0f4c646a7a0836898a5b133303cce2c,,STOPPED_BY_USER,,GPU B local,,issue_022_lift_integration/run_004_dual_physics_scan
+run_20261212T070303291744Z_IsaacSim16_issue_022_nav_handoff_36ff0bbb,issue_022_nav_handoff,IsaacSim16,2026-12-12T07:03:03.334297+00:00,2026-12-12T07:03:19.954740+00:00,feat-1st-prep,e370d3cb3e978a496dd78502b386db4e0a56dc53,#22,PASS,0,local,514376,issue_022_nav_handoff/run_20261212T070303291744Z_IsaacSim16_issue_022_nav_handoff_36ff0bbb
