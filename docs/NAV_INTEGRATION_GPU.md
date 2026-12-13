@@ -50,3 +50,14 @@ Isaac 터미널 로그, `nvidia-smi dmon -s um -d 1 > gpu.csv`, bag, Run 디렉�
 - **센서 모드 중단**: ROS를 `sensor_odom:=false`, Isaac을 `--sensor-odom` 없이 재기동하면 GT로 복귀.
 - **TF 중복**: `check_navigation_graph.py --sensor`가 odom→base_link 다중 발행자를 보고하면 Isaac 장면의 GT TF publisher를 확인.
 - 각 실패 Run은 삭제하지 말고 원인과 함께 보존한다.
+
+## 현장 robot1 초기 센서 설정
+
+GPU Play에서 robot1/2의 실제 wheel joint 순서와 동일한 rank 3 구동 행렬을 확인했다. robot1 입력과 wheel YAML의 초기값은 아래 경로에 보존한다. IMU 분산은 실제 Isaac 정지 데이터 180개(2.983 sim s)에서 계산했으며 유효 구름 반경과 covariance는 INITIAL / UNCALIBRATED다.
+
+- Isaac: isaacpjt/repair_shop/config/robot1_sensor_input_initial.yaml
+- ROS: repair_navigation/params/robot1_wheel_kinematics_initial.yaml
+
+위 두 파일의 절대경로를 각각 Isaac의 --sensor-config 및 ROS의 wheel_kinematics_file에 지정한다. 정지 상태에서 실제 Isaac IMU·JointState, Wheel Odometry, EKF 출력과 odom → base_link를 확인했다. 주행은 미검증이다. sensor_odom 기본값은 false이며 여러 대의 센서 설정은 별도로 확인해야 한다.
+
+증거 Run: run_20261213T034359535933Z_IsaacSim16_pr31_gt4_isaac_e6fb6e73 (구동 행렬), run_20261213T034941960231Z_IsaacSim16_pr31_imu_rest_before_reset_850d9adf (초기 IMU 분산), run_20261213T035159342405Z_IsaacSim16_pr31_sensor_samples_3a08e450 (정지 센서 체인). 원시 로그는 GPU 노트북 로컬 보존본에서 Run ID로 조회한다.
