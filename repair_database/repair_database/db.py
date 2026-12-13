@@ -31,7 +31,7 @@ import threading
 import time
 
 # R2 and A03 used v5 for different admission tables.
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS inventory (
@@ -62,6 +62,9 @@ CREATE TABLE IF NOT EXISTS rmf_requests (
     wire_request_id TEXT NOT NULL UNIQUE, robot_id TEXT NOT NULL, destination TEXT NOT NULL,
     created_at REAL NOT NULL, submitted_at REAL, updated_at REAL NOT NULL, phase TEXT NOT NULL,
     booking_id TEXT, final_status TEXT, response_json TEXT, error TEXT, released_at REAL, task_id TEXT);
+CREATE TABLE IF NOT EXISTS rmf_move_permits (
+    wire_request_id TEXT PRIMARY KEY, target_x REAL NOT NULL, target_y REAL NOT NULL,
+    bounds_json TEXT, consumed_at REAL);
 CREATE TABLE IF NOT EXISTS work_requests (
     request_id TEXT PRIMARY KEY, payload TEXT NOT NULL, task_id TEXT, message TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS equipment_locks (

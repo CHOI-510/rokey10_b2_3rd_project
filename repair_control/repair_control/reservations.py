@@ -27,6 +27,7 @@ class Reservations:
         self.zone_owner = {}       # 구역 → 잠근 장비 id
         self.place_zones = {}      # 장소 → [구역]
         self.transit = set()       # 경로를 관제가 모르는 이동(RMF) 중 · 정지 미확인 로봇
+        self._transit_partitions = {}
         for z, c in self.zones.items():
             for p in c.get('places') or []:
                 self.place_zones.setdefault(p, []).append(z)
@@ -74,20 +75,27 @@ class Reservations:
         """관제 재시작 뒤 끝났는지 모르는 RMF 이동 · 조건 없이 동선 구역 잠금을 막는다."""
         with self._lock:
             self.transit.add(robot_id)
+            self._transit_partitions.pop(robot_id, None)
 
     def end_transit(self, robot_id: str):
         with self._lock:
             self.transit.discard(robot_id)
+            self._transit_partitions.pop(robot_id, None)
 
-    def start_transit(self, robot_id: str) -> bool:
+    def start_transit(self, robot_id: str, partition=None) -> bool:
         """경로를 모르는 이동 시작 등록 · 로봇 동선 구역이 하나라도 잠겨 있으면 False (lock_zones 와 같은 lock).
-        다른 로봇이 RMF 이동 중이거나 정지 미확인이어도 False: 교통 협상이 검증되기 전까지 동시 이동은 1대."""
+        검증된 분리 구역의 이동만 공존한다. 미확인 이동은 전역 잠금이다."""
         with self._lock:
-            if self.transit - {robot_id}:
+            if robot_id in self.transit:
+                return partition is None and self._transit_partitions.get(robot_id) is None
+            if any(
+                    partition is None or self._transit_partitions.get(other) in (None, partition)
+                    for other in self.transit):
                 return False
             if any(self.zones[z].get('places') or self.zones[z].get('rect') for z in self.zone_owner):
                 return False
             self.transit.add(robot_id)
+            self._transit_partitions[robot_id] = partition
             return True
 
     def _robot_in(self, zone, robot):

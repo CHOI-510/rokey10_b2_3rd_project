@@ -273,3 +273,40 @@ def test_only_a_newer_start_time_counts_as_a_replay():
     state('underway', 200)
     assert seen == ['t']
     assert io.booking_state('t') is None
+
+
+def test_partitioned_transit_keeps_global_equipment_and_recovery_interlocks():
+    reservations = Reservations({'aisle': {'rect': [0, 0, 1, 1]}})
+    assert reservations.lock_zones(['aisle'], 'forklift', [])[0]
+    assert not reservations.start_transit('robot1', 'west')
+    reservations.unlock_zones('forklift')
+    assert reservations.start_transit('robot1', 'west')
+    assert not reservations.start_transit('robot2', 'west')
+    assert reservations.start_transit('robot2', 'east')
+    assert not reservations.start_transit('robot3')
+    assert not reservations.lock_zones(['aisle'], 'forklift', [])[0]
+    reservations.hold_transit('robot1')
+    reservations.end_transit('robot2')
+    assert not reservations.start_transit('robot2', 'east')
+    reservations.end_transit('robot1')
+    assert reservations.start_transit('robot2', 'east')
+
+
+def test_partitions_require_clearance_and_every_robot():
+    assert rmf_backend._partitions('{"a":[0,0,1,1],"b":[3,0,4,1]}', ['a', 'b'])
+    with pytest.raises(ValueError, match='clearance'):
+        rmf_backend._partitions('{"a":[0,0,1,1],"b":[2,0,3,1]}', ['a', 'b'])
+    with pytest.raises(ValueError, match='one box'):
+        rmf_backend._partitions('{"a":[0,0,1,1],"b":[3,0,4,1]}', ['a', 'b', 'c'])
+
+
+def test_claim_atomically_persists_one_target_bound_permit(tmp_path):
+    db = RepairDB(str(tmp_path / 'permit.db'))
+    ledger = RequestLedger(db)
+    assert ledger.register('key', PAYLOAD, 'scope', 'robot1', 'charge_A')
+    assert ledger.claim('key', (-15.5, -7.7), [-16, -8, -15, -7])
+    assert not ledger.claim('key', (-12.5, -7.7), [-13, -8, -12, -7])
+    permit, = db._all('SELECT * FROM rmf_move_permits')
+    assert permit['wire_request_id'] == ledger.get('key')['wire_request_id']
+    assert (permit['target_x'], permit['target_y'], permit['consumed_at']) == (-15.5, -7.7, None)
+    db.close()

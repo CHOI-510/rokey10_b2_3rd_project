@@ -18,6 +18,7 @@ import os
 import threading
 import time
 import uuid
+from itertools import combinations
 from threading import Lock
 
 from repair_common import names
@@ -44,6 +45,28 @@ def label_of(wire_id) -> str:
     return f'l3-idem-{wire_id}'
 
 
+def _partitions(raw, robot_ids):
+    """Static, physically separate Fake corridors, with more than two fleet vicinities between boxes."""
+    boxes = json.loads(raw)
+    if not isinstance(boxes, dict) or set(boxes) != set(robot_ids) or len(boxes) < 2:
+        raise ValueError('partitioned_fake requires one box per active robot')
+    for box in boxes.values():
+        if (not isinstance(box, list) or len(box) != 4
+                or any(type(point) not in (int, float) or not math.isfinite(point) for point in box)
+                or box[0] >= box[2] or box[1] >= box[3]):
+            raise ValueError('invalid RMF partition [xmin,ymin,xmax,ymax]')
+    for a, b in combinations(boxes.values(), 2):
+        dx = max(0, a[0] - b[2], b[0] - a[2])
+        dy = max(0, a[1] - b[3], b[1] - a[3])
+        if math.hypot(dx, dy) < 2.0:
+            raise ValueError('RMF partitions require 2 m clearance')
+    return boxes
+
+
+def _inside(box, pose):
+    return pose is not None and box[0] <= pose[0] <= box[2] and box[1] <= pose[1] <= box[3]
+
+
 class RmfIo:
     """ROS 통신만. 테스트에서는 같은 메서드를 가진 가짜로 바꾼다."""
 
@@ -58,6 +81,9 @@ class RmfIo:
         self._request_type, self._cancel_type = ApiRequest, CancelGoal
         latched = QoSProfile(depth=50, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self._responses, self._tasks, self._active, self._poses = {}, {}, {}, {}
+        self._permit_adapter = ('', -math.inf)
+        node.create_subscription(String, '/repair_rmf/move_permit_adapter', self._on_permit_adapter, 10,
+                                 callback_group=node.cb)
         self._labels, self._finished, self._booking_states = {}, {}, {}
         self.on_replay = None             # f(booking_id): 끝난 booking 이 다시 시작됨
         self._cancel = {}
@@ -83,6 +109,13 @@ class RmfIo:
         self._zone_pub = node.create_publisher(String, '/repair_rmf/zone_locks', latched)
         self._reservations = node.reservations
         node.create_timer(0.5, self._publish_zones, callback_group=node.cb)
+
+    def _on_permit_adapter(self, msg):
+        self._permit_adapter = msg.data, time.monotonic()
+
+    def partition_adapter_ready(self, db_path):
+        path, received = self._permit_adapter
+        return path == os.path.realpath(db_path) and time.monotonic() - received < 2.0
 
     def _publish_zones(self):
         zones = self._reservations.zone_snapshot()
@@ -186,7 +219,8 @@ class RmfBackend:
         self._position_lock = Lock()
         self._orphan_lock = Lock()
         self._replays = {}                 # robot_id → 다시 실행된 booking
-        source, use_ledger = 'amcl', True
+        source, use_ledger, mode = 'amcl', True, 'single'
+        self.partitions = {}
         try:
             declare = getattr(node, 'declare_parameter', None)
             if declare:
@@ -196,6 +230,14 @@ class RmfBackend:
                 self.timeout = float(declare('rmf_timeout_sec', self.timeout).value)
                 source = declare('rmf_pose_source', source).value
                 use_ledger = bool(declare('rmf_request_ledger', True).value)
+                mode = declare('rmf_transit_mode', 'single').value
+                raw_partitions = declare('rmf_fake_partitions', '{}').value
+                if mode == 'partitioned_fake':
+                    if source != 'amcl' or not use_ledger:
+                        raise ValueError('partitioned_fake requires Fake AMCL and a persistent ledger')
+                    self.partitions = _partitions(raw_partitions, node.robots)
+                elif mode != 'single':
+                    raise ValueError('invalid rmf_transit_mode')
             if source not in ('amcl', 'tf'):
                 raise ValueError(f'rmf_pose_source 는 amcl 또는 tf: {source}')
             self.io = io or RmfIo(node, source)
@@ -213,6 +255,8 @@ class RmfBackend:
                 self.io.on_replay = self._on_replay
                 if (self._position_recovery or self._orphans) and hasattr(node, 'create_timer'):
                     node.create_timer(1.0, self.recover_startup)
+            if self.partitions and self.ledger is None:
+                raise ValueError('partitioned_fake requires a persistent ledger')
         except Exception as error:         # RMF 메시지 없음 등 → 이동은 전부 거절 (fail-closed)
             self.io = None
             node.events.error(f'move_backend:=rmf 사용 불가: {error}')
@@ -326,7 +370,7 @@ class RmfBackend:
             if self.io.action_active(rid) or self.io.status(str(task_id)) != 'completed':
                 self.io.cancel_motion(rid)
 
-    def _claim(self, robot, loc, payload):
+    def _claim(self, robot, loc, payload, bounds=None):
         """(보낼 payload, 요청 id). 원장이 없으면 (payload, None)."""
         if self.ledger is None:
             return payload, None
@@ -334,7 +378,7 @@ class RmfBackend:
         key = f'{prefix}{self.ledger.released_count(prefix)}'      # 닫히기 전의 재호출은 같은 키
         if not self.ledger.register(key, payload, self.scope, robot.id, loc, robot.task_id or ''):
             raise RuntimeError(f'요청 {key} 의 내용이 처음 기록과 다름')
-        if not self.ledger.claim(key):
+        if not self.ledger.claim(key, location_xyyaw(self.node.locs, loc)[:2], bounds):
             raise RuntimeError(f'요청 {key} 전송 권한 없음 (이미 보냈거나 {robot.id} 의 다른 요청이 미종결)')
         self._keys[robot.id] = key
         wire = self.ledger.get(key)['wire_request_id']
@@ -383,16 +427,24 @@ class RmfBackend:
                 return self._refuse(robot, f'{other} 의 재실행 작업 정지가 확인되지 않음')
         if not io.ready():
             return self._refuse(robot, 'RMF task API 또는 상태 중계 없음')
-        if io.pose(rid) is None:
+        pose = io.pose(rid)
+        if pose is None:
             return self._refuse(robot, '최신 위치 없음')
         if io.action_active(rid):
             return self._refuse(robot, 'move_to 가 이미 실행 중')
+        bounds = self.partitions.get(rid)
+        if bounds and not io.partition_adapter_ready(self.ledger.db.path):
+            return self._refuse(robot, 'Fake 분리 주행 adapter의 permit 신호 없음')
+        if bounds and not (_inside(bounds, pose) and _inside(bounds, location_xyyaw(self.node.locs, loc))):
+            return self._refuse(robot, '현재 위치 또는 목적지가 할당된 Fake 구역 밖')
         waypoint = self.waypoints.get(loc, loc)
         told = False
-        while not res.start_transit(rid):  # 로봇 동선 구역이 잠겨 있으면 RMF 경로를 확인할 수 없으므로 제자리 대기
+        while not res.start_transit(rid, tuple(bounds) if bounds else None):  # 로봇 동선 구역이 잠겨 있으면 RMF 경로를 확인할 수 없으므로 제자리 대기
             check()
             if self.node.estop:
                 return False
+            if bounds and not io.partition_adapter_ready(self.ledger.db.path):
+                return self._refuse(robot, 'Fake 분리 주행 adapter 신호 유실')
             if not told:
                 self.node.events.info(f'잠긴 구역 또는 다른 로봇의 RMF 이동 → {loc} RMF 요청 보류', robot_id=rid, task_id=robot.task_id)
                 told = True
@@ -402,13 +454,16 @@ class RmfBackend:
         robot.target = loc
         task_id, done, request, final = None, False, None, 'completed'
         try:
+            if bounds and not io.partition_adapter_ready(self.ledger.db.path):
+                done, final = True, 'not_sent'
+                return self._refuse(robot, 'Fake 분리 주행 adapter 신호 유실')
             payload = {
                 'type': 'robot_task_request', 'fleet': self.fleet, 'robot': rid,
                 'request': {'category': 'compose', 'description': {
                     'category': 'go_to_place', 'phases': [{'activity': {
                         'category': 'go_to_place', 'description': {'one_of': [{'waypoint': waypoint}]}}}]}}}
             try:
-                payload, wire = self._claim(robot, loc, payload)
+                payload, wire = self._claim(robot, loc, payload, bounds)
             except Exception as error:     # 기록 못 하면 보내지 않는다
                 done, final = True, 'not_sent'
                 return self._refuse(robot, f'요청 원장 기록 실패: {error}')
@@ -454,6 +509,8 @@ class RmfBackend:
                     self.node.events.error('정지 미확인 · 예약과 장비 인터락 유지', robot_id=rid)
             elif not done and rid not in self._unconfirmed:
                 self._unconfirmed[rid] = Pending(request) if request else None
+            if rid in self._unconfirmed:
+                res.hold_transit(rid)
 
     def _wait(self, probe, seconds):
         end = time.monotonic() + seconds

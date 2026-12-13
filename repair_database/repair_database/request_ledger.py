@@ -41,7 +41,7 @@ class RequestLedger:
         row = self.get(key)
         return row['payload_hash'] == digest and row['scope'] == scope
 
-    def claim(self, key) -> bool:
+    def claim(self, key, target=None, bounds=None) -> bool:
         """단일 전송 권한. True 를 받은 쪽만 한 번 publish 한다. 그 로봇에 닫히지 않은 다른 요청이 있으면 False."""
         now = time.time()
         with self.db.transaction():                      # BEGIN IMMEDIATE · 다른 프로세스와도 직렬화
@@ -49,9 +49,15 @@ class RequestLedger:
                             'WHERE o.request_id<>m.request_id AND o.scope=m.scope AND o.robot_id=m.robot_id '
                             'AND o.released_at IS NULL AND o.phase<>\'new\'', (key,)):
                 return False
-            return self.db._exec(
+            claimed = self.db._exec(
                 "UPDATE rmf_requests SET phase='submitting', submitted_at=?, updated_at=?, "
                 "error='submission_in_doubt' WHERE request_id=? AND phase='new'", (now, now, key)).rowcount == 1
+            if claimed and target is not None:
+                self.db._exec(
+                    'INSERT INTO rmf_move_permits (wire_request_id,target_x,target_y,bounds_json) '
+                    'SELECT wire_request_id,?,?,? FROM rmf_requests WHERE request_id=?',
+                    (*target, json.dumps(bounds) if bounds is not None else None, key))
+            return claimed
 
     def uncertain(self, key, reason):
         self.db._exec("UPDATE rmf_requests SET phase='uncertain', error=?, updated_at=? "
