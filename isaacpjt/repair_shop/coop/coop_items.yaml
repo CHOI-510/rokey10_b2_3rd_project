@@ -1,0 +1,61 @@
+# 협동 운반 대상 품목(CAD) 메타데이터 및 거치·대형·운반 설정
+# - required_robots: 2 이상이면 주인공(Leader)이 보조 로봇(Follower)을 호출·대기 후 동반 작업
+# - USD prim customData('coop:required_robots')와 함께 이중 확인
+
+items:
+  front_bumper:
+    name: 전방 범퍼
+    usd: Front_Bumper.usd
+    vision_classes: [front_bumper, rear_bumper]   # 앞/뒤 범퍼 혼동 방어 허용군
+    primary_class: front_bumper
+    required_robots: 2
+    coop_mode: leader_follower
+    mass_kg: 8.0                                  # 전면 범퍼 조립체 기준 질량 (kg)
+    bbox_m: [0.431, 1.756, 0.535]                 # X(곡률 깊이) x Y(좌우 폭) x Z(높이)
+    stand:
+      type: dual_post_saddle
+      top_height_m: 0.25                          # UR10e 도달 여유 최적 높이 (0.25 m)
+      post_spacing_m: 0.76                        # 기둥 중심 간격 (u = ±0.38 m)
+      post_width_m: 0.08                          # 기둥 좌우 폭
+      saddle_depth_m: 0.50                        # 픽업 거치대 안장 깊이
+      stopper_lip_m: 0.015                        # 미끄럼 방지 턱 높이
+    place_stand:
+      type: receiving_wide_saddle                 # 정비구역 전달용 광폭 고무 안장 H-프레임 거치대
+      top_height_m: 0.25                          # 픽업과 동일 높이 (재파지 호환)
+      post_spacing_m: 0.76                        # 기둥 중심 간격 (로봇 측면 진입 시 좌우 40cm 여유)
+      saddle_width_m: 0.20                        # 기둥별 광폭 안장 좌우 폭
+      saddle_depth_m: 0.62                        # 하강 시 전방 오버행 숙여짐 수용 깊이 (±9.5cm 여유)
+      stopper_lip_m: 0.016                        # 외곽 저상 미끄럼 방지 턱 (후방 날개 퇴각 무간섭)
+      default_xy: [-11.00, -4.85]                 # 기본 전달 거치대 위치 (픽업 거치소에서 ~3.24m 이동)
+      default_yaw_deg: 72.0                       # 기본 전달 진입 방위각 (-18도 대형 회전 포함)
+    formation:
+      robot_spacing_m: 1.30                       # 스캔 접근 시 두 Ridgeback 중심 간격
+      flank_half_span_m: 1.24                     # 측면 파지·운반 시 중심 기준 좌우 반폭 (간격 ~2.48 m)
+      standoff_m: 0.62                            # 범퍼 중심에서 로봇 base_link까지 전방 이격 거리 (UR10e 최적 팔 굽힘 0.88m 반경)
+      scan_standoff_m: 1.50                       # 가림 없는 전폭 D455 스캔 거리
+      approach_start_back_m: 2.40                 # 동반 접근 시작 이격 거리
+    hardware:                                     # PR #35 매니퓰레이터 단일 로봇 하드웨어 사양과 100% 일치
+      arm_raise_m: 0.25                           # UR10e 받침대 라이저 상향 높이 (+0.25 m)
+      pad_cap: taper                              # 공용 테이퍼 고무패드 (상단 2 mm -> 손끝 5 mm)
+      cap_layer_m: 0.002
+      cap_taper_m: 0.003
+      mimic_freq: 25000.0                         # 2F-140 4절 링크 mimic 강성
+      mimic_damping: 0.7                          # 2F-140 4절 링크 mimic 감쇠비
+      pad_compliant_k: 0.0                        # 강체 패치 접촉(PhysX TorsionalPatchRadius 비틀림 마찰 100% 활성화 · PR #35 defaults 일치)
+      pad_compliant_d: 0.0
+    grasp:
+      gripper_open_inner_m: 0.1185                # 공용 테이퍼 고무패드(+5mmx2) 장착 시 실효 안쪽 개구 (128.5 -> 118.5 mm)
+      thickness_min_m: 0.020
+      thickness_max_m: 0.048                      # 날개 중앙 평탄 수직벽 폭(~33 mm) 선택 상한
+      pad_mu: 3.00                                # 고무 패드 정지·운동 마찰계수
+      pad_torsion_m: 0.140                        # 주행·회전 진동 중 8kg 전방 오버행 피칭 지지용 면내 비틀림 패치 반경
+      preload_rad: 0.032                          # 양 패드 안착 정지각(stall) 이후 정적 탄성 예압 각도(rad, ~48 N·m 균일 파지 + 과압착 이탈 원천 차단)
+      target_span_m: 1.69                         # 좌우 후방 개방 날개 파지 스팬
+      lift_height_m: 0.18                         # 수직 들기 명령 높이 (실제 CoM +17.5cm 부양)
+      hold_seconds: 1.8                           # 들기 직후 안정화 확인 시간
+    transport:
+      retreat_m: 0.95                             # 픽업/전달 거치대 전후 직선 진출입 거리
+      v_cruise_m_s: 0.28                          # 마찰 파지 안정 순항 선속도 (m/s)
+      w_cruise_rad_s: 0.18                        # 물체 중심 기준 순항 회전 각속도 (rad/s)
+      base_comp: true                             # 실시간 6-DoF 베이스 자세(기울기/바운스) 보상
+      follower_mode: admittance                   # 비등방성 어드미턴스 (Z 고강성 + 수평 XY 순응)
