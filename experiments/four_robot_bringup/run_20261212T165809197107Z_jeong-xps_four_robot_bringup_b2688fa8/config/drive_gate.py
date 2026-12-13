@@ -1,0 +1,208 @@
+"""Exclusive relay after Collision Monitor, with a latched sensor-goal fault."""
+
+import math
+import threading
+import time
+
+from geometry_msgs.msg import Twist
+from nav_msgs.msg import Odometry
+from rclpy.clock import Clock, ClockType
+from rclpy.qos import qos_profile_sensor_data
+from rclpy.time import Time
+from sensor_msgs.msg import Imu, JointState
+from std_msgs.msg import String
+from tf2_ros import TransformException
+
+
+def vector(value):
+    return value.x, value.y, value.z
+
+
+def quaternion(value):
+    return (*vector(value), value.w)
+
+
+def stamp_ns(stamp):
+    if stamp.sec < 0 or not 0 <= stamp.nanosec < 1_000_000_000:
+        return 0
+    return stamp.sec * 1_000_000_000 + stamp.nanosec
+
+
+class DriveGate:
+    def __init__(self, node, buffer, sensor):
+        self.node = node
+        self.buffer = buffer
+        self.sensor = sensor
+        self.expected_mode = 'sensor' if sensor else 'ground_truth'
+        self.timeout = node.declare_parameter('sensor_freshness_sec', 0.35).value
+        if not math.isfinite(self.timeout) or self.timeout <= 0:
+            raise ValueError('sensor_freshness_sec must be finite and positive')
+        self.require_mode = node.declare_parameter('require_sim_mode', True).value or sensor
+        self.wheels = tuple(node.declare_parameter('sensor_wheel_names', ['']).value)
+        self.lock = threading.Lock()
+        self.samples = {}
+        self.stamps = {}
+        self.mode = None
+        self.last_clock = None
+        self.clock_advanced = 0.0
+        self.active = False
+        self.fault = None
+        self.last_reason = None
+        self.publisher = node.create_publisher(Twist, 'cmd_vel', 1)
+        node.create_subscription(Twist, 'cmd_vel_monitored', self.command, 1)
+        node.create_subscription(String, 'drive_mode', self.receive_mode, 1)
+        if sensor:
+            node.create_subscription(Imu, 'imu', self.imu, qos_profile_sensor_data)
+            node.create_subscription(JointState, 'wheel_states', self.joints, qos_profile_sensor_data)
+            node.create_subscription(Odometry, 'odometry/filtered', self.odom, qos_profile_sensor_data)
+        # A stalled simulation clock must not stall the watchdog.
+        self.timer = node.create_timer(0.05, self.tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
+
+    def receive_mode(self, msg):
+        with self.lock:
+            wall = time.monotonic()
+            if self.mode is not None and (msg.data != self.mode[0] or wall - self.mode[1] > 1.0):
+                self.samples.clear()
+                self.stamps.clear()
+                self._trip('Isaac drive_mode session changed or expired')
+            if self.mode is None:
+                self.samples.clear()
+                self.stamps.clear()
+            self.mode = (msg.data, wall)
+            self._check()
+
+    def imu(self, msg):
+        valid = bool(msg.header.frame_id) and all(map(math.isfinite, (
+            *vector(msg.angular_velocity), *vector(msg.linear_acceleration),
+            *msg.angular_velocity_covariance, *msg.linear_acceleration_covariance)))
+        self.sample('imu', msg, valid)
+
+    def joints(self, msg):
+        valid = (len(msg.name) == len(msg.velocity) and len(set(msg.name)) == len(msg.name)
+                 and set(self.wheels) <= set(msg.name)
+                 and len(msg.position) in (0, len(msg.name))
+                 and all(map(math.isfinite, (*msg.velocity, *msg.position))))
+        self.sample('wheel_states', msg, valid)
+
+    def odom(self, msg):
+        pose, twist = msg.pose.pose, msg.twist.twist
+        orientation = quaternion(pose.orientation)
+        valid = (msg.header.frame_id == 'odom' and msg.child_frame_id == 'base_link'
+                 and all(map(math.isfinite, (*vector(pose.position), *orientation,
+                                             *vector(twist.linear), *vector(twist.angular),
+                                             *msg.pose.covariance, *msg.twist.covariance)))
+                 and any(orientation))
+        self.sample('odometry/filtered', msg, valid)
+
+    def sample(self, source, msg, valid):
+        with self.lock:
+            now, wall = self._clock()
+            stamp = stamp_ns(msg.header.stamp)
+            previous = self.samples.get(source)
+            if previous is not None and wall - previous[1] > self.timeout:
+                self._trip(f'{source} reception gap')
+            if not valid or not self._fresh(stamp, now) or stamp <= self.stamps.get(source, 0):
+                self.samples.pop(source, None)
+                self._trip(f'invalid {source} data or timestamp')
+            else:
+                self.stamps[source] = stamp
+                self.samples[source] = (stamp, wall, msg.header.frame_id)
+
+    def _clock(self):
+        now = self.node.get_clock().now().nanoseconds
+        wall = time.monotonic()
+        if self.last_clock is not None and now < self.last_clock:
+            self.samples.clear()
+            self.stamps.clear()
+            self._trip('simulation clock reset')
+        if now != self.last_clock:
+            self.clock_advanced = wall
+        self.last_clock = now
+        return now, wall
+
+    def _fresh(self, stamp, now):
+        return stamp > 0 and -0.05 <= (now - stamp) / 1e9 <= self.timeout
+
+    def _reason(self):
+        now, wall = self._clock()
+        if self.mode is None:
+            if self.require_mode:
+                return 'waiting for Isaac drive_mode'
+        elif self.node.count_publishers('drive_mode') > 1:
+            return 'multiple Isaac drive_mode publishers detected'
+        elif (actual := self.mode[0].partition(':')[0]) != self.expected_mode:
+            return f'Isaac drive_mode={actual}, ROS expects {self.expected_mode}'
+        elif wall - self.mode[1] > 1.0:
+            return 'Isaac drive_mode heartbeat expired'
+        if not self.sensor:
+            return None
+        if now <= 0 or wall - self.clock_advanced > self.timeout:
+            return 'simulation clock unavailable or stalled'
+        for source in ('imu', 'wheel_states', 'odometry/filtered'):
+            sample = self.samples.get(source)
+            if sample is None or not self._fresh(sample[0], now) or wall - sample[1] > self.timeout:
+                return f'{source} missing or stale'
+        try:
+            for target, source in (('map', 'base_link'), ('base_link', self.samples['imu'][2])):
+                if target == source:
+                    continue
+                transform = self.buffer.lookup_transform(target, source, Time())
+                tf = transform.transform
+                rotation = quaternion(tf.rotation)
+                if not all(map(math.isfinite, (*vector(tf.translation), *rotation))) or not any(rotation):
+                    return f'invalid TF {target} <- {source}'
+                if target == 'map' and not self._fresh(stamp_ns(transform.header.stamp), now):
+                    return 'map <- base_link TF stale'
+        except TransformException:
+            return 'localization or IMU TF unavailable'
+        return None
+
+    def _trip(self, reason):
+        if self.active and self.fault is None:
+            self.fault = reason
+        self.publisher.publish(Twist())
+
+    def _check(self):
+        reason = self._reason()
+        if reason != self.last_reason:
+            if reason:
+                self.node.get_logger().warning(f'Drive blocked: {reason}')
+            self.last_reason = reason
+        if reason or self.fault:
+            self._trip(reason or self.fault)
+        return self.fault or reason
+
+    def begin(self):
+        with self.lock:
+            if self._check():
+                return False
+            self.active = True
+            return True
+
+    def require_healthy(self):
+        with self.lock:
+            if reason := self._check():
+                raise RuntimeError(f'Drive blocked: {reason}')
+
+    def stop(self):
+        with self.lock:
+            self._trip('MoveTo ending')
+
+    def end(self):
+        with self.lock:
+            self.active = False
+            self.fault = None
+            self.publisher.publish(Twist())
+
+    def command(self, msg):
+        with self.lock:
+            if self._check() or (self.sensor and not self.active):
+                return
+            if not all(map(math.isfinite, (*vector(msg.linear), *vector(msg.angular)))):
+                self._trip('invalid velocity command')
+                return
+            self.publisher.publish(msg)
+
+    def tick(self):
+        with self.lock:
+            self._check()

@@ -7,6 +7,7 @@ from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan
 
 from arm_link import q_rot, world_pose
+from physics_lidar_noise import add_distance_noise
 
 
 class PhysicsLidar:
@@ -18,7 +19,7 @@ class PhysicsLidar:
     DIRECTIONS = [(math.cos(math.radians(i - 180)), math.sin(math.radians(i - 180)))
                   for i in range(BEAM_COUNT)]
 
-    def __init__(self, node, stage, robot):
+    def __init__(self, node, stage, robot, noise_sigma=0.0):
         self.root = robot['prim']
         self.chassis = f'{self.root}/chassis_link'
         self.sensor = f'{self.chassis}/RtxLidar'
@@ -28,6 +29,7 @@ class PhysicsLidar:
         self.frame = laser_tf.GetAttribute('inputs:childFrameId').Get()
         self.publisher = node.create_publisher(LaserScan, f'/{robot["name"]}/scan', qos_profile_sensor_data)
         self.query = get_physx_scene_query_interface()
+        self.noise_sigma = noise_sigma
         self.next_scan = 0.0
         self.previous_time = 0.0
 
@@ -74,5 +76,5 @@ class PhysicsLidar:
 
             self.query.raycast_all(origin, direction, self.RANGE_MAX, record)
             ranges.append(distance)
-        msg.ranges = ranges
+        msg.ranges = add_distance_noise(ranges, self.noise_sigma, self.RANGE_MIN, self.RANGE_MAX)
         self.publisher.publish(msg)

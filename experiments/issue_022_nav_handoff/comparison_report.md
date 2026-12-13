@@ -29,3 +29,22 @@
 원본 및 계측은 GPU PC의 로컬 `/tmp/repair-issue22.1k1gJY/runs` 아래에 있다. 각 Run의 `metadata.json`, `commands.sh`, `config`, `logs`를 참조한다. 팀 공유 폴더에 업로드된 경로는 아니다. Isaac 및 Nav2의 원본 로그, 원시 CSV는 저장소에 복사하지 않았다.
 
 기본 RTX 재현 명령은 `ROS_DOMAIN_ID=138 isaacpjt/repair_shop/run_isaac.sh --headless --robots robot1,robot2`다. PhysX는 같은 명령에 `--physics-lidar`를 붙였다. 두 로봇의 최신 `/scan`·`/odom`, 스캔 프레임 TF와 `/clock`을 확인한 후 `ros2 launch repair_bringup pc_a.launch.py robots:=robot1,robot2 fake_manip:=true`로 Nav2를 시작했다. 로컬 시험의 헤드리스 실행·정리·측정 스크립트는 같은 PC의 `/tmp/repair-issue22.1k1gJY`에 있다.
+
+# PR #30 안정화 후속 기록 (2026-12-12)
+
+| Run ID | 조건 | 결과 | 한계 |
+|---|---|---|---|
+| `run_20261212T140543940627Z_jeong-xps_issue_022_nav_handoff_2bdc1355` | 좌표 수정 전 CPU unit | FAIL: stock/wait 중심 간격 0m, 104 passed / 1 failed | 실패 진단 보존 |
+| `run_20261212T140757445412Z_jeong-xps_issue_022_nav_handoff_8b4d02e5` | localhost domain 177 smoke | unit 105 passed; smoke FAIL | 실행 셸에서 workspace overlay를 source하지 않음. 기존의 미빌드 판단은 부정확 |
+| `run_20261212T140843436160Z_jeong-xps_issue_022_nav_handoff_85732811` | ROS Jazzy sourced Nav test | collection FAIL | ROS `geometry_msgs` 미설치 |
+| `run_20261212T141423333904Z_jeong-xps_issue_022_nav_handoff_a631e8da` | lift_1 wait footprint 후보 | FAIL: 430/1,927 samples occupied | 실패 설정/로그 보존 |
+| `run_20261212T141513767563Z_jeong-xps_issue_022_nav_handoff_6b252f83` | 수정한 wait/park footprint | PASS: 9 poses × 1,927 samples, 모두 free/inside | 정적 map만 |
+| `run_20261212T141528430681Z_jeong-xps_issue_022_nav_handoff_9c098218` | 최종 CPU 회귀 | PASS: 106 repo tests + 6 encounter geometry tests + map 검사 | GPU physics 미실행 |
+| `run_20261212T144134432074Z_jeong-xps_issue_022_nav_handoff_a87686e6` | domain 156, ROS/overlay source 후 smoke | unit 106 passed; smoke FAIL | 기본 `~/.ros/log` 쓰기 불가 |
+| `run_20261212T144232748054Z_jeong-xps_issue_022_nav_handoff_562ea36d` | ROS log 경로 `/tmp`, isolated DDS | unit 106 passed; smoke FAIL | 임시 XML 프로토콜 값 오류 및 sandbox UDP 제한 |
+| `run_20261212T144414268533Z_jeong-xps_issue_022_nav_handoff_ea6ff757` | rebuilt overlay, domain 156, localhost-only | PASS: unit 106, fake scenario SUCCESS, wall 152.822s | fake only; physics/GPU 미실행 |
+| `run_20261212T144727639574Z_jeong-xps_issue_022_nav_handoff_d845f457` | `colcon build --symlink-install` | PASS: 12 packages, 10.7s; 3 package prefix 확인 | setuptools의 pytest-repeat warning은 있었으나 exit 0 |
+
+재현 스크립트는 `tools/experiment/check_location_footprints.py`다. 가정한 1.2m×1.0m 회전 footprint를 0.025m 간격으로 표본화했다. 정적 occupancy 결과는 전체 경로, 동적 장애물 및 실제 안전을 증명하지 않는다. 실제 주행/양보는 GPU_VALIDATION_PENDING이다.
+
+12/12 issue #22 원본 로그는 GPU PC 로컬 `/tmp/repair-issue22.1k1gJY/runs`에만 있다고 기존 자료에 기록돼 있다. 현재 호스트에서 접근할 수 없어 원본은 NOT RECOVERABLE in this session. 기존 보고의 Nav2 접근 오차 0.01193m/0.01218m와 중심 간격 2.955m는 보고된 값이고, 상위 MoveTo는 정차 timeout으로 abort되어 성공이 아니다.

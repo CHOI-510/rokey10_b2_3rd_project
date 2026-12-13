@@ -1,0 +1,3 @@
+timestamp,wall_s,cpu_pct,ram_total_mib,ram_used_mib,gpu_index,gpu_name,gpu_pct,vram_total_mib,vram_used_mib
+2026-12-12T18:11:30.558714+00:00,0.02,0.0,23691.43359375,12270.31640625,0,NVIDIA GeForce GTX 1050 Ti with Max-Q Design,0.0,4096.0,5.0
+2026-12-12T18:11:31.578627+00:00,1.04,13.824503311258274,23691.43359375,12340.41015625,0,NVIDIA GeForce GTX 1050 Ti with Max-Q Design,0.0,4096.0,5.0

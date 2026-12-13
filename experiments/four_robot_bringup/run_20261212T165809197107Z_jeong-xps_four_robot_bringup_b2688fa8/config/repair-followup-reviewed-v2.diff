@@ -1,0 +1,531 @@
+diff --git a/isaacpjt/repair_shop/run_sim.py b/isaacpjt/repair_shop/run_sim.py
+index f1e4b08..e07c387 100644
+--- a/isaacpjt/repair_shop/run_sim.py
++++ b/isaacpjt/repair_shop/run_sim.py
+@@ -13,6 +13,7 @@
+ import argparse
+ from contextlib import ExitStack
+ from importlib.util import find_spec
++from uuid import uuid4
+ 
+ import yaml
+ 
+@@ -21,6 +22,8 @@ from spawn import load_config, select_robots
+ parser = argparse.ArgumentParser(description='Run the Isaac repair shop scene')
+ parser.add_argument('--headless', action='store_true', help='Run without opening the Isaac GUI')
+ parser.add_argument('--robots', help='Comma-separated robot names from sim_config.yaml')
++parser.add_argument('--navigation-robots',
++                    help='Comma-separated subset of spawned robots with navigation enabled')
+ parser.add_argument('--sensor-odom', action='store_true',
+                     help='Use Isaac wheel and IMU inputs with ROS sensor_odom:=true')
+ parser.add_argument('--sensor-config', help='YAML mapping robot names to verified SensorInput arguments')
+@@ -40,6 +43,13 @@ try:
+     select_robots(cfg, args.robots)
+ except ValueError as exc:
+     parser.error(str(exc))
++spawned = {robot['name'] for robot in cfg['robots']}
++navigation_robots = spawned
++if args.navigation_robots is not None:
++    names = [name.strip() for name in args.navigation_robots.split(',') if name.strip()]
++    navigation_robots = set(names)
++    if not names or len(names) != len(navigation_robots) or navigation_robots - spawned:
++        parser.error('--navigation-robots must be a nonempty, unique subset of spawned robots')
+ cfg['require_selected_robots'] = args.robots is not None or args.sensor_odom
+ if args.sensor_odom:
+     if find_spec('sensor_input') is None:
+@@ -50,14 +60,14 @@ if args.sensor_odom:
+     try:
+         with open(args.sensor_config, encoding='utf-8') as stream:
+             sensor_configs = yaml.safe_load(stream)
+-        for robot in cfg['robots']:
+-            settings = sensor_configs[robot['name']]
++        for name in navigation_robots:
++            settings = sensor_configs[name]
+             required = {'articulation_root', 'imu_parent', 'imu_frame', 'wheel_names',
+                         'angular_velocity_variance', 'linear_acceleration_variance'}
+             if not isinstance(settings, dict) or not required <= settings.keys():
+-                raise ValueError(f'{robot["name"]}: missing required SensorInput arguments')
++                raise ValueError(f'{name}: missing required SensorInput arguments')
+             if settings.keys() - required - {'publish_hz'}:
+-                raise ValueError(f'{robot["name"]}: unknown SensorInput arguments')
++                raise ValueError(f'{name}: unknown SensorInput arguments')
+     except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError) as exc:
+         parser.error(f'--sensor-config: {exc}')
+ elif args.sensor_config:
+@@ -71,19 +81,23 @@ simulation_app = SimulationApp({
+     'extra_args': kit_args,
+ })
+ 
+-# SimulationApp 생성 이후에만 omni / isaacsim 모듈 import 가능
+-from isaacsim.core.utils.extensions import enable_extension  # noqa: E402
++try:
++    # SimulationApp 생성 이후에만 omni / isaacsim 모듈 import 가능
++    from isaacsim.core.utils.extensions import enable_extension  # noqa: E402
+ 
+-enable_extension('isaacsim.ros2.bridge')
+-enable_extension('isaacsim.sensors.rtx')
+-simulation_app.update()                      # bridge 가 켜진 뒤에 rclpy import (arm_link)
++    enable_extension('isaacsim.ros2.bridge')
++    enable_extension('isaacsim.sensors.rtx')
++    simulation_app.update()                      # bridge 가 켜진 뒤에 rclpy import (arm_link)
+ 
+-import time  # noqa: E402
++    import time  # noqa: E402
+ 
+-from arm_link import ArmLink, ArmTask, q_mul, q_rot, set_world_pose, world_pose  # noqa: E402
+-from arm_motion import ArmMotion  # noqa: E402
+-from graphs import build_robot_graph  # noqa: E402
+-from spawn import spawn_world  # noqa: E402
++    from arm_link import ArmLink, ArmTask, q_mul, q_rot, set_world_pose, world_pose  # noqa: E402
++    from arm_motion import ArmMotion  # noqa: E402
++    from graphs import build_robot_graph  # noqa: E402
++    from spawn import spawn_world  # noqa: E402
++except BaseException:
++    simulation_app.close()
++    raise
+ 
+ 
+ class RobotArm:
+@@ -185,6 +199,8 @@ def main(resources):
+ 
+         stage = get_current_stage()
+         for robot in cfg['robots']:
++            if robot['name'] not in navigation_robots:
++                continue
+             sensor = SensorInput(stage=stage, namespace=robot['name'], robot_prim=robot['prim'],
+                                  **sensor_configs[robot['name']])
+             resources.callback(sensor.close)
+@@ -198,12 +214,25 @@ def main(resources):
+         arm = RobotArm(world, robot, cfg)
+         resources.callback(arm.link.close)
+         arms.append(arm)
++    from std_msgs.msg import String
++
++    mode_publishers = []
++    drive_session = uuid4().hex
++    active_mode = 'sensor' if args.sensor_odom else 'ground_truth'
++    for arm in arms:
++        name = arm.rcfg['name']
++        publisher = arm.link.node.create_publisher(String, f'/{name}/drive_mode', 1)
++        mode = active_mode if name in navigation_robots else 'parked'
++        mode_publishers.append((publisher, String(data=f'{mode}:{drive_session}')))
++
+     lidars = []
+     if args.physics_lidar:
+         import omni.usd
+         from physics_lidar import PhysicsLidar
+         stage = omni.usd.get_context().get_stage()
+         for arm in arms:
++            if arm.rcfg['name'] not in navigation_robots:
++                continue
+             try:
+                 lidars.append(PhysicsLidar(arm.link.node, stage, arm.rcfg,
+                                            noise_sigma=args.physics_lidar_noise_sigma))
+@@ -238,8 +267,14 @@ def main(resources):
+             step_sensors, event=IsaacEvents.POST_PHYSICS_STEP, name='navigation_sensor_input')
+         resources.callback(SimulationManager.deregister_callback, callback)
+ 
++    next_heartbeat = 0.0
+     while simulation_app.is_running():
+         world.step(render=True)
++        wall = time.monotonic()
++        if wall >= next_heartbeat:
++            for publisher, message in mode_publishers:
++                publisher.publish(message)
++            next_heartbeat = wall + 0.2
+         if world.is_playing():
+             for a in arms:
+                 a.step()
+diff --git a/repair_bringup/launch/pc_a.launch.py b/repair_bringup/launch/pc_a.launch.py
+index e8bc11f..e55e4c2 100644
+--- a/repair_bringup/launch/pc_a.launch.py
++++ b/repair_bringup/launch/pc_a.launch.py
+@@ -23,7 +23,8 @@ from repair_common.config_loader import load_robots
+ def generate_launch_description():
+     robot_launch = os.path.join(get_package_share_directory('repair_bringup'), 'launch', 'robot.launch.py')
+     args = ('use_fake', 'fake_nav', 'fake_manip', 'encounter_yield',
+-            'sensor_odom', 'wheel_kinematics_file', 'use_sim_time', 'scan_refine')
++            'sensor_odom', 'wheel_kinematics_file', 'use_sim_time', 'scan_refine',
++            'require_sim_mode', 'sensor_freshness_sec')
+ 
+     def robots(context):
+         all_ids = list(load_robots()['robots'])
+@@ -68,6 +69,8 @@ def generate_launch_description():
+         DeclareLaunchArgument('fake_manip', default_value=''),
+         DeclareLaunchArgument('encounter_yield', default_value='false'),
+         DeclareLaunchArgument('encounter_safety_verified', default_value='false'),
++        DeclareLaunchArgument('require_sim_mode', default_value='true'),
++        DeclareLaunchArgument('sensor_freshness_sec', default_value='0.35'),
+         DeclareLaunchArgument('sensor_odom', default_value='false'),
+         DeclareLaunchArgument(
+             'wheel_kinematics_file',
+diff --git a/repair_bringup/launch/robot.launch.py b/repair_bringup/launch/robot.launch.py
+index b886b28..a18e24e 100644
+--- a/repair_bringup/launch/robot.launch.py
++++ b/repair_bringup/launch/robot.launch.py
+@@ -3,6 +3,7 @@
+   ros2 launch repair_bringup robot.launch.py ns:=robot1 use_fake:=true
+   부분 fake (통합 날 단계별 확인): fake_nav:=true 또는 fake_manip:=true
+ """
++import math
+ import os
+ import tempfile
+ from pathlib import Path
+@@ -24,10 +25,13 @@ from launch_ros.parameter_descriptions import ParameterValue
+ from repair_common.config_loader import load_locations, load_robots, location_xyyaw
+ 
+ 
+-def _params_for(ns: str, src: Path) -> str:
++def _params_for(ns: str, src: Path, drive_gate=False) -> str:
+     """nav2_params.yaml 의 AMCL 초기 위치를 그 로봇의 충전소(robots.yaml home)로 바꾼 사본.
+     파일 하나를 4대가 같이 쓰면 robot2~4 도 robot1 자리(charge_A)에서 시작한다고 믿어 측위가 깨진다."""
+     params = yaml.safe_load(src.read_text(encoding='utf-8'))
++    if drive_gate:
++        monitor = params['collision_monitor']['ros__parameters']
++        monitor['cmd_vel_out_topic'] = 'cmd_vel_monitored'
+     home = load_robots()['robots'].get(ns, {}).get('home')
+     if home:
+         x, y, yaw = location_xyyaw(load_locations(), home)
+@@ -51,6 +55,12 @@ def _setup(context):
+         v = LaunchConfiguration(name).perform(context).lower()
+         return fake if v == '' else v == 'true'
+ 
++    sensor_mode = LaunchConfiguration('sensor_odom').perform(context).lower()
++    if sensor_mode not in ('true', 'false'):
++        raise RuntimeError('sensor_odom must be true or false')
++    sensor_odom = sensor_mode == 'true'
++    if sensor_odom and flag('fake_nav'):
++        raise RuntimeError('sensor_odom requires real navigation')
+     actions = []
+     nodes = []
+     if flag('fake_nav'):
+@@ -58,27 +68,35 @@ def _setup(context):
+     else:
+         nav2 = Path(get_package_share_directory('nav2_bringup'))
+         navigation = Path(get_package_share_directory('repair_navigation'))
+-        sensor_odom = LaunchConfiguration('sensor_odom').perform(context).lower() == 'true'
++        require_mode = LaunchConfiguration('require_sim_mode').perform(context).lower() == 'true'
++        wheel_names = ['']
+         ekf_config = navigation / 'params/ekf_sensor.yaml' if sensor_odom else navigation / 'params/ekf.yaml'
+         if sensor_odom:
+             actions.append(LogInfo(msg=f'[{ns}] sensor_odom requires matching Isaac --sensor-odom '
+-                                       'or external sensor publishers. Ground Truth odom is ignored.'))
++                                       'and fresh IMU, wheels, EKF and TF.'))
+             wheel_config_path = Path(LaunchConfiguration('wheel_kinematics_file').perform(context))
+             wheel_document = yaml.safe_load(wheel_config_path.read_text(encoding='utf-8')) or {}
+             wheel_params = (wheel_document.get('/**') or {}).get('ros__parameters') or {}
+             wheel_names = wheel_params.get('wheel_names') or []
+             matrix = wheel_params.get('wheel_rate_matrix') or []
+             if (len(wheel_names) != 4 or len(set(wheel_names)) != 4
+-                    or any(not name for name in wheel_names) or len(matrix) != 12):
++                    or any(not isinstance(name, str) or not name for name in wheel_names)
++                    or len(matrix) != 12
++                    or any(type(value) not in (int, float) or not math.isfinite(value)
++                           for value in matrix)):
+                 raise RuntimeError(
+                     f'sensor_odom requires four verified wheel_names and a row-major 12-value '
+                     f'wheel_rate_matrix in {wheel_config_path}')
++            if sim_time.perform(context).lower() != 'true':
++                raise RuntimeError('Isaac sensor_odom requires use_sim_time:=true')
++            if flag('encounter_yield'):
++                raise RuntimeError('Sensor drive does not support encounter_yield')
+             nodes.append(Node(
+                 package='repair_navigation', executable='wheel_odometry', output='screen',
+                 parameters=[str(wheel_config_path), {'use_sim_time': sim_time_parameter}],
+             ))
+         # Nav2 owns its namespace and remaps /tf and /tf_static to relative names.
+-        params_file = _params_for(ns, navigation / 'params/nav2_params.yaml')
++        params_file = _params_for(ns, navigation / 'params/nav2_params.yaml', drive_gate=True)
+ 
+         def remove_params(_context):
+             Path(params_file).unlink(missing_ok=True)
+@@ -110,6 +128,12 @@ def _setup(context):
+                 package='repair_navigation', executable='move_to_server', output='screen',
+                 parameters=[{
+                     'use_sim_time': sim_time_parameter,
++                    'drive_gate': True,
++                    'sensor_odom': sensor_odom,
++                    'require_sim_mode': require_mode,
++                    'sensor_wheel_names': wheel_names,
++                    'sensor_freshness_sec': ParameterValue(
++                        LaunchConfiguration('sensor_freshness_sec'), value_type=float),
+                     'scan_refine': ParameterValue(LaunchConfiguration('scan_refine'), value_type=bool),
+                     'encounter_yield': ParameterValue(LaunchConfiguration('encounter_yield'), value_type=bool),
+                 }],
+@@ -132,6 +156,8 @@ def generate_launch_description():
+         DeclareLaunchArgument('fake_manip', default_value=''),
+         DeclareLaunchArgument('scan_refine', default_value='false'),
+         DeclareLaunchArgument('encounter_yield', default_value='false'),
++        DeclareLaunchArgument('require_sim_mode', default_value='true'),
++        DeclareLaunchArgument('sensor_freshness_sec', default_value='0.35'),
+         DeclareLaunchArgument('sensor_odom', default_value='false'),
+         DeclareLaunchArgument(
+             'wheel_kinematics_file',
+diff --git a/repair_bringup/test/test_spawn_bringup.py b/repair_bringup/test/test_spawn_bringup.py
+index ace7480..8e6761b 100644
+--- a/repair_bringup/test/test_spawn_bringup.py
++++ b/repair_bringup/test/test_spawn_bringup.py
+@@ -112,7 +112,109 @@ def test_sensor_launch_rejects_unverified_wheels(monkeypatch):
+     module = load_launch('robot', monkeypatch)
+     context = LaunchContext()
+     context.launch_configurations.update(
+-        ns='robot4', use_fake='false', fake_nav='', sensor_odom='true',
++        ns='robot4', use_fake='false', fake_nav='', sensor_odom='true', require_sim_mode='true',
+         wheel_kinematics_file=str(ROOT / 'repair_navigation/params/wheel_kinematics.yaml'))
+     with pytest.raises(RuntimeError, match='verified wheel_names'):
+         module._setup(context)
++
++
++def test_collision_monitor_output_is_private_to_relay(monkeypatch):
++    module = load_launch('robot', monkeypatch)
++    params = ROOT / 'repair_navigation/params/nav2_params.yaml'
++    generated = Path(module._params_for('robot1', params, drive_gate=True))
++    try:
++        original = yaml.safe_load(params.read_text())['collision_monitor']['ros__parameters']
++        changed = yaml.safe_load(generated.read_text())['collision_monitor']['ros__parameters']
++        assert original['cmd_vel_out_topic'] == 'cmd_vel'
++        assert changed.pop('cmd_vel_out_topic') == 'cmd_vel_monitored'
++        original.pop('cmd_vel_out_topic')
++        assert changed == original
++    finally:
++        generated.unlink()
++
++
++@pytest.mark.parametrize('active', ['robot1,robot5', 'robot1,robot1', ''])
++def test_isaac_navigation_requires_unique_spawned_subset(active):
++    result = subprocess.run(
++        [sys.executable, str(SIM / 'run_sim.py'), '--robots', 'robot1,robot2,robot3,robot4',
++         '--navigation-robots', active], capture_output=True, text=True, check=False)
++    assert result.returncode == 2
++    assert 'nonempty, unique subset of spawned robots' in result.stderr
++
++
++def test_sensor_settings_are_required_before_isaac_import(tmp_path, monkeypatch):
++    (tmp_path / 'sensor_input.py').write_text('')
++    monkeypatch.setenv('PYTHONPATH', str(tmp_path))
++    result = subprocess.run(
++        [sys.executable, str(SIM / 'run_sim.py'), '--sensor-odom'], capture_output=True,
++        text=True, check=False)
++    assert result.returncode == 2
++    assert 'requires --sensor-config' in result.stderr
++
++
++@pytest.mark.parametrize('fail', [False, True])
++def test_sensor_lifecycle_closes_resources_in_order(tmp_path, monkeypatch, fail):
++    import runpy
++    from importlib.machinery import ModuleSpec
++    from types import ModuleType, SimpleNamespace
++    from unittest.mock import Mock
++
++    import spawn
++
++    events = []
++
++    def stub(name, **attrs):
++        module = ModuleType(name)
++        module.__spec__ = ModuleSpec(name, loader=None)
++        module.__dict__.update(attrs)
++        monkeypatch.setitem(sys.modules, name, module)
++
++    app = Mock()
++    app.close.side_effect = lambda: events.append('kit close')
++    app.is_running.side_effect = [True, False]
++    world = Mock(current_time=1.0)
++    world.is_playing.return_value = False
++    world.reset.side_effect = lambda: events.append('world reset')
++    monkeypatch.setattr(spawn, 'spawn_world', lambda _: world)
++    monkeypatch.setattr(spawn, 'load_config', lambda: {
++        'robots': [{'name': name, 'prim': f'/{name}'} for name in ('robot1', 'robot2')]})
++    stub('isaacsim', SimulationApp=lambda _: app)
++    stub('isaacsim.core.utils.extensions', enable_extension=Mock())
++    stub('isaacsim.core.utils.stage', get_current_stage=Mock())
++    manager = Mock()
++    manager.deregister_callback.side_effect = lambda _: events.append('remove callback')
++    stub('isaacsim.core.simulation_manager', SimulationManager=manager,
++         IsaacEvents=SimpleNamespace(POST_PHYSICS_STEP='post'))
++    arm = Mock()
++    arm.close.side_effect = lambda: events.append('arm close')
++    stub('arm_link', ArmLink=lambda _: arm, ArmTask=Mock(), q_mul=Mock(), q_rot=Mock(),
++         set_world_pose=Mock(), world_pose=Mock())
++    stub('arm_motion', ArmMotion=Mock())
++
++    def sensor(namespace, **_kwargs):
++        if fail and namespace == 'robot2':
++            raise RuntimeError('invalid test prim')
++        instance = Mock()
++        instance.close.side_effect = lambda: events.append(f'close {namespace}')
++        instance.reset.side_effect = lambda: events.append(f'reset {namespace}')
++        return instance
++
++    stub('sensor_input', SensorInput=sensor)
++    settings = dict(articulation_root='/test', imu_parent='/test', imu_frame='base_link',
++                    wheel_names=['w1', 'w2', 'w3', 'w4'], angular_velocity_variance=[1] * 3,
++                    linear_acceleration_variance=[1] * 3)
++    config = tmp_path / 'verified.yaml'
++    config.write_text(yaml.safe_dump({'robot1': settings, 'robot2': settings}))
++    entry = SIM / 'run_sim.py'
++    monkeypatch.setattr(sys, 'argv', [str(entry), '--sensor-odom', '--sensor-config', str(config)])
++    if fail:
++        with pytest.raises(RuntimeError, match='invalid test prim'):
++            runpy.run_path(str(entry), run_name='__main__')
++        assert events == ['close robot1', 'kit close']
++        manager.register_callback.assert_not_called()
++    else:
++        runpy.run_path(str(entry), run_name='__main__')
++        assert events == ['world reset', 'reset robot1', 'reset robot2', 'remove callback',
++                          'arm close', 'arm close', 'close robot2', 'close robot1', 'kit close']
++        manager.register_callback.assert_called_once()
++        manager.deregister_callback.assert_called_once()
+diff --git a/repair_navigation/repair_navigation/move_to_server.py b/repair_navigation/repair_navigation/move_to_server.py
+index 24d043d..f251987 100644
+--- a/repair_navigation/repair_navigation/move_to_server.py
++++ b/repair_navigation/repair_navigation/move_to_server.py
+@@ -18,9 +18,11 @@ from tf2_ros import TransformException
+ from .terminal_alignment import TerminalAlignment
+ 
+ 
+-def wait_for_result(future, goal, timeout):
++def wait_for_result(future, goal, timeout, check=None):
+     deadline = time.monotonic() + timeout
+     while rclpy.ok() and not goal.is_cancel_requested and time.monotonic() < deadline:
++        if check is not None:
++            check()
+         if future.done():
+             try:
+                 return future.result()
+@@ -37,8 +39,15 @@ class MoveToServer(Node):
+         self._alignment = TerminalAlignment(self)
+         group = ReentrantCallbackGroup()
+         self.nav = ActionClient(self, NavigateToPose, names.NAV2_ACTION, callback_group=group)
++        self._gate = None
++        sensor = self.declare_parameter('sensor_odom', False).value
++        if self.declare_parameter('drive_gate', False).value or sensor:
++            from .drive_gate import DriveGate
++            self._gate = DriveGate(self, self._alignment.buffer, sensor)
+         self._encounter = None
+         if self.declare_parameter('encounter_yield', False).value:
++            if sensor:
++                raise ValueError('Sensor drive does not support encounter_yield')
+             from .encounter_move import EncounterMove
+ 
+             self._encounter = EncounterMove(self, self.nav, group, wait_for_result)
+@@ -51,7 +60,30 @@ class MoveToServer(Node):
+     def _accept(self, goal):
+         if not all(map(math.isfinite, (goal.x, goal.y, goal.yaw))):
+             return GoalResponse.REJECT
+-        return GoalResponse.ACCEPT if self._motion_slot.acquire(blocking=False) else GoalResponse.REJECT
++        if not self._motion_slot.acquire(blocking=False):
++            return GoalResponse.REJECT
++        if self._gate and not self._gate.begin():
++            self._motion_slot.release()
++            return GoalResponse.REJECT
++        return GoalResponse.ACCEPT
++
++    def _release_motion(self, _future=None):
++        if self._gate:
++            self._gate.end()
++        self._motion_slot.release()
++
++    def _nav_ended(self, future):
++        try:
++            if future.result().status in (GoalStatus.STATUS_SUCCEEDED, GoalStatus.STATUS_CANCELED,
++                                           GoalStatus.STATUS_ABORTED):
++                self._release_motion()
++                return
++        except Exception as error:
++            self.get_logger().warning(f"Unable to confirm Nav2 termination: {error}")
++        if self._gate:
++            self.get_logger().error("Drive held until restart: Nav2 termination unconfirmed")
++        else:
++            self._release_motion()
+ 
+     def _cancel_approach(self, submission):
+         try:
+@@ -59,22 +91,28 @@ class MoveToServer(Node):
+             if handle is not None and handle.accepted:
+                 handle.cancel_goal_async()
+                 # Keep exclusive ownership until the old Nav2 goal actually ends.
+-                handle.get_result_async().add_done_callback(lambda _: self._motion_slot.release())
++                handle.get_result_async().add_done_callback(self._nav_ended)
+                 return
+         except Exception as error:
+             self.get_logger().warning(f"Failed to cancel Nav2 goal: {error}")
+-        self._motion_slot.release()
++            if self._gate:
++                self.get_logger().error("Drive held until restart: Nav2 cancellation unconfirmed")
++                return
++        self._release_motion()
+ 
+     def _execute(self, goal_handle):
+         target = goal_handle.request
+         result = MoveTo.Result()
+         submission = None
++        check = self._gate.require_healthy if self._gate else None
+         try:
+             if not self.nav.wait_for_server(timeout_sec=5.0):
+                 raise RuntimeError("Nav2 navigate_to_pose server is unavailable")
+             if goal_handle.is_cancel_requested:
+                 raise RuntimeError("MoveTo canceled before Nav2 approach")
+ 
++            if check:
++                check()
+             goal = NavigateToPose.Goal()
+             goal.pose.header.frame_id = 'map'
+             goal.pose.header.stamp = self.get_clock().now().to_msg()
+@@ -87,15 +125,17 @@ class MoveToServer(Node):
+                 self._encounter.approach(goal_handle, goal)
+             else:
+                 submission = self.nav.send_goal_async(goal)
+-                nav_goal = wait_for_result(submission, goal_handle, 5.0)
++                nav_goal = wait_for_result(submission, goal_handle, 5.0, check)
+                 if not nav_goal.accepted:
+                     raise RuntimeError("Nav2 rejected the approach goal")
+-                approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 240.0)
++                approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 240.0, check)
+                 submission = None
+                 if approach.status != GoalStatus.STATUS_SUCCEEDED:
+                     raise RuntimeError(f"Nav2 approach ended with status {approach.status}")
+ 
+-            self._alignment.settle(goal_handle, goal.pose.pose)
++            self._alignment.settle(goal_handle, goal.pose.pose, check)
++            if check:
++                check()
+             if goal_handle.is_cancel_requested:
+                 raise RuntimeError("MoveTo canceled during terminal alignment")
+             goal_handle.succeed()
+@@ -110,10 +150,12 @@ class MoveToServer(Node):
+             if self._encounter is not None:
+                 submission, self._encounter.pending = self._encounter.pending, None
+             try:
++                if self._gate:
++                    self._gate.stop()
+                 self._alignment.stop()
+             finally:
+                 if submission is None:
+-                    self._motion_slot.release()
++                    self._release_motion()
+                 else:
+                     submission.add_done_callback(self._cancel_approach)
+         return result
+diff --git a/repair_navigation/repair_navigation/terminal_alignment.py b/repair_navigation/repair_navigation/terminal_alignment.py
+index eb38f9e..729083b 100644
+--- a/repair_navigation/repair_navigation/terminal_alignment.py
++++ b/repair_navigation/repair_navigation/terminal_alignment.py
+@@ -104,7 +104,7 @@ class TerminalAlignment:
+         return np.r_[fit[:2] + rotation(fit[2]-seed[2]) @ (latest[:2]-seed[:2]),
+                     fit[2]+latest[2]-seed[2]]
+ 
+-    def settle(self, goal, target):
++    def settle(self, goal, target, check=None):
+         deadline = time.monotonic() + (45.0 if self.terminal_timeout_sim else 16.0)
+         sim_started = self.node.get_clock().now().nanoseconds
+         stable_since = None
+@@ -115,6 +115,8 @@ class TerminalAlignment:
+         clock_seen = time.monotonic()
+         last_sample = "no valid pose"
+         while rclpy.ok() and time.monotonic() < deadline:
++            if check is not None:
++                check()
+             if goal.is_cancel_requested:
+                 raise RuntimeError("Terminal correction canceled")
+             clock = self.node.get_clock().now().nanoseconds

@@ -1,0 +1,66 @@
+# 장소 · 작업장 · 품목 정의 · frame: map · 단위 m, rad
+# !! 지금 좌표는 fake 테스트용 임시 배치. 12/11 환경 확정 후 상엽·우현이 실제 값으로 교체 !!
+# 장소 이름은 나중에 Open-RMF nav graph 의 waypoint 이름으로 그대로 쓴다.
+#
+# wait: 그 장소를 다른 로봇이 쓰고 있을 때 기다릴 곳 (통로를 막지 않는 자리로)
+#       한 장소 = 한 로봇. 관제가 예약해서 겹치지 않게 한다 (repair_control/reservations.py)
+
+locations:
+  stock:          {x: -16.5, y:  5.800000000000001, yaw:  3.141592653589793, wait: stock_wait}       # 부품 창고
+  stock_wait:     {x: -14.5, y:  5.8, yaw:  3.141592653589793} # 임시: 맵 빈 셀, stock에서 2m
+  tool_rack:      {x: -2.04234, y: -8.082120000000002, yaw: -1.565814, wait: tool_rack_wait}   # 공구 보관소
+  tool_rack_wait: {x: -0.3, y: -8.08, yaw: -1.565814} # 임시: 맵 빈 셀, tool_rack에서 약 1.74m
+  waste:          {x:  17.203999999999997, y: 7.944, yaw:  0.0,  wait: waste_wait}       # 폐부품 회수 구역
+  waste_wait:     {x:  15.4, y: 7.944, yaw:  0.0} # 임시: 맵 빈 셀, waste에서 약 1.8m
+  lift_1_tray:    {x: 2.6937300000000004, y: 5.56887, yaw: -3.141593, wait: lift_1_wait}      # 정비구역 1 트레이 (전달 · 회수)
+  lift_1_wait:    {x: 2.69373, y: 3.6, yaw: -3.141593} # 임시: 맵 빈 셀, tray에서 약 1.97m
+  lift_2_tray:    {x:  13.68, y:  5.64, yaw:  3.14, wait: lift_2_wait}
+  lift_2_wait:    {x:  13.68, y:  3.64, yaw:  3.14} # 임시: 맵 빈 셀, tray에서 2m
+  # 작업장 옆 대기 칸 (1차 · 운반 로봇이 정비 끝날 때까지 서 있는 자리) · !! 임시 좌표 · 우현이 실제 값으로 !!
+  #   트레이 옆 · 통로를 막지 않고 · 서로 안 겹치게. 작업장마다 동시 출동 대수(2)만큼
+  lift_1_park_1:  {x:  1.4, y:  3.6, yaw: 1.56} # 임시: 트레이에서 약 1.99m
+  lift_1_park_2:  {x:  4.0, y:  3.6, yaw: 1.56} # 임시: 트레이에서 약 2.00m
+  lift_2_park_1:  {x:  11.9, y:  3.64, yaw:  1.57} # 임시: 트레이에서 약 2.18m
+  lift_2_park_2:  {x:  15.4, y:  3.64, yaw:  1.57} # 임시: 트레이에서 약 2.18m
+  charge_A:       {x: -15.5, y: -7.7, yaw: 1.570796}  # 통합 장면 시작 시 amcl_pose
+  charge_B:       {x: -12.5, y: -7.7, yaw: 1.570796}   # world_layout ChargingArea/Robot2
+  charge_C:       {x: -15.5, y: -10.3, yaw: 1.570796}  # world_layout ChargingArea/Robot3
+  charge_D:       {x: -12.5, y: -10.3, yaw: 1.570796}  # world_layout ChargingArea/Robot4
+
+# 작업장 → 부품을 두는 트레이 · 정비 중 로봇이 기다리는 대기 칸 (park)
+workplaces:
+  lift_1: {tray: lift_1_tray, park: [lift_1_park_1, lift_1_park_2], lift: lift_1}   # lift = equipment.yaml 의 리프트
+  lift_2: {tray: lift_2_tray, park: [lift_2_park_1, lift_2_park_2], lift: lift_2}
+
+# 구역 (zones) · 장비(차량 · 지게차) 동선 · 장비는 Nav2 없이 정해진 길로 달리고 로봇을 피하지 않는다
+#   → 장비가 움직이는 동안 그 구역은 관제가 잠근다 (repair_control/reservations.py)
+#   rect   : [xmin, ymin, xmax, ymax] (map) · 로봇 '현재 위치'가 이 안이면 장비 명령 거절
+#   places : 구역 안이거나 가는 길이 구역을 지나는 장소 · 로봇이 거기 있거나 가는 중(예약)이면 거절
+#            잠긴 동안 로봇은 이 장소를 예약 못 함 → wait 지점에서 대기 (wait 는 구역 밖에 둘 것)
+#   rect · places 둘 다 없으면 장비끼리만 겹치지 않게 하는 구역 (출입구처럼)
+#   어떤 명령이 어떤 구역을 잠그는지는 equipment.yaml 의 routes
+# !! rect 는 임시 (정비구역 앞 대략). 장면 확정 후 상엽 · 우현이 차량 동선 · 지게차 구역 실제 값으로 !!
+zones:
+  vehicle_entrance: {label: 차량 출입구}
+  lane_lift_1: {label: 정비구역 1 진입로, rect: [1.0, 3.5, 4.8, 8.0], places: [lift_1_tray, lift_1_park_1, lift_1_park_2]}
+  lane_lift_2: {label: 정비구역 2 진입로, rect: [4.5, 1.2, 8.0, 5.0], places: [lift_2_tray, lift_2_park_1, lift_2_park_2]}
+  forklift_area: {label: 지게차 구역}       # 창고 추가 시 rect · places (재고 전달대 로봇 쪽은 빼고)
+
+# 운반 후 로봇 처리
+#   stay   : 작업장 대기 칸에서 WAITING → 정비 완료 시 같은 로봇이 회수 (원래 설계 · 1차)
+#   return : 트레이에 두고 충전소 복귀 → 정비 완료 때 비어 있는 로봇을 새로 배정 (0.5차 축소판)
+#   회수할 게 없는 품목(재고 소모품)을 나른 로봇은 stay 여도 바로 복귀한다
+#   require_vehicle: true  → 차량이 들어와 있는 정비구역에만 작업 요청 가능 (2차 · 1차는 false)
+scenario:
+  after_deliver: stay
+  require_vehicle: false
+
+# 품목 → 가지러 갈 곳 · 놓는 자세 · 작업 후 처리
+#   return_item : 정비 후 회수할 품목 (부품A 를 가져왔으면 폐부품을 회수)
+#   return_to / return_preset : 정비 후 가져다 둘 곳
+#   pick_from: workplace → 그 작업장 트레이에서 집음
+items:
+  part_A: {name: 부품A,   pick_from: stock,     place_preset: tray, return_item: waste}
+  driver: {name: 드라이버, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
+  wrench: {name: 스패너,   pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
+  waste:  {name: 폐부품,   pick_from: workplace, return_to: waste, return_preset: bin}

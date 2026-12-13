@@ -1,0 +1,47 @@
+{
+  "integrity": [
+    [
+      "ok"
+    ]
+  ],
+  "tasks": [
+    [
+      "T001",
+      "SUCCESS"
+    ]
+  ],
+  "robot_links": [
+    [
+      "T001",
+      "robot1"
+    ],
+    [
+      "T001",
+      "robot2"
+    ]
+  ],
+  "step_counts": [
+    [
+      "robot1",
+      1,
+      11
+    ],
+    [
+      "robot2",
+      1,
+      11
+    ]
+  ],
+  "waits": [
+    [
+      "robot1",
+      "lift_1_tray",
+      "acquired"
+    ],
+    [
+      "robot2",
+      "lift_1_tray",
+      "acquired"
+    ]
+  ]
+}

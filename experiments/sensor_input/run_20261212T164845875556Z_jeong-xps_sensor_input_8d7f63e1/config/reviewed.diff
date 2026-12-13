@@ -1,0 +1,35 @@
+diff --git a/repair_navigation/repair_navigation/wheel_odometry.py b/repair_navigation/repair_navigation/wheel_odometry.py
+index f249851..28c7f4c 100644
+--- a/repair_navigation/repair_navigation/wheel_odometry.py
++++ b/repair_navigation/repair_navigation/wheel_odometry.py
+@@ -3,6 +3,8 @@ import math
+ 
+ from nav_msgs.msg import Odometry
+ import rclpy
++from rclpy.clock import JumpThreshold
++from rclpy.duration import Duration
+ from rclpy.node import Node
+ from sensor_msgs.msg import JointState
+ 
+@@ -39,11 +41,19 @@ class WheelOdometry(Node):
+                 f'Invalid wheel odometry configuration: {exc}. '
+                 'Set actual wheel_names and 4x3 wheel_rate_matrix before enabling sensor_odom.') from exc
+ 
++        self.reset_odometry()
++        self.clock_jump = self.get_clock().create_jump_callback(
++            JumpThreshold(min_forward=None, min_backward=Duration(nanoseconds=-1),
++                          on_clock_change=True),
++            post_callback=self.reset_odometry,
++        )
++        self.publisher = self.create_publisher(Odometry, 'wheel/odom', 10)
++        self.subscription = self.create_subscription(JointState, 'wheel_states', self.on_joint_state, 20)
++
++    def reset_odometry(self, _jump=None):
+         self.last_stamp = None
+         self.last_positions = None
+         self.x = self.y = self.yaw = 0.0
+-        self.publisher = self.create_publisher(Odometry, 'wheel/odom', 10)
+-        self.subscription = self.create_subscription(JointState, 'wheel_states', self.on_joint_state, 20)
+ 
+     @staticmethod
+     def stamp_seconds(stamp):

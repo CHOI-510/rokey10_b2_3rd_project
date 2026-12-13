@@ -1,0 +1,11 @@
+[INFO] [launch]: All log files can be found below /home/eunjeong/rokey_nav_parallel/ws_sensor/ros_logs/2026-12-13-01-58-09-747875-jeong-xps-90202
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [python3-1]: process started with pid [90310]
+ROS launch delivered STRING_ARRAY, DOUBLE_ARRAY and use_sim_time
+[INFO] [1797094691.197271526] [sensor_input_check.ekf_filter_node]: Waiting for clock to start...
+first epoch wheel=159, filtered=76, last vx=0.2078
+[INFO] [1797094694.867672390] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [1797094697.809103371] [sensor_input_check.ekf_filter_node]: Waiting for clock to start...
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [1797094703.889269603] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+filtered=152, wheel=479, tf=152

@@ -1,0 +1,153 @@
+--- base/isaacpjt/repair_shop/physics_lidar_noise.py
++++ run/isaacpjt/repair_shop/physics_lidar_noise.py
+@@ -0,0 +1,30 @@
++"""CPU-only range-noise helper shared by the PhysX scan publisher and tests."""
++import math
++import random
++
++
++def add_distance_noise(ranges, sigma, range_min, range_max, rng=None):
++    """Apply zero-mean Gaussian distance noise to valid finite returns.
++
++    Invalid/non-finite returns are preserved. A perturbed return outside the
++    sensor's declared range becomes +inf, matching LaserScan invalid semantics.
++    """
++    sigma = float(sigma)
++    range_min, range_max = float(range_min), float(range_max)
++    if not math.isfinite(sigma) or sigma < 0:
++        raise ValueError('noise sigma must be finite and non-negative')
++    if not (math.isfinite(range_min) and math.isfinite(range_max) and 0 <= range_min < range_max):
++        raise ValueError('range limits must be finite and satisfy 0 <= min < max')
++    values = list(ranges)
++    if sigma == 0:
++        return values
++    rng = rng or random
++    output = []
++    for raw in values:
++        distance = float(raw)
++        if not math.isfinite(distance) or not range_min <= distance <= range_max:
++            output.append(raw)
++            continue
++        measured = distance + rng.gauss(0.0, sigma)
++        output.append(measured if range_min <= measured <= range_max else math.inf)
++    return output
+
+--- base/isaacpjt/repair_shop/README.md
++++ run/isaacpjt/repair_shop/README.md
+@@ -79,3 +79,11 @@
+ `not_holding` · `already_holding` · `unknown_item` · `unknown_preset` · `busy` · `grasp_lost` (physics 모드)
+ 
+ 통합 장면 · 에셋 USD 는 git 에 있다 (`assets/` · `repair_equipment/asset/`). 새 에셋은 상대경로로 (`tools/collect_scene.py`) · 장면 USD 는 고치기 전에 공지.
++# PhysX LiDAR 거리 노이즈
++
++`run_isaac.sh --physics-lidar --physics-lidar-noise-sigma 0.02`처럼 설정한다.
++sigma 단위는 m이며 기본값 `0`은 기존 scan을 그대로 유지한다. 유한하고
++센서 유효 거리 범위 안에 있는 측정값에만 영평균 Gaussian noise를 더한다.
++noise 후 범위를 벗어난 측정은 `+inf`로 바꾸고 기존 invalid 측정은 보존한다.
++이 옵션은 PhysX LiDAR에만 적용한다. sigma 튜닝과 실제 센서 분포 적합은
++GPU_VALIDATION_PENDING이다.
+
+--- base/isaacpjt/repair_shop/physics_lidar.py
++++ run/isaacpjt/repair_shop/physics_lidar.py
+@@ -7,6 +7,7 @@
+ from sensor_msgs.msg import LaserScan
+ 
+ from arm_link import q_rot, world_pose
++from physics_lidar_noise import add_distance_noise
+ 
+ 
+ class PhysicsLidar:
+@@ -18,7 +19,7 @@
+     DIRECTIONS = [(math.cos(math.radians(i - 180)), math.sin(math.radians(i - 180)))
+                   for i in range(BEAM_COUNT)]
+ 
+-    def __init__(self, node, stage, robot):
++    def __init__(self, node, stage, robot, noise_sigma=0.0):
+         self.root = robot['prim']
+         self.chassis = f'{self.root}/chassis_link'
+         self.sensor = f'{self.chassis}/RtxLidar'
+@@ -28,6 +29,7 @@
+         self.frame = laser_tf.GetAttribute('inputs:childFrameId').Get()
+         self.publisher = node.create_publisher(LaserScan, f'/{robot["name"]}/scan', qos_profile_sensor_data)
+         self.query = get_physx_scene_query_interface()
++        self.noise_sigma = noise_sigma
+         self.next_scan = 0.0
+         self.previous_time = 0.0
+ 
+@@ -74,5 +76,5 @@
+ 
+             self.query.raycast_all(origin, direction, self.RANGE_MAX, record)
+             ranges.append(distance)
+-        msg.ranges = ranges
++        msg.ranges = add_distance_noise(ranges, self.noise_sigma, self.RANGE_MIN, self.RANGE_MAX)
+         self.publisher.publish(msg)
+
+--- base/isaacpjt/repair_shop/run_sim.py
++++ run/isaacpjt/repair_shop/run_sim.py
+@@ -19,7 +19,13 @@
+ parser.add_argument('--robots', help='Comma-separated robot names from sim_config.yaml')
+ parser.add_argument('--physics-lidar', action='store_true',
+                     help='Use PhysX planar scans with the USD scene delegate')
++parser.add_argument('--physics-lidar-noise-sigma', type=float, default=0.0,
++                    help='Gaussian distance noise sigma in meters (PhysX lidar only; default: 0)')
+ args, kit_args = parser.parse_known_args()
++if not (0.0 <= args.physics_lidar_noise_sigma < float('inf')):
++    parser.error('--physics-lidar-noise-sigma must be finite and non-negative')
++if args.physics_lidar_noise_sigma and not args.physics_lidar:
++    parser.error('--physics-lidar-noise-sigma requires --physics-lidar')
+ if args.physics_lidar:
+     kit_args.append('--/app/useFabricSceneDelegate=false')
+ simulation_app = SimulationApp({
+@@ -149,7 +155,8 @@
+         stage = omni.usd.get_context().get_stage()
+         for arm in arms:
+             try:
+-                lidars.append(PhysicsLidar(arm.link.node, stage, arm.rcfg))
++                lidars.append(PhysicsLidar(arm.link.node, stage, arm.rcfg,
++                                           noise_sigma=args.physics_lidar_noise_sigma))
+             except (KeyError, ValueError) as exc:
+                 print(f'[run_sim] {arm.rcfg["name"]} PhysX scan 비활성화: {exc}', flush=True)
+     equipment = []
+
+--- base/isaacpjt/repair_shop/test/test_physics_lidar_noise.py
++++ run/isaacpjt/repair_shop/test/test_physics_lidar_noise.py
+@@ -0,0 +1,39 @@
++import math
++import random
++
++import pytest
++
++from physics_lidar_noise import add_distance_noise
++
++
++def test_default_noise_preserves_scan_values():
++    scan = [0.15, 1.0, 20.0, math.inf, math.nan]
++    result = add_distance_noise(scan, 0.0, 0.15, 20.0)
++    assert result[:4] == scan[:4]
++    assert math.isnan(result[4])
++
++
++def test_noise_is_seeded_and_only_affects_valid_returns():
++    scan = [1.0, math.inf, math.nan, 0.1, 21.0]
++    first = add_distance_noise(scan, 0.1, 0.15, 20.0, random.Random(17))
++    second = add_distance_noise(scan, 0.1, 0.15, 20.0, random.Random(17))
++    assert first == second
++    assert first[0] != 1.0
++    assert math.isinf(first[1]) and math.isnan(first[2])
++    assert first[3:] == scan[3:]
++
++
++@pytest.mark.parametrize('sigma', [-0.1, math.inf, math.nan])
++def test_invalid_sigma_rejected(sigma):
++    with pytest.raises(ValueError):
++        add_distance_noise([1.0], sigma, 0.15, 20.0)
++
++
++def test_noise_that_crosses_range_limit_becomes_invalid():
++    class FixedNoise:
++        @staticmethod
++        def gauss(_mean, _sigma):
++            return -0.2
++
++    result = add_distance_noise([0.16], 0.1, 0.15, 20.0, FixedNoise())
++    assert math.isinf(result[0])

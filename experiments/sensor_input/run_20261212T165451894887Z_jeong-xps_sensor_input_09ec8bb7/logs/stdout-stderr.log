@@ -1,0 +1,11 @@
+[INFO] [1797094493.317816242] [sensor_input_check.ekf_filter_node]: Waiting for clock to start...
+first epoch wheel=80, filtered=75, last vx=0.2062
+[WARN] [1797094499.243247784] [tf2_buffer]: Detected jump back in time. Clearing TF buffer.
+[INFO] [1797094502.293992326] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+Traceback (most recent call last):
+  File "/home/eunjeong/rokey_nav_parallel/ws_sensor/src/repair_project/isaacpjt/repair_shop/tools/check_sensor_ekf.py", line 111, in <module>
+    main()
+  File "/home/eunjeong/rokey_nav_parallel/ws_sensor/src/repair_project/isaacpjt/repair_shop/tools/check_sensor_ekf.py", line 82, in main
+    assert samples[-1].header.stamp.sec < 4
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

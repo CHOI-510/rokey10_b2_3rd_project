@@ -25,6 +25,8 @@ setup(
             'move_to_server = repair_navigation.move_to_server:main',
             'encounter_coordinator = repair_navigation.encounter_coordinator:main',
             'ground_truth_localization = repair_navigation.ground_truth_localization:main',
+            'wheel_odometry = repair_navigation.wheel_odometry:main',
+            'odom_compare = repair_navigation.tools.odom_compare:main',
             'fake_move_to_server = repair_navigation.fake_move_to_server:main',
         ],
     },

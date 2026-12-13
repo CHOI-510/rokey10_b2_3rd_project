@@ -79,3 +79,11 @@ ros2 topic pub --once /robot1/arm_cmd std_msgs/String '{data: "t-4 stop"}'      
 `not_holding` · `already_holding` · `unknown_item` · `unknown_preset` · `busy` · `grasp_lost` (physics 모드)
 
 통합 장면 · 에셋 USD 는 git 에 있다 (`assets/` · `repair_equipment/asset/`). 새 에셋은 상대경로로 (`tools/collect_scene.py`) · 장면 USD 는 고치기 전에 공지.
+# PhysX LiDAR 거리 노이즈
+
+`run_isaac.sh --physics-lidar --physics-lidar-noise-sigma 0.02`처럼 설정한다.
+sigma 단위는 m이며 기본값 `0`은 기존 scan을 그대로 유지한다. 유한하고
+센서 유효 거리 범위 안에 있는 측정값에만 영평균 Gaussian noise를 더한다.
+noise 후 범위를 벗어난 측정은 `+inf`로 바꾸고 기존 invalid 측정은 보존한다.
+이 옵션은 PhysX LiDAR에만 적용한다. sigma 튜닝과 실제 센서 분포 적합은
+GPU_VALIDATION_PENDING이다.

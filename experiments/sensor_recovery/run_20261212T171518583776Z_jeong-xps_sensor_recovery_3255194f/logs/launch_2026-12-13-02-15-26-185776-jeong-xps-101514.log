@@ -1,0 +1,7 @@
+1797095726.2972007 [INFO] [launch]: All log files can be found below /home/eunjeong/rokey_nav_parallel/ws_sensor/ros_logs/2026-12-13-02-15-26-185776-jeong-xps-101514
+1797095726.2975411 [INFO] [launch]: Default logging verbosity is set to INFO
+1797095726.3055875 [INFO] [python3-1]: process started with pid [101558]
+1797095734.3791597 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+1797095739.3860428 [ERROR] [python3-1]: process[python3-1] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+1797095739.3863611 [INFO] [python3-1]: sending signal 'SIGTERM' to process[python3-1]
+1797095739.6121390 [INFO] [python3-1]: process has finished cleanly [pid 101558]

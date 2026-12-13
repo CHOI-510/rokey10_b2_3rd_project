@@ -1,0 +1,8 @@
+{
+  "exit_code": 2,
+  "status": "FAIL",
+  "artifact_errors": [
+    "[Errno 2] No such file or directory: 'repair_navigation/repair_navigation/tools/odom_compare.py'"
+  ],
+  "wall_elapsed_s": 21.288
+}

@@ -1,0 +1,50 @@
+diff --git a/repair_bringup/test/test_spawn_bringup.py b/repair_bringup/test/test_spawn_bringup.py
+index 8e6761b..2e16861 100644
+--- a/repair_bringup/test/test_spawn_bringup.py
++++ b/repair_bringup/test/test_spawn_bringup.py
+@@ -177,12 +177,17 @@ def test_sensor_lifecycle_closes_resources_in_order(tmp_path, monkeypatch, fail)
+     world.reset.side_effect = lambda: events.append('world reset')
+     monkeypatch.setattr(spawn, 'spawn_world', lambda _: world)
+     monkeypatch.setattr(spawn, 'load_config', lambda: {
+-        'robots': [{'name': name, 'prim': f'/{name}'} for name in ('robot1', 'robot2')]})
++        'robots': [{'name': name, 'prim': f'/{name}'} for name in ('robot1', 'robot2', 'robot3', 'robot4')]})
+     stub('isaacsim', SimulationApp=lambda _: app)
+     stub('isaacsim.core.utils.extensions', enable_extension=Mock())
+     stub('isaacsim.core.utils.stage', get_current_stage=Mock())
+     manager = Mock()
+     manager.deregister_callback.side_effect = lambda _: events.append('remove callback')
++    def reset_during_step(**_kwargs):
++        world.current_time = 0.1
++        manager.register_callback.call_args.args[0]()
++
++    world.step.side_effect = reset_during_step
+     stub('isaacsim.core.simulation_manager', SimulationManager=manager,
+          IsaacEvents=SimpleNamespace(POST_PHYSICS_STEP='post'))
+     arm = Mock()
+@@ -206,7 +211,9 @@ def test_sensor_lifecycle_closes_resources_in_order(tmp_path, monkeypatch, fail)
+     config = tmp_path / 'verified.yaml'
+     config.write_text(yaml.safe_dump({'robot1': settings, 'robot2': settings}))
+     entry = SIM / 'run_sim.py'
+-    monkeypatch.setattr(sys, 'argv', [str(entry), '--sensor-odom', '--sensor-config', str(config)])
++    monkeypatch.setattr(sys, 'argv', [
++        str(entry), '--navigation-robots', 'robot1,robot2', '--sensor-odom',
++        '--sensor-config', str(config)])
+     if fail:
+         with pytest.raises(RuntimeError, match='invalid test prim'):
+             runpy.run_path(str(entry), run_name='__main__')
+@@ -214,7 +221,13 @@ def test_sensor_lifecycle_closes_resources_in_order(tmp_path, monkeypatch, fail)
+         manager.register_callback.assert_not_called()
+     else:
+         runpy.run_path(str(entry), run_name='__main__')
+-        assert events == ['world reset', 'reset robot1', 'reset robot2', 'remove callback',
+-                          'arm close', 'arm close', 'close robot2', 'close robot1', 'kit close']
++        assert events == ['world reset', 'reset robot1', 'reset robot2',
++                          'reset robot1', 'reset robot2', 'remove callback',
++                          *(['arm close'] * 4), 'close robot2', 'close robot1', 'kit close']
++        topics = [call.args[1] for call in arm.node.create_publisher.call_args_list]
++        assert topics == [f'/robot{n}/drive_mode' for n in range(1, 5)]
++        published = arm.node.create_publisher.return_value.publish.call_args_list
++        assert [call.args[0].data.partition(':')[0] for call in published] == [
++            'sensor', 'sensor', 'parked', 'parked']
+         manager.register_callback.assert_called_once()
+         manager.deregister_callback.assert_called_once()

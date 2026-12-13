@@ -1,0 +1,32 @@
+/home/eunjeong/3rd_project_ws/install/repair_control
+== 단위 테스트 ==
+........................................................................ [ 67%]
+..................................                                       [100%]
+106 passed in 17.60s
+== smoke (fake_all, gui:=false) ==
+[WARN] [1797086681.385974039] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[WARN] [1797086681.385995713] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+[smoke] T001 접수 · part_A→robot1, driver→robot2
+[smoke] WORKING · B: tool_rack(으)로 이동
+[smoke] WORKING · B: driver 인식 · 집기
+[smoke] WORKING · B: lift_1_tray(으)로 이동
+[smoke] WORKING · A: part_A 인식 · 집기
+[smoke] WORKING · A: lift_1_tray(으)로 이동
+[smoke] WORKING · B: driver 놓기 (tray)
+[smoke] WORKING · B: 작업장 옆 대기 (lift_1_park_2)
+[smoke] WORKING · A: part_A 놓기 (tray)
+[smoke] WORKING · A: 작업장 옆 대기 (lift_1_park_1)
+[smoke] ASSISTING · 작업자 정비 중 (로봇 작업장 대기)
+[smoke] 정비 완료 전송: T001 정비 완료 → 회수 시작
+[smoke] WORKING · B: lift_1_tray(으)로 이동
+[smoke] WORKING · A: waste 인식 · 집기
+[smoke] WORKING · A: waste(으)로 이동
+[smoke] WORKING · B: driver 인식 · 집기
+[smoke] WORKING · B: tool_rack(으)로 이동
+[smoke] WORKING · A: waste 놓기 (bin)
+[smoke] WORKING · A: 충전소 복귀
+[smoke] WORKING · B: driver 놓기 (rack)
+[smoke] WORKING · B: 충전소 복귀
+[smoke] SUCCESS · 완료
+[smoke] 통과 ✔
+launch 로그: /tmp/repair_pr30_smoke_escalated/repair_smoke_launch.log

@@ -1,0 +1,1 @@
+<?xml version="1.0"?><profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles"><participant profile_name="local_only" is_default_profile="true"><rtps><builtin><discovery_config><discoveryProtocol>LOCAL</discoveryProtocol></discovery_config><avoid_builtin_multicast>true</avoid_builtin_multicast></builtin></rtps></participant></profiles>

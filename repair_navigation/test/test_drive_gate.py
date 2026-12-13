@@ -1,0 +1,306 @@
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+from geometry_msgs.msg import TransformStamped, Twist
+from nav_msgs.msg import Odometry
+from sensor_msgs.msg import Imu, JointState
+from std_msgs.msg import String
+from tf2_ros import LookupException
+
+from repair_navigation import drive_gate
+
+
+WHEELS = ['w1', 'w2', 'w3', 'w4']
+
+
+@pytest.fixture
+def rig(monkeypatch):
+    def make(sensor=True):
+        clock = SimpleNamespace(ns=2_000_000_000, wall=10.0)
+        monkeypatch.setattr(drive_gate.time, 'monotonic', lambda: clock.wall)
+        node = Mock()
+        node.count_publishers.return_value = 1
+        node.declare_parameter.side_effect = lambda name, default: SimpleNamespace(
+            value=WHEELS if name == 'sensor_wheel_names' else default)
+        node.get_clock().now.side_effect = lambda: SimpleNamespace(nanoseconds=clock.ns)
+        buffer = Mock()
+
+        def transform(*_args):
+            result = TransformStamped()
+            result.header.stamp.sec, result.header.stamp.nanosec = divmod(clock.ns, 1_000_000_000)
+            result.transform.rotation.w = 1.0
+            return result
+
+        buffer.lookup_transform.side_effect = transform
+        gate = drive_gate.DriveGate(node, buffer, sensor)
+
+        def feed(skip=None):
+            messages = {
+                'imu': Imu(),
+                'joints': JointState(name=WHEELS, velocity=[0.0] * 4),
+                'odom': Odometry(child_frame_id='base_link'),
+            }
+            messages['imu'].header.frame_id = 'base_link'
+            messages['odom'].header.frame_id = 'odom'
+            messages['odom'].pose.pose.orientation.w = 1.0
+            for name, message in messages.items():
+                message.header.stamp.sec, message.header.stamp.nanosec = divmod(clock.ns, 1_000_000_000)
+                if name != skip:
+                    getattr(gate, name)(message)
+            return messages
+
+        return gate, clock, feed, buffer
+
+    return make
+
+
+@pytest.mark.parametrize(('ros_sensor', 'isaac_mode', 'ready'), [
+    (False, 'ground_truth', True), (True, 'sensor', True),
+    (True, 'ground_truth', False), (False, 'sensor', False),
+    (False, 'parked', False), (True, 'parked', False),
+])
+def test_mode_matrix(rig, ros_sensor, isaac_mode, ready):
+    gate, _, feed, _ = rig(ros_sensor)
+    assert not gate.begin()
+    gate.receive_mode(String(data=f'{isaac_mode}:simulation-session'))
+    if ros_sensor:
+        feed()
+    assert gate.begin() is ready
+
+
+@pytest.mark.parametrize('missing', ['imu', 'joints', 'odom'])
+def test_each_input_is_required(rig, missing):
+    gate, _, feed, _ = rig()
+    gate.receive_mode(String(data='sensor:startup'))
+    feed(skip=missing)
+    assert not gate.begin()
+
+
+def test_pause_and_recovery_do_not_restart_a_goal(rig):
+    gate, clock, feed, _ = rig()
+    gate.receive_mode(String(data='sensor:startup'))
+    feed()
+    assert gate.begin()
+    command = Twist()
+    command.linear.x = 0.4
+    gate.command(command)
+    gate.publisher.publish.assert_called_with(command)
+
+    clock.wall += 0.4
+    gate.tick()
+    gate.publisher.publish.assert_called_with(Twist())
+
+    clock.ns += 400_000_000
+    feed()
+    gate.publisher.reset_mock()
+    gate.command(command)
+    assert all(call.args[0] == Twist() for call in gate.publisher.publish.call_args_list)
+    with pytest.raises(RuntimeError, match='clock'):
+        gate.require_healthy()
+    gate.end()
+    assert gate.begin()
+
+
+@pytest.mark.parametrize('defect', ['nan', 'inf', 'duplicate', 'future', 'old', 'tf', 'reset', 'session'])
+def test_invalid_input_latches_active_goal(rig, defect):
+    gate, clock, feed, buffer = rig()
+    gate.receive_mode(String(data='sensor:startup'))
+    messages = feed()
+    assert gate.begin()
+    if defect == 'tf':
+        buffer.lookup_transform.side_effect = LookupException()
+    elif defect == 'reset':
+        clock.ns -= 1_000_000_000
+    elif defect == 'session':
+        gate.receive_mode(String(data='sensor:restarted'))
+    else:
+        msg = messages['imu']
+        if defect == 'nan':
+            msg.angular_velocity.z = float('nan')
+        if defect == 'inf':
+            msg.linear_acceleration.x = float('inf')
+        if defect == 'future':
+            msg.header.stamp.sec += 1
+        if defect == 'old':
+            msg.header.stamp.sec -= 1
+        gate.imu(msg)
+    with pytest.raises(RuntimeError, match='Drive blocked'):
+        gate.require_healthy()
+    gate.publisher.publish.assert_called_with(Twist())
+
+
+def test_relay_owns_one_final_publisher(rig):
+    gate, _, _, _ = rig(False)
+    calls = gate.node.create_publisher.call_args_list
+    assert [(call.args[0], call.args[1]) for call in calls] == [(Twist, 'cmd_vel')]
+    assert gate.node.create_subscription.call_args_list[0].args[1] == 'cmd_vel_monitored'
+    assert not {'imu', 'wheel_states'} & {
+        call.args[1] for call in gate.node.create_subscription.call_args_list}
+
+
+def test_multiple_mode_publishers_stop_the_relay(rig):
+    gate, _, _, _ = rig(False)
+    gate.receive_mode(String(data='ground_truth:first'))
+    assert gate.begin()
+    gate.node.count_publishers.return_value = 2
+    with pytest.raises(RuntimeError, match='multiple Isaac'):
+        gate.require_healthy()
+    gate.publisher.publish.assert_called_with(Twist())
+
+
+def test_imu_loss_with_live_clock_wheels_and_ekf(rig):
+    gate, clock, feed, _ = rig()
+    gate.receive_mode(String(data='sensor:startup'))
+    feed()
+    assert gate.begin()
+    for _ in range(4):
+        clock.wall += 0.1
+        clock.ns += 100_000_000
+        feed(skip='imu')
+        gate.tick()
+    with pytest.raises(RuntimeError, match='imu missing'):
+        gate.require_healthy()
+
+
+def test_collision_monitor_silence_stops_last_forwarded_nonzero(rig):
+    gate, clock, _, _ = rig(False)
+    gate.receive_mode(String(data='ground_truth:startup'))
+    assert gate.begin()
+    command = Twist()
+    command.linear.x = 0.25
+    gate.command(command)
+    gate.publisher.publish.assert_called_with(command)
+    clock.wall += 0.4
+    gate.tick()
+    gate.publisher.publish.assert_called_with(Twist())
+    gate.command(command)
+    gate.publisher.publish.assert_called_with(Twist())
+    with pytest.raises(RuntimeError, match='command stream expired'):
+        gate.require_healthy()
+
+
+def test_fresh_relay_does_not_forward_old_sensor_goal(rig):
+    gate, _, feed, _ = rig()
+    gate.receive_mode(String(data='sensor:startup'))
+    feed()
+    old_command = Twist()
+    old_command.linear.x = 0.25
+    gate.publisher.reset_mock()
+    gate.command(old_command)
+    gate.publisher.publish.assert_not_called()
+
+
+class FakeResetClient:
+    def __init__(self, ready=True):
+        self.ready = ready
+        self.futures = []
+
+    def service_is_ready(self):
+        return self.ready
+
+    def call_async(self, _request):
+        future = Future()
+        self.futures.append(future)
+        return future
+
+
+class Future:
+    def __init__(self):
+        self.callbacks, self.error, self.done = [], None, False
+
+    def add_done_callback(self, callback):
+        self.callbacks.append(callback)
+
+    def result(self):
+        if self.error:
+            raise self.error
+        return object()
+
+    def finish(self, error=None):
+        self.error, self.done = error, True
+        for callback in self.callbacks:
+            callback(self)
+
+
+def reversed_clock(rig, ready=True):
+    gate, clock, feed, buffer = rig()
+    client = gate.reset_client = FakeResetClient(ready)
+    gate.receive_mode(String(data='sensor:startup'))
+    feed()
+    assert gate.begin()
+    clock.ns -= 1_000_000_000
+    gate.tick()
+    with pytest.raises(RuntimeError, match='clock reset'):
+        gate.require_healthy()       # the active goal is latched faulted
+    gate.end()                       # MoveTo aborts; new goals face the reset gate
+    return gate, clock, feed, client
+
+
+def advance(clock, seconds):
+    clock.wall += seconds
+    clock.ns += int(seconds * 1e9)
+
+
+def reason(gate):
+    gate.receive_mode(String(data='sensor:startup'))   # keep the Isaac heartbeat alive
+    with gate.lock:
+        return gate._check()
+
+
+def test_clock_reversal_requests_ekf_reset_and_blocks_until_ack(rig):
+    gate, clock, feed, client = reversed_clock(rig)
+    assert len(client.futures) == 1
+    feed()
+    assert reason(gate) == 'waiting for EKF reset'
+    assert not gate.begin()
+    client.futures[0].finish()
+    assert not gate.begin()          # fresh post-reset samples still required
+    feed()
+    assert gate.begin()
+
+
+def test_ekf_reset_failure_blocks_and_retries(rig):
+    gate, clock, feed, client = reversed_clock(rig)
+    client.futures[0].finish(RuntimeError('boom'))
+    feed()
+    assert 'EKF reset failed' in reason(gate)
+    assert len(client.futures) == 1  # retry waits for the back-off
+    advance(clock, 1.1)
+    feed()
+    assert 'EKF reset failed' in reason(gate)
+    assert len(client.futures) == 2
+    client.futures[1].finish()
+    feed()
+    assert reason(gate) is None
+
+
+def test_ekf_reset_timeout_and_missing_service_block_drive(rig):
+    gate, clock, feed, client = reversed_clock(rig)
+    advance(clock, 3.5)
+    feed()
+    assert reason(gate) == 'EKF reset timeout'
+    client.futures[0].finish()       # late ack of an abandoned request is ignored
+    assert reason(gate) == 'EKF reset timeout'
+    assert not gate.begin()
+
+    gate, clock, feed, client = reversed_clock(rig, ready=False)
+    advance(clock, 3.5)
+    feed()
+    assert reason(gate) == 'EKF reset service unavailable'
+    assert not client.futures
+    assert not gate.begin()
+
+
+def test_pre_reset_ekf_output_is_not_accepted_after_ack(rig):
+    gate, clock, feed, client = reversed_clock(rig)
+    client.futures[0].finish()
+    clock.ns += 100_000_000
+    gate.odom_not_before = clock.ns + 50_000_000
+    feed()
+    assert 'odometry/filtered' not in gate.samples
+
+
+def test_ground_truth_gate_never_calls_ekf_reset(rig):
+    gate, _, _, _ = rig(False)
+    assert gate.reset_client is None

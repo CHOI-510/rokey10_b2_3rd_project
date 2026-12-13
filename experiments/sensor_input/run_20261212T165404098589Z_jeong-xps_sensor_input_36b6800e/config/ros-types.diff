@@ -1,0 +1,75 @@
+diff --git a/repair_navigation/params/ekf_sensor.yaml b/repair_navigation/params/ekf_sensor.yaml
+index d3d054f..93b2e2f 100644
+--- a/repair_navigation/params/ekf_sensor.yaml
++++ b/repair_navigation/params/ekf_sensor.yaml
+@@ -45,19 +45,19 @@
+     # Initial values only. Tune process_noise_covariance and sensor covariances
+     # after measuring message rate, latency, and wheel/IMU error on GPU.
+     process_noise_covariance: [
+-      0.05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-      0, 0.05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-      0, 0, 0.06, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-      0, 0, 0, 0.03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-      0, 0, 0, 0, 0.03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-      0, 0, 0, 0, 0, 0.06, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-      0, 0, 0, 0, 0, 0, 0.025, 0, 0, 0, 0, 0, 0, 0, 0,
+-      0, 0, 0, 0, 0, 0, 0, 0.025, 0, 0, 0, 0, 0, 0, 0,
+-      0, 0, 0, 0, 0, 0, 0, 0, 0.04, 0, 0, 0, 0, 0, 0,
+-      0, 0, 0, 0, 0, 0, 0, 0, 0, 0.01, 0, 0, 0, 0, 0,
+-      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.01, 0, 0, 0, 0,
+-      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.02, 0, 0, 0,
+-      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.01, 0, 0,
+-      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.01, 0,
+-      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.015
++      0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
++      0.0, 0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
++      0.0, 0.0, 0.06, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
++      0.0, 0.0, 0.0, 0.03, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
++      0.0, 0.0, 0.0, 0.0, 0.03, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
++      0.0, 0.0, 0.0, 0.0, 0.0, 0.06, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
++      0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.025, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
++      0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.025, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
++      0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.04, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
++      0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0,
++      0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.01, 0.0, 0.0, 0.0, 0.0,
++      0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.02, 0.0, 0.0, 0.0,
++      0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.01, 0.0, 0.0,
++      0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.01, 0.0,
++      0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.015
+     ]
+diff --git a/repair_navigation/repair_navigation/wheel_odometry.py b/repair_navigation/repair_navigation/wheel_odometry.py
+index 28c7f4c..c87ce76 100644
+--- a/repair_navigation/repair_navigation/wheel_odometry.py
++++ b/repair_navigation/repair_navigation/wheel_odometry.py
+@@ -3,9 +3,11 @@ import math
+ 
+ from nav_msgs.msg import Odometry
+ import rclpy
++from rclpy.executors import ExternalShutdownException
+ from rclpy.clock import JumpThreshold
+ from rclpy.duration import Duration
+ from rclpy.node import Node
++from rclpy.parameter import Parameter
+ from sensor_msgs.msg import JointState
+ 
+ from .wheel_kinematics import (
+@@ -17,8 +19,8 @@ from .wheel_kinematics import (
+ class WheelOdometry(Node):
+     def __init__(self):
+         super().__init__('wheel_odometry')
+-        names = self.declare_parameter('wheel_names', []).value
+-        matrix = self.declare_parameter('wheel_rate_matrix', []).value
++        names = self.declare_parameter('wheel_names', Parameter.Type.STRING_ARRAY).value
++        matrix = self.declare_parameter('wheel_rate_matrix', Parameter.Type.DOUBLE_ARRAY).value
+         self.max_dt = float(self.declare_parameter('max_dt', 0.5).value)
+         self.odom_frame = self.declare_parameter('odom_frame_id', 'odom').value
+         self.base_frame = self.declare_parameter('base_frame_id', 'base_link').value
+@@ -127,6 +129,8 @@ def main(args=None):
+     try:
+         node = WheelOdometry()
+         rclpy.spin(node)
++    except (KeyboardInterrupt, ExternalShutdownException):
++        pass
+     except RuntimeError as exc:
+         print(str(exc))
+         raise

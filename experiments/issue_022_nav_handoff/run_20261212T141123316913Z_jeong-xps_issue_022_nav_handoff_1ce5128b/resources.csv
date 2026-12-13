@@ -1,0 +1,2 @@
+timestamp,wall_s,cpu_pct,ram_total_mib,ram_used_mib,gpu_index,gpu_name,gpu_pct,vram_total_mib,vram_used_mib
+2026-12-12T14:11:23.362021+00:00,0.016,0.0,23691.43359375,9735.4140625,,,,,

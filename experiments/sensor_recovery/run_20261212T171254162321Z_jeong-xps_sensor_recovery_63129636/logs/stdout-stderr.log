@@ -1,0 +1,49 @@
+[INFO] [launch]: All log files can be found below /home/eunjeong/rokey_nav_parallel/ws_sensor/ros_logs/2026-12-13-02-12-56-532772-jeong-xps-100009
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [python3-1]: process started with pid [100040]
+[INFO] [launch]: All log files can be found below /home/eunjeong/rokey_nav_parallel/ws_sensor/ros_logs/2026-12-13-02-12-56-665810-jeong-xps-100018
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [launch]: All log files can be found below /home/eunjeong/rokey_nav_parallel/ws_sensor/ros_logs/2026-12-13-02-12-56-664385-jeong-xps-100017
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [python3-1]: process started with pid [100041]
+[INFO] [python3-1]: process started with pid [100042]
+[INFO] [launch]: All log files can be found below /home/eunjeong/rokey_nav_parallel/ws_sensor/ros_logs/2026-12-13-02-12-56-701475-jeong-xps-100016
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [python3-1]: process started with pid [100043]
+[python3-1] [WARN] [1797095583.639352952] [wheel_recovery_99976.robot1.wheel_odometry]: Ignoring invalid wheel_states: missing wheel joints: ['rr']
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[ERROR] [python3-1]: process[python3-1] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[ERROR] [python3-1]: process[python3-1] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[ERROR] [python3-1]: process[python3-1] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[INFO] [python3-1]: sending signal 'SIGTERM' to process[python3-1]
+[INFO] [python3-1]: sending signal 'SIGTERM' to process[python3-1]
+[INFO] [python3-1]: sending signal 'SIGTERM' to process[python3-1]
+[python3-1] Traceback (most recent call last):
+[python3-1]   File "<frozen runpy>", line 198, in _run_module_as_main
+[python3-1]   File "<frozen runpy>", line 88, in _run_code
+[python3-1]   File "/home/eunjeong/rokey_nav_parallel/ws_sensor/src/repair_project/repair_navigation/repair_navigation/wheel_odometry.py", line 145, in <module>
+[python3-1]     main()
+[python3-1]   File "/home/eunjeong/rokey_nav_parallel/ws_sensor/src/repair_project/repair_navigation/repair_navigation/wheel_odometry.py", line 132, in main
+[python3-1]     rclpy.spin(node)
+[python3-1]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/__init__.py", line 247, in spin
+[python3-1]     executor.spin_once()
+[python3-1]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 934, in spin_once
+[python3-1]     self._spin_once_impl(timeout_sec)
+[python3-1]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 915, in _spin_once_impl
+[python3-1]     handler, entity, node = self.wait_for_ready_callbacks(
+[python3-1]                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[python3-1]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 885, in wait_for_ready_callbacks
+[python3-1]     return next(self._cb_iter)
+[python3-1]            ^^^^^^^^^^^^^^^^^^^
+[python3-1]   File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/executors.py", line 765, in _wait_for_ready_callbacks
+[python3-1]     wait_set = _rclpy.WaitSet(
+[python3-1]                ^^^^^^^^^^^^^^^
+[python3-1] rclpy._rclpy_pybind11.RCLError: failed to initialize wait set: the given context is not valid, either rcl_init() was not called or rcl_shutdown() was called., at ./src/rcl/wait.c:130
+[python3-1] failed to initialize wait set: the given context is not valid, either rcl_init() was not called or rcl_shutdown() was called., at ./src/rcl/wait.c:130
+[INFO] [python3-1]: process has finished cleanly [pid 100042]
+[INFO] [python3-1]: process has finished cleanly [pid 100043]
+[ERROR] [python3-1]: process has died [pid 100041, exit code 1, cmd '/usr/bin/python3 -m repair_navigation.wheel_odometry --ros-args -r __ns:=/wheel_recovery_99976/robot4 --params-file /tmp/wheel-recovery-94215al6/wheel.yaml --params-file /tmp/launch_params_sizqraso -r /clock:=clock'].
+32 twist comparisons, 8 rejected samples, 4 independent namespaces; invalid data, silence and clock rewind recovery passed

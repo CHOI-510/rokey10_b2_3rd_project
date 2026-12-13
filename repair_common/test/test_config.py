@@ -23,11 +23,24 @@ def test_every_location_has_xyyaw():
         assert all(isinstance(d[k], (int, float)) for k in ('x', 'y', 'yaw')), name
 
 
+def test_location_centers_are_not_duplicates_or_too_close():
+    import math
+    entries = list(PLACES.items())
+    for i, (name, pose) in enumerate(entries):
+        for other_name, other in entries[i + 1:]:
+            distance = math.hypot(pose['x'] - other['x'], pose['y'] - other['y'])
+            assert distance >= 1.2, f'{name} ↔ {other_name}: {distance:.2f}m (중심 간격 최소 1.2m)'
+
+
 def test_wait_points_exist_and_are_not_chained():
+    import math
     for name, d in PLACES.items():
         if 'wait' in d:
             assert d['wait'] in PLACES, f'{name}: wait {d["wait"]} 없음'
             assert 'wait' not in PLACES[d['wait']], f'{d["wait"]} 에 또 wait 가 있음'
+            wait = PLACES[d['wait']]
+            distance = math.hypot(d['x'] - wait['x'], d['y'] - wait['y'])
+            assert distance >= 1.5, f'{name} ↔ {d["wait"]}: {distance:.2f}m (최소 1.5m)'
 
 
 def test_robot_homes_exist_and_unique():
@@ -68,12 +81,21 @@ def test_names_match_config():
 
 
 def test_workplace_parks_exist_and_unique():
+    import math
     seen = set()
     for wp, d in LOCS['workplaces'].items():
+        tray = PLACES[d['tray']]
+        parks = []
         for p in d.get('park', []):
             assert p in PLACES, f'{wp}: park {p} 없음'
             assert p not in seen, f'{p} 가 두 작업장에 있음'
             seen.add(p)
+            pose = PLACES[p]
+            distance = math.hypot(pose['x'] - tray['x'], pose['y'] - tray['y'])
+            assert distance >= 1.2, f'{p} ↔ {d["tray"]}: {distance:.2f}m (최소 1.2m)'
+            assert all(math.hypot(pose['x'] - other['x'], pose['y'] - other['y']) >= 1.2
+                       for other in parks), f'{wp}: park 간 중심 거리 1.2m 미만'
+            parks.append(pose)
     assert (LOCS.get('scenario') or {}).get('after_deliver', 'return') in ('stay', 'return')
 
 
@@ -110,6 +132,13 @@ def test_zones_and_routes():
             assert w not in (c.get('places') or []), f'{z}: {p} 의 wait {w} 가 같은 구역 안'
         rect = (c or {}).get('rect')
         assert rect is None or (len(rect) == 4 and rect[0] < rect[2] and rect[1] < rect[3]), z
+        if rect:
+            for p in (c or {}).get('places') or []:
+                wait = PLACES[p].get('wait')
+                if wait:
+                    wx, wy = PLACES[wait]['x'], PLACES[wait]['y']
+                    assert not (rect[0] <= wx <= rect[2] and rect[1] <= wy <= rect[3]), \
+                        f'{wait} 대기점이 {z} 잠금 구역 안'
     eq = load_equipment()
     routes = eq.get('routes') or {}
     lifts = {k for k, v in eq['equipment'].items() if v.get('kind') == 'lift'}

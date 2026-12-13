@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+bash -c 'source /opt/ros/jazzy/setup.bash && export PYTHONPATH="$PWD/repair_common:$PWD/isaacpjt/repair_shop:$PWD/repair_navigation:$PYTHONPATH" && python3 -m pytest -q repair_bringup/test/test_spawn_bringup.py repair_navigation/test repair_common/test/test_config.py isaacpjt/repair_shop/test && python3 -m py_compile repair_bringup/test/test_spawn_bringup.py && git diff --check'

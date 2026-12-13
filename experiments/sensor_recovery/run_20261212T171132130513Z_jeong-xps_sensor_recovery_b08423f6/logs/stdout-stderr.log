@@ -1,0 +1,13 @@
+[INFO] [launch]: All log files can be found below /home/eunjeong/rokey_nav_parallel/ws_sensor/ros_logs/2026-12-13-02-11-33-587459-jeong-xps-99433
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [python3-1]: process started with pid [99440]
+ROS launch delivered STRING_ARRAY, DOUBLE_ARRAY and use_sim_time
+[INFO] [1797095496.406187628] [sensor_input_check_99417.ekf_filter_node]: Waiting for clock to start...
+first epoch wheel=80, filtered=79, last vx=0.2044
+[WARN] [1797095502.189405810] [tf2_buffer]: Detected jump back in time. Clearing TF buffer.
+automatic rewind EKF stamp=12
+[INFO] [1797095503.579565730] [sensor_input_check_99417.ekf_filter_node]: Received a request to reset filter.
+called /sensor_input_check_99417/reset
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [1797095509.373472013] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+filtered=158, wheel=200, tf=158

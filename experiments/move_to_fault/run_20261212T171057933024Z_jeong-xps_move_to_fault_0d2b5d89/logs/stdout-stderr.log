@@ -1,0 +1,16 @@
+[WARN] [1797095459.845792510] [fault_trial.move_to_server]: Drive blocked: waiting for Isaac drive_mode
+[WARN] [1797095459.851818957] [fault_trial.move_to_server]: Drive blocked: imu missing or stale
+[WARN] [1797095461.070064681] [fault_trial.move_to_server]: Drive blocked: imu missing or stale
+[WARN] [1797095461.081029331] [fault_trial.move_to_server]: Drive blocked: imu missing or stale
+[WARN] [1797095462.707868417] [fault_trial.move_to_server]: Drive blocked: simulation clock unavailable or stalled
+[WARN] [1797095462.708487573] [fault_trial.move_to_server]: Drive blocked: simulation clock unavailable or stalled
+delay: Nav2 cancellation requested, MoveTo aborted, old goal blocked until terminal result
+wall_s_fault_to_first_zero=0.3597
+[WARN] [1797095463.937282104] [fault_trial.move_to_server]: Drive blocked: waiting for Isaac drive_mode
+[WARN] [1797095463.952602045] [fault_trial.move_to_server]: Drive blocked: imu missing or stale
+[WARN] [1797095465.283425569] [fault_trial.move_to_server]: Drive blocked: imu missing or stale
+[WARN] [1797095465.343524545] [fault_trial.move_to_server]: Drive blocked: imu missing or stale
+[WARN] [1797095466.943514966] [fault_trial.move_to_server]: Drive blocked: simulation clock unavailable or stalled
+[WARN] [1797095466.944762308] [fault_trial.move_to_server]: Drive blocked: simulation clock unavailable or stalled
+reject: Nav2 cancellation requested, MoveTo aborted, old goal blocked until terminal result
+wall_s_fault_to_first_zero=0.3839

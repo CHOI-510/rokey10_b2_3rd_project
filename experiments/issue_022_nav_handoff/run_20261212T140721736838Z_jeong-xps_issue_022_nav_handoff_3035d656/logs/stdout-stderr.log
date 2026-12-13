@@ -1,0 +1,19 @@
+== 단위 테스트 ==
+........................................................................ [ 68%]
+.................................                                        [100%]
+105 passed in 17.99s
+
+==================================== ERRORS ====================================
+_______________ ERROR collecting test/test_terminal_alignment.py _______________
+ImportError while importing test module '/home/eunjeong/3rd_project_ws/src/repair_project/repair_navigation/test/test_terminal_alignment.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+repair_navigation/test/test_terminal_alignment.py:5: in <module>
+    from geometry_msgs.msg import Pose, Twist
+E   ModuleNotFoundError: No module named 'geometry_msgs'
+=========================== short test summary info ============================
+ERROR repair_navigation/test/test_terminal_alignment.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.09s

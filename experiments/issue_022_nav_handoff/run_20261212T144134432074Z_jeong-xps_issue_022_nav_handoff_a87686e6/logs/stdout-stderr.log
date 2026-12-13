@@ -1,0 +1,20 @@
+/home/eunjeong/3rd_project_ws/install/repair_control
+== 단위 테스트 ==
+........................................................................ [ 67%]
+..................................                                       [100%]
+106 passed in 17.72s
+== smoke (fake_all, gui:=false) ==
+[WARN] [1797086522.503473981] [rcl]: ROS_LOCALHOST_ONLY is deprecated but still honored if it is enabled. Use ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS instead.
+[WARN] [1797086522.503558186] [rcl]: 'localhost_only' is enabled, 'automatic_discovery_range' and 'static_peers' will be ignored.
+Traceback (most recent call last):
+  File "/home/eunjeong/3rd_project_ws/install/repair_control/lib/repair_control/cli", line 33, in <module>
+    sys.exit(load_entry_point('repair-control', 'console_scripts', 'cli')())
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/eunjeong/3rd_project_ws/build/repair_control/repair_control/cli.py", line 158, in main
+    rclpy.init()
+  File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/__init__.py", line 88, in init
+    context.init(args, domain_id=domain_id)
+  File "/opt/ros/jazzy/lib/python3.12/site-packages/rclpy/context.py", line 106, in init
+    _rclpy.rclpy_logging_configure(self.__context)
+RuntimeError: Failed opening file /home/eunjeong/.ros/log/python3_731_1797086522503.log for writing: Read-only file system
+[ros2run]: Process exited with failure 1
