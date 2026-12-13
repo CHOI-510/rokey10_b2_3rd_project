@@ -311,12 +311,17 @@ class L2Execution:
                         raise PathInvalid('Approved segment end exceeded')
                     time.sleep(0.02)
                 result = result_future.result()
-                pose = check(start, end)
-                if (result.status != GoalStatus.STATUS_SUCCEEDED or result.result.error_code != FollowPath.Result.NONE
-                        or math.dist(pose[:2], end[1:3]) > 0.10):
-                    raise PathInvalid('FollowPath did not reach the approved endpoint')
-                while clock < end[0]:
-                    check(start, end)
+                if result.status != GoalStatus.STATUS_SUCCEEDED or result.result.error_code != FollowPath.Result.NONE:
+                    raise PathInvalid('FollowPath failed')
+                # The Action result and the final TF sample arrive independently.
+                settle_deadline = time.monotonic() + 0.35
+                while True:
+                    pose = check(start, end)
+                    if (clock >= end[0] and math.dist(pose[:2], end[1:3]) <= 0.10
+                            and abs(math.remainder(pose[2] - end[3], math.tau)) <= 0.12):
+                        break
+                    if time.monotonic() >= settle_deadline and clock >= end[0]:
+                        raise PathInvalid('FollowPath endpoint was not observed')
                     time.sleep(0.02)
                 submission = result_future = None
             pose = check(points[-2] if len(points) > 1 else points[-1], points[-1])
