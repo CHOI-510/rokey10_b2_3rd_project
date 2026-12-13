@@ -71,7 +71,7 @@ class TerminalAlignment:
             raise RuntimeError("Terminal pose TF is stale")
         latest = vector(latest_tf.transform)
         if not self.refine:
-            return latest
+            return latest, stamp
         from .scan_refinement import rotation
 
         tf_time = Time.from_msg(latest_tf.header.stamp).nanoseconds
@@ -88,8 +88,9 @@ class TerminalAlignment:
             fit = refiner.fit(scan[1], seed, mount)
             self.scan_solution = scan[0], seed, fit
         _, seed, fit = self.scan_solution
-        return np.r_[fit[:2] + rotation(fit[2]-seed[2]) @ (latest[:2]-seed[:2]),
-                    fit[2]+latest[2]-seed[2]]
+        refined = np.r_[fit[:2] + rotation(fit[2]-seed[2]) @ (latest[:2]-seed[:2]),
+                        fit[2]+latest[2]-seed[2]]
+        return refined, stamp
 
     def settle(self, goal, target):
         deadline = time.monotonic() + (45.0 if self.terminal_timeout_sim else 16.0)
@@ -102,6 +103,8 @@ class TerminalAlignment:
         last_clock = self.node.get_clock().now().nanoseconds
         clock_seen = time.monotonic()
         last_sample = "no valid pose"
+        best_hold_ns = 0
+        missing_pose = outside_hold = linear_blocks = angular_blocks = 0
         while rclpy.ok() and time.monotonic() < deadline:
             if goal.is_cancel_requested:
                 raise RuntimeError("Terminal correction canceled")
@@ -123,11 +126,12 @@ class TerminalAlignment:
             turn_rate = abs(motion.angular.z)
             stopped = speed <= .005 and turn_rate <= .01
             try:
-                px, py, angle = self.estimated_pose()
+                (px, py, angle), tf_stamp = self.estimated_pose()
             except (RuntimeError, TransformException) as error:
                 self.publisher.publish(Twist())
-                if not holding or not stopped:
-                    stable_since = None
+                # A missing pose breaks continuous verification even if odom reports zero.
+                stable_since = None
+                missing_pose += 1
                 invalid_since = time.monotonic() if invalid_since is None else invalid_since
                 if time.monotonic()-invalid_since > .35:
                     raise RuntimeError(f"Terminal pose unavailable for 0.35 seconds: {error}") from error
@@ -139,7 +143,9 @@ class TerminalAlignment:
             heading = math.atan2(math.sin(heading), math.cos(heading))
             distance = math.hypot(x, y)
             last_sample = (f"position error={distance:.3f} m, yaw error={heading:.3f} rad, "
-                           f"speed={speed:.3f} m/s, yaw speed={turn_rate:.3f} rad/s")
+                           f"speed={speed:.4f} m/s, yaw speed={turn_rate:.4f} rad/s, "
+                           f"TF age={(clock - tf_stamp) / 1e6:.1f} ms, "
+                           f"odom stamp age={(clock - stamp) / 1e6:.1f} ms")
             if distance > .18 or abs(heading) > .35:
                 raise RuntimeError("Pose is outside the terminal correction envelope")
             command = Twist()
@@ -161,12 +167,22 @@ class TerminalAlignment:
                 command.linear.x, command.linear.y = gain*(c*x+s*y), gain*(-s*x+c*y)
             if not holding and abs(heading) > .017:
                 command.angular.z = math.copysign(min(.14, max(.05, 1.1*abs(heading))), heading)
-            if holding and departed_since is None and stopped:
-                stable_since = clock if stable_since is None else stable_since
-                if clock-stable_since >= 1_000_000_000:
-                    return
-            else:
+            if not holding or departed_since is not None:
+                outside_hold += 1
                 stable_since = None
+            elif not stopped:
+                linear_blocks += speed > .005
+                angular_blocks += turn_rate > .01
+                stable_since = None
+            else:
+                stable_since = clock if stable_since is None else stable_since
+                best_hold_ns = max(best_hold_ns, clock - stable_since)
+                if clock - stable_since >= 1_000_000_000:
+                    return
             self.publisher.publish(command)
             time.sleep(.05)
-        raise RuntimeError(f"Terminal pose timed out: {last_sample}")
+        raise RuntimeError(
+            f"Terminal pose timed out: {last_sample}; best continuous hold={best_hold_ns / 1e9:.3f} sim s, "
+            f"outside hold={outside_hold}, missing pose={missing_pose}, "
+            f"linear stop blocks={linear_blocks}, angular stop blocks={angular_blocks}"
+        )
