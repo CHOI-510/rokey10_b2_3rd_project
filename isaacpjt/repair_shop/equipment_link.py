@@ -93,6 +93,7 @@ class LiftMotion:
         self.joint_path = cfg['joint']
         self.carriage = cfg['carriage']
         self.heights = dict(cfg.get('heights') or {'lowered': 0.0, 'raised': 0.45})
+        self.travel_speed = float(cfg.get('travel_speed', self.TRAVEL_SPEED))
         self.joint = None
         self.stopping = False
 
@@ -152,7 +153,7 @@ class LiftMotion:
             position = self._position()
             if self.target != self.goal:
                 remaining = self.goal - self.target
-                travel = self.TRAVEL_SPEED * elapsed
+                travel = self.travel_speed * elapsed
                 self.target = self.goal if abs(remaining) <= travel else self.target + math.copysign(travel, remaining)
                 self.joint.set_target(self.target)
         except RuntimeError as exc:
