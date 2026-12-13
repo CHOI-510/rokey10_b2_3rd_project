@@ -114,6 +114,7 @@ class TerminalAlignment:
         last_clock = self.node.get_clock().now().nanoseconds
         clock_seen = time.monotonic()
         last_sample = "no valid pose"
+        best_hold_ns = missing_pose = outside_hold = linear_blocks = angular_blocks = 0
         while rclpy.ok() and time.monotonic() < deadline:
             if check is not None:
                 check()
@@ -140,6 +141,7 @@ class TerminalAlignment:
                 px, py, angle = self.estimated_pose()
             except (RuntimeError, TransformException) as error:
                 self.publisher.publish(Twist())
+                missing_pose += 1
                 stable_since = previous_stable_stamp = None
                 stable_poses.clear()
                 invalid_since = time.monotonic() if invalid_since is None else invalid_since
@@ -183,12 +185,20 @@ class TerminalAlignment:
                 if not stable_poses or stamp != previous_stable_stamp:
                     stable_poses.append((map_pose, odom_pose))
                 previous_stable_stamp = stamp
+                best_hold_ns = max(best_hold_ns, min(clock, stamp) - stable_since)
                 if min(clock, stamp) - stable_since >= STOP_HOLD_NS:
                     self.node.get_logger().info(f"Terminal pose held for at least 1.0 s: {last_sample}")
                     return
             else:
+                outside_hold += not in_tolerance
+                linear_blocks += speed > STOP_SPEED_LIMIT_MPS
+                angular_blocks += turn_rate > STOP_TURN_LIMIT_RADPS
                 stable_since = previous_stable_stamp = None
                 stable_poses.clear()
             self.publisher.publish(command)
             time.sleep(.05)
-        raise RuntimeError(f"Terminal pose timed out: {last_sample}")
+        raise RuntimeError(
+            f"Terminal pose timed out: {last_sample}; best continuous hold={best_hold_ns / 1e9:.3f} sim s, "
+            f"outside hold={outside_hold}, missing pose={missing_pose}, "
+            f"linear stop blocks={linear_blocks}, angular stop blocks={angular_blocks}"
+        )

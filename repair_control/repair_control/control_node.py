@@ -89,7 +89,7 @@ class ControlNode(Node):
         self.reservations = Reservations(self.locs.get('zones'))
         for r in self.robots.values():
             self.reservations.try_acquire(r.home, r.id)
-        self.mover = make_backend(self.declare_parameter('move_backend', 'reservations').value, self)
+        self.mover = make_backend(self.declare_parameter('move_backend', 'fsm').value, self)
         self.equipment = EquipmentManager(
             self, load_equipment(), lambda eid: EquipmentClient(self, eid, self.cb),
             bays={wp: c['lift'] for wp, c in self.locs['workplaces'].items() if c.get('lift')})
