@@ -19,8 +19,12 @@ grasp_mode (sim_config.yaml)
 import time
 
 import numpy as np
-import rclpy
-from std_msgs.msg import String
+
+try:                         # ROS 없이 arm_motion 만 쓰는 standalone(grasp_standalone.py)에서는 없어도 된다
+    import rclpy
+    from std_msgs.msg import String
+except ImportError:
+    rclpy = String = None
 
 ARM_CMD = 'arm_cmd'          # repair_common/names.py 와 같은 값 (Isaac 은 import 못 해서 복사)
 ARM_RESULT = 'arm_result'
@@ -29,6 +33,8 @@ ARM_RESULT = 'arm_result'
 # ── ROS ──────────────────────────────────────────────────────────
 class ArmLink:
     def __init__(self, ns: str):
+        if rclpy is None:
+            raise ImportError('rclpy 가 없습니다 (isaacsim.ros2.bridge 확장을 먼저 켜세요)')
         if not rclpy.ok():
             rclpy.init()
         self.ns = ns
