@@ -19,7 +19,7 @@ from launch.actions import (
 from launch.event_handlers import OnShutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node, PushRosNamespace
+from launch_ros.actions import Node, PushRosNamespace, SetRemap
 from launch_ros.parameter_descriptions import ParameterValue
 
 from repair_common.config_loader import load_locations, load_robots, location_xyyaw
@@ -104,6 +104,8 @@ def _setup(context):
         actions.append(RegisterEventHandler(OnShutdown(
             on_shutdown=[OpaqueFunction(function=remove_params)])))
         actions.append(GroupAction([
+            # Docking commands use the same collision monitor and DriveGate as Nav2.
+            SetRemap(src='docking_server:cmd_vel', dst='cmd_vel_nav'),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(str(nav2 / 'launch/bringup_launch.py')),
                 launch_arguments={
