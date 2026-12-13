@@ -104,7 +104,7 @@ def _setup(context):
         actions.append(RegisterEventHandler(OnShutdown(
             on_shutdown=[OpaqueFunction(function=remove_params)])))
         actions.append(GroupAction([
-            # Docking commands use the same collision monitor and DriveGate as Nav2.
+            # Docking velocity uses the existing Nav2 smoothing and collision monitor path.
             SetRemap(src='docking_server:cmd_vel', dst='cmd_vel_nav'),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(str(nav2 / 'launch/bringup_launch.py')),
