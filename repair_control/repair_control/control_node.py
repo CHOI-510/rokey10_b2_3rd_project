@@ -151,6 +151,19 @@ class ControlNode(Node):
                 return f'요청할 수 없는 품목: {i}'
         if workplace not in self.locs['workplaces']:
             return f'없는 작업장: {workplace}'
+        if hasattr(getattr(self, 'mover', None), 'can_go'):
+            work = self.locs['workplaces'][workplace]
+            destinations = {work['tray'], *work.get('park', ())}
+            for item in items:
+                spec = known[item]
+                destinations.add(spec['pick_from'])
+                if spec.get('return_to'):
+                    destinations.add(spec['return_to'])
+                if spec.get('return_item'):
+                    destinations.add(known[spec['return_item']]['return_to'])
+            blocked = sorted(loc for loc in destinations if not self.mover.can_go(loc))
+            if blocked:
+                return f'L1 graph 미승인 작업 장소: {", ".join(blocked)}'
         busy = self.tasks.active_in(workplace)
         if busy:      # 같은 구역 두 건이면 대기 칸 · 트레이를 서로 기다리며 멈춘다 (PR #17 리뷰)
             return f'{workplace} 에 진행 중 작업 {busy} · 정비구역당 1건 (끝난 뒤 요청)'
@@ -194,6 +207,9 @@ class ControlNode(Node):
     @safe
     def on_summon(self, req, res):
         r = self.robots.get(req.robot_id)
+        if hasattr(getattr(self, 'mover', None), 'can_go') and not self.mover.can_go(req.location):
+            res.accepted, res.message = False, 'L1 graph에서 승인되지 않은 목적지'
+            return res
         if r is None or req.location not in self.locs['locations']:
             res.accepted, res.message = False, '로봇 또는 장소 이름 확인'
             return res

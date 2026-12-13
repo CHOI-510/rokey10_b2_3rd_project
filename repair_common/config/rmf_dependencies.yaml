@@ -1,0 +1,24 @@
+cpu_image_id: sha256:9b04c567fa221b3a5dfd47ab6f1549deda221c00cf5be224f008c1ad28ed1d51
+deb_packages:
+  ros-jazzy-rmf-api-msgs: 0.3.1-1noble.20260225.225114
+  ros-jazzy-rmf-battery: 0.3.1-1noble.20260604.024943
+  ros-jazzy-rmf-building-map-msgs: 1.4.1-1noble.20261105.060657
+  ros-jazzy-rmf-dispenser-msgs: 3.3.1-1noble.20261105.060700
+  ros-jazzy-rmf-door-msgs: 3.3.1-1noble.20261105.053501
+  ros-jazzy-rmf-fleet-adapter: 2.7.2-1noble.20261105.104417
+  ros-jazzy-rmf-fleet-adapter-python: 2.7.2-1noble.20261105.113456
+  ros-jazzy-rmf-fleet-msgs: 3.3.1-1noble.20261105.053508
+  ros-jazzy-rmf-ingestor-msgs: 3.3.1-1noble.20261105.060902
+  ros-jazzy-rmf-lift-msgs: 3.3.1-1noble.20261105.053520
+  ros-jazzy-rmf-site-map-msgs: 3.3.1-1noble.20261105.053526
+  ros-jazzy-rmf-task: 2.5.1-1noble.20260604.104302
+  ros-jazzy-rmf-task-msgs: 3.3.1-1noble.20261105.060907
+  ros-jazzy-rmf-task-ros2: 2.7.2-1noble.20261105.103413
+  ros-jazzy-rmf-task-sequence: 2.5.1-1noble.20260604.105336
+  ros-jazzy-rmf-traffic: 3.3.3-1noble.20260603.151845
+  ros-jazzy-rmf-traffic-msgs: 3.3.1-1noble.20261105.060722
+  ros-jazzy-rmf-traffic-ros2: 2.7.2-1noble.20261105.090209
+  ros-jazzy-rmf-utils: 1.6.2-1noble.20260225.141159
+  ros-jazzy-rmf-websocket: 2.7.2-1noble.20261105.102820
+  ros-jazzy-rmw-fastrtps-cpp: 8.4.4-1noble.20260615.124621
+  ros-jazzy-rmw-fastrtps-shared-cpp: 8.4.4-1noble.20260615.124045

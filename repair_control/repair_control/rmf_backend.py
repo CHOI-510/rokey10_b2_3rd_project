@@ -128,12 +128,18 @@ class RmfBackend:
         self._unconfirmed = {}             # robot_id → task_id (정지가 확인 안 된 이전 이동)
         self.fleet, self.waypoints, self.timeout = 'repair', {}, 300.0
         source = 'amcl'
+        self.allowed_waypoints = None
         try:
             declare = getattr(node, 'declare_parameter', None)
             if declare:
                 self.fleet = declare('rmf_fleet', self.fleet).value
                 pairs = str(declare('rmf_waypoints', '').value)          # 'charge_B:test_goal,...'
                 self.waypoints = dict(p.strip().split(':') for p in pairs.split(',') if p.strip())
+                allowed = str(declare('rmf_allowed_waypoints', '').value)
+                if allowed:
+                    self.allowed_waypoints = set(allowed.split(','))
+                    if pairs or not self.allowed_waypoints <= node.locs['locations'].keys():
+                        raise ValueError('L1 allowlist requires canonical Common waypoints')
                 self.timeout = float(declare('rmf_timeout_sec', self.timeout).value)
                 source = declare('rmf_pose_source', source).value
             if source not in ('amcl', 'tf'):
@@ -147,13 +153,20 @@ class RmfBackend:
         if self.io is None:
             self.node.events.error(f'RMF 사용 불가 → {loc} 이동 거절', robot_id=robot.id)
             return False
+        if not self.can_go(loc):
+            return self._refuse(robot, f'{loc}: L1 graph에서 승인되지 않은 목적지')
         return reservation_go(self.node, robot, loc, check, drive=lambda dest: self._drive(robot, dest, check))
+
+    def can_go(self, loc):
+        return self.allowed_waypoints is None or loc in self.allowed_waypoints
 
     def _refuse(self, robot, why) -> bool:
         self.node.events.error(f'RMF 이동 거절: {why}', robot_id=robot.id, task_id=robot.task_id)
         return False
 
     def _drive(self, robot, loc, check) -> bool:
+        if not self.can_go(loc):
+            return self._refuse(robot, f'{loc}: L1 graph에서 승인되지 않은 목적지')
         io, res, rid = self.io, self.node.reservations, robot.id
         check()
         if self.node.estop:

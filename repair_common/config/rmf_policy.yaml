@@ -1,0 +1,14 @@
+# Official L1 adapter only commissions robot1. L2 consumes this topology
+# separately and requires the appropriate multi-participant adapter.
+adapter:
+  repository: https://github.com/CHOI-510/repair_rmf.git
+  revision: 3a42bcb1bfff41bf010a858bbf95ed783ca17262
+  ros_distro: jazzy
+fleet_name: repair
+robot_id: robot1
+traffic: single
+rmw: rmw_fastrtps_cpp
+dds_discovery: LOCALHOST
+server_uri: ws://127.0.0.1:7878/_internal
+footprint_padding_m: 0.02
+vicinity_margin_m: 0.20

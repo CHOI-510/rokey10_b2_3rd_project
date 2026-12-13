@@ -26,6 +26,7 @@ def generate_launch_description():
         DeclareLaunchArgument('web', default_value='false'),
         DeclareLaunchArgument('web_port', default_value='8080'),
         DeclareLaunchArgument('move_backend', default_value='fsm', description='fsm(=reservations) · rmf'),
+        DeclareLaunchArgument('rmf_allowed_waypoints', default_value=''),
         DeclareLaunchArgument('rmf_waypoints', default_value='', description='장소:RMF waypoint,... (이름이 다를 때)'),
         DeclareLaunchArgument('db_path', default_value=os.path.expanduser('~/.ros/repair.db')),
         DeclareLaunchArgument('robots', default_value='', description='가동 로봇 (쉼표) · 비우면 robots.yaml 전부'),
@@ -34,6 +35,8 @@ def generate_launch_description():
              parameters=[{'move_backend': LaunchConfiguration('move_backend'),
                           'db_path': LaunchConfiguration('db_path'),
                           'rmf_pose_source': LaunchConfiguration('rmf_pose_source'),
+                          'rmf_allowed_waypoints': ParameterValue(
+                              LaunchConfiguration('rmf_allowed_waypoints'), value_type=str),
                           'rmf_waypoints': ParameterValue(LaunchConfiguration('rmf_waypoints'), value_type=str),
                           'robots': LaunchConfiguration('robots')}]),
         Node(package='repair_gui', executable='worker_gui', output='screen',
