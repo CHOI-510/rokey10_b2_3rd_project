@@ -38,14 +38,23 @@ class MoveToServer(Node):
         self._motion_slot = threading.Lock()
         self._alignment = TerminalAlignment(self)
         group = ReentrantCallbackGroup()
-        self.nav = ActionClient(self, NavigateToPose, names.NAV2_ACTION, callback_group=group)
         self._gate = None
         sensor = self.declare_parameter('sensor_odom', False).value
         if self.declare_parameter('drive_gate', False).value or sensor:
             from .drive_gate import DriveGate
             self._gate = DriveGate(self, self._alignment.buffer, sensor)
+        encounter = self.declare_parameter('encounter_yield', False).value
+        self._l2 = None
+        if self.declare_parameter('l2_fake_execution', False).value:
+            if encounter or self._alignment.refine:
+                raise ValueError('L2 Fake execution excludes encounter replanning and scan refinement')
+            from .l2_execution import L2Execution
+
+            self._l2 = L2Execution(self, group, self._alignment, self._gate)
+            return
+        self.nav = ActionClient(self, NavigateToPose, names.NAV2_ACTION, callback_group=group)
         self._encounter = None
-        if self.declare_parameter('encounter_yield', False).value:
+        if encounter:
             if sensor:
                 raise ValueError('Sensor drive does not support encounter_yield')
             from .encounter_move import EncounterMove
