@@ -61,6 +61,7 @@ class Fixture(Node):
         self.sequence = 0
         self.yaw = 0.0
         self.uuid = 'test-schedule'
+        self.published_uuid = None
         self.started = []
         self.stopped = []
         self.clock_pub = self.create_publisher(Clock, '/clock', 10)
@@ -90,7 +91,9 @@ class Fixture(Node):
         clock = Clock()
         stamp(clock.clock, self.clock)
         self.clock_pub.publish(clock)
-        self.schedule.publish(ScheduleIdentity(node_uuid=self.uuid))
+        if self.published_uuid != self.uuid:
+            self.schedule.publish(ScheduleIdentity(node_uuid=self.uuid))
+            self.published_uuid = self.uuid
         self.status.publish(SystemStatus(estop=self.estop))
         if self.grant:
             self.approval.publish(String(data=json.dumps(self.grant)))
