@@ -15,7 +15,7 @@ from launch.actions import (
 )
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node, PushRosNamespace
+from launch_ros.actions import Node, PushRosNamespace, SetRemap
 from launch_ros.parameter_descriptions import ParameterValue
 
 from repair_common.config_loader import load_locations, load_robots, location_xyyaw
@@ -52,6 +52,8 @@ def _setup(context):
         navigation = Path(get_package_share_directory('repair_navigation'))
         # Nav2 owns its namespace and remaps /tf and /tf_static to relative names.
         actions.append(GroupAction([
+            # Docking velocity uses the existing Nav2 smoothing and collision monitor path.
+            SetRemap(src='docking_server:cmd_vel', dst='cmd_vel_nav'),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(str(nav2 / 'launch/bringup_launch.py')),
                 launch_arguments={
