@@ -42,6 +42,21 @@
 - GPU 첫 기동 `run_20261214T123424632847Z_jeong_pr43_f_gpu_smoke_15bc79ed` 프로세스 종료 코드 124 (95 s 시간 제한), 별도 수신 `run_20261214T123520155009Z_jeong_pr43_f_wrist_probe_3f03057b` PASS (robot1 640×403, 유효 깊이 257,920 픽셀, 중앙값 0.300 m, 1세트). 이후 종료를 포함한 통합 스모크 `run_20261214T123646873502Z_jeong_pr43_f_two_robot_e2778996` PASS, 21.337 s wall. 640×403 및 동일 stamp RGB/Depth/CameraInfo/TF 각 1세트. robot1 유효 깊이 241,065 픽셀, 중앙값 3.721 m. robot2 유효 깊이 204,305 픽셀, 중앙값 5.630 m. 배경 포함 전체 영상의 유한 양수 픽셀 통계다. 관측 정확도와 물리 파지 측정은 N/A.
 - GPU 재현. C의 손목 USD 생성 뒤 Jazzy와 빌드한 repair_interfaces를 source한다. `PYTHONPATH="$PWD/repair_vision:$PWD/repair_common:${PYTHONPATH:-}" python3 experiments/pr43_f_validation/run_headless.py --isaac-dir "$HOME/isaacsim-5.1.0" --scene isaacpjt/repair_shop/assets/pr43_trial_wrist.usd --robots robot1,robot2 --domain "$PR43_TEST_DOMAIN"`.
 - 맵 정합 PARTIAL `run_20261214T123719087283Z_jeong_pr43_f_map_comparison_2ff76bc0`, `python3 experiments/pr43_f_validation/compare_map.py`. 0.05 m 맵 정차 셀 5/5 free, 가구 지지면 셀 5/5 occupied, 공구세트 수평 이격 0.824–0.829 m, PartsRack 시험 화물은 기존 stock에서 9.252–10.107 m. 선반 정차·도달 불일치로 A 승인 차단. 통과 궤적, footprint, 물리 안정성은 미측정이다.
-- 스택 CPU 회귀 107 PASS `run_20261214T123700968876Z_jeong_pr43_f_stack_regression_f2a71adc` 17.150 s wall, `./test.sh`. 격리 Fake ROS smoke 진행 중이다.
+- 스택 CPU 회귀 107 PASS `run_20261214T123700968876Z_jeong_pr43_f_stack_regression_f2a71adc` 17.150 s wall, `./test.sh`. 격리 Fake ROS smoke 재실행 PASS `run_20261214T124013598943Z_jeong_pr43_f_fake_smoke_f8063816`, 149.456 s wall, exit 0. Fake 운반 → 정비 완료 → 폐부품 배출 → 공구 회수 및 반납 → 두 로봇 복귀 → 관제 SUCCESS. 첫 실행 `run_20261214T123734131064Z_jeong_pr43_f_fake_smoke_01db077d`은 11개 패키지 빌드와 CPU 회귀 통과 후, 회수 중 150 s 제한으로 exit 124. 두 Run의 로컬 크기는 각각 700 KiB·59 MiB이며 `fake/repair_smoke_launch.log`에 ROS 로그가 있다.
 - 로그와 생성 USD는 호스트 로컬이다. 원본 Run 위치 `/home/eunjeong/rmf_sprint_A/pr43-runs/<실험명>/<Run ID>`, `logs/stdout-stderr.log` 및 Headless `isaac*.log` 열람. 공유 경량 메타데이터는 `experiments/pr43_f_validation/evidence`에 있다.
 - 재개 `cd /home/eunjeong/rmf_sprint_A/pr43-integration && git fetch origin && git switch integration/43-f-validation`. 단계별 수정은 담당 브랜치에서 진행한다. 필요시 F는 재검토 후 Base 변경.
+
+### Fake 스모크 재현
+
+Jazzy를 source하고 별도 실행 디렉터리에 빌드한다. 테스트에만 사용할 DDS 도메인을 `PR43_TEST_DOMAIN`에 지정한다.
+
+```bash
+trial_dir="$(mktemp -d)"
+export ROS_HOME="$trial_dir/ros" REPAIR_SMOKE_DIR="$trial_dir/fake"
+export ROS_DOMAIN_ID="$PR43_TEST_DOMAIN" ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+colcon --log-base "$trial_dir/colcon-log" build --base-paths "$PWD" \
+  --build-base "$trial_dir/build" --install-base "$trial_dir/install" \
+  --executor sequential --packages-up-to repair_bringup
+source "$trial_dir/install/setup.bash"
+./test.sh --smoke
+```
