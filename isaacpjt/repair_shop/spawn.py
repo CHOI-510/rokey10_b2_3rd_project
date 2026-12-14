@@ -104,6 +104,9 @@ def spawn_world(cfg):
         if missing:
             raise RuntimeError(f'[spawn] 요청한 로봇의 Prim 또는 그래프를 열 수 없습니다: {missing}')
     cfg['robots'] = active
+    if cfg.get('environment') == 'unified':
+        from unified_env import setup_unified_scene
+        setup_unified_scene(get_current_stage(), cfg)
     world = World(
         physics_dt=1.0 / 240.0, rendering_dt=1.0 / 60.0, stage_units_in_meters=1.0,
     )

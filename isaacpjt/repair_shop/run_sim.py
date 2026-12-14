@@ -21,6 +21,8 @@ from spawn import load_config, select_robots
 
 parser = argparse.ArgumentParser(description='Run the Isaac repair shop scene')
 parser.add_argument('--headless', action='store_true', help='Run without opening the Isaac GUI')
+parser.add_argument('--environment', choices=('legacy', 'unified'), default='legacy',
+                    help='Opt into the trial payload and tray layout')
 parser.add_argument('--robots', help='Comma-separated robot names from sim_config.yaml')
 parser.add_argument('--navigation-robots',
                     help='Comma-separated subset of spawned robots with navigation enabled')
@@ -41,6 +43,7 @@ if args.physics_lidar_noise_sigma and not args.physics_lidar:
 if args.physics_lidar:
     kit_args.append('--/app/useFabricSceneDelegate=false')
 cfg = load_config()
+cfg["environment"] = args.environment
 try:
     select_robots(cfg, args.robots)
 except ValueError as exc:
