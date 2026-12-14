@@ -27,6 +27,7 @@ class FakeRobot:
         self.task_id = ''
         self.location = self.home
         self.fail = set(fail)
+        self.arm_safe = True
         self.move_time = move_time
         self.log = []
         self._cancel = threading.Event()

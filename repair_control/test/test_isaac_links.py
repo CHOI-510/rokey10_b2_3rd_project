@@ -191,3 +191,39 @@ def test_non_spawning_scene_uses_only_valid_preplaced_robots(monkeypatch, capsys
     messages = capsys.readouterr().out
     assert 'robot3' in messages and 'warning' in messages
     assert 'robot4' in messages and "prim='/World/r4'" in messages
+
+
+def test_home_failure_never_replies_success(fake_ros):
+    import arm_link as A
+
+    ok, failed = ('a-1', True, ''), ('a-1', False, 'grasp_lost')
+    stopped = ('a-1', False, 'stopped')
+    assert A.home_result(ok, 'done') == ok
+    assert A.home_result(stopped, 'done') == stopped
+    for r in ('fail', 'running'):                    # running = 시간 초과
+        assert A.home_result(ok, r) == ('a-1', False, 'home_failed')
+        assert A.home_result(failed, r) == ('a-1', False, 'home_failed')
+        assert A.home_result(stopped, r) == ('a-1', False, 'stop_home_failed')
+        assert A.home_result(None, r) is None        # 시작 · 관측 뒤 접기는 응답 없음
+
+
+def test_wrist_camera_cannot_take_over_while_reply_pending(fake_ros):
+    import arm_link as A
+
+    calls = []
+
+    class Wrist:                                     # WristCamBridge 가 구독자가 있을 때 하는 일
+        _observing, _obs_via_done, _no_sub_since = True, True, 1.0
+
+        def step(self, arm, t):
+            calls.append(t)
+            arm.homing = False
+
+    arm = types.SimpleNamespace(pending=('a-1', True, ''), homing=True)
+    wrist = Wrist()
+    A.step_wrist(arm, wrist, 1.0)
+    assert arm.homing and not calls
+    assert not wrist._observing and wrist._no_sub_since is None
+    arm.pending = None
+    A.step_wrist(arm, wrist, 2.0)
+    assert calls == [2.0]

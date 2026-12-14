@@ -104,6 +104,28 @@ class ArmLink:
         self.node.destroy_node()
 
 
+# ── 동작 뒤 접기 · 응답 (run_sim.RobotArm) ─────────────────────────
+def home_result(pending, r):
+    """접기 결과 r ('done' · 'fail' · 'running'=시간 초과)을 반영한 응답. 못 접었으면 성공으로 알리지 않는다."""
+    if pending is None or r == 'done':
+        return pending
+    cid, _, reason = pending
+    return cid, False, 'stop_home_failed' if reason == 'stopped' else 'home_failed'
+
+
+def step_wrist(arm, wcam, sim_time):
+    """손목 카메라 한 틱. 응답 대기(접기) 중에는 건너뛴다.
+
+    wcam.step 은 구독자가 있으면 arm.homing 을 끄고 팔을 관측 자세로 보내며(→ 응답 유실),
+    직전 관측이 남아 있으면 접기 명령과 겹쳐 명령한다(→ 접기 timeout).
+    """
+    if arm.pending is not None:
+        wcam._observing = wcam._obs_via_done = False
+        wcam._no_sub_since = None
+        return
+    wcam.step(arm, sim_time)
+
+
 # ── 장면 prim 위치 읽기 · 쓰기 ─────────────────────────────────────
 # 시뮬레이션 중에는 물리 결과가 USD 에 바로 안 써질 수 있어서(Fabric) Isaac core API 를 먼저 쓴다.
 _XFORM = None

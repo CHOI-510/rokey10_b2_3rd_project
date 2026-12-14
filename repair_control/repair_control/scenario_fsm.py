@@ -10,6 +10,7 @@
 - 운반 실패 → 대기 칸에 먼저 도착한 로봇도 충전소로 돌려보낸다.
 - 비상정지로 끊긴 단계는 실패로 치지 않고, 해제되면 같은 단계부터 다시.
 - 인식 · 집기는 관제가 재시도 (최대 MAX_PICK_RETRY 회).
+- 팔 상태가 불확실하면(timeout · stop_unconfirmed · home_failed 등) 재인식 · 재시도 없이 그 로봇 FAILED (확인 필요).
 - 운반 중 집기 전에 끝나면(실패 · 취소) 그 품목 재고를 되돌린다.
 """
 import threading
@@ -210,10 +211,11 @@ class ScenarioRunner:
             if ok:
                 return
             self._check()
-            if self.node.estop:
+            if self.node.estop and robot.arm_safe:
                 continue                                 # 비상정지로 끊김 → 해제 후 같은 단계
             robot.state = RobotState.FAILED
-            raise Aborted(f'{step.describe()} 실패')
+            why = '' if robot.arm_safe else ' · 팔 상태 확인 필요'
+            raise Aborted(f'{step.describe()} 실패{why}')
 
     def _do(self, robot, s) -> bool:
         k = s.kind
@@ -269,6 +271,8 @@ class ScenarioRunner:
                 continue
             if robot.pick(item, pose):
                 return True
+            if not robot.arm_safe:                       # 팔 · 물체 상태 불확실 → 다시 움직이지 않음
+                return False
             why = '집기 실패'
         return False
 

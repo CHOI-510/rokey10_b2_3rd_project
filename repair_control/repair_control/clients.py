@@ -105,7 +105,7 @@ class RobotHandle:
             self.location = location
         return ok
 
-    def pick(self, item: str, pose, timeout: float = 120.0) -> bool:
+    def pick(self, item: str, pose, timeout: float = 270.0) -> bool:
         goal = PickPlace.Goal()
         goal.mode = PickPlace.Goal.PICK
         goal.item = item
@@ -113,7 +113,7 @@ class RobotHandle:
         self.state = RobotState.PICKING
         return self._arm(goal, timeout)
 
-    def place(self, item: str, preset: str, timeout: float = 120.0) -> bool:
+    def place(self, item: str, preset: str, timeout: float = 270.0) -> bool:
         goal = PickPlace.Goal()
         goal.mode = PickPlace.Goal.PLACE
         goal.item = item
@@ -121,7 +121,7 @@ class RobotHandle:
         self.state = RobotState.PLACING
         return self._arm(goal, timeout)
 
-    UNSAFE_ARM = ('stop_unconfirmed', 'stop_home_failed', 'timeout', 'no_result')
+    UNSAFE_ARM = ('stop_unconfirmed', 'stop_home_failed', 'home_failed', 'timeout', 'no_result')
 
     def _arm(self, goal, timeout) -> bool:
         ok = self._run(self._pp, self._pp_name, goal, timeout)

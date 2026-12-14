@@ -43,6 +43,9 @@ parser.add_argument('--no-render', action='store_true',
 parser.add_argument('--sim-telemetry-file', default='',
                     help='Optional JSON path to periodically dump live item/bumper/robot poses for automated checks')
 args, kit_args = parser.parse_known_args()
+# tee 로 받으면 stdout 이 블록 버퍼라 Isaac 종료 때 마지막 로그가 사라진다 → 줄 단위로 내보냄
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(line_buffering=True)
 if not (0.0 <= args.physics_lidar_noise_sigma < float('inf')):
     parser.error('--physics-lidar-noise-sigma must be finite and non-negative')
 if args.physics_lidar_noise_sigma and not args.physics_lidar:
@@ -114,7 +117,8 @@ try:
 
     import time  # noqa: E402
 
-    from arm_link import ArmLink, ArmTask, q_mul, q_rot, set_world_pose, world_pose  # noqa: E402
+    from arm_link import (ArmLink, ArmTask, home_result, q_mul, q_rot, set_world_pose,  # noqa: E402
+                          step_wrist, world_pose)
     try:
         from arm_motion import SmoothArmMotion as ArmMotion  # noqa: E402
     except ImportError:
@@ -191,9 +195,8 @@ class RobotArm:
                 return
             if r != 'done':
                 print(f'[run_sim] {self.rcfg["name"]} 팔 접기 {r} (timeout 또는 fail)', flush=True)
-                if self.pending and self.pending[2] == 'stopped':
-                    # 정지 요청은 '접힌 것까지' 확인돼야 stopped. 못 접었으면 주행하면 안 되므로 따로 알림
-                    self.pending = (self.pending[0], False, 'stop_home_failed')
+            # 접힌 것까지 확인돼야 ok · stopped. 못 접었으면 주행하면 안 되므로 home_failed · stop_home_failed
+            self.pending = home_result(self.pending, r)
             self.homing = False
             if self.pending:
                 self.link.reply(*self.pending)
@@ -410,7 +413,7 @@ def main(resources):
                     sys.stdout.flush()
                     raise
             for arm_obj, wcam in wrist_cams:
-                wcam.step(arm_obj, world.current_time)
+                step_wrist(arm_obj, wcam, world.current_time)
             for lidar in lidars:
                 lidar.step(world.current_time)
         sim_time = world.current_time if world.is_playing() else None
