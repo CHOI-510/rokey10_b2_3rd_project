@@ -126,7 +126,9 @@ def test_restart_with_open_request_holds_until_terminal_and_still(tmp_path, phas
     io.labels[wire], io.states[wire], io.replies = [f'l3-idem-{wire}'], 'canceled', True
     io.outcome = 'completed'
     assert node.mover.go(robot, 'tool_rack')
-    assert {'type': 'cancel_task_request', 'task_id': wire} in io.sent
+    # An unacknowledged wire is never used as a guessed cancellation booking.
+    if phase == 'submitting':
+        assert {'type': 'cancel_task_request', 'task_id': wire} not in io.sent
     assert rows(node)[0]['released_at'] and len(io.requests()) == 1
 
 
@@ -348,3 +350,64 @@ def test_a03_v7_grants_upgrade_without_resetting_consumption(tmp_path):
     assert db._all('SELECT * FROM rmf_execution_grants') == [
         {'wire_request_id': 'old', 'x': -15.5, 'y': -7.7, 'consumed_at': 123.0, 'bounds_json': None}]
     db.close()
+
+
+def test_publish_exception_keeps_grant_and_transit(tmp_path, monkeypatch):
+    node, robot, io = control(tmp_path / 'r.db')
+
+    def fail(*_):
+        raise RuntimeError('publisher raised after DDS write')
+
+    monkeypatch.setattr(io, 'send', fail)
+    assert not node.mover.go(robot, 'stock')
+    row, = rows(node)
+    assert row['phase'] == 'uncertain' and row['released_at'] is None
+    assert node.db._all('SELECT COUNT(*) n FROM rmf_execution_grants') == [{'n': 1}]
+    assert node.reservations.transit == {robot.id}
+
+
+def test_duplicate_booking_and_rejection_after_spent_grant(tmp_path):
+    db = RepairDB(str(tmp_path / 'r.db'))
+    ledger = RequestLedger(db)
+    for key, rid in [('a', 'robot1'), ('b', 'robot2'), ('c', 'robot3')]:
+        assert ledger.register(key, PAYLOAD, 'scope', rid, 'stock')
+        assert ledger.claim(key, target=(1., 2.))
+    accepted = {'success': True, 'state': {'booking': {'id': 'shared-booking'}}}
+    ledger.acknowledge('a', accepted)
+    ledger.acknowledge('b', accepted)
+    assert ledger.get('a')['booking_id'] == 'shared-booking'
+    assert ledger.get('b')['error'] == 'booking_conflict'
+    db._exec('UPDATE rmf_execution_grants SET consumed_at=1 WHERE wire_request_id=?',
+             (ledger.get('c')['wire_request_id'],))
+    ledger.acknowledge('c', {'success': False})
+    assert ledger.get('c')['error'] == 'rejection_after_execution'
+    assert ledger.get('c')['released_at'] is None
+    db.close()
+
+
+def test_cancel_transport_failure_still_tries_local_action(tmp_path, monkeypatch):
+    node, robot, io = control(tmp_path / 'r.db', outcome='underway')
+    attempts = []
+
+    def fail(*_):
+        raise RuntimeError('cancel transport failed')
+
+    monkeypatch.setattr(io, 'send', fail)
+    monkeypatch.setattr(io, 'cancel_motion', attempts.append)
+    node.mover._request_stop(robot.id, 'booking')
+    assert attempts == [robot.id]
+
+
+def test_old_action_status_cannot_clear_new_goal():
+    from types import SimpleNamespace
+
+    def state(token, status):
+        return SimpleNamespace(status=status, goal_info=SimpleNamespace(goal_id=SimpleNamespace(uuid=bytes([token])*16)))
+
+    io = rmf_backend.RmfIo.__new__(rmf_backend.RmfIo)
+    io._active, io._goal_status = {}, {}
+    io._on_status('robot1', SimpleNamespace(status_list=[state(1, 2), state(2, 2)]))
+    io._on_status('robot1', SimpleNamespace(status_list=[state(1, 5)]))
+    assert io.action_active('robot1')
+    io._on_status('robot1', SimpleNamespace(status_list=[state(2, 4), state(1, 2)]))
+    assert not io.action_active('robot1')

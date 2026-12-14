@@ -23,6 +23,7 @@ class TfPose:
                  require_odom=False):
         self.max_age, self.wall_timeout, self.wall = max_age, wall_timeout, wall
         self.require_odom = require_odom
+        self.epoch = 0
         self.clock = None
         self.clock_wall = -math.inf
         self._reset()
@@ -35,6 +36,7 @@ class TfPose:
         """True = clock 이 뒤로 감 (TF Buffer 도 비워야 함)."""
         back = self.clock is not None and t < self.clock
         if back:
+            self.epoch += 1
             self._reset()
         if t != self.clock:
             self.clock, self.clock_wall = t, self.wall()
@@ -45,10 +47,14 @@ class TfPose:
             self.localized = True
 
     def update(self, stamp, x, y, yaw):
+        if not all(map(math.isfinite, (stamp, x, y, yaw))):
+            return
         if self.stamp is None or stamp > self.stamp:       # 같은 값을 다시 읽은 것은 갱신이 아님
             self.stamp, self.pose, self.advanced = stamp, (x, y, yaw), self.wall()
 
     def on_odom(self, stamp, linear, angular):
+        if not all(map(math.isfinite, (stamp, linear, angular))):
+            return
         if self.odom_stamp is None or stamp > self.odom_stamp:
             self.odom_stamp, self.speed, self.odom_advanced = stamp, (linear, angular), self.wall()
 

@@ -39,7 +39,8 @@ class RequestLedger:
                 (key, digest, payload['type'], scope, f'repair-control-{uuid.uuid4()}', robot_id, destination,
                  now, now, task_id))
         row = self.get(key)
-        return row['payload_hash'] == digest and row['scope'] == scope
+        return (row['payload_hash'], row['scope'], row['robot_id'], row['destination'], row['task_id'] or '') == (
+            digest, scope, robot_id, destination, task_id)
 
     def claim(self, key, target=None, bounds=None) -> bool:
         """단일 전송 권한. True 를 받은 쪽만 한 번 publish 한다. 그 로봇에 닫히지 않은 다른 요청이 있으면 False."""
@@ -67,15 +68,27 @@ class RequestLedger:
         booking = ((reply.get('state') or {}).get('booking') or {}).get('id')
         if reply.get('success') is False:
             phase, booking, final, error = 'terminal', None, 'rejected', 'rmf_rejected'
-        elif reply.get('success') is True and booking:
+        elif reply.get('success') is True and isinstance(booking, str) and booking:
             phase, final, error = 'accepted', None, None
         else:
             self.uncertain(key, 'missing_booking_or_ambiguous_response')
             return
-        self.db._exec(
-            "UPDATE rmf_requests SET phase=?, booking_id=?, final_status=?, error=?, response_json=?, "
-            "updated_at=? WHERE request_id=? AND phase IN ('submitting','uncertain')",
-            (phase, booking, final, error, json.dumps(reply), time.time(), key))
+        with self.db.transaction():
+            if (phase == 'terminal' and self.db._all(
+                    'SELECT 1 FROM rmf_execution_grants g JOIN rmf_requests r USING(wire_request_id) '
+                    'WHERE r.request_id=? AND g.consumed_at IS NOT NULL', (key,))):
+                self.uncertain(key, 'rejection_after_execution')
+                return
+            if booking and self.db._all(
+                    'SELECT 1 FROM rmf_requests AS other JOIN rmf_requests AS current ON current.request_id=? '
+                    'WHERE other.scope=current.scope AND other.request_id<>current.request_id AND other.booking_id=?',
+                    (key, booking)):
+                self.uncertain(key, 'booking_conflict')
+                return
+            self.db._exec(
+                "UPDATE rmf_requests SET phase=?, booking_id=?, final_status=?, error=?, response_json=?, "
+                "updated_at=? WHERE request_id=? AND phase IN ('submitting','uncertain')",
+                (phase, booking, final, error, json.dumps(reply), time.time(), key))
 
     def release(self, key, final_status):
         """작업 종결 + 정지까지 확인(또는 전송 전 · 확정 거절). 이 뒤에만 다음 요청의 근거가 사라진다."""

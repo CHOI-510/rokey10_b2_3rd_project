@@ -175,49 +175,66 @@ class L2Execution:
             goal.path.poses.append(pose)
         return goal
 
+    def cancel_late_submission(self, future):
+        # The Action server may accept after our acceptance/cancel deadlines.
+        # This callback never frees the quarantined slot.
+        try:
+            handle = future.result()
+            if handle.accepted:
+                handle.cancel_goal_async()
+        except Exception as error:
+            self.node.get_logger().error(f'Late FollowPath cancellation failed: {error}')
+
     def terminal_and_stopped(self, submission, result_future):
         deadline = time.monotonic() + 3
         if self.gate:
             self.gate.stop()
         self.alignment.stop()
-        while rclpy.ok() and time.monotonic() < deadline:
-            if submission.done():
-                handle = submission.result()
-                if not handle.accepted:
-                    break
-                if result_future is None:
-                    result_future = handle.get_result_async()
-                handle.cancel_goal_async()
-                while not result_future.done() and time.monotonic() < deadline:
-                    time.sleep(0.025)
-                if result_future.done() and result_future.result().status in TERMINAL:
-                    break
+        while rclpy.ok() and time.monotonic() < deadline and not submission.done():
             time.sleep(0.025)
-        else:
+        if not submission.done():
+            submission.add_done_callback(self.cancel_late_submission)
             return False
-        return self.confirm_stopped()
+        handle = submission.result()
+        if not handle.accepted:
+            return self.confirm_stopped()
+        if result_future is None:
+            result_future = handle.get_result_async()
+        if not result_future.done():
+            handle.cancel_goal_async()
+        while rclpy.ok() and time.monotonic() < deadline and not result_future.done():
+            time.sleep(0.025)
+        return (result_future.done() and result_future.result().status in TERMINAL
+                and self.confirm_stopped())
 
     def confirm_stopped(self):
         start = time.monotonic()
         stable = None
+        previous_clock = None
         while rclpy.ok() and time.monotonic() - start < 2.0:
             sample = self.alignment.odom
             if sample and sample[0] > start and time.monotonic() - sample[0] < 0.35:
                 receipt, stamp, twist, _ = sample
                 now = self.node.get_clock().now().nanoseconds
                 try:
-                    pose = self.pose()
+                    pose, tf_stamp = self.alignment.estimated_pose(with_stamp=True)
                 except (RuntimeError, TransformException):
                     pose = None
-                if (pose is not None and abs(stamp - now) <= 350_000_000
+                if previous_clock is not None and now < previous_clock:
+                    return False
+                previous_clock = now
+                if (pose is not None and all(map(math.isfinite, pose)) and abs(stamp - now) <= 350_000_000
                         and math.hypot(twist.linear.x, twist.linear.y) < 0.03
                         and abs(twist.angular.z) < 0.06):
                     if stable is None or math.dist(pose, stable[2]) > 0.02:
-                        stable = receipt, stamp, pose
-                    elif receipt - stable[0] >= 0.20 and stamp - stable[1] >= 200_000_000:
+                        stable = receipt, stamp, pose, tf_stamp
+                    elif (receipt - stable[0] >= 0.20 and stamp - stable[1] >= 200_000_000
+                          and tf_stamp - stable[3] >= 200_000_000):
                         return True
                 else:
                     stable = None
+            else:
+                stable = None
             time.sleep(0.025)
         return False
 

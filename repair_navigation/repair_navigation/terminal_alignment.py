@@ -74,7 +74,7 @@ class TerminalAlignment:
             self.node.get_logger().warning(str(error))
         self.scan_solution = None
 
-    def estimated_pose(self):
+    def estimated_pose(self, *, with_stamp=False):
         def vector(transform):
             return np.array((transform.translation.x, transform.translation.y, yaw(transform.rotation)))
 
@@ -84,7 +84,7 @@ class TerminalAlignment:
             raise RuntimeError("Terminal pose TF is stale")
         latest = vector(latest_tf.transform)
         if not self.refine:
-            return latest
+            return (latest, stamp) if with_stamp else latest
         from .scan_refinement import rotation
 
         tf_time = Time.from_msg(latest_tf.header.stamp).nanoseconds
@@ -101,8 +101,9 @@ class TerminalAlignment:
             fit = refiner.fit(scan[1], seed, mount)
             self.scan_solution = scan[0], seed, fit
         _, seed, fit = self.scan_solution
-        return np.r_[fit[:2] + rotation(fit[2]-seed[2]) @ (latest[:2]-seed[:2]),
-                    fit[2]+latest[2]-seed[2]]
+        refined = np.r_[fit[:2] + rotation(fit[2]-seed[2]) @ (latest[:2]-seed[:2]),
+                        fit[2]+latest[2]-seed[2]]
+        return (refined, stamp) if with_stamp else refined
 
     def settle(self, goal, target, check=None):
         deadline = time.monotonic() + (45.0 if self.terminal_timeout_sim else 16.0)
