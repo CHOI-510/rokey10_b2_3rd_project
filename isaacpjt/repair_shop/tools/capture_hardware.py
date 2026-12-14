@@ -93,6 +93,7 @@ def add_dynamic(path, slot_path, kind, yaw_extra=0.0):
 
 
 placed = {}
+slots_by_robot = {n: (robots[n].get('base_tray_slots') or {}) for n in SHOW}
 if args.with_items:
     for name in SHOW:
         slots = robots[name].get('base_tray_slots') or {}
@@ -172,6 +173,8 @@ if args.sweep_j1:
             else:
                 box_def[k] = (np.zeros(3), np.array(BOX_SIZE) / 2.0)
         clear = {k: [9.9, None] for k in items_}
+        tilt = {k: 0.0 for k in items_}
+        slot_of = {k: (slots_by_robot[rn].get('toolbox_A' if k.endswith('toolbox_A') else 'toolbox_B' if k.endswith('toolbox_B') else 'boxes')) for k in items_}
 
         def arm_world_pts():
             return np.vstack([pts_h @ np.array(UsdGeom.Xformable(pr).ComputeLocalToWorldTransform(Usd.TimeCode.Default()), float)
@@ -191,6 +194,9 @@ if args.sweep_j1:
                 c_, h_ = box_def[k]
                 dd = np.abs(loc - c_) - h_
                 sd = np.linalg.norm(np.maximum(dd, 0.0), axis=1) + np.minimum(dd.max(axis=1), 0.0)
+                up = R_[2]                                                 # 물체 위쪽 축(월드)
+                cz = np.array(wpose(f'{rp_}/chassis_link')[1].RemoveScaleShear().ExtractRotationMatrix(), float)[2]
+                tilt[k] = max(tilt[k], float(np.rad2deg(np.arccos(np.clip(float(up @ cz), -1.0, 1.0)))))
                 m_ = float(sd.min())
                 if m_ < clear[k][0]:
                     clear[k] = [m_, round(float(np.rad2deg(a_)), 1)]
@@ -198,9 +204,17 @@ if args.sweep_j1:
                 dv = rel_pos(p) - before[k]
                 worst[k] = max(worst[k], float(np.linalg.norm(dv)))
                 comp[k] = [max(comp[k][i], abs(float(dv[i]))) for i in range(3)]
+        final_in = {}
+        for k, p in items_.items():
+            rl = rel_pos(p)
+            sp_ = np.array(wpose(slot_of[k])[1].GetInverse().Transform(Gf.Vec3d(*map(float, wpose(p)[0]))), float)
+            hx, hy = (0.17, 0.08) if 'toolbox' in k else (0.15, 0.18)
+            final_in[k] = abs(sp_[0]) <= hx and abs(sp_[1]) <= hy
         sweep[rn] = {'j1_swept_deg': 360, 'home_pose_deg': [0, -95, 130, 55, 90, 0],
                      'item_max_displacement_vs_chassis_m': {k: round(v, 4) for k, v in worst.items()},
                      'item_max_abs_dxyz_vs_chassis_m': {k: [round(x, 4) for x in v] for k, v in comp.items()},
+                     'item_max_tilt_deg': {k: round(v, 1) for k, v in tilt.items()},
+                     'item_final_in_slot': {k: bool(final_in[k]) for k in items_},
                      'min_clearance_arm_to_item_m': {k: [round(v[0], 4), v[1]] for k, v in clear.items()},
                      'chassis_max_drift_m': round(drift, 4)}
         # 다음 시험·촬영을 위해 j1 원위치
