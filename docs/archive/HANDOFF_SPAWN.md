@@ -1,6 +1,6 @@
 # 4대 스폰 및 Bringup 인수인계
 
-> 이 문서는 통합 이전의 진행·검증 기록이다. 현재 상태는 [PR #51 통합 상태](docs/PR51_BASELINE.md) · [실행 매뉴얼](docs/PR51_RUNBOOK.md)를 참고한다.
+> 이 문서는 통합 이전의 진행·검증 기록이다. 현재 상태는 [PR #51 통합 상태](../PR51_BASELINE.md) · [실행 매뉴얼](../PR51_RUNBOOK.md)를 참고한다.
 
 ## 1차 통합 기준
 
@@ -200,7 +200,7 @@ bash "$EXPERIMENT_RUN_DIR/commands.sh"
 
 ## 주행 장애 복구 검증 및 GPU 실행 인수인계
 
-실행 전 점검, 6개 조합, ROS 진단 명령, 안전한 GT 복귀와 자원 비교 양식은 [GPU_BRINGUP_CHECKLIST.md](docs/GPU_BRINGUP_CHECKLIST.md)에 있다. 1차 통합은 4대 스폰, PC A·B 각각 2대 활성화가 기본이다. 4대 UI 표시가 필요하면 PC B에 전체 네 대를 등록하고 PC A의 3·4 MoveTo/PickPlace가 미실행인지 확인한다. 기존 관제는 3·4를 OFFLINE 및 초기 홈 좌표로 표시하고 작업에서 제외한다. 실제 3·4 위치나 액션 가용 여부와 별개인 배정 정책이 필요하면 상위 관제 담당자가 상태 모델과 배정 허용 목록을 분리해야 한다. PC C의 기존 Launch는 Detect 서버이며 웹은 PC B에서 제공하고 PC C의 브라우저로 접속할 수 있다.
+실행 전 점검, 6개 조합, ROS 진단 명령, 안전한 GT 복귀와 자원 비교 양식은 [GPU_BRINGUP_CHECKLIST.md](../GPU_BRINGUP_CHECKLIST.md)에 있다. 1차 통합은 4대 스폰, PC A·B 각각 2대 활성화가 기본이다. 4대 UI 표시가 필요하면 PC B에 전체 네 대를 등록하고 PC A의 3·4 MoveTo/PickPlace가 미실행인지 확인한다. 기존 관제는 3·4를 OFFLINE 및 초기 홈 좌표로 표시하고 작업에서 제외한다. 실제 3·4 위치나 액션 가용 여부와 별개인 배정 정책이 필요하면 상위 관제 담당자가 상태 모델과 배정 허용 목록을 분리해야 한다. PC C의 기존 Launch는 Detect 서버이며 웹은 PC B에서 제공하고 PC C의 브라우저로 접속할 수 있다.
 
 후속 코드 커밋 `0f9e167`에서 Collision Monitor 출력 자체가 중단되는 경우도 처리했다. 마지막 비영 명령 이후 wall time 0.35초가 지나면 같은 최종 릴레이가 0을 내고 활성 MoveTo의 장애를 유지한다. ROS header freshness는 시뮬레이션 시계, 수신 단절과 watchdog은 monotonic/steady wall time을 사용한다. 릴레이 재시작 뒤 활성 MoveTo가 없는 센서 모드는 이전 비영 명령을 전달하지 않는 것을 CPU mock으로 확인했다. 실행 중 릴레이의 강제 종료와 구동기 내부 명령 보존 시간은 이 시험의 범위 밖이다. USD crate와 Python 소스에서 검증 가능한 구동기 명령 timeout을 찾지 못했다. Codex 3은 GPU에서 IPC/ROS 경로의 발행자와 구동기 timeout을 확인하고, 프로세스 단독 재시작 대신 Nav2와 Isaac을 함께 재초기화한다.
 

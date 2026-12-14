@@ -37,7 +37,8 @@ def test_paired_robot_selection(count, monkeypatch):
     module = load_launch('pc_a', monkeypatch)
     actions = module.generate_launch_description().entities
     context = LaunchContext()
-    context.launch_configurations.update(robots=selection, encounter_yield='false')
+    context.launch_configurations.update(robots=selection, encounter_yield='false',
+                                         cooperative_transport='false')
     setup = next(action for action in actions if isinstance(action, OpaqueFunction))
     includes = setup.execute(context)
     assert [dict(include.launch_arguments)['ns'] for include in includes] == names
@@ -192,8 +193,9 @@ def test_sensor_lifecycle_closes_resources_in_order(tmp_path, monkeypatch, fail)
          IsaacEvents=SimpleNamespace(POST_PHYSICS_STEP='post'))
     arm = Mock()
     arm.close.side_effect = lambda: events.append('arm close')
-    stub('arm_link', ArmLink=lambda _: arm, ArmTask=Mock(), q_mul=Mock(), q_rot=Mock(),
-         set_world_pose=Mock(), world_pose=Mock())
+    stub('arm_link', ArmLink=lambda _: arm, ArmTask=Mock(), HomeTimer=Mock(), home_result=Mock(), q_inv=Mock(), q_mul=Mock(), q_rot=Mock(),
+         robot_base_path=Mock(),
+         set_world_pose=Mock(), world_pose=Mock(return_value=None))
     stub('arm_motion', ArmMotion=Mock())
 
     def sensor(namespace, **_kwargs):
@@ -224,10 +226,29 @@ def test_sensor_lifecycle_closes_resources_in_order(tmp_path, monkeypatch, fail)
         assert events == ['world reset', 'reset robot1', 'reset robot2',
                           'reset robot1', 'reset robot2', 'remove callback',
                           *(['arm close'] * 4), 'close robot2', 'close robot1', 'kit close']
-        topics = [call.args[1] for call in arm.node.create_publisher.call_args_list]
+        topics = [call.args[1] for call in arm.node.create_publisher.call_args_list
+                  if call.args[1].endswith('/drive_mode')]
         assert topics == [f'/robot{n}/drive_mode' for n in range(1, 5)]
         published = arm.node.create_publisher.return_value.publish.call_args_list
         assert [call.args[0].data.partition(':')[0] for call in published] == [
             'sensor', 'sensor', 'parked', 'parked']
         manager.register_callback.assert_called_once()
         manager.deregister_callback.assert_called_once()
+
+
+@pytest.mark.parametrize('use_fake,real', [('false', 'lift_1,lift_2,forklift,car_1,car_2'), ('true', '')])
+def test_pc_a_includes_equipment_by_default(use_fake, real, monkeypatch):
+    from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+    from launch.utilities import perform_substitutions
+
+    entities = load_launch('pc_a', monkeypatch).generate_launch_description().entities
+    default = {a.name: a for a in entities if isinstance(a, DeclareLaunchArgument)}['equipment']
+    include = next(a for a in entities if isinstance(a, IncludeLaunchDescription))
+    context = LaunchContext()
+    context.launch_configurations.update(use_fake=use_fake)
+    assert perform_substitutions(context, default.default_value) == 'true'
+    context.launch_configurations['equipment'] = 'true'
+    assert include.condition.evaluate(context)
+    assert perform_substitutions(context, [dict(include.launch_arguments)['real']]) == real
+    context.launch_configurations['equipment'] = 'false'
+    assert not include.condition.evaluate(context)

@@ -2,6 +2,7 @@
 
 스냅샷 방식: 요청이 올 때만 해당 로봇 손목 카메라에서 RGB · depth · camera_info 한 세트를 받는다.
   1. /<robot_id>/wrist_cam/{rgb, depth, camera_info} 를 스냅샷 구독으로 1세트 수신 후 즉시 해제
+     (받는 동안 /<robot_id>/wrist_cam/observe 를 0.2 s 마다 보내 Isaac 팔을 관측 자세로 둔다)
   2. PR #34 seg13_predict_api.predict(rgb, seg_cls) 로 세그멘테이션 마스크 추론
   3. 마스크 침식(1px) 영역의 유효 depth 중앙값 + 내부 파라미터(K) → 카메라 광학계 3D 점
   4. /<robot_id>/tf + /<robot_id>/tf_static 로 base_link 기준 변환 → PoseStamped(robotN/base_link) 반환
@@ -22,6 +23,7 @@ from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPo
 from rclpy.time import Time
 from repair_interfaces.srv import Detect
 from sensor_msgs.msg import CameraInfo, Image
+from std_msgs.msg import Bool
 from tf2_msgs.msg import TFMessage
 import tf2_ros
 
@@ -209,6 +211,7 @@ class DetectServer(Node):
         self._predict_fn = predict_fn
         self._tf_lock = threading.Lock()
         self._tf_channels = {}
+        self._observe_pubs = {}
 
         if self.get_parameter('preload_model').value and self._predict_fn is None:
             self._ensure_predictor(preload=True)
@@ -239,6 +242,14 @@ class DetectServer(Node):
                 self._tf_channels[robot_id] = ch
             return ch
 
+    def _observe_pub(self, robot_id: str):
+        with self._tf_lock:
+            pub = self._observe_pubs.get(robot_id)
+            if pub is None:
+                pub = self.create_publisher(Bool, names.ns(robot_id, names.ISAAC_WRIST_OBSERVE), 1)
+                self._observe_pubs[robot_id] = pub
+            return pub
+
     def _capture_snapshot(self, robot_id: str, timeout_sec: float):
         """요청 시점에 /<robot_id>/wrist_cam/{rgb,depth,camera_info} 1세트를 수신하고 즉시 구독 해제."""
         slot = {'rgb': None, 'depth': None, 'info': None}
@@ -263,9 +274,15 @@ class DetectServer(Node):
             CameraInfo, names.ns(robot_id, names.ISAAC_WRIST_INFO), make_cb('info'), SENSOR_QOS, callback_group=self.cb,
         )
         try:
-            if not ready.wait(timeout=max(0.1, float(timeout_sec))):
-                missing = [k for k, v in slot.items() if v is None]
-                raise TimeoutError(f'{robot_id} 손목 카메라 스냅샷 타임아웃 (미수신: {missing})')
+            observe = self._observe_pub(robot_id)
+            deadline = time.monotonic() + max(0.1, float(timeout_sec))
+            while not ready.is_set():
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    missing = [k for k, v in slot.items() if v is None]
+                    raise TimeoutError(f'{robot_id} 손목 카메라 스냅샷 타임아웃 (미수신: {missing})')
+                observe.publish(Bool(data=True))     # 반복 발행 · 끊기면 Isaac 이 알아서 접는다
+                ready.wait(min(0.2, left))
             with lock:
                 return slot['rgb'], slot['depth'], slot['info']
         finally:

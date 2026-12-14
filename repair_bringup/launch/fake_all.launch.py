@@ -12,7 +12,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -49,7 +49,8 @@ def generate_launch_description():
         DeclareLaunchArgument('cooperative_transport', default_value='false'),
         DeclareLaunchArgument('equipment', default_value='false'),
         OpaqueFunction(function=_reset_db),
-        inc('pc_a.launch.py', use_fake='true'),
+        # 장비는 아래에서 직접 포함 · GroupAction 으로 equipment:=false 가 밖으로 새지 않게
+        GroupAction([inc('pc_a.launch.py', use_fake='true', equipment='false')]),
         inc('pc_c.launch.py', use_fake='true'),
         inc('fake_equipment.launch.py', IfCondition(LaunchConfiguration('equipment')),
             os.path.join(get_package_share_directory('repair_equipment'), 'launch')),

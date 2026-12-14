@@ -13,6 +13,15 @@
 | DDS | `rmw_fastrtps_cpp` · `ROS_DOMAIN_ID=136` (통합) · 유선 IP `10.10.0.1~5` (`fastdds_whitelist.xml`) |
 | Isaac Sim | 5.1 · 기본 `~/isaacsim` (다르면 `ISAAC_DIR=<경로> run_isaac.sh`) · GPU PC 만 |
 
+### 도메인 규칙
+
+| `ROS_DOMAIN_ID` | 용도 |
+|---|---|
+| 136 | **팀 통합 전용** · 혼자 시험할 때는 쓰지 않는다 |
+| 137 · 138 · 142 · 143 등 | 개인 단독 시험 (번호 배정은 [README](../README.md#ros_domain_id-팀-배정-136--142)) |
+
+`setup_env.sh` 기본값이 136 이므로 단독 시험은 모든 터미널에서 `export ROS_DOMAIN_ID=<내 번호>` 를 덮어쓴다.
+
 ## 1. 설치 (PC 마다 한 번)
 
 ```bash
@@ -66,14 +75,13 @@ smoke 는 로봇 운반 · 회수만 본다. 장비는 GUI 버튼으로 따로 (
 
 ### 3-2. 한 PC · 내 파트만 진짜 (집 · 주말)
 
-[MERGE.md 「집 PC 단독 테스트」](MERGE.md) 순서 그대로. 집이라 다른 사람과 안 겹치면 136 그대로, 같은 네트워크에 팀원이 있으면 **모든 터미널에 본인 도메인** (`ROS_DOMAIN_ID=<ID> run_isaac.sh` · ROS 터미널은 `export ROS_DOMAIN_ID=<ID>`). 요약:
+[MERGE.md 「집 PC 단독 테스트」](MERGE.md) 순서 그대로. 단독 시험이므로 **모든 터미널에 본인 도메인** (`ROS_DOMAIN_ID=<ID> run_isaac.sh` · ROS 터미널은 `export ROS_DOMAIN_ID=<ID>`). 요약:
 
 ```bash
 isaacpjt/repair_shop/run_isaac.sh                              # 터미널 1 · 창 뜨면 Play
-ros2 launch repair_bringup robot.launch.py ns:=robot1          # 터미널 2 · 주행 + 팔 (fake_nav:=true / fake_manip:=true 로 골라서)
+ros2 launch repair_bringup pc_a.launch.py robots:=robot1       # 터미널 2 · 주행 + 팔 + 장비 (fake_nav:=true / fake_manip:=true / equipment:=false)
 ros2 launch repair_bringup pc_c.launch.py use_fake:=true       # 터미널 3 · 비전 (본인이 비전이면 use_fake 빼기)
 ros2 launch repair_bringup pc_b.launch.py                      # 터미널 4 · 관제 + GUI
-ros2 launch repair_equipment fake_equipment.launch.py real:=lift_1,lift_2   # (선택) 장비 · 리프트만 Isaac
 ros2 run repair_control cli request driver --robots robot1     # 또는 GUI
 ```
 
@@ -83,9 +91,11 @@ ros2 run repair_control cli request driver --robots robot1     # 또는 GUI
 |---|---|---|
 | A (GPU) | 1 | `isaacpjt/repair_shop/run_isaac.sh` → Play |
 | A | 2 | `source setup_env.sh a` → `ros2 launch repair_bringup pc_a.launch.py robots:=robot1,robot2` |
-| A | 3 | `ros2 launch repair_equipment fake_equipment.launch.py real:=lift_1,lift_2` (장비 쓸 때) |
 | C (비전) | 1 | `source setup_env.sh c` → `ros2 launch repair_bringup pc_c.launch.py` |
 | B (관제) | 1 | `source setup_env.sh b` → `ros2 launch repair_bringup pc_b.launch.py web:=true robots:=robot1,robot2` |
+
+PC A 는 장비 bridge(`lift_1,lift_2,forklift,car_1,car_2`)를 기본 포함한다. 따로 띄우려면 `equipment:=false`.
+지게차는 Isaac 동작이 아직 없어 bridge 명령이 실패한다.
 
 세 PC 가 같은 커밋인지 먼저: `git rev-parse --short HEAD`. **PC A 와 PC B 의 `robots:=` 는 같게** — 관제는 그 로봇에만 작업을 보낸다 (안 띄운 로봇에 배정되는 걸 막음). 안 되는 파트는 그 launch 만 fake 로 바꿔 계속 (`fake_nav:=true` · `fake_manip:=true` · `use_fake:=true`).
 
@@ -96,5 +106,5 @@ ros2 run repair_control cli request driver --robots robot1     # 또는 GUI
 | 다른 PC 토픽이 안 보임 | 같은 `ROS_DOMAIN_ID` · 유선 IP 가 whitelist 에 있는지 · 같은 커밋 · 클린 빌드 |
 | Isaac 이 켜지자마자 죽음 | ROS 를 source 한 터미널에서 직접 실행 → `run_isaac.sh` 로 |
 | `arm_cmd` 응답 없음 | Isaac 재시작했으면 관제 · robot.launch 도 재시작 (번호 초기화) |
-| GUI 에 장비가 "연결 없음" | `fake_equipment.launch.py` 를 안 켰거나 도메인이 다름 |
+| GUI 에 장비가 "연결 없음" | `pc_a` 를 `equipment:=false` 로 켰거나 도메인이 다름 |
 | `colcon build` 메시지 오류 | 인터페이스 변경 후 클린 빌드 안 함 |

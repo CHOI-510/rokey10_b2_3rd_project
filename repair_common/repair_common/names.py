@@ -42,6 +42,7 @@ ISAAC_JOINT_COMMAND = 'joint_command'
 ISAAC_WRIST_RGB = 'wrist_cam/rgb'
 ISAAC_WRIST_DEPTH = 'wrist_cam/depth'
 ISAAC_WRIST_INFO = 'wrist_cam/camera_info'
+ISAAC_WRIST_OBSERVE = 'wrist_cam/observe'   # std_msgs/Bool · 비전 → Isaac · Detect 처리 중에만
 ISAAC_WRIST_OPTICAL = 'd455_camera_optical_frame'
 
 # ── 품목 ID

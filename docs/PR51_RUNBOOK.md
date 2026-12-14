@@ -89,8 +89,8 @@ ros2 run repair_control cli done T001
 ros2 run repair_control cli status
 ```
 
-손목 카메라 토픽은 bag에 넣지 않는다. 구독자가 있으면 Isaac이 팔을 관측 자세로 보내므로 주행 중 팔이 펴질 수 있다.
-영상은 로봇이 정지해 있을 때만 `rqt_image_view`가 설치된 ROS 셸에서 두 이미지 토픽을 선택해 확인하고 바로 닫는다. 작업 전후 bag과 Isaac 로그를 보관한다.
+손목 카메라 토픽은 bag에 넣지 않는다. 영상과 `hz` 는 Detect 처리 중에만 나오며 구독만으로는 팔이 움직이지 않는다.
+요청 없이 보려면 `wrist_cam/observe`(Bool `true`)를 `-r 5` 로 발행하며, 팔이 관측 자세로 펴지므로 로봇이 정지해 있을 때만 `rqt_image_view`가 설치된 ROS 셸에서 두 이미지 토픽을 선택해 확인하고 바로 닫는다. 작업 전후 bag과 Isaac 로그를 보관한다.
 
 ```bash
 ros2 bag record /clock /control/status /robot1/arm_cmd /robot1/arm_result \
@@ -103,4 +103,4 @@ ros2 bag play "$BAG_DIR"
 
 ## Fake 시험
 
-별도 도메인과 DB에서 [테스트 문서](TESTING.md)의 Fake 절차를 사용한다. `tools/integration/run_gpu_scenarios.py`의 고정 Fake Vision 좌표 및 기존 미검증 하역 passthrough 로그를 요구하는 assertion은 해당 하네스의 판정이다. Nav2·실제 YOLO·물리 하역을 결합한 위 시험의 합격 근거로 사용하지 않는다.
+별도 도메인과 DB에서 [테스트 문서](TESTING.md)의 Fake 절차를 사용한다. `tools/experiment/run_gpu_scenarios.py`는 가짜 Detect와 직결 주행을 쓰는 시험 하네스다. Nav2·실제 YOLO·물리 하역을 결합한 위 시험의 합격 근거로 사용하지 않는다.

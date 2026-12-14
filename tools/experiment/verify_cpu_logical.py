@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""GPU 없는 노트북용 CPU 논리 · OpenUSD 3D 스테이지 · 브리지 프로토콜 통합 검증 스크립트."""
+"""시험 하네스 · 가짜 Detect/직결 주행 · 통합 합격 근거 아님.
+
+GPU 없는 노트북용 CPU 논리 · OpenUSD 3D 스테이지 · 브리지 프로토콜 통합 검증 스크립트."""
 import os
 import shutil
 import sys

@@ -21,6 +21,7 @@ ROS_DOMAIN_ID=138 isaacpjt/repair_shop/run_isaac.sh   # 단독 테스트 · Isaa
 | `tool_setup.py` | 원본 USD를 바꾸지 않고 ToolTable에 도구 prim 생성 | 네 도구 좌표와 로봇별 매핑은 [공구정리대 배치](../../docs/TOOL_TABLE.md) |
 | `spawn.py` · `clone_spawn.py` | `env_usd` 장면 열기 · robot1 을 robot2~4 로 복제 (`<원본>_spawn.usda` · git 제외) | 상엽 |
 | `graphs.py` | 로봇별 ROS2 그래프 생성 (`build_graphs: true` 일 때만 · 0.5차는 장면에 저장된 그래프 사용) | 우현 |
+| `wrist_cam_bridge.py` | Detect 처리 중(`wrist_cam/observe`)에만 팔을 관측 자세로 옮기고 RGB-D 발행 | 지환 |
 | `arm_link.py` | `/robotN/arm_cmd` 받기 → pick/place 단계 진행 → `arm_result` 보내기 · attach 처리 | 지환 |
 | `arm_motion.py` | **실제 팔 · 그리퍼 움직임** — `goto()` · `gripper()` · `home()` 세 개 (0.5차는 상엽님이 대신 채움) | **지환** |
 
