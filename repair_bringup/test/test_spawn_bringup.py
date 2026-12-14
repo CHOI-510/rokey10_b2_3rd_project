@@ -231,3 +231,169 @@ def test_sensor_lifecycle_closes_resources_in_order(tmp_path, monkeypatch, fail)
             'sensor', 'sensor', 'parked', 'parked']
         manager.register_callback.assert_called_once()
         manager.deregister_callback.assert_called_once()
+
+
+def test_physical_grasp_rejects_multiple_robots_before_isaac_import():
+    result = subprocess.run(
+        [sys.executable, str(SIM / 'run_sim.py'), '--grasp-mode', 'physics'],
+        capture_output=True, text=True, check=False)
+    assert result.returncode == 2
+    assert 'physics requires exactly one selected robot' in result.stderr
+
+
+@pytest.mark.parametrize('scenario', [
+    'attach', 'transfer', 'lost_on_drive', 'missed_grasp', 'missed_place', 'cancel',
+])
+def test_arm_command_with_isaac_double(monkeypatch, scenario):
+    import runpy
+    from types import ModuleType, SimpleNamespace
+    from unittest.mock import Mock
+
+    import numpy as np
+
+    import arm_link
+    import arm_motion
+    import physical_grasp
+
+    cfg = load_config()
+    robot = cfg['robots'][0]
+    robot['base_prim'] = '/chassis'
+    paths = {'item': '/wrench', 'onboard': '/onboard', 'tray': '/receiver', 'rack': '/rack'}
+    robot['physical_paths'] = paths
+    position = {'/chassis': np.zeros(3), '/onboard': np.array([-.2, 0., .4]),
+                '/receiver': np.array([3., 1., .1]), '/rack': np.array([.6, .4, .1]),
+                '/wrench': np.array([.6, .4, .102]), robot['tcp_prim']: np.zeros(3)}
+    orientation = physical_grasp.yaw(0)
+    world = SimpleNamespace(current_time=0.0)
+    pub = Mock()
+    node = Mock()
+    node.create_publisher.return_value = pub
+    ros = SimpleNamespace(ok=lambda: True, create_node=Mock(return_value=node),
+                          spin_once=lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(arm_link, 'rclpy', ros)
+    monkeypatch.setattr(arm_link, 'String', SimpleNamespace)
+
+    def pose(path):
+        return (position[path].copy(), orientation) if path in position else None
+
+    monkeypatch.setattr(arm_link, 'world_pose', pose)
+    monkeypatch.setattr(physical_grasp, 'world_pose', pose)
+    monkeypatch.setattr(arm_link, '_valid', lambda path: path in position)
+    kinematic = Mock()
+    monkeypatch.setattr(arm_link, 'set_kinematic', kinematic)
+    teleport = Mock(side_effect=lambda path, pos, _quat: position.update({path: pos}))
+    monkeypatch.setattr(arm_link, 'set_world_pose', teleport)
+    position[cfg['items']['wrench']['prim']] = position['/wrench'].copy()
+
+    motion = Mock(world=world)
+    motion.home.return_value = 'done'
+    pinched = False
+    loaded = False
+
+    def goto(pos, _quat):
+        tcp = robot['tcp_prim']
+        if pinched:
+            position['/wrench'] += pos - position[tcp]
+        position[tcp] = pos.copy()
+        return 'done'
+
+    def gripper(close):
+        nonlocal pinched, loaded
+        if close:
+            pinched = scenario != 'missed_grasp'
+            loaded = pinched
+        elif loaded:
+            position['/wrench'][2] -= .015
+            if scenario == 'missed_place':
+                position['/wrench'][0] += 1.0
+            loaded = False
+            pinched = False
+        return 'done'
+
+    motion.goto.side_effect = goto
+    motion.gripper.side_effect = gripper
+    constructor = Mock(return_value=motion)
+    monkeypatch.setattr(arm_motion, 'ArmMotion', constructor)
+    kit = Mock()
+    for name, attrs in {
+        'isaacsim': {'SimulationApp': kit},
+        'isaacsim.core.utils.extensions': {'enable_extension': Mock()},
+        'graphs': {'build_robot_graph': Mock()},
+    }.items():
+        module = ModuleType(name)
+        vars(module).update(attrs)
+        monkeypatch.setitem(sys.modules, name, module)
+    argv = [str(SIM / 'run_sim.py'), '--robots', 'robot1']
+    if scenario != 'attach':
+        argv += ['--grasp-mode', 'physics']
+    monkeypatch.setattr(sys, 'argv', argv)
+    runtime = runpy.run_path(argv[0])
+    arm = runtime['RobotArm'](world, robot, runtime['cfg'])
+    kit.assert_called_once()
+    constructor.assert_called_once_with(world, robot, runtime['cfg'])
+    assert node.create_publisher.call_args.args[1] == '/robot1/arm_result'
+    assert node.create_subscription.call_args.args[1] == '/robot1/arm_cmd'
+    receive = node.create_subscription.call_args.args[2]
+
+    def step():
+        world.current_time += .1
+        arm.step()
+
+    def result(expected):
+        for _ in range(100):
+            step()
+            if pub.publish.called:
+                break
+        else:
+            pytest.fail('arm command never replied')
+        assert pub.publish.call_args.args[0].data == expected
+        pub.reset_mock()
+
+    step()
+    receive(SimpleNamespace(data='1 pick wrench'))
+    if scenario == 'cancel':
+        for _ in range(7):
+            step()
+        assert arm.task is not None
+        move_count = motion.goto.call_count
+        motion.home.side_effect = ['running', 'done']
+        receive(SimpleNamespace(data='1 stop'))
+        step()
+        step()
+        pub.publish.assert_not_called()
+        result('1 fail stopped')
+        assert motion.goto.call_count == move_count and not arm.held
+    elif scenario == 'missed_grasp':
+        result('1 fail verify_lift')
+        assert not arm.held
+    elif scenario == 'missed_place':
+        result('1 fail verify_placement')
+        assert not arm.held
+    else:
+        result('1 ok')
+        if scenario != 'attach':
+            assert arm.held['item'] == paths['item']
+            assert np.linalg.norm(position['/wrench'] - position['/onboard']) < .025
+            displacement = np.array([2.5, .8, 0.])
+            position['/chassis'] += displacement
+            position['/onboard'] += displacement
+            if scenario != 'lost_on_drive':
+                position['/wrench'] += displacement
+        receive(SimpleNamespace(data='2 place tray'))
+        if scenario == 'lost_on_drive':
+            result('2 fail source_pose')
+        else:
+            result('2 ok')
+            assert not arm.held
+            if scenario == 'transfer':
+                assert np.linalg.norm(position['/wrench'] - position['/receiver']) < .025
+
+    if scenario == 'attach':
+        assert arm.task_type is arm_link.ArmTask
+        assert kinematic.call_args_list[0].args == (cfg['items']['wrench']['prim'], True)
+        assert kinematic.call_args_list[-1].args == (cfg['items']['wrench']['prim'], False)
+        assert teleport.called
+    else:
+        assert arm.task_type is physical_grasp.PhysicalGraspTask
+        kinematic.assert_not_called()
+        teleport.assert_not_called()

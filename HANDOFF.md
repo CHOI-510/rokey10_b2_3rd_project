@@ -1,3 +1,23 @@
+# #35 단일 로봇 스패너 물리 파지
+
+`--grasp-mode physics`로 같은 Isaac 장면·팔을 사용한다. 기본값은 `attach`이고 standalone 실행은 그대로다. 물리 PICK은 `wrench`를 차체 트레이에 싣고, PLACE는 이동 후 같은 prim을 다시 집어 `tray` 또는 `rack`에 놓는다. 장면 초기 배치는 `isaacpjt/repair_shop/sim_config.yaml`의 `physical_grasp`에서 조정한다.
+
+CPU에서 bringup 24개와 관제 등 단위 107개 통과. [성공 Run](experiments/issue_035_physical_grasp/run_20261214T043211766245Z_jeong-xps_issue_035_physical_grasp_0a9926a5/report.md), [초기 경로 설정 실패 Run](experiments/issue_035_physical_grasp/run_20261214T043143814585Z_jeong-xps_issue_035_physical_grasp_fd7b7c78/report.md). CPU 대역으로 attach 회귀 및 물리 모드 왕복·실패·취소를 확인했다.
+
+GPU PC에서 Isaac과 ROS 터미널의 DDS 설정을 맞춘 뒤 실행한다.
+
+```bash
+isaacpjt/repair_shop/run_isaac.sh --robots robot1 --grasp-mode physics --physics-lidar --play-on-start
+# ROS 환경을 source한 터미널에서 각각 실행
+ros2 launch repair_bringup pc_a.launch.py robots:=robot1 fake_manip:=false
+ros2 launch repair_bringup pc_b.launch.py robots:=robot1
+ros2 run repair_control cli request wrench --workplace lift_1 --robots robot1
+```
+
+첫 GPU E2E는 GUI 또는 위 요청 → 공구 보관소 주행 → 물리 PICK 및 차체 트레이 안착 → lift_1 운반 → 같은 스패너를 물리 PLACE → 관제 결과 확인 순서다. 양쪽 좌표·IK·충돌 여유, 실제 마찰 파지와 주행 중 안착, 취소 시 접힘과 물체 위치는 GPU에서 확인해야 한다.
+
+---
+
 # PR #30 주행 안정화 인수인계
 
 ## 브랜치 / 기반

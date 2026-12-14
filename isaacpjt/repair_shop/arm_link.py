@@ -14,7 +14,7 @@
 
 grasp_mode (sim_config.yaml)
   attach  : 그리퍼를 닫는 순간 공구 물리를 끄고(kinematic) 그리퍼 끝을 따라오게 함 → 놓을 때 해제 (0.5차)
-  physics : 실제 마찰 파지. 들고 나서 물체가 올라왔는지로 성공 판정 (나중 · 지환)
+  physics : physical_grasp.py 에서 차체 트레이를 경유하는 스패너 마찰 파지
 """
 import time
 

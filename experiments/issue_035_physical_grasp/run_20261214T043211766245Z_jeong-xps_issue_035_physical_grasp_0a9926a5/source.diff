@@ -1,0 +1,443 @@
+diff --git a/isaacpjt/repair_shop/arm_link.py b/isaacpjt/repair_shop/arm_link.py
+index a9cdc1f..ef582a8 100644
+--- a/isaacpjt/repair_shop/arm_link.py
++++ b/isaacpjt/repair_shop/arm_link.py
+@@ -17 +17 @@ grasp_mode (sim_config.yaml)
+-  physics : 실제 마찰 파지. 들고 나서 물체가 올라왔는지로 성공 판정 (나중 · 지환)
++  physics : physical_grasp.py 에서 차체 트레이를 경유하는 스패너 마찰 파지
+diff --git a/isaacpjt/repair_shop/run_sim.py b/isaacpjt/repair_shop/run_sim.py
+index c01c568..2025d71 100644
+--- a/isaacpjt/repair_shop/run_sim.py
++++ b/isaacpjt/repair_shop/run_sim.py
+@@ -22,0 +23 @@ parser = argparse.ArgumentParser(description='Run the Isaac repair shop scene')
++parser.add_argument('--grasp-mode', choices=('attach', 'physics'), help='Select the arm backend')
+@@ -47,0 +49,6 @@ except ValueError as exc:
++if args.grasp_mode:
++    cfg['grasp_mode'] = args.grasp_mode
++if cfg.get('grasp_mode', 'attach') not in ('attach', 'physics'):
++    parser.error('grasp_mode must be attach or physics')
++if cfg.get('grasp_mode') == 'physics' and len(cfg['robots']) != 1:
++    parser.error('physics requires exactly one selected robot (--robots robot1)')
+@@ -119,0 +127,5 @@ class RobotArm:
++        self.task_type = ArmTask
++        if not self.attach:
++            from physical_grasp import PhysicalGraspTask
++
++            self.task_type = PhysicalGraspTask
+@@ -145,0 +158,2 @@ class RobotArm:
++            if self.pending and self.link.stop_requested(self.pending[0]):
++                self.pending = (self.pending[0], False, 'stopped')
+@@ -171 +185 @@ class RobotArm:
+-                self.task = ArmTask(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held)
++                self.task = self.task_type(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held)
+@@ -178 +192,8 @@ class RobotArm:
+-        self.task.step()
++        if self.attach:
++            self.task.step()
++        else:
++            try:
++                self.task.step()
++            except Exception as exc:
++                print(f'[physical_grasp] {self.rcfg["name"]}: {exc}', flush=True)
++                self.task.done, self.task.ok, self.task.reason = True, False, 'physics_error'
+@@ -182 +203,6 @@ class RobotArm:
+-            self._start_home()
++            if not self.attach and self.pending[1]:
++                # Physical transfer has already folded the arm and verified the resting object.
++                self.link.reply(*self.pending)
++                self.pending = None
++            else:
++                self._start_home()
+@@ -209,0 +236,5 @@ def main(resources):
++    if cfg.get('grasp_mode') == 'physics':
++        from isaacsim.core.utils.stage import get_current_stage
++        from physical_grasp import setup_scene
++
++        setup_scene(get_current_stage(), cfg['robots'][0], cfg)
+diff --git a/isaacpjt/repair_shop/sim_config.yaml b/isaacpjt/repair_shop/sim_config.yaml
+index 4f12b59..2a732b8 100644
+--- a/isaacpjt/repair_shop/sim_config.yaml
++++ b/isaacpjt/repair_shop/sim_config.yaml
+@@ -25 +25,15 @@ robots:                             # 1차: 4대 띄우고 2대 출동 · spawn
+-grasp_mode: attach                  # attach = 잡는 순간 공구를 그리퍼에 붙임 (0.5차) · physics = 실제 마찰 파지 (나중 · 지환)
++grasp_mode: attach                  # attach = 잡는 순간 공구를 그리퍼에 붙임 (0.5차) · physics = 스패너 한 개 마찰 파지
++
++# #35 초기 E2E 후보 (m, rad). rack / lift_1 정차 자세 기준이며 GPU 보정 전이다.
++physical_grasp:
++  stations:
++    rack: [-1.60, -8.71, 0.10, -1.566]  # x, y, 바닥판 윗면 z, 정차 yaw
++    tray: [2.06, 5.13, 0.10, -3.142]     # lift_1 전용 첫 검증 위치
++  tray_xy: [-0.20, 0.0]                 # 차체 기준
++  tray_size: [0.40, 0.52]
++  rest_z: 0.002                          # 트레이 면에서 물체 원점까지 초기 높이
++  item_yaw: 0.768                        # 정차 yaw 대비 스패너 방향 후보
++  grasp_offset: [-0.02, 0.003, 0.009]   # perception standalone 스패너 로컬 파지점
++  transfer_clearance: 0.18
++  close_seconds: 1.0                     # simulation seconds
++  settle_seconds: 0.25
+diff --git a/repair_bringup/test/test_spawn_bringup.py b/repair_bringup/test/test_spawn_bringup.py
+index 2e16861..6d2c979 100644
+--- a/repair_bringup/test/test_spawn_bringup.py
++++ b/repair_bringup/test/test_spawn_bringup.py
+@@ -233,0 +234,166 @@ def test_sensor_lifecycle_closes_resources_in_order(tmp_path, monkeypatch, fail)
++
++
++def test_physical_grasp_rejects_multiple_robots_before_isaac_import():
++    result = subprocess.run(
++        [sys.executable, str(SIM / 'run_sim.py'), '--grasp-mode', 'physics'],
++        capture_output=True, text=True, check=False)
++    assert result.returncode == 2
++    assert 'physics requires exactly one selected robot' in result.stderr
++
++
++@pytest.mark.parametrize('scenario', [
++    'attach', 'transfer', 'lost_on_drive', 'missed_grasp', 'missed_place', 'cancel',
++])
++def test_arm_command_with_isaac_double(monkeypatch, scenario):
++    import runpy
++    from types import ModuleType, SimpleNamespace
++    from unittest.mock import Mock
++
++    import numpy as np
++
++    import arm_link
++    import arm_motion
++    import physical_grasp
++
++    cfg = load_config()
++    robot = cfg['robots'][0]
++    robot['base_prim'] = '/chassis'
++    paths = {'item': '/wrench', 'onboard': '/onboard', 'tray': '/receiver', 'rack': '/rack'}
++    robot['physical_paths'] = paths
++    position = {'/chassis': np.zeros(3), '/onboard': np.array([-.2, 0., .4]),
++                '/receiver': np.array([3., 1., .1]), '/rack': np.array([.6, .4, .1]),
++                '/wrench': np.array([.6, .4, .102]), robot['tcp_prim']: np.zeros(3)}
++    orientation = physical_grasp.yaw(0)
++    world = SimpleNamespace(current_time=0.0)
++    pub = Mock()
++    node = Mock()
++    node.create_publisher.return_value = pub
++    ros = SimpleNamespace(ok=lambda: True, create_node=Mock(return_value=node),
++                          spin_once=lambda *_args, **_kwargs: None)
++    monkeypatch.setattr(arm_link, 'rclpy', ros)
++    monkeypatch.setattr(arm_link, 'String', SimpleNamespace)
++
++    def pose(path):
++        return (position[path].copy(), orientation) if path in position else None
++
++    monkeypatch.setattr(arm_link, 'world_pose', pose)
++    monkeypatch.setattr(physical_grasp, 'world_pose', pose)
++    monkeypatch.setattr(arm_link, '_valid', lambda path: path in position)
++    kinematic = Mock()
++    monkeypatch.setattr(arm_link, 'set_kinematic', kinematic)
++    teleport = Mock(side_effect=lambda path, pos, _quat: position.update({path: pos}))
++    monkeypatch.setattr(arm_link, 'set_world_pose', teleport)
++    position[cfg['items']['wrench']['prim']] = position['/wrench'].copy()
++
++    motion = Mock(world=world)
++    motion.home.return_value = 'done'
++    pinched = False
++    loaded = False
++
++    def goto(pos, _quat):
++        tcp = robot['tcp_prim']
++        if pinched:
++            position['/wrench'] += pos - position[tcp]
++        position[tcp] = pos.copy()
++        return 'done'
++
++    def gripper(close):
++        nonlocal pinched, loaded
++        if close:
++            pinched = scenario != 'missed_grasp'
++            loaded = pinched
++        elif loaded:
++            position['/wrench'][2] -= .015
++            if scenario == 'missed_place':
++                position['/wrench'][0] += 1.0
++            loaded = False
++            pinched = False
++        return 'done'
++
++    motion.goto.side_effect = goto
++    motion.gripper.side_effect = gripper
++    constructor = Mock(return_value=motion)
++    monkeypatch.setattr(arm_motion, 'ArmMotion', constructor)
++    kit = Mock()
++    for name, attrs in {
++        'isaacsim': {'SimulationApp': kit},
++        'isaacsim.core.utils.extensions': {'enable_extension': Mock()},
++        'graphs': {'build_robot_graph': Mock()},
++    }.items():
++        module = ModuleType(name)
++        vars(module).update(attrs)
++        monkeypatch.setitem(sys.modules, name, module)
++    argv = [str(SIM / 'run_sim.py'), '--robots', 'robot1']
++    if scenario != 'attach':
++        argv += ['--grasp-mode', 'physics']
++    monkeypatch.setattr(sys, 'argv', argv)
++    runtime = runpy.run_path(argv[0])
++    arm = runtime['RobotArm'](world, robot, runtime['cfg'])
++    kit.assert_called_once()
++    constructor.assert_called_once_with(world, robot, runtime['cfg'])
++    assert node.create_publisher.call_args.args[1] == '/robot1/arm_result'
++    assert node.create_subscription.call_args.args[1] == '/robot1/arm_cmd'
++    receive = node.create_subscription.call_args.args[2]
++
++    def step():
++        world.current_time += .1
++        arm.step()
++
++    def result(expected):
++        for _ in range(100):
++            step()
++            if pub.publish.called:
++                break
++        else:
++            pytest.fail('arm command never replied')
++        assert pub.publish.call_args.args[0].data == expected
++        pub.reset_mock()
++
++    step()
++    receive(SimpleNamespace(data='1 pick wrench'))
++    if scenario == 'cancel':
++        for _ in range(7):
++            step()
++        assert arm.task is not None
++        move_count = motion.goto.call_count
++        motion.home.side_effect = ['running', 'done']
++        receive(SimpleNamespace(data='1 stop'))
++        step()
++        step()
++        pub.publish.assert_not_called()
++        result('1 fail stopped')
++        assert motion.goto.call_count == move_count and not arm.held
++    elif scenario == 'missed_grasp':
++        result('1 fail verify_lift')
++        assert not arm.held
++    elif scenario == 'missed_place':
++        result('1 fail verify_placement')
++        assert not arm.held
++    else:
++        result('1 ok')
++        if scenario != 'attach':
++            assert arm.held['item'] == paths['item']
++            assert np.linalg.norm(position['/wrench'] - position['/onboard']) < .025
++            displacement = np.array([2.5, .8, 0.])
++            position['/chassis'] += displacement
++            position['/onboard'] += displacement
++            if scenario != 'lost_on_drive':
++                position['/wrench'] += displacement
++        receive(SimpleNamespace(data='2 place tray'))
++        if scenario == 'lost_on_drive':
++            result('2 fail source_pose')
++        else:
++            result('2 ok')
++            assert not arm.held
++            if scenario == 'transfer':
++                assert np.linalg.norm(position['/wrench'] - position['/receiver']) < .025
++
++    if scenario == 'attach':
++        assert arm.task_type is arm_link.ArmTask
++        assert kinematic.call_args_list[0].args == (cfg['items']['wrench']['prim'], True)
++        assert kinematic.call_args_list[-1].args == (cfg['items']['wrench']['prim'], False)
++        assert teleport.called
++    else:
++        assert arm.task_type is physical_grasp.PhysicalGraspTask
++        kinematic.assert_not_called()
++        teleport.assert_not_called()
+diff --git a/isaacpjt/repair_shop/physical_grasp.py b/isaacpjt/repair_shop/physical_grasp.py
+new file mode 100644
+index 0000000..3427eaa
+--- /dev/null
++++ b/isaacpjt/repair_shop/physical_grasp.py
+@@ -0,0 +1,189 @@
++"""Single-wrench transfer in the running repair-shop scene."""
++import math
++from pathlib import Path
++
++import numpy as np
++
++from arm_link import ArmTask, q_inv, q_mul, q_rot, robot_base_path, world_pose, yaw_quat
++
++
++def yaw(angle):
++    return np.array([math.cos(angle / 2), 0., 0., math.sin(angle / 2)])
++
++
++def setup_scene(stage, robot, cfg):
++    """Author fixtures once, before World.reset(), in the current stage's session."""
++    from pxr import Gf, Usd, UsdGeom, UsdPhysics
++
++    spec = cfg['physical_grasp']
++    root = f'/World/PhysicalGrasp/{robot["name"]}'
++    base = robot_base_path(robot)
++    base_prim = stage.GetPrimAtPath(base)
++    if not base_prim.HasAPI(UsdPhysics.RigidBodyAPI):
++        raise ValueError(f'physical grasp requires a chassis rigid body: {base}')
++    top = stage.GetPrimAtPath(f'{robot["prim"]}/top_link')
++    if not top.IsValid():
++        raise ValueError('physical grasp requires top_link for the onboard tray')
++    bbox = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
++    top_bound = bbox.ComputeRelativeBound(top, base_prim).ComputeAlignedRange()
++    if top_bound.IsEmpty():
++        raise ValueError('physical grasp requires top_link geometry')
++
++    def frame(path, xyz, orientation):
++        xf = UsdGeom.Xform.Define(stage, path)
++        xf.AddTranslateOp().Set(Gf.Vec3d(*map(float, xyz)))
++        xf.AddOrientOp(UsdGeom.XformOp.PrecisionDouble).Set(Gf.Quatd(*map(float, orientation)))
++        return xf.GetPrim()
++
++    def box(path, xyz, size):
++        cube = UsdGeom.Cube.Define(stage, path)
++        cube.CreateSizeAttr(1.0)
++        cube.AddTranslateOp().Set(Gf.Vec3d(*map(float, xyz)))
++        cube.AddScaleOp().Set(Gf.Vec3f(*map(float, size)))
++        UsdPhysics.CollisionAPI.Apply(cube.GetPrim())
++
++    tray = f'{base}/PhysicalGraspTray'
++    targets = {'onboard': tray, 'rack': f'{root}/Rack', 'tray': f'{root}/ReceivingTray'}
++    width, length = spec['tray_size']
++    wall, rim, plate = 0.008, 0.035, 0.008
++    with Usd.EditContext(stage, stage.GetSessionLayer()):
++        # The tray colliders belong to the existing chassis rigid body.
++        frame(tray, [*spec['tray_xy'], top_bound.GetMax()[2] + 0.002 + plate], yaw(0))
++        for path in targets.values():
++            if path != tray:
++                x, y, z, angle = spec['stations']['rack' if path == targets['rack'] else 'tray']
++                frame(path, [x, y, z], yaw(angle))
++            box(f'{path}/Plate', [0, 0, -plate / 2], [width, length, plate])
++            for side, sign in [('A', -1), ('B', 1)]:
++                box(f'{path}/X{side}', [sign * (width - wall) / 2, 0, rim / 2],
++                    [wall, length, rim])
++                box(f'{path}/Y{side}', [0, sign * (length - wall) / 2, rim / 2],
++                    [width - 2 * wall, wall, rim])
++        x, y, z, angle = spec['stations']['rack']
++        item_path = f'{root}/Wrench'
++        item = frame(item_path, [x, y, z + spec['rest_z']],
++                     yaw(angle + spec['item_yaw']))
++        asset = Path(__file__).resolve().parent / cfg['items']['wrench']['usd']
++        if not asset.is_file() or not item.GetReferences().AddReference(str(asset.resolve())):
++            raise ValueError(f'physical wrench asset could not be loaded: {asset}')
++        body = UsdPhysics.RigidBodyAPI(item)
++        if not body or not body.GetRigidBodyEnabledAttr().Get() or body.GetKinematicEnabledAttr().Get():
++            raise ValueError('physical wrench must be a dynamic rigid body')
++    robot['physical_paths'] = {**targets, 'item': item_path}
++
++
++class PhysicalGraspTask(ArmTask):
++    """Use the existing frame-step scheduler, without ArmTask's attach operations."""
++
++    def _plan(self):
++        self.paths = self.rcfg['physical_paths']
++        self.spec = self.cfg['physical_grasp']
++        self.item_path = self.paths['item']
++        if self.op == 'pick':
++            if self.arg != 'wrench':
++                return self._fail_plan('unsupported_physical_item')
++            if self.held:
++                return self._fail_plan('already_loaded')
++            self.source, self.destination = 'rack', 'onboard'
++        else:
++            if self.arg not in ('tray', 'rack'):
++                return self._fail_plan('unknown_preset')
++            if self.held.get('item') != self.item_path:
++                return self._fail_plan('not_loaded')
++            self.source, self.destination = 'onboard', self.arg
++        return [
++            ('source_pose', self._source_pose),
++            ('open', lambda: self.m.gripper(False)),
++            ('approach', lambda: self._move(self.grasp, self.arm['approach_height'])),
++            ('descend', lambda: self._move(self.grasp)),
++            ('close', self._close),
++            ('lift', lambda: self._move(self.grasp, self.arm['lift_height'])),
++            ('verify_lift', self._verify_lift),
++            ('destination_pose', self._destination_pose),
++            ('transfer', lambda: self._carry(self.spec['transfer_clearance'])),
++            ('lower', lambda: self._carry(0.0)),
++            ('release', lambda: self.m.gripper(False)),
++            ('retreat', lambda: self._move(self.drop, self.spec['transfer_clearance'])),
++            ('home', self.m.home),
++            ('verify_placement', self._verify_placement),
++        ]
++
++    def _on_surface(self, obj, surface):
++        local = q_rot(q_inv(surface[1]), obj[0] - surface[0])
++        limits = np.asarray(self.spec['tray_size']) / 2 - 0.02
++        return (np.all(np.abs(local[:2]) < limits)
++                and abs(local[2] - self.spec['rest_z']) < 0.025)
++
++    def _source_pose(self):
++        obj = world_pose(self.item_path)
++        surface = world_pose(self.paths[self.source])
++        # Subsequent PICKs can recover the same wrench from the receiving tray.
++        if self.op == 'pick' and obj is not None and surface is not None and not self._on_surface(obj, surface):
++            surface = world_pose(self.paths['tray'])
++        if obj is None or surface is None or not self._on_surface(obj, surface):
++            return 'fail'
++        self.start = obj[0]
++        object_yaw = yaw_quat(obj[1])
++        self.grasp = obj[0] + q_rot(object_yaw, self.spec['grasp_offset'])
++        self.quat = q_mul(q_mul(object_yaw, yaw(-self.spec['item_yaw'])),
++                          self.arm['grasp_quat'])
++        return 'done'
++
++    def _move(self, position, height=0.0):
++        return self.m.goto(position + np.array([0., 0., height]), self.quat)
++
++    def _close(self):
++        result = self.m.gripper(True)
++        if result == 'fail':
++            return result
++        # Contact can stop the fingers short of the unloaded angle limit.
++        return 'done' if self._elapsed('closing_since') >= self.spec['close_seconds'] else 'running'
++
++    def _elapsed(self, attr):
++        now = self.m.world.current_time
++        if not hasattr(self, attr):
++            setattr(self, attr, now)
++        return now - getattr(self, attr)
++
++    def _verify_lift(self):
++        obj = world_pose(self.item_path)
++        tcp = world_pose(self.rcfg['tcp_prim'])
++        if obj is None or tcp is None or obj[0][2] - self.start[2] < 0.05:
++            return 'fail'
++        self.carried = q_rot(q_inv(tcp[1]), obj[0] - tcp[0])
++        return 'done' if np.linalg.norm(self.carried) < 0.12 else 'fail'
++
++    def _destination_pose(self):
++        surface = world_pose(self.paths[self.destination])
++        if surface is None:
++            return 'fail'
++        self.drop = surface[0] + q_rot(surface[1], [0., 0., self.spec['rest_z'] + 0.015])
++        self.drop -= q_rot(self.quat, self.carried)
++        return 'done'
++
++    def _carry(self, height):
++        obj = world_pose(self.item_path)
++        tcp = world_pose(self.rcfg['tcp_prim'])
++        if obj is None or tcp is None:
++            return 'fail'
++        offset = q_rot(q_inv(tcp[1]), obj[0] - tcp[0])
++        if np.linalg.norm(offset - self.carried) > 0.035:
++            return 'fail'
++        return self._move(self.drop, height)
++
++    def _verify_placement(self):
++        obj = world_pose(self.item_path)
++        surface = world_pose(self.paths[self.destination])
++        if obj is None or surface is None or not self._on_surface(obj, surface):
++            return 'fail'
++        if not hasattr(self, 'settled_at'):
++            self.settled_at = obj[0]
++        if np.linalg.norm(obj[0] - self.settled_at) > 0.005:
++            return 'fail'
++        if self._elapsed('settling_since') < self.spec['settle_seconds']:
++            return 'running'
++        if self.op == 'pick':
++            self.held['item'] = self.item_path
++        else:
++            self.held.clear()
++        return 'done'

@@ -20,6 +20,7 @@ import yaml
 from spawn import load_config, select_robots
 
 parser = argparse.ArgumentParser(description='Run the Isaac repair shop scene')
+parser.add_argument('--grasp-mode', choices=('attach', 'physics'), help='Select the arm backend')
 parser.add_argument('--headless', action='store_true', help='Run without opening the Isaac GUI')
 parser.add_argument('--robots', help='Comma-separated robot names from sim_config.yaml')
 parser.add_argument('--navigation-robots',
@@ -45,6 +46,12 @@ try:
     select_robots(cfg, args.robots)
 except ValueError as exc:
     parser.error(str(exc))
+if args.grasp_mode:
+    cfg['grasp_mode'] = args.grasp_mode
+if cfg.get('grasp_mode', 'attach') not in ('attach', 'physics'):
+    parser.error('grasp_mode must be attach or physics')
+if cfg.get('grasp_mode') == 'physics' and len(cfg['robots']) != 1:
+    parser.error('physics requires exactly one selected robot (--robots robot1)')
 spawned = {robot['name'] for robot in cfg['robots']}
 navigation_robots = spawned
 if args.navigation_robots is not None:
@@ -117,6 +124,11 @@ class RobotArm:
         self.motion = ArmMotion(world, rcfg, cfg)
         self.rcfg, self.cfg = rcfg, cfg
         self.attach = cfg.get('grasp_mode', 'attach') == 'attach'
+        self.task_type = ArmTask
+        if not self.attach:
+            from physical_grasp import PhysicalGraspTask
+
+            self.task_type = PhysicalGraspTask
         self.held = {}
         self.task = None
         self.pending = None
@@ -143,6 +155,8 @@ class RobotArm:
     def step(self):
         self.link.spin()
         if self.homing:
+            if self.pending and self.link.stop_requested(self.pending[0]):
+                self.pending = (self.pending[0], False, 'stopped')
             if self.home_deadline is None:
                 self.home_deadline = time.monotonic() + self.HOME_TIMEOUT
             r = self.motion.home()
@@ -168,18 +182,30 @@ class RobotArm:
                 if self.link.stop_requested(cid):       # 기다리는 동안 중단됨 → 움직이지 않고 응답
                     self.link.reply(cid, False, 'stopped')
                     return
-                self.task = ArmTask(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held)
+                self.task = self.task_type(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held)
             return
         if self.link.stop_requested(self.task.cid):     # 관제 취소 · 비상정지 → 지금 동작 버리고 접은 뒤 응답
             self.pending = (self.task.cid, False, 'stopped')
             self.task = None
             self._start_home()
             return
-        self.task.step()
+        if self.attach:
+            self.task.step()
+        else:
+            try:
+                self.task.step()
+            except Exception as exc:
+                print(f'[physical_grasp] {self.rcfg["name"]}: {exc}', flush=True)
+                self.task.done, self.task.ok, self.task.reason = True, False, 'physics_error'
         if self.task.done:
             self.pending = (self.task.cid, self.task.ok, self.task.reason)
             self.task = None
-            self._start_home()
+            if not self.attach and self.pending[1]:
+                # Physical transfer has already folded the arm and verified the resting object.
+                self.link.reply(*self.pending)
+                self.pending = None
+            else:
+                self._start_home()
         else:
             self._busy()
 
@@ -207,6 +233,11 @@ def main(resources):
                                  **sensor_configs[robot['name']])
             resources.callback(sensor.close)
             sensors.append(sensor)
+    if cfg.get('grasp_mode') == 'physics':
+        from isaacsim.core.utils.stage import get_current_stage
+        from physical_grasp import setup_scene
+
+        setup_scene(get_current_stage(), cfg['robots'][0], cfg)
     world.reset()
     for sensor in sensors:
         sensor.reset()

@@ -22,7 +22,21 @@ robots:                             # 1차: 4대 띄우고 2대 출동 · spawn 
   - {name: robot4, clone_from: robot1, spawn: [-12.5, -10.3, 1.570796]}
 
 # ── 팔 (arm_link.py · arm_motion.py) ─────────────────────────────
-grasp_mode: attach                  # attach = 잡는 순간 공구를 그리퍼에 붙임 (0.5차) · physics = 실제 마찰 파지 (나중 · 지환)
+grasp_mode: attach                  # attach = 잡는 순간 공구를 그리퍼에 붙임 (0.5차) · physics = 스패너 한 개 마찰 파지
+
+# #35 초기 E2E 후보 (m, rad). rack / lift_1 정차 자세 기준이며 GPU 보정 전이다.
+physical_grasp:
+  stations:
+    rack: [-1.60, -8.71, 0.10, -1.566]  # x, y, 바닥판 윗면 z, 정차 yaw
+    tray: [2.06, 5.13, 0.10, -3.142]     # lift_1 전용 첫 검증 위치
+  tray_xy: [-0.20, 0.0]                 # 차체 기준
+  tray_size: [0.40, 0.52]
+  rest_z: 0.002                          # 트레이 면에서 물체 원점까지 초기 높이
+  item_yaw: 0.768                        # 정차 yaw 대비 스패너 방향 후보
+  grasp_offset: [-0.02, 0.003, 0.009]   # perception standalone 스패너 로컬 파지점
+  transfer_clearance: 0.18
+  close_seconds: 1.0                     # simulation seconds
+  settle_seconds: 0.25
 
 items:                              # 품목 ID 는 repair_common/names.py 와 동일
   # ★ 0.5차 기본 = 소환 방식: 팔은 로봇 기준 고정 위치로 내려가고, 그리퍼를 닫는 순간 공구가 그리퍼 안으로 들어온다.
