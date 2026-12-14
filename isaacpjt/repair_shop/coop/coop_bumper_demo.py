@@ -1722,12 +1722,10 @@ def run_demo(result, resources):
             step_sim('follower_descend', 1, record_trace=(i % 6 == 0))
 
         # 양쪽 그리퍼 하드스톱 정지각 안착 후 정적 포텐셜 예압 잠금:
-        #   - 닫힘 탐색 상한 0.620rad (< 빈손 패드 자기접촉 0.648rad)로 빈손 자기충돌 0건을 보장하고,
-        #   - 실제 날개 벽 안착 정지각(stall) 측정 후에는 예압 명령 상한을 0.642rad (< 0.648rad)로 분리해
-        #     오프셋·얇은 날개 구간(stall ~0.618rad)에서도 충분한 정적 예압 토크를 확보한다.
+        #   - 닫힘 상한 0.620rad (< 빈손 패드 자기접촉 0.648rad)로 self 충돌 0건과 과압착 수박씨 이탈을 동시에 차단하고,
+        #   - 42mm 진입 평탄 수직벽(stall ~0.58~0.60rad)에서 최소 +0.020~0.032rad의 균일한 정적 예압을 확보한다.
         preload_rad = float(args.grip_preload_rad)
-        max_search_cap = min(leader.finger_close_rad - 0.080, 0.620)
-        max_hold_cap = min(leader.finger_close_rad - 0.056, 0.642)
+        max_hold_cap = min(leader.finger_close_rad - 0.080, 0.620)
         n_close = int(1.55 / dt)
         delay_steps = int(0.15 / dt)
         ramp_steps = float(0.80 / dt)
@@ -1735,8 +1733,8 @@ def run_demo(result, resources):
             ph_c = 'leader_close' if i < delay_steps else 'follower_close'
             frac_L = min(1.0, (i + 1) / ramp_steps)
             frac_F = min(1.0, max(0.0, (i + 1 - delay_steps)) / ramp_steps)
-            leader.set_finger_rad(leader.finger_open_rad + frac_L * (max_search_cap - leader.finger_open_rad))
-            follower.set_finger_rad(follower.finger_open_rad + frac_F * (max_search_cap - follower.finger_open_rad))
+            leader.set_finger_rad(leader.finger_open_rad + frac_L * (max_hold_cap - leader.finger_open_rad))
+            follower.set_finger_rad(follower.finger_open_rad + frac_F * (max_hold_cap - follower.finger_open_rad))
             leader.set_arm_q_smooth(qL_dn, 0.8)
             follower.set_arm_q_smooth(qF_dn, 0.8)
             step_sim(ph_c, 1, record_trace=(i % 6 == 0))

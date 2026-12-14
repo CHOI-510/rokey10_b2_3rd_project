@@ -287,9 +287,9 @@ def compute_optimal_wing_grasp(
             if thick < thickness_min_m or thick > thickness_max_m:
                 continue
             u_mid = 0.5 * (u_lo + u_hi)
-            # 날개 최후단 모서리(99.5% 분위수)에서 35mm 안쪽에 양쪽 대칭으로 TCP 배치:
-            # ±1.0deg/16mm 인식 오차가 있어도 양쪽 모두 30~55mm 평탄 수직벽(두께 21~25mm) 구간에 70mm 고무패드가 안정 밀착된다.
-            v_grasp = float(np.percentile(v_s, 99.5)) - 0.035
+            # 날개 최후단 모서리(99.5% 분위수)에서 42mm 안쪽에 양쪽 대칭으로 TCP 배치:
+            # ±1.2deg/24mm 인식 오차가 있어도 양쪽 모두 평탄 수직벽(두께 23~28mm) 구간에 70mm 고무패드가 안정 밀착된다.
+            v_grasp = float(np.percentile(v_s, 99.5)) - 0.042
             p_w = origin + u_mid * u_axis + v_grasp * v_axis
             p_w[2] = float(z0)
 
