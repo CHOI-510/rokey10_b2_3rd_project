@@ -1,0 +1,35 @@
+Mon Dec 14 03:33:35 AM UTC 2026
+IsaacSim16
+Python 3.12.3
+bf4249d9bf7d9a331d5a7062804cc51ec9352a78
+Mon Dec 14 12:33:35 2026
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 580.196.07             Driver Version: 580.196.07     CUDA Version: 13.0     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GeForce RTX 5080 ...    Off |   00000000:01:00.0  On |                  N/A |
+| N/A   43C    P8              7W /   80W |     514MiB /  16303MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|    0   N/A  N/A            2843      G   /usr/lib/xorg/Xorg                      197MiB |
+|    0   N/A  N/A            3115      G   /usr/bin/gnome-shell                     26MiB |
+|    0   N/A  N/A            4692      G   ...rack-uuid=[redacted-trace-id]         88MiB |
+|    0   N/A  N/A            7963      G   ...rack-uuid=[redacted-trace-id]         26MiB |
+|    0   N/A  N/A            9448      G   ...rack-uuid=[redacted-trace-id]         24MiB |
+|    0   N/A  N/A           37262      G   ...rack-uuid=[redacted-trace-id]         53MiB |
++-----------------------------------------------------------------------------------------+
+pid, process_name, used_gpu_memory [MiB]
+FOUND /home/[user]/isaacsim/python.sh
+FOUND /tmp/pr35-optin.e8lQ3XS6/front.usd
+MISSING /home/[user]/3rd_project_ws/data/seg13/src/asset/Front_Bumper.usd
+MISSING /home/[user]/3rd_project_ws/envs/seg13/bin/python
+MISSING /home/[user]/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt
