@@ -1,15 +1,24 @@
-"""Publish aligned wrist RGB-D and observation-time TF without commanding the arm."""
+"""수요 구동(On-Demand) 손목 D455 카메라 & TF ROS 2 스냅샷 발행기 (PC A · run_sim.py 전용).
+
+detect_server(/vision/detect)가 요청 시점에만 /<ns>/wrist_cam/{rgb,depth,camera_info} 를 구독하므로,
+구독자가 있을 때(get_subscription_count() > 0)만:
+  1. 팔이 유휴(idle) 상태면 0.80m 공구함 테이블 상판을 내려다보는 안전 관측 관절각(_OBSERVE_Q)으로 이동
+  2. Replicator 렌더 프로덕트에서 RGB(rgb8) + Depth(32FC1, m) 캡처
+  3. CameraInfo 및 /<ns>/tf (base_link -> d455_camera_optical_frame) 와 함께 동기 발행
+구독자가 없으면 렌더링·직렬화를 건너뛰어 주행 중 GPU 부하를 0으로 유지한다.
+"""
 import math
-from pathlib import Path
-import sys
+import time
 
 import numpy as np
 
-from arm_link import q_inv, q_mul, q_rot, world_pose
+from arm_link import q_inv, q_mul, q_rot, robot_base_path, world_pose
 
-# Isaac's bundled Python can read the pure-Python topic contract without a ROS workspace.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'repair_common'))
-from repair_common import names
+# +0.25m 전방 장착 + +0.25m UR 받침대 기준 0.80m 작업대 위 고공 안전 관측 경유/목표 자세
+#   _OBSERVE_VIA_Q: tool0=(+0.47, +0.26, 1.47m) / tip_z=1.25m (상판 모서리 밖·상판 45cm 위 안전 통과)
+#   _OBSERVE_Q:     tool0=(+0.88, +0.39, 1.48m) / tip_z=1.26m (상판 위 46cm 고도에서 수직 하향 촬영 · 충돌 0)
+_OBSERVE_VIA_Q = np.deg2rad([18.0, -100.0, 75.0, 115.0, 90.0, -24.0])
+_OBSERVE_Q = np.deg2rad([18.0, -82.0, 56.0, -64.0, -90.0, 18.0])
 
 
 class WristCamBridge:
@@ -25,16 +34,18 @@ class WristCamBridge:
         self._TFMessage = TFMessage
 
         self.node = ros_node
+        self.rcfg = robot_cfg
         self.ns = robot_cfg['name']
         self.rprim = robot_cfg['prim']
-        self.cam_prim = f'{self.rprim}/d455_mount_link/WristD455/RSD455/Camera_Pseudo_Depth'
-        self.optical_frame = names.ISAAC_WRIST_OPTICAL
+        self.cam_prim = (
+            f'{self.rprim}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color'
+        )
+        self.optical_frame = 'd455_camera_optical_frame'
 
         cam_cfg = cfg.get('camera') or {}
         self.width = int(cam_cfg.get('width', 640))
         self.period = 1.0 / max(1.0, float(cam_cfg.get('rate_hz', 5.0)))
         self._next_pub = 0.0
-        self._last_sim_time = 0.0
 
         qos = QoSProfile(
             reliability=ReliabilityPolicy.RELIABLE,
@@ -42,9 +53,9 @@ class WristCamBridge:
             history=HistoryPolicy.KEEP_LAST,
             depth=2,
         )
-        self.pub_rgb = ros_node.create_publisher(Image, names.ns(self.ns, names.ISAAC_WRIST_RGB), qos)
-        self.pub_depth = ros_node.create_publisher(Image, names.ns(self.ns, names.ISAAC_WRIST_DEPTH), qos)
-        self.pub_info = ros_node.create_publisher(CameraInfo, names.ns(self.ns, names.ISAAC_WRIST_INFO), qos)
+        self.pub_rgb = ros_node.create_publisher(Image, f'/{self.ns}/wrist_cam/rgb', qos)
+        self.pub_depth = ros_node.create_publisher(Image, f'/{self.ns}/wrist_cam/depth', qos)
+        self.pub_info = ros_node.create_publisher(CameraInfo, f'/{self.ns}/wrist_cam/camera_info', qos)
         self.pub_tf = ros_node.create_publisher(TFMessage, f'/{self.ns}/tf', 10)
 
         self._rp = None
@@ -54,14 +65,9 @@ class WristCamBridge:
         self._fx = self._fy = 385.0
         self._cx = self.width / 2.0
         self._cy = self._height / 2.0
-        from isaacsim.core.utils.stage import get_current_stage
-
-        stage = get_current_stage()
-        from pxr import UsdGeom
-
-        if (not UsdGeom.Camera(stage.GetPrimAtPath(self.cam_prim))
-                or not stage.GetPrimAtPath(f'{self.rprim}/{self.optical_frame}')):
-            raise ValueError(f'{self.ns}: verified wrist camera and optical frame required')
+        self._observing = False
+        self._obs_via_done = False
+        self._no_sub_since = None
 
     def has_subscribers(self) -> bool:
         return (
@@ -98,35 +104,76 @@ class WristCamBridge:
         self._ann_depth.attach(self._rp)
         return True
 
-    def step(self, sim_time):
-        if sim_time < self._last_sim_time:
-            self._next_pub = 0.0
-        self._last_sim_time = sim_time
-        if not self.has_subscribers() or sim_time < self._next_pub:
-            return
-        self._next_pub = sim_time + self.period
-        if self._rp is None:
-            self._ensure_replicator()
-            return
+    def step(self, robot_arm, sim_time_sec: float) -> bool:
+        """구독자가 있을 때 고공 경유 관측 자세 유도 및 스냅샷 발행을 수행한다."""
+        if not self.has_subscribers():
+            if self._observing:
+                if self._no_sub_since is None:
+                    self._no_sub_since = time.monotonic()
+                elif time.monotonic() - self._no_sub_since > 1.2 and robot_arm.task is None and not robot_arm.coop_locked:
+                    if robot_arm.motion._ready() and robot_arm.motion.goto_joints(_OBSERVE_VIA_Q) == 'running':
+                        self._publish_tf_only(sim_time_sec)
+                        return True
+                    self._observing = False
+                    self._obs_via_done = False
+                    self._no_sub_since = None
+                    robot_arm._start_home()
+            return False
+
+        self._no_sub_since = None
+        # Replicator 렌더 프로덕트는 팔이 이동하는 동안 미리 워밍업해 스냅샷 지연을 제거한다.
+        self._ensure_replicator()
+
+        # 팔이 이미 다른 pick/place 작업을 수행 중이면 간섭하지 않고 현재 시점만 발행
+        if robot_arm.task is None and not robot_arm.coop_locked:
+            self._observing = True
+            robot_arm.homing = False
+            if not robot_arm.motion._ready():
+                return True
+            if not self._obs_via_done:
+                cur_q = robot_arm.motion._positions(robot_arm.motion.arm)
+                # 이미 고공 자세(목표와 25° 이내)에 있으면 바로 _OBSERVE_Q 로, 아니면 _OBSERVE_VIA_Q 로 먼저 올려 상판 간섭 회피
+                if np.max(np.abs(_OBSERVE_Q - cur_q)) < np.deg2rad(25.0):
+                    self._obs_via_done = True
+                else:
+                    via_state = robot_arm.motion.goto_joints(_OBSERVE_VIA_Q)
+                    if via_state == 'done':
+                        self._obs_via_done = True
+                    else:
+                        self._publish_tf_only(sim_time_sec)
+                        return True
+            pose_state = robot_arm.motion.goto_joints(_OBSERVE_Q)
+            if pose_state == 'running':
+                # 관측 자세 도달 직후 흔들림 없는 프레임을 보내기 위해 이동 중엔 대기
+                self._publish_tf_only(sim_time_sec)
+                return True
+
+        now = time.monotonic()
+        if now < self._next_pub:
+            return self._observing
+        self._next_pub = now + self.period
+
+        if not self._ensure_replicator():
+            return self._observing
 
         rgb_raw = self._ann_rgb.get_data()
         depth_raw = self._ann_depth.get_data()
         if rgb_raw is None or depth_raw is None:
-            return
-        rgb_array = np.asarray(rgb_raw)
-        if rgb_array.ndim != 3 or rgb_array.shape[2] < 3:
-            return
-        rgb = np.ascontiguousarray(rgb_array[..., :3], dtype=np.uint8)
+            return self._observing
+        rgb = np.ascontiguousarray(np.asarray(rgb_raw)[..., :3], dtype=np.uint8)
         depth = np.ascontiguousarray(np.asarray(depth_raw), dtype=np.float32)
         if rgb.ndim != 3 or depth.ndim != 2 or rgb.shape[:2] != depth.shape[:2]:
-            return
+            return self._observing
 
         h, w = rgb.shape[:2]
-        stamp = self.node.get_clock().now().to_msg()
-        if not self._publish_tf(stamp):
-            return
+        sec = int(max(0.0, float(sim_time_sec)))
+        nsec = int((max(0.0, float(sim_time_sec)) - sec) * 1e9)
+
+        self._publish_tf_only(sim_time_sec)
+
         rgb_msg = self._Image()
-        rgb_msg.header.stamp = stamp
+        rgb_msg.header.stamp.sec = sec
+        rgb_msg.header.stamp.nanosec = nsec
         rgb_msg.header.frame_id = self.optical_frame
         rgb_msg.height = h
         rgb_msg.width = w
@@ -165,10 +212,10 @@ class WristCamBridge:
         self.pub_rgb.publish(rgb_msg)
         self.pub_depth.publish(depth_msg)
         self.pub_info.publish(info_msg)
-        return
+        return self._observing
 
-    def _publish_tf(self, stamp):
-        base = world_pose(f"{self.rprim}/base_link")
+    def _publish_tf_only(self, sim_time_sec: float):
+        base = world_pose(robot_base_path(self.rcfg))
         opt = world_pose(f'{self.rprim}/{self.optical_frame}')
         if base is None or opt is None:
             return
@@ -176,12 +223,15 @@ class WristCamBridge:
         rel_p = q_rot(qi, opt[0] - base[0])
         rel_q = q_mul(qi, opt[1])  # (w, x, y, z)
         norm = float(np.linalg.norm(rel_q))
-        if not math.isfinite(norm) or norm < 1e-9 or not np.all(np.isfinite(rel_p)):
+        if norm < 1e-9 or not np.all(np.isfinite(rel_p)):
             return
         rel_q = rel_q / norm
 
+        sec = int(max(0.0, float(sim_time_sec)))
+        nsec = int((max(0.0, float(sim_time_sec)) - sec) * 1e9)
         tf = self._TransformStamped()
-        tf.header.stamp = stamp
+        tf.header.stamp.sec = sec
+        tf.header.stamp.nanosec = nsec
         tf.header.frame_id = 'base_link'
         tf.child_frame_id = self.optical_frame
         tf.transform.translation.x = float(rel_p[0])
@@ -192,7 +242,6 @@ class WristCamBridge:
         tf.transform.rotation.y = float(rel_q[2])
         tf.transform.rotation.z = float(rel_q[3])
         self.pub_tf.publish(self._TFMessage(transforms=[tf]))
-        return True
 
     def close(self):
         if self._ann_rgb is not None:

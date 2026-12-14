@@ -1,5 +1,7 @@
 # ROS 2 인터페이스
 
+> [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+
 정의는 [repair_interfaces](../repair_interfaces/README.md), ROS 이름은 `repair_common/repair_common/names.py`에서 관리한다. `robotN`은 `robots.yaml`에 있는 `robot1`~`robot4`다.
 
 | 이름 | 타입 | 호출자 → 서버 / 입력 → 출력 |
@@ -13,6 +15,7 @@
 | `/control/status` | SystemStatus | 관제 → GUI·웹·CLI / 로봇, 작업, 장소, 재고, 이벤트 및 정지 상태 |
 | `/robotN/move_to` | MoveTo | 관제 → 주행 / map 기준 x·y(m), yaw(rad) → success |
 | `/robotN/pick_place` | PickPlace | 관제 → 팔 / PICK=0(품목, PoseStamped), PLACE=1(품목, preset) → success, message (취소면 `stopped` = 접힘까지 확인 · `stop_unconfirmed` · `stop_home_failed`) |
+| `/cooperative_transport` | CooperativeTransport | 관제 → 협동 브리지 / 작업 ID, 두 로봇 ID, 픽업·수령·복귀 장소 → 수행 결과와 로봇별 정지 확인 |
 | `/vision/detect` | Detect | 관제 → 비전 / 로봇 ID, 품목 → success, `robotN/base_link` 기준 PoseStamped |
 | `/robotN/amcl_pose` | PoseWithCovarianceStamped | 주행 → 관제 상태판 |
 | `/equipment/command` | EquipmentCommand | GUI·CLI → 관제 / 장비 ID, operation(`stop` 포함), target → 수락, 메시지 |
@@ -37,7 +40,7 @@ WorkRequest의 작업장이 비어 있으면 첫 번째 작업장을 선택한�
 
 팔 연동 (0.5차 ~): Isaac 은 `repair_interfaces` 를 import 할 수 없어서 팔 동작을 Isaac 이 직접 실행하고, `pick_place_server` 가 PickPlace 액션과 위 문자열 토픽을 번역한다.
 `id` 는 팔 서버가 만드는 `<세션>-<번호>` (서버를 재시작하면 세션이 바뀜) 이고 Isaac 은 받은 id 를 그대로 돌려준다. 액션이 취소되면 `"<id> stop"` 을 보내고 Isaac 은 그 동작을 버린 뒤 `"<id> fail stopped"`. 명령마다 결과는 반드시 하나 (없으면 팔 서버가 `timeout` 파라미터(기본 90 s) 뒤 실패).
-`preset`: `tray`(작업장 트레이 위) · `rack`(공구정리대 책상 위) · `bin`. pick 좌표는 Isaac 이 물체 prim 월드 좌표로 정한다 (액션의 pose 는 이 단계에서 쓰지 않음).
+`preset`: `tray`(작업장 트레이 위) · `rack`(공구정리대 책상 위) · `bin`. 유효한 Detect pose는 `<id> pick <item> <x> <y> <z> <yaw>` (m, rad)로 전달한다. 좌표 없는 PICK은 prim 기반 경로를 사용한다. 노드의 `observed_pick` 설정은 엄격히 검증한 pose를 `pick_cv`로 전달한다. 협동 브리지는 `/coop_cmd`와 `/coop_result`의 String을 사용한다.
 
 0.5차 robot1 장면은 저장된 RTX 스캔 그래프를 사용한다. Isaac은
 `scan`, `odom`, 레이저 정적 TF와 전역 `/clock`을 발행하고 `cmd_vel`을

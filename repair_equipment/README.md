@@ -1,5 +1,7 @@
 # repair_equipment · 장비 서버
 
+> [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+
 상엽 · PC A. 리프트 1 · 2 · 지게차 · 차량의 `EquipmentTask` 서버. 관제가 GUI · CLI 명령을 검사한 뒤 부른다. 계약 · 규칙 전체는 [장비 문서](../docs/EQUIPMENT.md).
 
 | 실행 파일 | 역할 |

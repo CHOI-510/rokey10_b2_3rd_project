@@ -1,5 +1,7 @@
 # Nav2 파라미터와 정비소 지도
 
+> [PR #51 통합 상태](../../docs/PR51_BASELINE.md) · [실행 매뉴얼](../../docs/PR51_RUNBOOK.md)
+
 `repair_bringup robot.launch.py`에서 `fake_nav:=false`를 선택하면
 `ns` 아래에 Nav2와 MoveTo 서버가 실행된다. Nav2 bringup은 `/tf`와
 `/tf_static`을 상대 이름으로 remap한다. Isaac은 같은 namespace에

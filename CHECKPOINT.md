@@ -1,5 +1,7 @@
 # PR #43 순차 통합
 
+> 이 문서는 통합 이전의 진행·검증 기록이다. 현재 상태는 [PR #51 통합 상태](docs/PR51_BASELINE.md) · [실행 매뉴얼](docs/PR51_RUNBOOK.md)를 참고한다. · [2026-12-15 실측 결과](experiments/pr51_integration/run_20261215_teamlead_robot1/report.md). 통합 연결성은 확인했으며 최종 작업 상태는 `T001 FAILED`다.
+
 - A WIP. 기준 origin/main `b2df5fbe2a16b09c064cbda2b2e7f84b70bed295`, 읽기 전용 #43 `4efe26ad84e1b498e2c009f598fec90aa0d95070`.
 - 첫 변경은 `repair_common/config/{locations,inventory}.yaml` 및 `repair_common/repair_common/names.py`의 신규 품목 ID와 반납 계약이다. 시험 자산 검증 전 초기 재고는 0이다.
 - GPU PENDING. 초기 점검에서 RTX 2060 12,288 MiB에 RMF 공동 시험 Isaac 5.1.0 프로세스가 실행 중이었다. 호스트 ROS Jazzy.

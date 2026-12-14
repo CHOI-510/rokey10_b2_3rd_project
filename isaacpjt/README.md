@@ -1,5 +1,7 @@
 # isaacpjt · Isaac Sim
 
+> [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+
 PC A GPU. `COLCON_IGNORE`가 적용된 별도 Isaac 런타임 영역이다. ROS 2 Jazzy 워크스페이스와 별도 터미널에서 실행한다.
 
 | 담당 | 범위 |

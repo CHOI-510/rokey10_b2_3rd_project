@@ -1,5 +1,7 @@
 # SQLite 저장과 리포트
 
+> [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+
 은정 · PC B. `repair_control`이 `repair_database.db`를 같은 프로세스에서 호출한다. Python 표준 `sqlite3`만 쓰고 별도 ROS 노드나 DB 서버는 없다. 고정값(장소 · 로봇 · 품목 · 장비)은 yaml, 바뀌는 값(재고 · 이력 · 알림 · 대기)만 DB에 둔다.
 
 | 실행 | DB 파일 | 동작 |

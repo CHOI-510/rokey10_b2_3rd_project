@@ -8,14 +8,18 @@
 locations:
   stock:          {x: -16.5, y:  5.800000000000001, yaw:  3.141592653589793, wait: stock_wait}       # 부품 창고
   stock_wait:     {x: -14.5, y:  5.8, yaw:  3.141592653589793} # 임시: 맵 빈 셀, stock에서 2m
-  tool_rack:      {x: -2.04234, y: -8.082120000000002, yaw: -1.565814, wait: tool_rack_wait}   # 공구 보관소
-  tool_rack_wait: {x: -0.3, y: -8.08, yaw: -1.565814} # 임시: 맵 빈 셀, tool_rack에서 약 1.74m
+  tool_rack:      {x: -2.04234, y: -7.84, yaw: -1.570796, wait: tool_rack_wait}   # 공구함 긴 테이블 Bay 1 (drill/driver · 상판 돌출 -8.668 대비 차체 36cm/홈그리퍼 28cm 여유)
+  tool_rack_wait: {x: -0.3, y: -7.84, yaw: -1.570796} # 임시: 맵 빈 셀, tool_rack에서 약 1.74m
+  tool_rack_wrench:      {x:  1.28, y: -7.84, yaw: -1.570796, wait: tool_rack_wrench_wait}  # 공구함 긴 테이블 Bay 2 (spanner/wrench)
+  tool_rack_wrench_wait: {x:  1.28, y: -6.20, yaw: -1.570796}
+  tool_rack_socket:      {x:  5.02, y: -7.84, yaw: -1.570796, wait: tool_rack_socket_wait}  # 공구함 긴 테이블 Bay 3 (socket_wrench)
+  tool_rack_socket_wait: {x:  5.02, y: -6.20, yaw: -1.570796}
   waste:          {x:  17.203999999999997, y: 7.944, yaw:  0.0,  wait: waste_wait}       # 폐부품 회수 구역
   waste_wait:     {x:  15.4, y: 7.944, yaw:  0.0} # 임시: 맵 빈 셀, waste에서 약 1.8m
-  lift_1_tray:    {x: 2.6937300000000004, y: 5.56887, yaw: -3.141593, wait: lift_1_wait}      # 정비구역 1 트레이 (전달 · 회수)
-  lift_1_wait:    {x: 2.69373, y: 2.8, yaw: -3.141593} # 임시: 구역 밖 맵 빈 셀, tray에서 약 2.77m
-  lift_2_tray:    {x:  13.68, y:  5.64, yaw:  3.14, wait: lift_2_wait}
-  lift_2_wait:    {x:  13.68, y:  3.64, yaw:  3.14} # 임시: 맵 빈 셀, tray에서 2m
+  lift_1_tray:    {x: 2.93,  y: 5.57, yaw: -3.141593, wait: lift_1_wait}      # 정비구역 1 트레이 (Tray1 x=2.10 앞 · 차체 36cm/홈그리퍼 28cm 여유)
+  lift_1_wait:    {x: 2.93,  y: 2.80, yaw: -3.141593} # 임시: 구역 밖 맵 빈 셀
+  lift_2_tray:    {x: 13.93, y: 5.64, yaw:  3.141593, wait: lift_2_wait}      # 정비구역 2 트레이 (Tray2 x=13.10 앞 · 차체 36cm/홈그리퍼 28cm 여유)
+  lift_2_wait:    {x: 13.93, y: 3.64, yaw:  3.141593} # 임시: 맵 빈 셀
   # 작업장 옆 대기 칸 (1차 · 운반 로봇이 정비 끝날 때까지 서 있는 자리) · !! 임시 좌표 · 우현이 실제 값으로 !!
   #   트레이 옆 · 통로를 막지 않고 · 서로 안 겹치게. 작업장마다 동시 출동 대수(2)만큼
   lift_1_park_1:  {x:  1.4, y:  3.6, yaw: 1.56} # 임시: 트레이에서 약 2.36m
@@ -60,11 +64,12 @@ scenario:
 #   return_to / return_preset : 정비 후 가져다 둘 곳
 #   pick_from: workplace → 그 작업장 트레이에서 집음
 items:
-  front_bumper: {name: 앞 범퍼, pick_from: stock}  # 협동 실행기 전용
-  part_A: {name: 부품A,   pick_from: stock,     place_preset: tray, return_item: waste}
-  driver: {name: 드라이버, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
-  wrench: {name: 스패너,   pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
-  waste:  {name: 폐부품,   pick_from: workplace, return_to: waste, return_preset: bin}
+  front_bumper:  {name: '앞 범퍼 (2대 협동)', pick_from: stock}  # 협동 실행기 전용 (빨간 표시 구역 픽업 거치대 → 리프트 옆 수령 거치대)
+  driver:        {name: 전동드릴,  pick_from: tool_rack,        place_preset: tray, return_to: tool_rack,        return_preset: rack}
+  wrench:        {name: 스패너,    pick_from: tool_rack_wrench, place_preset: tray, return_to: tool_rack_wrench, return_preset: rack}
+  socket_wrench: {name: 소켓렌치,  pick_from: tool_rack_socket, place_preset: tray, return_to: tool_rack_socket, return_preset: rack}
+  part_A:        {name: 부품A,     pick_from: stock,            place_preset: tray, return_item: waste}
+  waste:         {name: 폐부품,    pick_from: workplace,        return_to: waste,   return_preset: bin}
   # 시험 자산 검증 전 초기 재고 0으로 등록한다.
   tool_set_a: {name: 공구세트 A, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
   tool_set_b: {name: 공구세트 B, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}

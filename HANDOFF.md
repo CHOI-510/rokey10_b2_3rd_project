@@ -1,5 +1,7 @@
 # PR #30 주행 안정화 인수인계
 
+> 이 문서는 통합 이전의 진행·검증 기록이다. 현재 상태는 [PR #51 통합 상태](docs/PR51_BASELINE.md) · [실행 매뉴얼](docs/PR51_RUNBOOK.md)를 참고한다.
+
 ## 브랜치 / 기반
 
 - 작업 브랜치: `fix/pr30-navigation-stabilization`

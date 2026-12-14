@@ -1,5 +1,7 @@
 # 센서 주행 인수인계
 
+> 이 문서는 통합 이전의 진행·검증 기록이다. 현재 상태는 [PR #51 통합 상태](docs/PR51_BASELINE.md) · [실행 매뉴얼](docs/PR51_RUNBOOK.md)를 참고한다.
+
 브랜치 `agent/sensor-input`. 기준 P1 `9c5904950e9daf03b22b53a05ab9508c17cd0e5d`.
 연결 계약 최초 커밋 `3952d8c`, 센서 구현 `abf4584`, 마지막 소스 수정
 `82c539b`. 이 문서를 포함한 최신 브랜치 SHA는 `git rev-parse HEAD`로 확인한다.

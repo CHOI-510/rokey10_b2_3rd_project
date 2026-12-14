@@ -1,5 +1,7 @@
 # 테스트와 완료 기준
 
+> [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md) · [2026-12-15 실측 결과](../experiments/pr51_integration/run_20261215_teamlead_robot1/report.md). 통합 연결성은 확인했으며 최종 작업 상태는 `T001 FAILED`다.
+
 ## ROS 빌드 전
 
 ```bash

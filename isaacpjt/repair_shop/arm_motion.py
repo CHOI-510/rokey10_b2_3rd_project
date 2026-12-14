@@ -4,8 +4,11 @@ import numpy as np
 
 from arm_link import q_inv, q_mul, q_rot, world_pose
 
-# 렌치 파지 연습과 같은 양의 엘보 자세를 IK의 초기값으로 사용한다.
-_GRASP_SEED = np.deg2rad([22, -33, 85, 38, 90, -22])
+# 전방 공구 테이블(0.80m) 및 후방 베이스 트레이(z≈0.31m) 시드 + 측면 수평 파지(드릴) 다중 시드 지원
+_GRASP_SEED = np.deg2rad([22, -65, 68, 87, 90, -22])
+_REAR_TRAY_SEED = np.deg2rad([160, -65, 95, 60, 90, 0])
+_SIDE_FRONT_SEED = np.deg2rad([20, -70, 95, -115, -90, 0])
+_SIDE_REAR_SEED = np.deg2rad([120, -70, 95, -115, -90, 0])
 _HOME = np.deg2rad([0, -95, 130, 55, 90, 0])
 
 
@@ -15,6 +18,12 @@ class ArmMotion:
         self.robot_cfg = robot_cfg
         self.attach = cfg.get('grasp_mode', 'attach') == 'attach'
         self.robot = None
+        self._close_ticks = 0
+        self._stall_ticks = 0
+        self._finger_hist = []
+        self._gripping = False
+        self._ik_prev = None
+        self._ik_key = None
 
     def _initialize(self):
         import omni.usd
@@ -89,9 +98,16 @@ class ArmMotion:
     def _positions(self, indices):
         return self.robot.get_dof_positions(dof_indices=indices).numpy()[0]
 
-    def _command(self, indices, target):
+    def _command(self, indices, target, speed_rad_s: float = 0.0):
         previous = self.robot.get_dof_position_targets(dof_indices=indices).numpy()[0]
-        max_step = 1.5 * self.world.get_physics_dt()
+        if speed_rad_s <= 0.0:
+            if indices is self.finger:
+                speed_rad_s = 1.1
+            elif self._gripping and not self.attach:
+                speed_rad_s = 0.80
+            else:
+                speed_rad_s = 2.2
+        max_step = float(speed_rad_s) * self.world.get_physics_dt()
         command = previous + np.clip(target - previous, -max_step, max_step)
         self.robot.set_dof_position_targets(command, dof_indices=indices)
 
@@ -110,40 +126,154 @@ class ArmMotion:
         if tcp is None or base is None:
             return 'fail'
         angle = 2 * np.arccos(np.clip(abs(np.dot(tcp[1], quat)), 0, 1))
-        if np.linalg.norm(tcp[0] - pos) < 0.01 and angle < np.deg2rad(3):
+        if np.linalg.norm(tcp[0] - pos) < 0.005 and angle < np.deg2rad(3):
             return 'done'
 
         # Lula는 tool0까지 모델링한다. 목표 TCP에서 고정 오프셋을 역으로 적용한다.
         tool_quat = q_mul(quat, q_inv(self.tcp_rotation))
         tool_pos = pos - q_rot(tool_quat, self.tcp_offset)
         self.ik.set_robot_base_pose(*base)
-        target, success = self.ik.compute_inverse_kinematics(
-            'tool0', tool_pos, tool_quat, warm_start=_GRASP_SEED,
-            position_tolerance=0.001, orientation_tolerance=0.01,
-        )
-        if not success or not self._within_limits(self.arm, target):
+        rel_in_base = q_rot(q_inv(base[1]), pos - base[0])
+        is_rear = rel_in_base[0] < -0.05
+        app_world = q_rot(quat, np.array([0.0, 0.0, 1.0]))
+        is_side = abs(float(app_world[2])) < 0.55
+
+        if is_side:
+            branch_seed = _SIDE_REAR_SEED if is_rear else _SIDE_FRONT_SEED
+        else:
+            branch_seed = _REAR_TRAY_SEED if is_rear else _GRASP_SEED
+        current_q = self._positions(self.arm)
+        key = (tuple(np.round(pos, 3)), tuple(np.round(quat, 3)))
+        seeds = []
+        if self._ik_prev is not None and self._ik_key == key:
+            seeds.append(self._ik_prev)
+        seeds.extend([current_q, branch_seed])
+        if is_side:
+            for w3_deg in (-90.0, 90.0, 180.0):
+                sd_alt = branch_seed.copy()
+                sd_alt[5] = np.deg2rad(w3_deg)
+                seeds.append(sd_alt)
+
+        target, ok = None, False
+        for sd in seeds:
+            sol, success = self.ik.compute_inverse_kinematics(
+                'tool0', tool_pos, tool_quat, warm_start=sd,
+                position_tolerance=0.003, orientation_tolerance=0.03,
+            )
+            if success and self._within_limits(self.arm, sol):
+                if is_side or float(np.sin(sol[4])) > 0.15 or target is None:
+                    target, ok = np.asarray(sol, dtype=float), True
+                    if is_side or float(np.sin(sol[4])) > 0.15:
+                        break
+        if not ok:
             return 'fail'
+        self._ik_prev = target
+        self._ik_key = key
         self._command(self.arm, target)
         return 'running'
+
+    def can_reach(self, pos, quat) -> bool:
+        """주어진 월드 TCP 목표(pos, quat)에 대해 유효 관절 한계 내 IK 해가 존재하는지 사전 검사한다."""
+        if not self._ready():
+            return False
+        pos, quat = np.asarray(pos, dtype=float), np.asarray(quat, dtype=float)
+        quat = quat / max(1e-9, float(np.linalg.norm(quat)))
+        base = world_pose(self.base)
+        if base is None:
+            return False
+        tool_quat = q_mul(quat, q_inv(self.tcp_rotation))
+        tool_pos = pos - q_rot(tool_quat, self.tcp_offset)
+        self.ik.set_robot_base_pose(*base)
+        rel_in_base = q_rot(q_inv(base[1]), pos - base[0])
+        is_rear = rel_in_base[0] < -0.05
+        app_world = q_rot(quat, np.array([0.0, 0.0, 1.0]))
+        is_side = abs(float(app_world[2])) < 0.55
+        seed0 = (_SIDE_REAR_SEED if is_rear else _SIDE_FRONT_SEED) if is_side else (_REAR_TRAY_SEED if is_rear else _GRASP_SEED)
+        for w3_deg in (0.0, -45.0, 45.0, -90.0, 90.0, 180.0):
+            sd = seed0.copy()
+            sd[5] = np.deg2rad(w3_deg)
+            sol, ok = self.ik.compute_inverse_kinematics(
+                'tool0', tool_pos, tool_quat, warm_start=sd,
+                position_tolerance=0.003, orientation_tolerance=0.03,
+            )
+            if ok and self._within_limits(self.arm, sol):
+                return True
+        return False
 
     def _within_limits(self, indices, target):
         limits = self.limits[indices]
         return np.all(target >= limits[:, 0]) and np.all(target <= limits[:, 1])
 
     def gripper(self, close: bool) -> str:
-        """2F-140의 주 구동 관절을 열거나 닫는다."""
+        """2F-140의 주 구동 관절을 열거나 닫는다. physics 모드에서는 물체 접촉 정지(stall) + 탄성 예압을 감지한다."""
         if not self._ready():
             return 'fail'
         target = self.closed if close else self.opened
         if not self._within_limits(self.finger, target):
             return 'fail'
-        current = self._positions(self.finger)[0]
-        remaining = self.close_threshold - current if close else current - target[0]
-        if remaining < np.deg2rad(1.5):
-            self.robot.set_dof_position_targets(target, dof_indices=self.finger)
+        current = float(self._positions(self.finger)[0])
+        if not close:
+            self._gripping = False
+            self._close_ticks = 0
+            self._stall_ticks = 0
+            self._finger_hist.clear()
+            if abs(current - float(target[0])) < np.deg2rad(2.5):
+                self.robot.set_dof_position_targets(target, dof_indices=self.finger)
+                return 'done'
+            self._command(self.finger, target, speed_rad_s=1.6)
+            return 'running'
+
+        # 테이퍼 고무패드 장착 시 양 패드 자기접촉(≈0.648 rad) 전인 0.622 rad 를 물리 닫힘 상한으로 제한해 과압착 수박씨 이탈을 방지한다.
+        phys_cap_rad = min(float(self.close_threshold), 0.644) if not self.attach else float(self.close_threshold)
+        cap_ratio = (phys_cap_rad - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
+        capped_target = self.opened + cap_ratio * (self.closed - self.opened)
+
+        self._close_ticks += 1
+        self._finger_hist.append(current)
+        if len(self._finger_hist) > 14:
+            self._finger_hist.pop(0)
+
+        remaining = phys_cap_rad - current
+        if remaining < np.deg2rad(1.2):
+            self.robot.set_dof_position_targets(capped_target, dof_indices=self.finger)
+            self._gripping = True
+            self._close_ticks = 0
+            self._stall_ticks = 0
+            self._finger_hist.clear()
             return 'done'
-        self._command(self.finger, target)
+
+        # 14스텝(≈0.06s) 변위 창으로 물체 접촉 정지각(stall)을 검출하고 +0.028 rad 탄성 예압으로 잠근다.
+        if (not self.attach and self._close_ticks > 20 and len(self._finger_hist) == 14
+                and current > float(self.opened[0]) + 0.08):
+            window_delta = abs(current - self._finger_hist[0])
+            if window_delta < 0.0035:
+                self._stall_ticks += 1
+            else:
+                self._stall_ticks = 0
+            if self._stall_ticks >= 8:
+                preload = min(phys_cap_rad, current + 0.024)
+                ratio = (preload - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
+                hold = self.opened + ratio * (self.closed - self.opened)
+                self.robot.set_dof_position_targets(hold, dof_indices=self.finger)
+                self._gripping = True
+                self._close_ticks = 0
+                self._stall_ticks = 0
+                self._finger_hist.clear()
+                return 'done'
+
+        self._command(self.finger, capped_target, speed_rad_s=1.0)
         return 'running'
+
+    def goto_joints(self, target_q) -> str:
+        """관절 공간 목표 각도(6축 rad)로 부드럽게 이동한다."""
+        if not self._ready():
+            return 'fail'
+        q = np.asarray(target_q, dtype=float)
+        if q.shape != (6,) or not self._within_limits(self.arm, q):
+            return 'fail'
+        current = self._positions(self.arm)
+        self._command(self.arm, q)
+        return 'done' if np.max(np.abs(q - current)) < np.deg2rad(2.0) else 'running'
 
     def home(self) -> str:
         """팔의 여섯 관절을 주행용 접은 자세로 복귀시킨다."""
@@ -152,3 +282,341 @@ class ArmMotion:
         current = self._positions(self.arm)
         self._command(self.arm, _HOME)
         return 'done' if np.max(np.abs(_HOME - current)) < np.deg2rad(2) else 'running'
+
+
+def _min_jerk(u: float) -> float:
+    u = float(np.clip(u, 0.0, 1.0))
+    return u * u * u * (10.0 + u * (-15.0 + 6.0 * u))
+
+
+def _slerp(q0: np.ndarray, q1: np.ndarray, s: float) -> np.ndarray:
+    q0 = np.asarray(q0, dtype=float) / max(1e-9, float(np.linalg.norm(q0)))
+    q1 = np.asarray(q1, dtype=float) / max(1e-9, float(np.linalg.norm(q1)))
+    d = float(np.dot(q0, q1))
+    if d < 0.0:
+        q1 = -q1
+        d = -d
+    if d > 0.9995:
+        out = q0 + s * (q1 - q0)
+        return out / np.linalg.norm(out)
+    th0 = np.arccos(np.clip(d, -1.0, 1.0))
+    th = th0 * float(s)
+    v = q1 - q0 * d
+    v /= max(1e-9, float(np.linalg.norm(v)))
+    return q0 * np.cos(th) + v * np.sin(th)
+
+
+def _mat_to_quat(m: np.ndarray) -> np.ndarray:
+    m = np.asarray(m, dtype=float)
+    tr = float(m[0, 0] + m[1, 1] + m[2, 2])
+    if tr > 0.0:
+        s = np.sqrt(tr + 1.0) * 2.0
+        q = [0.25 * s, (m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s]
+    elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
+        s = np.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2]) * 2.0
+        q = [(m[2, 1] - m[1, 2]) / s, 0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s]
+    elif m[1, 1] > m[2, 2]:
+        s = np.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2]) * 2.0
+        q = [(m[0, 2] - m[2, 0]) / s, (m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s]
+    else:
+        s = np.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1]) * 2.0
+        q = [(m[1, 0] - m[0, 1]) / s, (m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s]
+    arr = np.asarray(q, dtype=float)
+    return arr / np.linalg.norm(arr)
+
+
+class SmoothArmMotion(ArmMotion):
+    """PR #35 · PR #40 검증 완료된 240 Hz 물리 스텝 선형 보간 + min-jerk + 국소 Newton IK 무떨림 팔 제어기."""
+
+    def __init__(
+        self,
+        world,
+        robot_cfg,
+        cfg,
+        empty_cart_speed: float = 0.56,
+        carry_cart_speed: float = 0.22,      # 공구 운반 중 관성 미끄럼 방지 (68683c5 이전 검증값 복원)
+        ang_speed: float = 1.25,
+        empty_joint_speed: float = 1.75,
+        carry_joint_speed: float = 0.48,     # 공구 운반 중 관성 미끄럼 방지 (68683c5 이전 검증값 복원)
+    ):
+        super().__init__(world, robot_cfg, cfg)
+        self.empty_cart_speed = float(empty_cart_speed)
+        self.carry_cart_speed = float(carry_cart_speed)
+        self.ang_speed = float(ang_speed)
+        self.empty_joint_speed = float(empty_joint_speed)
+        self.carry_joint_speed = float(carry_joint_speed)
+        self.phys_t = 0.0
+        self._seg = None
+        self._interp = None
+        self._q_cmd = None
+        self._finger_interp = None
+        self._finger_cmd = None
+        self.grip_hold = None
+        self._squeeze_ticks = 0
+        self.coop_paused = False
+
+    def attach_physics(self, world):
+        cb_name = f'smooth_arm_{self.robot_cfg.get("name", "robot")}'
+        world.add_physics_callback(cb_name, self._on_physics)
+
+    def reset_interpolation(self):
+        self._seg = None
+        self._interp = None
+        self._q_cmd = None
+        self._finger_interp = None
+        self._finger_cmd = None
+
+    def _on_physics(self, step):
+        self.phys_t += float(step)
+        if self.robot is None or self.coop_paused:
+            return
+        try:
+            if self._interp is not None:
+                t0, t1, qa, qb = self._interp
+                a = 1.0 if t1 <= t0 else min(max((self.phys_t - t0) / (t1 - t0), 0.0), 1.0)
+                q = qa + a * (qb - qa)
+                self.robot.set_dof_position_targets(q, dof_indices=self.arm)
+                self._q_cmd = q
+            if self._finger_interp is not None:
+                t0, t1, fa, fb = self._finger_interp
+                a = 1.0 if t1 <= t0 else min(max((self.phys_t - t0) / (t1 - t0), 0.0), 1.0)
+                self._finger_cmd = fa + a * (fb - fa)
+                self.robot.set_dof_position_targets(self._finger_cmd, dof_indices=self.finger)
+        except Exception as exc:  # noqa: BLE001
+            print(f'[smooth_arm] physics callback 오류: {exc}', flush=True)
+
+    def _lookahead(self) -> float:
+        return float(self.world.get_rendering_dt() or (1.0 / 60.0))
+
+    def _current_cmd(self) -> np.ndarray:
+        if self._q_cmd is None:
+            self._q_cmd = self._positions(self.arm).astype(float).copy()
+        return self._q_cmd
+
+    def _plan_to(self, q_next: np.ndarray):
+        cur = self._current_cmd().copy()
+        la = self._lookahead()
+        lim = 2.4 * la
+        q_next = cur + np.clip(np.asarray(q_next, dtype=float) - cur, -lim, lim)
+        self._interp = (self.phys_t, self.phys_t + la, cur, q_next)
+
+    def _tcp_from_q(self, q: np.ndarray):
+        p, r = self.ik.compute_forward_kinematics('tool0', np.asarray(q, dtype=float))
+        tool_q = _mat_to_quat(r)
+        return np.asarray(p, dtype=float) + q_rot(tool_q, self.tcp_offset), q_mul(tool_q, self.tcp_rotation)
+
+    def _pose_error(self, q: np.ndarray, p_des: np.ndarray, r_des: np.ndarray):
+        p, r = self._tcp_from_q(q)
+        qe = q_mul(r_des, q_inv(r))
+        if qe[0] < 0.0:
+            qe = -qe
+        return np.concatenate([p_des - p, 2.0 * qe[1:]]), p, r
+
+    def _solve_local(self, q: np.ndarray, p_des: np.ndarray, r_des: np.ndarray, iters: int = 3, lam: float = 0.01):
+        q = np.array(q, dtype=float)
+        for _ in range(iters):
+            e, p0, r0 = self._pose_error(q, p_des, r_des)
+            if np.linalg.norm(e[:3]) < 1e-6 and np.linalg.norm(e[3:]) < 1e-5:
+                break
+            J = np.zeros((6, len(q)))
+            eps = 1e-6
+            for i in range(len(q)):
+                qi = q.copy()
+                qi[i] += eps
+                p, r = self._tcp_from_q(qi)
+                dr = q_mul(r, q_inv(r0))
+                if dr[0] < 0.0:
+                    dr = -dr
+                J[:3, i] = (p - p0) / eps
+                J[3:, i] = 2.0 * dr[1:] / eps
+            q = q + J.T @ np.linalg.solve(J @ J.T + lam * lam * np.eye(6), e)
+        e, _, _ = self._pose_error(q, p_des, r_des)
+        return q, (float(np.linalg.norm(e[:3])), float(np.linalg.norm(e[3:])))
+
+    def goto(self, pos, quat) -> str:
+        if not self._ready():
+            return 'fail'
+        pos, quat = np.asarray(pos, dtype=float), np.asarray(quat, dtype=float)
+        if (pos.shape != (3,) or quat.shape != (4,) or not np.isfinite(pos).all()
+                or not np.isfinite(quat).all() or np.linalg.norm(quat) < 1e-9):
+            return 'fail'
+        quat = quat / np.linalg.norm(quat)
+        tcp = world_pose(self.robot_cfg['tcp_prim'])
+        base = world_pose(self.base)
+        if tcp is None or base is None:
+            return 'fail'
+
+        key = ('cart', tuple(np.round(pos, 4)), tuple(np.round(quat, 4)))
+        if self._seg is None or self._seg['key'] != key:
+            self._seg_base = (np.array(base[0], dtype=float), np.array(base[1], dtype=float))
+            self.ik.set_robot_base_pose(*self._seg_base)
+            q0 = self._current_cmd().copy()
+            p0, r0 = self._tcp_from_q(q0)
+            dist = float(np.linalg.norm(pos - p0))
+            ang = 2.0 * np.arccos(np.clip(abs(float(np.dot(r0, quat))), 0.0, 1.0))
+            c_spd = self.carry_cart_speed if (self._gripping and not self.attach) else self.empty_cart_speed
+            a_spd = min(self.ang_speed, 2.2 * c_spd) if (self._gripping and not self.attach) else self.ang_speed
+            T = max(0.32, 1.875 * dist / max(0.05, c_spd), 1.875 * ang / max(0.1, a_spd))
+            self._seg = {'kind': 'cart', 'key': key, 't0': self.phys_t, 'T': T, 'p0': p0, 'r0': r0, 'p1': pos, 'r1': quat}
+            self._ik_prev = q0.copy()
+
+        sg = self._seg
+        self.ik.set_robot_base_pose(*self._seg_base)
+        s = _min_jerk((self.phys_t + self._lookahead() - sg['t0']) / sg['T'])
+        p = sg['p0'] + s * (sg['p1'] - sg['p0'])
+        r = _slerp(sg['r0'], sg['r1'], s)
+
+        target, res = self._solve_local(self._ik_prev, p, r)
+        if res[0] > 0.0015 or res[1] > 0.015 or not self._within_limits(self.arm, target):
+            tool_quat = q_mul(r, q_inv(self.tcp_rotation))
+            tool_pos = p - q_rot(tool_quat, self.tcp_offset)
+            rel_in_base = q_rot(q_inv(self._seg_base[1]), p - self._seg_base[0])
+            is_rear = rel_in_base[0] < -0.05
+            app_world = q_rot(r, np.array([0.0, 0.0, 1.0]))
+            is_side = abs(float(app_world[2])) < 0.55
+            branch_seed = (_SIDE_REAR_SEED if is_rear else _SIDE_FRONT_SEED) if is_side else (_REAR_TRAY_SEED if is_rear else _GRASP_SEED)
+            ok_ik = False
+            for sd in (self._ik_prev, branch_seed):
+                sol, success = self.ik.compute_inverse_kinematics(
+                    'tool0', tool_pos, tool_quat, warm_start=sd,
+                    position_tolerance=0.002, orientation_tolerance=0.02,
+                )
+                if success and self._within_limits(self.arm, sol):
+                    target = np.asarray(sol, dtype=float)
+                    ok_ik = True
+                    break
+            if not ok_ik:
+                return 'fail'
+
+        self._ik_prev = np.asarray(target, dtype=float)
+        self._plan_to(self._ik_prev)
+        angle = 2.0 * np.arccos(np.clip(abs(float(np.dot(tcp[1], quat))), 0.0, 1.0))
+        dt_seg = self.phys_t - sg['t0']
+        pos_err = float(np.linalg.norm(tcp[0] - pos))
+        arrived = (pos_err < 0.008 and angle < np.deg2rad(3.5)) or (
+            dt_seg >= sg['T'] + 0.40 and pos_err < 0.022 and angle < np.deg2rad(7.0)
+        )
+        return 'done' if (dt_seg >= sg['T'] and arrived) else 'running'
+
+    def goto_joints(self, target_q) -> str:
+        if not self._ready():
+            return 'fail'
+        qt = np.asarray(target_q, dtype=float)
+        if qt.shape != (6,) or not self._within_limits(self.arm, qt):
+            return 'fail'
+        key = ('joint', tuple(np.round(qt, 4)))
+        if self._seg is None or self._seg['key'] != key:
+            q0 = self._current_cmd().copy()
+            j_spd = self.carry_joint_speed if (self._gripping and not self.attach) else self.empty_joint_speed
+            T = max(0.35, 1.875 * float(np.max(np.abs(qt - q0))) / max(0.1, j_spd))
+            self._seg = {'kind': 'joint', 'key': key, 't0': self.phys_t, 'T': T, 'q0': q0}
+        sg = self._seg
+        s = _min_jerk((self.phys_t + self._lookahead() - sg['t0']) / sg['T'])
+        q_des = sg['q0'] + s * (qt - sg['q0'])
+        self._plan_to(q_des)
+        self._ik_prev = q_des.copy()
+        cur = self._positions(self.arm)
+        dt_j = self.phys_t - sg['t0']
+        j_err = float(np.max(np.abs(qt - cur)))
+        j_arrived = j_err < np.deg2rad(2.2) or (dt_j >= sg['T'] + 0.35 and j_err < np.deg2rad(4.2))
+        return 'done' if (dt_j >= sg['T'] and j_arrived) else 'running'
+
+    def home(self) -> str:
+        return self.goto_joints(_HOME)
+
+    def _finger_direct(self, target: np.ndarray):
+        self._finger_interp = None
+        self._finger_cmd = np.asarray(target, dtype=float)
+        self.robot.set_dof_position_targets(self._finger_cmd, dof_indices=self.finger)
+
+    def tighten_grip(self, extra_rad: float = 0.012):
+        """운반 중 미세 미끄러짐(slip) 감지 시 PR #35/PR #40 반사(reflex)와 동일하게 예압각을 즉시 보강한다."""
+        if not self._ready() or self.attach or not self._gripping:
+            return
+        phys_cap_rad = min(float(self.close_threshold), 0.644)
+        cur_hold = float(self.grip_hold) if self.grip_hold is not None else float(self._positions(self.finger)[0])
+        new_hold = min(phys_cap_rad, cur_hold + float(extra_rad))
+        self.grip_hold = new_hold
+        ratio = (new_hold - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
+        self._finger_direct(self.opened + ratio * (self.closed - self.opened))
+
+    def gripper(self, close: bool) -> str:
+        if not self._ready():
+            return 'fail'
+        if not close:
+            self.grip_hold = None
+            self._squeeze_ticks = 0
+        if close and self.grip_hold is not None:
+            ratio = (float(self.grip_hold) - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
+            self._finger_direct(self.opened + ratio * (self.closed - self.opened))
+            if self._squeeze_ticks > 0:
+                self._squeeze_ticks -= 1
+                return 'running'
+            return 'done'
+
+        prev_grip = self._gripping
+        # 60Hz 루프에서도 240Hz 기준으로 정상 속도가 나오도록 보간 step 적용
+        target = self.closed if close else self.opened
+        if not self._within_limits(self.finger, target):
+            return 'fail'
+        current = float(self._positions(self.finger)[0])
+        la = self._lookahead()
+
+        if not close:
+            self._gripping = False
+            self._close_ticks = 0
+            self._stall_ticks = 0
+            self._finger_hist.clear()
+            if abs(current - float(target[0])) < np.deg2rad(2.5):
+                self._finger_direct(target)
+                return 'done'
+            prev = self._finger_cmd if self._finger_cmd is not None else self.robot.get_dof_position_targets(dof_indices=self.finger).numpy()[0].astype(float)
+            step = 1.8 * la
+            cmd = prev + np.clip(np.asarray(target, dtype=float) - prev, -step, step)
+            self._finger_interp = (self.phys_t, self.phys_t + la, prev, cmd)
+            return 'running'
+
+        phys_cap_rad = min(float(self.close_threshold), 0.643) if not self.attach else float(self.close_threshold)
+        cap_ratio = (phys_cap_rad - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
+        capped_target = self.opened + cap_ratio * (self.closed - self.opened)
+
+        self._close_ticks += 1
+        self._finger_hist.append(current)
+        if len(self._finger_hist) > 12:
+            self._finger_hist.pop(0)
+
+        remaining = phys_cap_rad - current
+        if remaining < np.deg2rad(1.0):
+            self.grip_hold = phys_cap_rad
+            self._squeeze_ticks = 14
+            self._finger_direct(capped_target)
+            self._gripping = True
+            self._close_ticks = 0
+            self._stall_ticks = 0
+            self._finger_hist.clear()
+            return 'running'
+
+        if (not self.attach and self._close_ticks > 14 and len(self._finger_hist) == 12
+                and current > float(self.opened[0]) + 0.08):
+            if abs(current - self._finger_hist[0]) < 0.0040:
+                self._stall_ticks += 1
+            else:
+                self._stall_ticks = 0
+            if self._stall_ticks >= 6:
+                preload = min(phys_cap_rad, current + 0.035)
+                self.grip_hold = preload
+                self._squeeze_ticks = 14
+                ratio = (preload - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
+                self._finger_direct(self.opened + ratio * (self.closed - self.opened))
+                self._gripping = True
+                self._close_ticks = 0
+                self._stall_ticks = 0
+                self._finger_hist.clear()
+                return 'running'
+
+        prev = self._finger_cmd if self._finger_cmd is not None else self.robot.get_dof_position_targets(dof_indices=self.finger).numpy()[0].astype(float)
+        step = 1.15 * la
+        cmd = prev + np.clip(capped_target - prev, -step, step)
+        self._finger_interp = (self.phys_t, self.phys_t + la, prev, cmd)
+        self._gripping = prev_grip
+        return 'running'

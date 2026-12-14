@@ -1,5 +1,7 @@
 # GPU PC 사전 점검 및 1차 통합
 
+> [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+
 ## 실행 전 확인
 
 저장소 루트에서 검사한다. 아래 경로는 GPU 장비에서 승인된 실제 값으로 지정한다. PC A ROS 터미널은 현재 통합 checkout에서 빌드한 overlay만 적용한다. 승인된 운영 DDS 설정은 그대로 사용한다. 단일 호스트 시험에서는 domain 158 및 LOCALHOST를 사용한다.

@@ -1,5 +1,7 @@
 # repair_common · 공통 이름과 설정
 
+> [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+
 은정 · PC A/B/C 공통 라이브러리. `names.py`는 절대/상대 ROS 이름, 품목 ID, base frame 생성 규칙을 제공한다. `config_loader.py`는 YAML을 읽어 Python dict 또는 장소의 x·y·yaw를 반환한다.
 
 | 설정 | 소비자와 역할 |

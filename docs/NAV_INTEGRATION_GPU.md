@@ -1,5 +1,7 @@
 # 주행 통합 GPU 실측 절차 (agent/nav-integration)
 
+> [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+
 사전 점검·실행 조합표는 [GPU_BRINGUP_CHECKLIST.md](GPU_BRINGUP_CHECKLIST.md), 센서 차단·정차는 [NAV_GPU_QA.md](NAV_GPU_QA.md),
 센서 계약은 [SENSOR_INPUT_CONTRACT.md](SENSOR_INPUT_CONTRACT.md)를 따른다. 이 문서는 통합에서 **추가·변경된 부분**만 다룬다.
 

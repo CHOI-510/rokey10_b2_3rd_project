@@ -1,5 +1,7 @@
 # 4대 스폰 및 Bringup 인수인계
 
+> 이 문서는 통합 이전의 진행·검증 기록이다. 현재 상태는 [PR #51 통합 상태](docs/PR51_BASELINE.md) · [실행 매뉴얼](docs/PR51_RUNBOOK.md)를 참고한다.
+
 ## 1차 통합 기준
 
 B 조합을 사용한다. 기존 USD와 복제 코드는 robot1~4 스폰을 이미 구성한다. robot1 장면의 로봇 Prim, TCP, Action Graph 및 설정된 외부 센서를 복제하고 경로와 namespace를 치환한다. 그래프는 USD에 저장된 것을 사용한다. `graphs.py`의 신규 그래프 작성 경로는 TODO이며 기본 비활성이다. 별도 로봇별 USD는 필요하지 않다.

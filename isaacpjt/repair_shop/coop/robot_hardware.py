@@ -14,7 +14,11 @@ from collections import defaultdict, deque
 from typing import Optional
 
 import numpy as np
-from pxr import Gf, PhysxSchema, Usd, UsdGeom, UsdPhysics, UsdShade
+from pxr import Gf, Usd, UsdGeom, UsdPhysics, UsdShade
+try:
+    from pxr import PhysxSchema
+except ImportError:
+    PhysxSchema = None
 
 
 MIMIC_FREQ_ATTR = 'physxMimicJoint:rotX:naturalFrequency'
@@ -182,7 +186,12 @@ def configure_mimic_joints(stage, robot_prim: str, freq: float = 25000.0, dampin
     updated = 0
     with Usd.EditContext(stage, stage.GetSessionLayer()):
         for jp in Usd.PrimRange(jdir):
-            if not jp.HasAPI(PhysxSchema.PhysxMimicJointAPI):
+            has_mimic = (
+                jp.HasAPI(PhysxSchema.PhysxMimicJointAPI)
+                if PhysxSchema is not None
+                else bool(jp.GetAttribute(MIMIC_FREQ_ATTR))
+            )
+            if not has_mimic:
                 continue
             if freq and freq > 0:
                 attr_f = jp.GetAttribute(MIMIC_FREQ_ATTR)
@@ -212,11 +221,12 @@ def apply_rubber_pads(
         pm = UsdPhysics.MaterialAPI.Apply(mat.GetPrim())
         pm.CreateStaticFrictionAttr().Set(float(mu))
         pm.CreateDynamicFrictionAttr().Set(float(0.95 * mu))
-        pxm = PhysxSchema.PhysxMaterialAPI.Apply(mat.GetPrim())
-        pxm.CreateFrictionCombineModeAttr().Set('max')
-        if compliant_k and compliant_k > 0:
-            pxm.CreateCompliantContactStiffnessAttr().Set(float(compliant_k))
-            pxm.CreateCompliantContactDampingAttr().Set(float(compliant_d))
+        if PhysxSchema is not None:
+            pxm = PhysxSchema.PhysxMaterialAPI.Apply(mat.GetPrim())
+            pxm.CreateFrictionCombineModeAttr().Set('max')
+            if compliant_k and compliant_k > 0:
+                pxm.CreateCompliantContactStiffnessAttr().Set(float(compliant_k))
+                pxm.CreateCompliantContactDampingAttr().Set(float(compliant_d))
 
         paths = []
         for side in ('left', 'right'):
@@ -232,9 +242,10 @@ def apply_rubber_pads(
                 anc.SetInstanceable(False)
         for path in paths:
             tgt = stage.GetPrimAtPath(path)
-            api = PhysxSchema.PhysxCollisionAPI.Apply(tgt)
-            api.CreateTorsionalPatchRadiusAttr().Set(float(torsion))
-            api.CreateMinTorsionalPatchRadiusAttr().Set(float(torsion * 0.7))
+            if PhysxSchema is not None:
+                api = PhysxSchema.PhysxCollisionAPI.Apply(tgt)
+                api.CreateTorsionalPatchRadiusAttr().Set(float(torsion))
+                api.CreateMinTorsionalPatchRadiusAttr().Set(float(torsion * 0.7))
             UsdShade.MaterialBindingAPI.Apply(tgt).Bind(mat, UsdShade.Tokens.strongerThanDescendants, 'physics')
             done.append(str(path))
     return done
@@ -277,9 +288,10 @@ def attach_rubber_caps(
     mat = UsdShade.Material(stage.GetPrimAtPath(PAD_MAT_PATH))
 
     def apply_torsion(prim):
-        api = PhysxSchema.PhysxCollisionAPI.Apply(prim)
-        api.CreateTorsionalPatchRadiusAttr().Set(float(torsion))
-        api.CreateMinTorsionalPatchRadiusAttr().Set(float(torsion * 0.7))
+        if PhysxSchema is not None:
+            api = PhysxSchema.PhysxCollisionAPI.Apply(prim)
+            api.CreateTorsionalPatchRadiusAttr().Set(float(torsion))
+            api.CreateMinTorsionalPatchRadiusAttr().Set(float(torsion * 0.7))
 
     with Usd.EditContext(stage, stage.GetSessionLayer()):
         for side in ('left', 'right'):

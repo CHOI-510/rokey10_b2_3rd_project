@@ -1,5 +1,7 @@
 # 두 로봇 협동 범퍼 인식 · 물리 마찰 파지 · 폐쇄 사슬 운반 · 수령 거치대 안착 (Isaac Sim 5.1)
 
+> [PR #51 통합 상태](../../../docs/PR51_BASELINE.md) · [실행 매뉴얼](../../../docs/PR51_RUNBOOK.md)
+
 두 대의 이동형 매니퓰레이터(`Ridgeback + UR10e + Robotiq 2F-140 + 손목 D455` × 2)가 픽업 거치대 위 자동차 전방 범퍼(`Front_Bumper.usd`, `8.0 kg`)를 손목 RGB-D 세그멘테이션으로 인식하고, **실제 물리 고무 마찰 파지(`attach` / `D6` / `teleport` 없음)** 로 들어 올린 뒤 **폐쇄 사슬(Closed-Chain) + Leader-Follower 대형 주행·회전**으로 이동하여 정비구역 수령 거치대에 안착시키고 퇴각한다.
 
 | 파일 | 역할 |

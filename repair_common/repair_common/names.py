@@ -6,7 +6,7 @@
   - 관제처럼 밖에서 부를 때: ns(robot_id, MOVE_TO) → '/robot1/move_to'
 """
 
-# ── 전역 (관제 ↔ GUI, 관제 ↔ 비전)
+# ── 전역 (관제 ↔ GUI, 관제 ↔ 비전, 관제 ↔ 협동 브리지)
 SYSTEM_STATUS = '/control/status'        # SystemStatus.msg        관제 → GUI
 WORK_REQUEST = '/work/request'           # WorkRequest.srv         GUI → 관제
 WORK_DONE = '/work/done'                 # WorkDone.srv            GUI → 관제
@@ -17,6 +17,8 @@ ESTOP = '/control/estop'                 # std_srvs/SetBool        GUI → 관�
 DETECT = '/vision/detect'                # Detect.srv              관제 → 비전
 EQUIPMENT_COMMAND = '/equipment/command'  # EquipmentCommand.srv   GUI → 관제 (리프트 · 지게차 · 차량)
 COOPERATIVE_TRANSPORT = '/cooperative_transport'
+COOP_CMD = '/coop_cmd'                   # std_msgs/String         협동 브리지 → Isaac
+COOP_RESULT = '/coop_result'             # std_msgs/String         Isaac → 협동 브리지
 
 # ── 로봇별 (namespace 상대 이름)
 MOVE_TO = 'move_to'                      # MoveTo.action           관제 → 주행
@@ -45,6 +47,8 @@ ISAAC_WRIST_OPTICAL = 'd455_camera_optical_frame'
 # ── 품목 ID
 PART_A = 'part_A'
 DRIVER = 'driver'
+WRENCH = 'wrench'
+SOCKET_WRENCH = 'socket_wrench'
 WASTE = 'waste'
 FRONT_BUMPER = 'front_bumper'
 TOOL_SET_A = 'tool_set_a'

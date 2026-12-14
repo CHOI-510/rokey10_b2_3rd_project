@@ -1,5 +1,7 @@
 # PR #30 GPU 정차 및 센서 차단 검증
 
+> 이 문서는 통합 이전의 진행·검증 기록이다. 현재 상태는 [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)를 참고한다.
+
 Phase A는 PhysX·Ground Truth에서 robot1·2 각각 및 동시 주행이다. Phase B는 Isaac 4대, Nav2 2대와 기존 FSM이다. 같은 목표·시작 pose·map·SHA를 기록하고 A/B부터 검증한다. C–E는 센서 1→2→4대, F는 odom_compare를 통한 GT·wheel·EKF·AMCL 비교다. 미검증 Yield 플래그는 false다.
 
 ## GPU 실행

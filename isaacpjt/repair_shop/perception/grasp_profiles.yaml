@@ -14,27 +14,30 @@
 defaults:
   approach: top
   region: com
-  args: {pad_model: rubber, grip: force, grip_force_init: 8.0, grip_force_max: 125.0}
+  # 프로젝트 공통 하드웨어 세팅(런타임 세션): --arm-raise 0.25 --mimic-freq 25000 --mimic-damping 0.7 + 테이퍼 고무패드(2→5 mm)
+  args: {pad_model: rubber, pad_cap: taper, cap_layer: 0.002, cap_taper: 0.003, mimic_damping: 0.7, grip: force, grip_force_init: 8.0, grip_force_max: 125.0}
 
 spanner:
   graspable: true
   approach: top
   region: com
-  note: 양끝 받침 위 · 손잡이 중 질량중심 근처 (v5 검증 5/5)
+  args: {plane_aware: true, grip_fixed_n: 30.0}
+  note: 0.80 m 연속 상판 + 받침대(+0.25 m) + 공통 테이퍼 고무패드 기준 30 N 검증 PASS (충돌 0)
 
 socket_wrench:
   graspable: true
   approach: top
   region: com
   mass_kg: 0.25
-  note: 가는 손잡이 9.5 mm · 힘 제어 필요 (v5 검증 2/2)
+  args: {plane_aware: true, grip_fixed_n: 45.0}
+  note: 가는 손잡이 9.5 mm · 0.80 m 상판 + 받침대(+0.25 m) + 공통 테이퍼 고무패드 45 N 연속 PASS (충돌 0)
 
 drill:
   graspable: true
   approach: side
   region: side_seg          # 위 촬영 → 위치·긴축·앞뒤, 옆 촬영 세그 실루엣의 '목' = 손잡이 (모델 수치 없음)
   side: {rear_is_higher: true, min_wider: 0.02, band_tol: 0.012, open_margin: 0.02}   # 제약만
-  args: {release_drop: 0.04}   # 옆 잡기: 손목이 집게보다 낮아 트레이 테두리에 걸림 → 조금 높게 + 접근 방향으로 이동해 놓음
+  args: {release_drop: 0.04, side_strict: true, strict_clear: 0.02, grip_force_init: 35.0, grip_force_max: 65.0, finger_stiffness: 400.0, finger_force_limit: 120.0, pad_compliant_k: 40000.0, pad_compliant_d: 200.0}   # 공통 테이퍼 패드 장착 시 125 N 과압착 수박씨 이탈 및 채터링 방지용 유연 적정 힘(35~65 N)
   place_shift_app: -0.07   # 음수 = 손목 쪽으로 이동 (손목을 테두리 바깥으로 빼냄 · 드릴 폭 6cm 라 트레이 안에 남음)
   gt_handle_local: [0.0, 0.055, 0.080]   # 평가 비교 전용 (계획에 안 씀)
   mass_kg: 1.3
