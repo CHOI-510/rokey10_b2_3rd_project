@@ -61,3 +61,13 @@
 - T1 진단 및 명령 `/tmp/l2-approval.ZU6Ej2/runs/isaac-t1-approval-trace/run_20261214T100643649731Z_jeong_isaac-t1-approval-trace_836a8edb`. 재개는 Adapter 독립 클론에 패치를 적용하고 해당 run의 `commands.sh` 및 `config/t1.sh`를 사용한다. 새 출력 경로를 지정한다.
 - 집중 승인 가드 5건 PASS `/tmp/l2-approval.ZU6Ej2/runs/approval-guard-targeted/run_20261214T100837335572Z_jeong_approval-guard-targeted_22819589`. 직전 실행은 ROS 메시지 overlay 누락으로 import 실패했고 같은 상위 디렉터리에 보존했다.
 - T1 FAIL. T2 재실행 및 T3–T8 NOT TESTED. 이번 변경에는 이동 승인 동작의 수정이 포함되지 않는다.
+
+## 네이티브 비충돌 검사 검증
+
+`tools/l2_safety/native`는 현행 Database revision, 두 참가자의 plan/itinerary version 및 ROS·steady freshness를 비교한 뒤, 공식 RMF profile과 `rmf_traffic::DetectConflict`로 두 경로 및 정지 점유를 검사한다. 현재 검사의 범위는 정지 상태에서 곧 출발하는 단일 지도·단일 route이며 주행 중 route, 정보 누락, 위치·자세 불일치, 협상 상태 미확인 및 활성 협상은 비충돌 발급 대상에서 제외한다. lease 자료구조는 동일 revision에 서로 다른 참가자의 두 slot을 허용하며 만료/취소 시 정차 확인 전 교체를 막는다. Recorder는 기존 Conclusion/Ack 근거가 일치하는 Action을 `negotiation_confirmed`로 분류한다. 비충돌 라이브 증거 형식은 아직 지원하지 않는다.
+
+- CPU 공식 Jazzy 라이브러리 기본 검사 7, Database revision/pose 6, lease/협상 15건 통과. `/tmp/l2-native-guards.1GnEyl/native-rmf-schedule-guards/run_20261214T115013272045Z_jeong_native-rmf-schedule-guards_c046e15b`. 재현은 기존 이미지에서 run의 `commands.sh` 사용. 초기 타입 namespace 컴파일 실패 기록은 `/tmp/l2-native-guards.5EWCOf`에 있다.
+- Recorder 집중 13건 통과, 1건 스킵. `/tmp/l2-native-guards.WCvMfU/native-rmf-schedule-guards/run_20261214T111618897831Z_jeong_native-rmf-schedule-guards_59ff664b`.
+- 공식 `rmf_ros2` 태그 `2.7.2` / `95a7562098cc3894b59a52a30b7de7f7890cfc1a`의 Schedule 소스를 기존 Jazzy 이미지에서 CMake configure 완료. `/tmp/l2-schedule-build.5iTEt2/runs/native-schedule-build/run_20261214T114835634669Z_jeong_native-schedule-build_8a0a676c`.
+- 남은 런타임 경계는 공식 Schedule `schedule/Node.cpp`의 DB 쓰기 잠금과 협상 상태 아래 검증·발급을 결합하고, Adapter의 DB/UUID 경계와 Executor의 즉시 폐기·정차를 연결하는 부분이다. 기존 mirror 및 `RequestChanges`는 비동기이며 read와 외부 발급을 원자화할 수 없다. 진행 중 itinerary 평가와 재승인·철회 추적이 연결되기 전에는 신규 경로가 명령을 발급하지 않는다.
+- 이번 집중 시험 이후 moving-terminal-hold와 Isaac T1~T8은 재실행하지 않았다. 기존 협상 경로와 DriveGate/Collision Monitor 설정은 유지했다. 동시 주행 시간과 실제 이격은 이번 실행에서 N/A다.

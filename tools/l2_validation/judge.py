@@ -427,6 +427,9 @@ def evaluate(manifest, rows):
             yields.append(dict(robot=key[0], participant=key[1], plan=key[2], start_ns=start,
                                end_ns=ns, stationary_sampled=valid))
     revisions = {(pid, plan, rev) for a in agreements for pid, rev, plan in a['revisions']}
+    for action in actions.values():
+        approved = action['plan'] and (participants.get(action['robot']), *action['plan']) in revisions
+        action['approval_basis'] = 'negotiation_confirmed' if approved else 'unverified'
     replacements = []
     for robot in names:
         moves = [a for a in actions.values() if a['robot'] == robot]
