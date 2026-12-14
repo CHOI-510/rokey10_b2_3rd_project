@@ -644,6 +644,17 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
                     dp.SetActive(False)
                     disabled_placeholders.append(f'/World/ToolTable/{dummy}')
 
+    # 원본 팀 USD 는 수정하지 않고 세션 레이어에서만 비활성화한다 (범퍼 협동 운반 회전 경로를 막는 정적 장애물 제거).
+    removed_prims = []
+    with Usd.EditContext(stage, stage.GetSessionLayer()):
+        for path in (ucfg.get('remove_prims') or []):
+            rp_ = stage.GetPrimAtPath(str(path))
+            if rp_ and rp_.IsValid() and rp_.IsActive():
+                rp_.SetActive(False)
+                removed_prims.append(str(path))
+    if removed_prims:
+        print(f'[unified_env] 장애물 prim 비활성화: {removed_prims}', flush=True)
+
     table_top_z = 0.80
     top_prim = stage.GetPrimAtPath('/World/ToolTable/Top')
     if top_prim and top_prim.IsValid():

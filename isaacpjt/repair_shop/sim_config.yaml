@@ -33,6 +33,8 @@ unified_env:
     mimic_damping: 0.7
     pad_mu: 3.00
     pad_torsion_m: 0.14
+  remove_prims:                     # 세션 레이어에서만 비활성화 (원본 USD 불변) · 범퍼 협동 운반 회전 경로 확보
+    - /World/TransferStation        # 부품 이송대(초록 책상, (-10.0, 2.5) 1.6x2.0m)
   tool_table_items:                 # 긴 테이블 공구함(/World/ToolTable, 상판 z=0.80m) 위 3종 물체 배치
     driver:
       prim: /World/items/driver
