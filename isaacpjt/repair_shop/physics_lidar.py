@@ -10,14 +10,19 @@ from arm_link import q_rot, world_pose
 from physics_lidar_noise import add_distance_noise
 
 
+def _build_directions(beam_count):
+    step = math.tau / beam_count
+    return [(math.cos(-math.pi + i * step), math.sin(-math.pi + i * step))
+            for i in range(beam_count)]
+
+
 class PhysicsLidar:
-    BEAM_COUNT = 180
-    PERIOD = 0.15
+    BEAM_COUNT = 360
+    PERIOD = 0.1
     RANGE_MIN = 0.15
     RANGE_MAX = 20.0
     ANGLE_INCREMENT = math.tau / BEAM_COUNT
-    DIRECTIONS = [(math.cos(math.radians(i - 180)), math.sin(math.radians(i - 180)))
-                  for i in range(BEAM_COUNT)]
+    DIRECTIONS = _build_directions(BEAM_COUNT)
 
     def __init__(self, node, stage, robot, noise_sigma=0.0):
         self.root = robot['prim']
