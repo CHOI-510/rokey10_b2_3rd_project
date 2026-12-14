@@ -136,3 +136,26 @@ def test_offline_shows_in_status_but_keeps_internal_state(robot):
     robot._move.ready = False
     robot.state = RobotState.ESTOP
     assert robot.to_msg().state == RobotState.ESTOP      # 비상정지 표시가 우선
+
+
+@pytest.mark.parametrize('message, safe', [
+    ('timeout_side_lift_clear', False), ('tray_settle_unverifiable', False),
+    ('place_settle_unverifiable', False), ('timeout', False),
+    ('grasp_lost', True), ('unknown_item', True), ('stopped', True)])
+def test_arm_reason_classification(robot, monkeypatch, message, safe):
+    def run(*_):
+        robot.last_message = message
+        return False
+    monkeypatch.setattr(robot, '_run', run)
+    robot.node.events.error = lambda *a, **k: None
+    assert robot._arm(None, 1.0) is False and robot.arm_safe is safe
+
+
+def test_detect_waits_longer_than_snapshot_timeout(monkeypatch):
+    from repair_control import clients
+    waited = []
+    monkeypatch.setattr(clients, 'wait_future', lambda fut, timeout: waited.append(timeout))
+    monkeypatch.setattr(clients, 'Detect', types.SimpleNamespace(Request=types.SimpleNamespace))
+    d = object.__new__(clients.DetectClient)
+    d.cli = types.SimpleNamespace(wait_for_service=lambda timeout_sec: True, call_async=lambda req: None)
+    assert d.detect('robot1', 'driver') is None and waited == [40.0]

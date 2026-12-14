@@ -79,7 +79,7 @@ ros2 topic pub --once /robot1/arm_cmd std_msgs/String '{data: "t-4 place rack"}'
 ros2 topic pub --once /robot1/arm_cmd std_msgs/String '{data: "t-4 stop"}'      # 동작 중단 → "t-4 fail stopped"
 ```
 
-실패 이유: `pick_prim_not_found` · `item_prim_not_found` · `place_prim_not_found` · `tcp_prim_not_found` (경로 확인) · `timeout_<단계>` (goto 가 done 을 안 줌) ·
+실패 이유: `pick_prim_not_found` · `item_prim_not_found` · `place_prim_not_found` · `tcp_prim_not_found` (경로 확인) · `timeout_<단계>` (단계가 sim 35 s 또는 wall 90 s 안에 안 끝남) ·
 `not_holding` · `already_holding` · `unknown_item` · `unknown_preset` · `busy` · `grasp_lost` (physics 모드) ·
 `home_failed` · `stop_home_failed` (동작 뒤 20 s 안에 접지 못함 → 팔 확인 전 주행 금지)
 

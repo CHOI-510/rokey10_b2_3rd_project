@@ -114,17 +114,18 @@ def home_result(pending, r):
 
 
 class HomeTimer:
-    """접기 시간 제한. sim 20 s 또는 wall 90 s 중 먼저 (GPU 가 느려도 동작이 잘리지 않고, sim 이 멈춰도 끝난다)."""
+    """접기 · ArmTask 단계 시간 제한. sim 초(접기 20 s) 또는 wall 90 s 중 먼저 (GPU 가 느려도 동작이 잘리지 않고, sim 이 멈춰도 끝난다)."""
 
     SIM_TIMEOUT = 20.0
     WALL_TIMEOUT = 90.0                   # pick_place_server 의 stop_timeout(95 s) 보다 짧게 유지
 
-    def __init__(self, sim_now, wall_now):
+    def __init__(self, sim_now, wall_now, sim_timeout=SIM_TIMEOUT):
         self.sim0, self.wall0 = sim_now, wall_now
+        self.sim_timeout = sim_timeout
 
     def remaining(self, sim_now, wall_now):
         self.sim0 = min(self.sim0, sim_now)          # Stop → Play 로 sim 시간이 되감기면 다시 셈
-        return min(self.SIM_TIMEOUT - (sim_now - self.sim0),
+        return min(self.sim_timeout - (sim_now - self.sim0),
                    self.WALL_TIMEOUT - (wall_now - self.wall0))
 
 
@@ -533,7 +534,7 @@ class ArmTask:
         self.pick_to_base_tray = bool(cfg.get('pick_to_base_tray', not self.attach))
         self.steps = self._plan()
         self.i = 0
-        self.t0 = time.monotonic()
+        self.timer = None
 
     # 단계 목록 = (이름, 함수) · 함수는 'running' | 'done' | 'fail'
     def _plan(self):
@@ -679,9 +680,11 @@ class ArmTask:
             return 'fail'
         return [(reason, f)]
 
-    def step(self):
+    def step(self, sim_now):
         if self.done:
             return
+        if self.timer is None:               # 단계의 첫 프레임부터 셈
+            self.timer = HomeTimer(sim_now, time.monotonic(), self.arm['step_timeout'])
         name, fn = self.steps[self.i]
         if self.attach and self.held.get('item'):
             self._follow()                   # 붙어 있는 동안 매 프레임 그리퍼 끝을 따라감
@@ -692,13 +695,13 @@ class ArmTask:
         r = fn()
         if r == 'done':
             self.i += 1
-            self.t0 = time.monotonic()
+            self.timer = None
             if self.i >= len(self.steps):
                 self.done, self.ok = True, True
         elif r == 'fail':
             self.done, self.ok = True, False
             self.reason = self.reason or name
-        elif time.monotonic() - self.t0 > self.arm['step_timeout']:
+        elif self.timer.remaining(sim_now, time.monotonic()) <= 0:
             self.done, self.ok = True, False
             self.reason = f'timeout_{name}'
 

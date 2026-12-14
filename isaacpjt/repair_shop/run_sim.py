@@ -218,7 +218,7 @@ class RobotArm:
             self.task = None
             self._start_home()
             return
-        self.task.step()
+        self.task.step(self.world.current_time)
         if self.task.done:
             print(f'[run_sim] {self.rcfg["name"]} {self.task.cid} 동작 종료 ok={self.task.ok} '
                   f'reason={self.task.reason!r} → 접기 시작', flush=True)

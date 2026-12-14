@@ -271,3 +271,36 @@ def test_wrist_camera_yields_to_arm_work(wrist, busy):
     vars(arm).update(busy, homing=True)
     assert w.step(arm, 1.0) is False
     assert arm.homing and moves == [] and not w._observing
+
+
+def test_arm_step_timeout_uses_sim_time_with_wall_cap(fake_ros, monkeypatch):
+    import arm_link as A
+
+    clock = types.SimpleNamespace(now=1000.0)
+    monkeypatch.setattr(A, 'time', types.SimpleNamespace(monotonic=lambda: clock.now))
+
+    def task(results):
+        t = object.__new__(A.ArmTask)
+        t.done, t.ok, t.reason, t.i, t.timer = False, False, '', 0, None
+        t.attach, t.held, t.m, t.arm = False, {}, None, {'step_timeout': 35.0}
+        t.steps = [('a', lambda: results.pop(0) if results else 'running'), ('b', lambda: 'running')]
+        return t
+
+    def at(t, sim, wall):
+        clock.now = wall
+        t.step(sim)
+        return t.done
+
+    t = task([])
+    assert not at(t, 100.0, 1000.0)
+    assert not at(t, 134.0, 1080.0)                # 느린 GPU: wall 80 s 여도 sim 34 s 면 계속
+    assert at(t, 135.0, 1081.0) and t.reason == 'timeout_a'
+    t = task([])
+    assert not at(t, 100.0, 1000.0)
+    assert at(t, 101.0, 1090.0)                    # sim 이 거의 안 가면 wall 90 s
+    t = task(['running', 'done'])                  # 다음 단계는 다시 셈
+    assert not at(t, 100.0, 1000.0)
+    assert not at(t, 130.0, 1060.0)
+    assert not at(t, 140.0, 1070.0)
+    assert not at(t, 170.0, 1140.0)
+    assert at(t, 175.0, 1141.0) and t.reason == 'timeout_b'
