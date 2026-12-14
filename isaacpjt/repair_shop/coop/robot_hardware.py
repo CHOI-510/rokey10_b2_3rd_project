@@ -251,7 +251,10 @@ def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: s
     bbc = UsdGeom.BBoxCache(tc, ['default', 'render'])
     rng = bbc.ComputeWorldBound(stage.GetPrimAtPath(f'{robot_prim}/top_link')).ComputeAlignedRange()
     lo, hi = rng.GetMin(), rng.GetMax()
-    pts = [M.Transform(Gf.Vec3d(x, y, hi[2])) for x in (lo[0], hi[0]) for y in (lo[1], hi[1])]
+    # 평면 크기는 차체(chassis_link · 덮개 포함) 윗면 윤곽 안쪽으로 제한 — AMR 보다 커지지 않게 (top_link 판은 4~10 mm 더 넓다)
+    crng = bbc.ComputeWorldBound(stage.GetPrimAtPath(f'{robot_prim}/chassis_link')).ComputeAlignedRange()
+    clo, chi = crng.GetMin(), crng.GetMax()
+    pts = [M.Transform(Gf.Vec3d(x, y, hi[2])) for x in (clo[0], chi[0]) for y in (clo[1], chi[1])]
     # 월드 AABB → mid_mount 프레임 (로봇 yaw 가 90° 배수일 때 정확 · 스폰 자세가 모두 90°)
     x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
     y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)

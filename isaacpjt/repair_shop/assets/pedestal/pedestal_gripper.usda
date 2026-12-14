@@ -9,7 +9,7 @@ def Xform "PedestalTray" (
     customData = {
         dictionary tray = {
             double baked_dz_m = 0.25
-            double3 block_m = (0.932, 0.79, 0.247)
+            double3 block_m = (0.912, 0.783, 0.247)
             string frame = "mid_mount"
             string source = "tools/make_pedestal_usd.py"
             string variant = "gripper"
@@ -23,8 +23,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.93161446, 0.78999, 0.16699997)
-        double3 xformOp:translate = (-0.24999999999999956, 0, 0.08350001490116118)
+        float3 xformOp:scale = (0.91224766, 0.7833574, 0.16699997)
+        double3 xformOp:translate = (-0.25000001490116075, 7.450580596923828e-8, 0.08350001490116118)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -34,8 +34,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.04080723, 0.78999, 0.04)
-        double3 xformOp:translate = (-0.6954036146402355, 0, 0.187)
+        float3 xformOp:scale = (0.031123858, 0.7833574, 0.04)
+        double3 xformOp:translate = (-0.6905619293451305, 7.450580596923828e-8, 0.187)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -45,8 +45,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.33, 0.074995, 0.04)
-        double3 xformOp:translate = (-0.51, -0.3574975019693375, 0.187)
+        float3 xformOp:scale = (0.33, 0.07167863, 0.04)
+        double3 xformOp:translate = (-0.51, -0.3558393156528473, 0.187)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -67,8 +67,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.33, 0.384995, 0.04)
-        double3 xformOp:translate = (-0.51, 0.20249750196933747, 0.187)
+        float3 xformOp:scale = (0.33, 0.3816788, 0.04)
+        double3 xformOp:translate = (-0.51, 0.20083939015865326, 0.187)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -78,8 +78,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.5608072, 0.78999, 0.04)
-        double3 xformOp:translate = (-0.06459638535976409, 0, 0.187)
+        float3 xformOp:scale = (0.55112386, 0.7833574, 0.04)
+        double3 xformOp:translate = (-0.06943808555603026, 7.450580596923828e-8, 0.187)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -89,8 +89,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.04080723, 0.78999, 0.04)
-        double3 xformOp:translate = (-0.6954036146402355, 0, 0.22699999999999998)
+        float3 xformOp:scale = (0.031123858, 0.7833574, 0.04)
+        double3 xformOp:translate = (-0.6905619293451305, 7.450580596923828e-8, 0.22699999999999998)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -100,8 +100,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.33, 0.074995, 0.04)
-        double3 xformOp:translate = (-0.51, -0.3574975019693375, 0.22699999999999998)
+        float3 xformOp:scale = (0.33, 0.07167863, 0.04)
+        double3 xformOp:translate = (-0.51, -0.3558393156528473, 0.22699999999999998)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -133,8 +133,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.33, 0.034995005, 0.04)
-        double3 xformOp:translate = (-0.51, 0.37749750196933746, 0.22699999999999998)
+        float3 xformOp:scale = (0.33, 0.03167878, 0.04)
+        double3 xformOp:translate = (-0.51, 0.37583939015865325, 0.22699999999999998)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -144,8 +144,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.5608072, 0.78999, 0.04)
-        double3 xformOp:translate = (-0.06459638535976409, 0, 0.22699999999999998)
+        float3 xformOp:scale = (0.55112386, 0.7833574, 0.04)
+        double3 xformOp:translate = (-0.06943808555603026, 7.450580596923828e-8, 0.22699999999999998)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
