@@ -29,13 +29,14 @@ tool_layout:                        # 원본 통합 USD는 변경하지 않고 �
   root: /World/items
   hide_prims: [/World/ToolTable/Tool0, /World/ToolTable/Tool1, /World/ToolTable/Tool2]
   items:
-    # 한 줄로 좌→우: 소켓렌치 2 · 간격 · 오픈렌치 2 · 간격 · 드릴 2. 테이블 가까운 가장자리(y=-8.93).
-    - {name: socket_wrench_robot1, usd: ../../repair_equipment/asset/SocketWrench.usda, pose: [-2.682, -8.93, 0.80, 90.0], pick_offset: [-0.05, 0.0, 0.015]}
-    - {name: socket_wrench_robot2, usd: ../../repair_equipment/asset/SocketWrench.usda, pose: [-2.442, -8.93, 0.80, 90.0], pick_offset: [-0.05, 0.0, 0.015]}
-    - {name: wrench_robot1, usd: ../../repair_equipment/asset/spanner_Wrench.usda, pose: [-2.082, -8.93, 0.80, 90.0], pick_offset: [0.0, 0.030, 0.009]}
-    - {name: wrench_robot2, usd: ../../repair_equipment/asset/spanner_Wrench.usda, pose: [-1.842, -8.93, 0.80, 90.0], pick_offset: [0.0, 0.030, 0.009]}
-    - {name: drill_robot1, usd: ../../repair_equipment/asset/Cordless_Drill.usda, pose: [-1.482, -8.93, 0.80, 90.0], pick_offset: [0.0, 0.0, 0.185]}
-    - {name: drill_robot2, usd: ../../repair_equipment/asset/Cordless_Drill.usda, pose: [-1.242, -8.93, 0.80, 90.0], pick_offset: [0.0, 0.0, 0.185]}
+    # 좌→우: 소켓렌치 2 · 간격 · 오픈렌치 2 · 간격 · 드릴 2. 손잡이가 로봇 쪽(+Y)을 향함.
+    # 각 도구 중심은 0.35m, 종류 사이 중심 간격은 0.45m로 벌리고 tool_rack 기준 reach 안에 둔다.
+    - {name: socket_wrench_robot1, usd: ../../repair_equipment/asset/SocketWrench.usda, pose: [-3.017, -8.93, 0.80, 270.0], pick_offset: [-0.05, 0.0, 0.015]}
+    - {name: socket_wrench_robot2, usd: ../../repair_equipment/asset/SocketWrench.usda, pose: [-2.667, -8.93, 0.80, 270.0], pick_offset: [-0.05, 0.0, 0.015]}
+    - {name: wrench_robot1, usd: ../../repair_equipment/asset/spanner_Wrench.usda, pose: [-2.217, -8.93, 0.80, 90.0], pick_offset: [0.0, 0.030, 0.009]}
+    - {name: wrench_robot2, usd: ../../repair_equipment/asset/spanner_Wrench.usda, pose: [-1.867, -8.93, 0.80, 90.0], pick_offset: [0.0, 0.030, 0.009]}
+    - {name: drill_robot1, usd: ../../repair_equipment/asset/Cordless_Drill.usda, pose: [-1.417, -8.93, 0.80, 270.0], pick_offset: [-0.018, 0.0, 0.078]}
+    - {name: drill_robot2, usd: ../../repair_equipment/asset/Cordless_Drill.usda, pose: [-1.067, -8.93, 0.80, 270.0], pick_offset: [-0.018, 0.0, 0.078]}
 
 items:                              # 품목 ID는 repair_common/names.py와 동일; 각 로봇은 별도 인스턴스를 집음
   driver:

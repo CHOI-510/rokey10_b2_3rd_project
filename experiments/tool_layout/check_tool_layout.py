@@ -23,11 +23,19 @@ def main():
     expected_order = ['socket_wrench_robot1', 'socket_wrench_robot2',
                       'wrench_robot1', 'wrench_robot2', 'drill_robot1', 'drill_robot2']
     assert [item['name'] for item in layout['items']] == expected_order
+    expected_yaws = [270.0, 270.0, 90.0, 90.0, 270.0, 270.0]
+    actual_yaws = [float(item['pose'][3]) % 360.0 for item in layout['items']]
+    assert actual_yaws == expected_yaws
+    x_centers = [float(item['pose'][0]) for item in layout['items']]
+    assert all(abs(got - want) < 0.002 for got, want in zip(
+        [b - a for a, b in zip(x_centers, x_centers[1:])],
+        [0.35, 0.45, 0.35, 0.45, 0.35]))
     spawn_tool_layout(stage, layout)
     cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
     table_range = cache.ComputeWorldBound(stage.GetPrimAtPath('/World/ToolTable/Top')).ComputeAlignedRange()
     table_min, table_max = table_range.GetMin(), table_range.GetMax()
     print('item,x,y,z,grasp_x,grasp_y,grasp_z,bottom_z')
+    previous_max_x = None
     for item in layout['items']:
         path = f"{layout['root']}/{item['name']}"
         prim = stage.GetPrimAtPath(path)
@@ -44,6 +52,9 @@ def main():
         assert float(bound.GetMin()[1]) >= float(table_min[1])
         assert float(bound.GetMax()[1]) <= float(table_max[1])
         assert abs(float(bound.GetMin()[2]) - float(table_max[2])) < 0.005, (path, bound)
+        if previous_max_x is not None:
+            assert float(bound.GetMin()[0]) - previous_max_x > 0.20
+        previous_max_x = float(bound.GetMax()[0])
         meshes = [p for p in Usd.PrimRange(prim) if p.IsA(UsdGeom.Mesh) or p.IsA(UsdGeom.Cube)
                   or p.IsA(UsdGeom.Cylinder)]
         assert meshes and all(p.HasAPI(UsdPhysics.CollisionAPI) for p in meshes)
@@ -58,8 +69,10 @@ def main():
     socket_config = cfg['items']['socket_wrench']
     assert set(socket_config['prim_by_robot']) == {'robot1', 'robot2'}
     assert set(socket_config['pick_prim_by_robot']) == {'robot1', 'robot2'}
+    assert cfg['tool_layout']['items'][0]['pick_offset'] == [-0.05, 0.0, 0.015]
+    assert cfg['tool_layout']['items'][-1]['pick_offset'] == [-0.018, 0.0, 0.078]
     print('PASS six tools rest in requested order on the robot-near table edge; '
-          'robot-specific coordinate targets resolve.')
+          'orientations, expanded spacing, and robot-specific grasp targets resolve.')
 
 
 if __name__ == '__main__':
