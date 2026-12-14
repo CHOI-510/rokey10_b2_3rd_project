@@ -43,3 +43,21 @@ git diff --check
 프로세스 종료 코드, PASS, 예상 밖 충돌 수, 수령대 지지, 양쪽 퇴각과 정지
 측정은 N/A다. CPU 벽시계 측정과 mock 호출로 물리 동작을 판정하지 않았다.
 [IsaacSim16 재현 명령과 확인 기준](../../isaacpjt/repair_shop/coop/README.md#isaacsim16-물리-재현)을 사용한다.
+
+## 후속 검증 — 최종 접근 미도착 시 중단
+
+기준 커밋은 `9dc83d1`, 확인한 main은 `dd8254e`다. CPU mock에서 최종
+접근에 0.1 시뮬레이션 초를 부여하고 두 베이스의 미도착을 주입했다.
+
+| Run ID | 결과 |
+|---|---|
+| `run_20261214T032343847405Z_jeong-xps_pr36_approach_1b530d74` | 가드 적용 전 파지 계획 호출을 재현. 신규 테스트 종료 1 |
+| `run_20261214T032408499695Z_jeong-xps_pr36_approach_48df73e1` | 가드 적용 후 현재 실행 FAIL·종료 1, 파지 계획·그리퍼 닫기·들기 생략, 양쪽 0 속도 명령 확인. 전체 CPU 13개와 Python·Bash 구문 및 diff 검사 성공, 묶음 종료 0 |
+
+원본은 호스트 로컬 `/tmp/pr36-approach/pr36_approach/<run_id>/`의 로그,
+메타데이터 및 설정·diff 스냅샷에 있다. CPU 재현은 기존 명령을 사용한다.
+IsaacSim16 실패 정지 재현은 기본 배치 명령에
+`--final-approach-seconds 0.1`을 추가한다. 종료 1,
+`reason=final_approach_not_arrived`, `approach.arrived=false`,
+빈 `grasp_plan` 및 `lift_metrics`, 양쪽 `wheel_zero_targets_sent=true`를
+확인한다. 실제 GPU 정상·오프셋·실패 정지와 물리 정지 관측은 NOT TESTED다.

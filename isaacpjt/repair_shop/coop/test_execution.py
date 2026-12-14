@@ -6,8 +6,10 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from contextlib import nullcontext
+from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import coop_bumper_demo as demo
 
@@ -104,6 +106,75 @@ sys.exit(demo.main())
         process = self.direct('--station-yaw-deg', 'nan')
         self.check_result(process, 2, 'FAIL')
         self.assertIn('requires finite values', process.stderr)
+
+    def test_final_approach_failure_stops_before_grasp(self):
+        import numpy as np
+        import yaml
+
+        xy, xyz, q = np.zeros(2), np.zeros(3), np.zeros(6)
+        robots = []
+        for name in ('robot1_leader', 'robot2_follower'):
+            robot = Mock()
+            robot.name = name
+            robots.append(robot)
+            robot.finger_open_rad, robot.finger_close_rad = 0.0, 0.65
+            robot.base_pose_xy_yaw.return_value = (xy, 0.0, xyz)
+            robot.tcp_pose_world.return_value = (xyz, np.eye(3), None)
+            robot.get_arm_q.return_value = q
+            robot.get_finger_rad.return_value = robot.base_tilt_deg.return_value = 0.0
+        scan_driver = Mock()
+        scan_driver.compute.return_value = ([0, 0, 0, 0], True, 0.0, 0.0)
+        final_driver = Mock()
+        final_driver.compute.return_value = ([1, 1, 1, 1], False, 1.0, 0.0)
+        audit = type('Audit', (), {
+            '__init__': lambda self, *args: None,
+            'summary': lambda self: {'contacts': [], 'unexpected': [], 'callback_errors': 0},
+        })
+        hardware = Mock(raise_arm_mount=Mock(return_value={}), apply_rubber_pads=Mock(return_value={}),
+                        attach_rubber_caps=Mock(return_value={}), deinstance_link_visuals=Mock(return_value=0),
+                        configure_mimic_joints=Mock(return_value=0))
+        points = np.zeros((100, 3))
+        obs = dict(rgb=None, mask_pred=None, detected_class='front_bumper', conf=0.9,
+                   mask_iou=0.8, pred_pixels=100, gt_pixels=100, points_world=points)
+        plan = Mock(side_effect=AssertionError('grasp planner must not run'))
+        fallback = Mock(side_effect=AssertionError('fallback grasp planner must not run'))
+        runtime = dict(
+            np=np, yaml=yaml, _TRAVEL_Q=q, wrap_angle=lambda angle: angle,
+            omni=Mock(), Usd=SimpleNamespace(EditContext=lambda *_: nullcontext()),
+            UsdPhysics=Mock(), PhysxSchema=Mock(), World=Mock(return_value=Mock(get_physics_dt=lambda: 0.1)),
+            robot_hardware=hardware, physics_collision=SimpleNamespace(CollisionAudit=audit, configure_physics=Mock()),
+            prepare_dual_robot_stage=Mock(), build_dual_post_stand=Mock(), build_receiving_bumper_stand=Mock(),
+            spawn_front_bumper=Mock(return_value={'rb_path': '/bumper', 'required_robots_customdata': 2}),
+            configure_robot_drives=Mock(), CoopRobotHandle=Mock(side_effect=robots), SceneRecorder=Mock(),
+            world_pose=lambda _: (xyz, [1, 0, 0, 0]), MecanumFormationDriver=Mock(side_effect=[scan_driver] * 2 + [final_driver] * 2),
+            capture_wrist_rgbd_and_seg=Mock(return_value=obs), seg_bridge=Mock(), Image=Mock(),
+            load_cad_bumper_vertices=Mock(return_value=points),
+            register_cad_to_seg_points=Mock(return_value=(points, xyz, 0.0)),
+            compute_adaptive_flank_goals=Mock(return_value=([1, 0, 0], [2, 0, 0])),
+            compute_optimal_wing_grasp=plan, compute_optimal_dual_grasp=fallback,
+            initialize_simulation=Mock(), make_gif=Mock(),
+        )
+        for robot in robots:
+            robot.choose_unobstructed_obs_q.return_value = q
+        self.result.write_text('{"verdict":"PASS"}')
+        argv = ['coop_bumper_demo.py', '--headless', '--out', str(self.root), '--final-approach-seconds', '0.1']
+        with patch.multiple(demo, create=True, **runtime), patch.object(sys, 'argv', argv), patch.object(demo.signal, 'signal'):
+            code = demo.main()
+
+        plan.assert_not_called()
+        fallback.assert_not_called()
+        self.assertEqual(code, 1)
+        result = json.loads(self.result.read_text())
+        self.assertEqual((result['verdict'], result['reason']), ('FAIL', 'final_approach_not_arrived'))
+        self.assertTrue(result['approach']['arrived_scan'])
+        self.assertFalse(result['approach']['arrived'])
+        self.assertEqual(result['grasp_plan'], {})
+        self.assertEqual(result['lift_metrics'], {})
+        self.assertEqual(result['wheel_zero_targets_sent'], {robot.name: True for robot in robots})
+        for robot in robots:
+            self.assertEqual(robot.set_finger_rad.call_args_list, [call(0.0), call(0.0)])
+            robot.set_wheel_rates.assert_any_call([1, 1, 1, 1])
+            self.assertEqual(robot.set_wheel_rates.call_args, call([0, 0, 0, 0]))
 
     def test_both_wheel_stops_attempted(self):
         lead = Mock(name='leader')

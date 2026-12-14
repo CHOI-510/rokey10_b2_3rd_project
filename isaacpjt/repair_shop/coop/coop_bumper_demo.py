@@ -88,6 +88,8 @@ ap.add_argument('--bumper-offset-yaw-deg', type=float, default=0.0, help='거치
 ap.add_argument('--gui-hold-seconds', type=float, default=0.0,
                 help='GUI 모드(PG_GUI=1) 완료 후 화면 확인 대기 시간(s)')
 ap.add_argument('--record', action='store_true', help='외부 다각도 PNG/GIF 녹화 활성화 (기본 OFF = 고속 물리 검증)')
+ap.add_argument('--final-approach-seconds', type=float, default=16.0,
+                help='최종 파지 슬롯 접근의 시뮬레이션 제한(s, 0은 실패 경로 확인용)')
 ap.add_argument('--timeout', type=float, default=320.0, help='최대 시뮬레이션 wall-clock 제한(s)')
 
 COOP_DIR = Path(__file__).resolve().parent
@@ -1505,7 +1507,10 @@ def run_demo(result, resources):
             f'Follower->{np.round(follower_goal[:2], 3).tolist()} yaw={math.degrees(follower_goal[2]):.1f}deg)'
         )
         move_arms_to_q(_TRAVEL_Q, _TRAVEL_Q, 'fold_for_final_approach', max_s=2.5, speed=1.4)
-        arrived = drive_pair_to(leader_goal, follower_goal, 'approach_final', '04a_final_approach', max_s=16.0, pos_tol=0.048)
+        arrived = drive_pair_to(
+            leader_goal, follower_goal, 'approach_final', '04a_final_approach',
+            max_s=args.final_approach_seconds, pos_tol=0.048,
+        )
         l_park_xy, l_park_yaw, _ = leader.base_pose_xy_yaw()
         f_park_xy, f_park_yaw, _ = follower.base_pose_xy_yaw()
         base_spacing = float(np.linalg.norm(f_park_xy - l_park_xy))
@@ -1525,6 +1530,9 @@ def run_demo(result, resources):
         }
         log(f'Stage 1B 완료: arrived={arrived}, L_err={result["approach"]["leader_pos_err_m"]*1000:.1f}mm, '
             f'F_err={result["approach"]["follower_pos_err_m"]*1000:.1f}mm, 차체간격={result["approach"]["chassis_gap_m"]*100:.1f}cm')
+        if not arrived:
+            mark_failure(result, 'final_approach_not_arrived')
+            return
         rec.snap('04b_parked_ready_to_grasp')
 
         # ── STAGE 3: 논문 기반 양팔 최적 파지 축 계산
@@ -2311,6 +2319,8 @@ def main():
             values = value if isinstance(value, list) else (value,)
             if any(isinstance(v, float) and not math.isfinite(v) for v in values):
                 ap.error(f'--{name.replace("_", "-")} requires finite values')
+        if args.final_approach_seconds < 0:
+            ap.error('--final-approach-seconds must be nonnegative')
         if args.timeout <= 0:
             ap.error('--timeout must be positive')
 
