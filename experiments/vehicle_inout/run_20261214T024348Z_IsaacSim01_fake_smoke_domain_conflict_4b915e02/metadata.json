@@ -1,0 +1,24 @@
+{
+  "run_id": "run_20261214T024348Z_IsaacSim01_fake_smoke_domain_conflict_4b915e02",
+  "experiment": "vehicle_inout",
+  "issue": "#22",
+  "host": "IsaacSim01",
+  "platform": "Ubuntu 24.04, ROS 2 Jazzy",
+  "ros_domain_id": 137,
+  "branch": "feat-vehicle-inout",
+  "commit": "f5ebecaf6837577ba3c95032d1f00b52620db7fe",
+  "dirty": true,
+  "started": "2026-12-14T02:43:48Z",
+  "finished": "2026-12-14T02:44:13Z",
+  "exit_code": 1,
+  "status": "FAIL_ENVIRONMENT_CONFLICT",
+  "purpose": "Run the repository fake_all smoke before opening the vehicle in/out PR.",
+  "condition": "Existing Isaac/control GUI stack was active on ROS_DOMAIN_ID=137; smoke used an isolated temporary DB but same ROS domain.",
+  "command": "See commands.sh",
+  "observation": "Unit tests passed 106/106. Fake smoke CLI reported no assignable robot while an existing /control_node was present on the same domain; launch log reports a separate T001 acceptance.",
+  "configuration_snapshot": "NOT APPLICABLE; no project configuration changed.",
+  "raw_log_local_only": {
+    "path": "/tmp/repair_vehicle_inout_pr_smoke_20261214_0243/repair_smoke_launch.log",
+    "bytes": 4653
+  }
+}

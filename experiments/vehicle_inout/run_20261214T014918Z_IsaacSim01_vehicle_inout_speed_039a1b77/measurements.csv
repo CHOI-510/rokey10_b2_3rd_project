@@ -1,0 +1,4 @@
+parameter,before,after,unit,notes
+max_speed_mps,0.8,0.9,m/s,+12.5%; not measured in PhysX
+acceleration_mps2,0.35,0.4,m/s^2,+14.3%; not measured in PhysX
+deceleration_mps2,0.55,0.65,m/s^2,+18.2%; not measured in PhysX

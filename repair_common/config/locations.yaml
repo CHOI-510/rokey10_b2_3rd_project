@@ -60,6 +60,7 @@ scenario:
 #   return_to / return_preset : 정비 후 가져다 둘 곳
 #   pick_from: workplace → 그 작업장 트레이에서 집음
 items:
+  front_bumper: {name: 앞 범퍼, pick_from: stock}  # 협동 실행기 전용
   part_A: {name: 부품A,   pick_from: stock,     place_preset: tray, return_item: waste}
   driver: {name: 드라이버, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
   wrench: {name: 스패너,   pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}

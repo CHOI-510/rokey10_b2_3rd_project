@@ -35,14 +35,14 @@ equipment:
   car_1:
     label: 차량 1
     kind: vehicle
-    start: lift_1          # 관제 시작 시 위치 · Isaac sim_config 의 lift_1 spawn car: true 와 맞춤
+    start: parking_1      # 논리 상태만 지정 · 실제 Sonata 는 입고 명령 시 출입구에서 생성
     ops:
       enter: [lift_1, lift_2]
       exit:  [parking_1, parking_2]
   car_2:
     label: 차량 2
     kind: vehicle
-    start: parking_1
+    start: parking_2
     ops:
       enter: [lift_1, lift_2]
       exit:  [parking_1, parking_2]

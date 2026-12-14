@@ -16,6 +16,7 @@ INVENTORY_ADJUST = '/inventory/adjust'   # InventoryAdjust.srv     GUI → 관�
 ESTOP = '/control/estop'                 # std_srvs/SetBool        GUI → 관제
 DETECT = '/vision/detect'                # Detect.srv              관제 → 비전
 EQUIPMENT_COMMAND = '/equipment/command'  # EquipmentCommand.srv   GUI → 관제 (리프트 · 지게차 · 차량)
+COOPERATIVE_TRANSPORT = '/cooperative_transport'
 
 # ── 로봇별 (namespace 상대 이름)
 MOVE_TO = 'move_to'                      # MoveTo.action           관제 → 주행
@@ -44,6 +45,7 @@ ISAAC_WRIST_INFO = 'wrist_cam/camera_info'
 PART_A = 'part_A'
 DRIVER = 'driver'
 WASTE = 'waste'
+FRONT_BUMPER = 'front_bumper'
 
 
 def ns(robot_id: str, name: str) -> str:

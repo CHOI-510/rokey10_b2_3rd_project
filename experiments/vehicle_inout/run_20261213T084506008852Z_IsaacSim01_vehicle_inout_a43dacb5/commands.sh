@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+/bin/bash -lc 'source /opt/ros/jazzy/setup.bash && PYTHONPATH=isaacpjt/repair_shop python3 -m py_compile isaacpjt/repair_shop/equipment_link.py tools/experiment/check_vehicle_routes.py && ./test.sh && LD_LIBRARY_PATH=/home/rokey/isaacsim/extscache/omni.usd.libs-1.0.1+69cbf6ad.lx64.r.cp311/bin:/home/rokey/isaacsim/kit PYTHONPATH=/home/rokey/isaacsim/extscache/omni.usd.libs-1.0.1+69cbf6ad.lx64.r.cp311:/home/rokey/3rd_project_ws/src/repair_project /home/rokey/isaacsim/python.sh tools/experiment/check_vehicle_routes.py'

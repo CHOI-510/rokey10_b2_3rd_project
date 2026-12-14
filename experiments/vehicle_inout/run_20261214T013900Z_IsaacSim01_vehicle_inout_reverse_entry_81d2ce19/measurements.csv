@@ -1,0 +1,6 @@
+measurement,value,unit,method,notes
+lift_raised_target,0.15,m,configuration constant,NOT TESTED in PhysX
+exit_route_match,true,boolean,exit waypoint list equals reversed entry waypoint list,static code design; NOT TESTED
+exit_gear,-1,gear,VehicleMotion exit phase,static code design; NOT TESTED
+outside_exit_position,,m,PhysX vehicle final pose,NOT TESTED
+vehicle_lift_clearance,,m,live image/measurement,NOT TESTED

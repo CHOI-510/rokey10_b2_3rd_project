@@ -129,3 +129,12 @@ PhysX 결과, 토픽 측정, AABB 검사 및 RTX 실패 로그:
 PR 전 회귀 확인으로 `./test.sh` 106개와 `ROS_DOMAIN_ID=137 ./test.sh --smoke`
 한 사이클이 모두 통과했다. [단위 테스트 Run](run_20261213T075429153577Z_IsaacSim01_issue_022_lift_integration_fd7b3409/report.md) ·
 [Fake smoke Run](run_20261213T075536266401Z_IsaacSim01_issue_022_lift_integration_134b6931/report.md).
+
+## 자동차 입구 충돌 경계 분석 및 세션 수정
+
+2026-12-14 로그에서 car_2 입고는 `(18.580, -3.000) m`에서 정지했고 접촉 경로는
+`/World/Floor`, `/World/ExteriorApron`이었다. USD bounds 측정상 두 충돌체 상면은 모두
+z=0 m이며 x=20 m에서 끝과 시작이 맞닿고, Sonata 길이는 약 5.024 m다. 높이 단차는
+확인되지 않았고, 차량이 두 정적 충돌체 경계를 가로지르는 조건이 원인 후보로 남았다.
+`lift_setup.py`에서 Floor/ExteriorApron의 별도 충돌을 하나의 비가시 mesh로 바꾸되, 실제 낮춤 상태의 리프트 캐리어 XY 범위에는 8cm 피트 개구부를 남기도록 수정했다. USD 측정상 캐리어 프레임 하단은 약 −0.183m, 패드 바닥은 +0.008m, 윗면은 +0.048m라 캐리어는 피트에서 움직이고 패드가 차량을 받는 구조다. 세션 레이어 변경이며 원본 USD/시각 형상은 유지한다. mesh collider 및 물리 입출고는 NOT TESTED:
+[충돌 경계와 피트 기록](../vehicle_inout/run_20261214T021753Z_IsaacSim01_vehicle_entry_ground_seam_6d4a2b81/report.md).

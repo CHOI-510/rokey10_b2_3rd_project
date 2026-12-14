@@ -1,0 +1,28 @@
+# /cooperative_transport · ROS action cancellation requests a stop of both robots.
+# Locations are keys from locations.yaml. The executor owns both robots for every phase.
+string task_id
+string leader_id
+string follower_id
+string pickup_location
+string receiving_location
+string leader_home
+string follower_home
+---
+bool success
+string message
+# These confirmations cover base and arm stop, payload safety and release of control.
+bool leader_stopped
+bool follower_stopped
+bool returned_home
+# True only when the executor confirms the bumper is available at pickup.
+bool stock_at_pickup
+---
+uint8 GATHERING=1
+uint8 TRANSPORTING=2
+uint8 SEATING=3
+uint8 RETREATING=4
+uint8 RETURNING=5
+uint8 STOPPING=6
+uint8 phase
+bool leader_stopped
+bool follower_stopped

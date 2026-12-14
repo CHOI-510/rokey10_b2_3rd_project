@@ -1,0 +1,21 @@
+{
+  "run_id": "run_20261214T020802Z_IsaacSim01_vehicle2_exit_contact_diagnosis_8c1a4f2d",
+  "experiment": "vehicle_inout",
+  "issue": "#22",
+  "host": "IsaacSim01",
+  "platform": "Ubuntu 24.04, ROS 2 Jazzy, Isaac Sim 5.1",
+  "ros_domain_id": 137,
+  "branch": "feat-vehicle-inout",
+  "commit": "f5ebecaf6837577ba3c95032d1f00b52620db7fe",
+  "dirty": true,
+  "started": "2026-12-14T02:01:00Z",
+  "finished": "2026-12-14T02:08:02Z",
+  "status": "NOT TESTED",
+  "purpose": "Compare car_1 and car_2 exit outcomes and correct PhysX contact diagnostic array handling.",
+  "condition": "Existing Isaac process was not restarted; its loaded code predates the explicit-None diagnostic fix.",
+  "command": "GUI car_1 and car_2 exit actions; exact ROS invocation NOT RECOVERABLE from captured excerpt.",
+  "observation": "car_1 exit complete at x=23.998 m. car_2 stalled at x=21.420 m with 0.900 m/s command and approximately zero measured velocity. Contact query in loaded code failed due NumPy truth ambiguity.",
+  "raw_log_local_only": {"path": "/tmp/vehicle2_exit_stall_20261214.log", "bytes": 94088},
+  "configuration_snapshot": "config/equipment_link.py",
+  "configuration_diff": "config/equipment_link.diff"
+}
