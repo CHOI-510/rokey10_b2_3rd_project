@@ -27,15 +27,28 @@ import traceback
 from contextlib import ExitStack
 from pathlib import Path
 
+COOP_DIR = Path(__file__).resolve().parent
+REPAIR_SHOP_DIR = COOP_DIR.parent
+PERC_DIR = REPAIR_SHOP_DIR / 'perception'
+REPO_ROOT = REPAIR_SHOP_DIR.parents[1]
+_REPO_ASSETS_DIR = REPO_ROOT / 'repair_equipment' / 'asset'
+
+
+def _default_assets_dir() -> str:
+    env_dir = os.environ.get('COBOT3_SEG13_ASSET')
+    if env_dir:
+        return os.path.expanduser(env_dir)
+    if (_REPO_ASSETS_DIR / 'Front_Bumper.usd').is_file():
+        return str(_REPO_ASSETS_DIR)
+    return os.path.expanduser('~/3rd_project_ws/data/seg13/src/asset')
+
+
 ap = argparse.ArgumentParser(allow_abbrev=False, description='Dual-robot cooperative bumper approach, Seg, grasp, transport, and place')
 ap.add_argument('--usd', default=os.environ.get(
     'COBOT3_FRONT_ARM_USD',
     os.path.expanduser('~/rokey_moveit_ws/src/front_arm_isaac/usd/environment_setting_robot1_nav_05_front_arm.usd'),
 ))
-ap.add_argument('--assets', default=os.environ.get(
-    'COBOT3_SEG13_ASSET',
-    os.path.expanduser('~/3rd_project_ws/data/seg13/src/asset'),
-))
+ap.add_argument('--assets', default=_default_assets_dir())
 ap.add_argument('--out', default='/tmp/coop_bumper_run')
 ap.add_argument('--headless', action='store_true')
 ap.add_argument('--mode', choices=['pick_transport_place', 'pick_lift'], default='pick_transport_place',
@@ -92,10 +105,6 @@ ap.add_argument('--final-approach-seconds', type=float, default=16.0,
                 help='최종 파지 슬롯 접근의 시뮬레이션 제한(s, 0은 실패 경로 확인용)')
 ap.add_argument('--timeout', type=float, default=320.0, help='최대 시뮬레이션 wall-clock 제한(s)')
 
-COOP_DIR = Path(__file__).resolve().parent
-REPAIR_SHOP_DIR = COOP_DIR.parent
-PERC_DIR = REPAIR_SHOP_DIR / 'perception'
-REPO_ROOT = REPAIR_SHOP_DIR.parents[1]
 for p in (str(COOP_DIR), str(REPAIR_SHOP_DIR), str(PERC_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)

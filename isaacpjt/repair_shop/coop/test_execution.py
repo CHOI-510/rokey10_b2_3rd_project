@@ -229,6 +229,26 @@ sys.exit(demo.main())
         )
         self.check_result(process, 1, 'FAIL', 'missing_current_pass')
 
+    def test_repo_default_front_bumper_asset(self):
+        repo_assets = demo.REPO_ROOT / 'repair_equipment' / 'asset'
+        self.assertTrue((repo_assets / 'Front_Bumper.usd').is_file())
+        self.assertTrue((repo_assets / 'Sonata_Maintenance_V5.usda').is_file())
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(Path(demo._default_assets_dir()), repo_assets)
+        with patch.dict(os.environ, {'COBOT3_SEG13_ASSET': str(self.root)}, clear=True):
+            self.assertEqual(Path(demo._default_assets_dir()), self.root)
+
+    def test_seg_bridge_default_weights_resolution(self):
+        import seg_bridge
+        repo_w = self.root / 'best.pt'
+        repo_w.write_bytes(b'stub')
+        self.assertEqual(seg_bridge.resolve_default_weights(env={}, repo_weights=repo_w), str(repo_w))
+        custom_w = str(self.root / 'override.pt')
+        self.assertEqual(
+            seg_bridge.resolve_default_weights(env={'COBOT3_SEG13_WEIGHTS': custom_w}, repo_weights=repo_w),
+            custom_w,
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

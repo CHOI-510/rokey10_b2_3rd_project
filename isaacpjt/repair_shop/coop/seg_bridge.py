@@ -12,15 +12,25 @@ from pathlib import Path
 
 import numpy as np
 
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_MODEL_WEIGHTS = _REPO_ROOT / 'repair_vision' / 'models' / 'best.pt'
+_LEGACY_LOCAL_WEIGHTS = '~/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt'
+
+
+def resolve_default_weights(env=None, repo_weights: Path = _REPO_MODEL_WEIGHTS) -> str:
+    env_map = os.environ if env is None else env
+    env_val = env_map.get('COBOT3_SEG13_WEIGHTS')
+    if env_val:
+        return os.path.expanduser(env_val)
+    if Path(repo_weights).is_file():
+        return str(Path(repo_weights))
+    return os.path.expanduser(_LEGACY_LOCAL_WEIGHTS)
+
+
 SEG13_PYTHON = os.path.expanduser(
     os.environ.get('COBOT3_SEG13_PYTHON', '~/3rd_project_ws/envs/seg13/bin/python')
 )
-SEG13_WEIGHTS = os.path.expanduser(
-    os.environ.get(
-        'COBOT3_SEG13_WEIGHTS',
-        '~/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt',
-    )
-)
+SEG13_WEIGHTS = resolve_default_weights()
 
 _WORKER_CODE = r"""
 import json, sys, numpy as np
