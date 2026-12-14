@@ -107,6 +107,9 @@ def main():
             meta['_raw'] = r
             meta['_scene_key'] = f"seed{meta['seed']}_s{meta['scene']}"
             frames.append(meta)
+    if not frames:
+        ap.error(f'원본 데이터셋에 프레임이 없습니다 (meta/*.json): {", ".join(args.raw)}')
+
     scenes = defaultdict(list)
     for f in frames:
         scenes[f['_scene_key']].append(f)

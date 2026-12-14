@@ -58,13 +58,15 @@ def report(tag, dets, ms):
 if args.ros_topic:
     import rclpy
     from rclpy.node import Node
+    from rclpy.qos import QoSProfile, ReliabilityPolicy
     from sensor_msgs.msg import Image
 
     class SegNode(Node):
         def __init__(self):
             super().__init__('seg13_viewer')
             self.pub = self.create_publisher(Image, 'seg13/overlay', 1)
-            self.sub = self.create_subscription(Image, args.ros_topic, self.cb, 1)
+            camera_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+            self.sub = self.create_subscription(Image, args.ros_topic, self.cb, camera_qos)
             self.n = 0
             self.get_logger().info(f'구독: {args.ros_topic} → 결과: seg13/overlay')
 
@@ -73,7 +75,15 @@ if args.ros_topic:
             if ch is None:
                 self.get_logger().warn(f'지원하지 않는 인코딩: {m.encoding}')
                 return
-            img = np.frombuffer(m.data, np.uint8).reshape(m.height, m.width, ch)
+            row_bytes = m.width * ch
+            if m.height == 0 or m.width == 0 or m.step < row_bytes or len(m.data) != m.height * m.step:
+                self.get_logger().warn(
+                    f'잘못된 이미지 레이아웃: {m.width}x{m.height} {m.encoding}, '
+                    f'step={m.step}, data={len(m.data)} bytes'
+                )
+                return
+            rows = np.frombuffer(m.data, np.uint8).reshape(m.height, m.step)
+            img = rows[:, :row_bytes].reshape(m.height, m.width, ch)
             bgr = {'rgb8': lambda x: x[..., ::-1], 'bgr8': lambda x: x, 'rgba8': lambda x: x[..., 2::-1],
                    'bgra8': lambda x: x[..., :3]}[m.encoding](img)
             out, dets, ms = infer(np.ascontiguousarray(bgr))
