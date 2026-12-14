@@ -13,7 +13,11 @@ def generate_launch_description():
     fake = LaunchConfiguration('use_fake')
     return LaunchDescription([
         DeclareLaunchArgument('use_fake', default_value='false'),
+        DeclareLaunchArgument('weights', default_value=''),
+        DeclareLaunchArgument('device', default_value='cpu'),
         Node(package='repair_vision', executable='detect_server', output='screen',
+             parameters=[{'weights': LaunchConfiguration('weights'),
+                          'device': LaunchConfiguration('device')}],
              condition=UnlessCondition(fake)),
         Node(package='repair_vision', executable='fake_detect_server', output='screen',
              condition=IfCondition(fake)),
