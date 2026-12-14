@@ -48,6 +48,9 @@ cfg = load_config()
 if (cfg.get('unified_env') or {}).get('enabled', False):
     if '--/app/useFabricSceneDelegate=false' not in kit_args:
         kit_args.append('--/app/useFabricSceneDelegate=false')
+    if not args.no_render:
+        # Fabric 비활성화 시 RTX Lidar 대신 PhysX 평면 라이다를 자동 활성화해 Nav2(/robotN/scan)가 즉시 동작하게 한다.
+        args.physics_lidar = True
 try:
     select_robots(cfg, args.robots)
 except ValueError as exc:
@@ -102,7 +105,10 @@ try:
     import time  # noqa: E402
 
     from arm_link import ArmLink, ArmTask, q_mul, q_rot, set_world_pose, world_pose  # noqa: E402
-    from arm_motion import ArmMotion  # noqa: E402
+    try:
+        from arm_motion import SmoothArmMotion as ArmMotion  # noqa: E402
+    except ImportError:
+        from arm_motion import ArmMotion  # noqa: E402
     from graphs import build_robot_graph  # noqa: E402
     from spawn import spawn_world  # noqa: E402
 except BaseException:
@@ -123,6 +129,8 @@ class RobotArm:
     def __init__(self, world, rcfg, cfg):
         self.link = ArmLink(rcfg['name'])
         self.motion = ArmMotion(world, rcfg, cfg)
+        if hasattr(self.motion, 'attach_physics'):
+            self.motion.attach_physics(world)
         self.rcfg, self.cfg = rcfg, cfg
         self.attach = cfg.get('grasp_mode', 'attach') == 'attach'
         self.held = {}
@@ -132,6 +140,8 @@ class RobotArm:
         self._start_home()
 
     def _start_home(self):
+        if hasattr(self.motion, 'reset_interpolation'):
+            self.motion.reset_interpolation()
         self.homing = True
         self.home_deadline = None             # Play 후 첫 프레임부터 셈
 
@@ -151,6 +161,8 @@ class RobotArm:
 
     def step(self):
         self.link.spin()
+        if hasattr(self.motion, 'coop_paused'):
+            self.motion.coop_paused = bool(self.coop_locked)
         if self.coop_locked:
             self._busy()
             return
@@ -240,6 +252,7 @@ def main(resources):
     if ((cfg.get('unified_env') or {}).get('bumper_transport') or {}).get('enabled', False):
         from coop_task_runner import CoopTaskRunner
         coop_runner = CoopTaskRunner(world, arms_by_name, cfg)
+        coop_runner.attach_physics(world)
         resources.callback(coop_runner.close)
     from geometry_msgs.msg import PoseStamped
     from std_msgs.msg import String

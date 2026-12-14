@@ -1,6 +1,7 @@
 # 재고 초기값 · 작업 접수 시 출고(-1), 반납형 품목(return_to)은 반납 완료 시 +1
 inventory:
-  front_bumper: {location: stock, count: 1, min: 0}
-  part_A: {location: stock,     count: 5, min: 2}
-  driver: {location: tool_rack, count: 2, min: 1}
-  wrench: {location: tool_rack, count: 2, min: 1}
+  front_bumper:  {location: stock,            count: 1, min: 0}
+  part_A:        {location: stock,            count: 5, min: 2}
+  driver:        {location: tool_rack,        count: 2, min: 1}
+  wrench:        {location: tool_rack_wrench, count: 2, min: 1}
+  socket_wrench: {location: tool_rack_socket, count: 2, min: 1}

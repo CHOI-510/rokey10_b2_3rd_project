@@ -64,9 +64,9 @@ scenario:
 #   return_to / return_preset : 정비 후 가져다 둘 곳
 #   pick_from: workplace → 그 작업장 트레이에서 집음
 items:
-  front_bumper:  {name: 앞 범퍼,   pick_from: stock}  # 협동 실행기 전용 (빨간 표시 구역 픽업 거치대 → 리프트 옆 수령 거치대)
-  part_A:        {name: 부품A,     pick_from: stock,            place_preset: tray, return_item: waste}
-  driver:        {name: 드라이버,  pick_from: tool_rack,        place_preset: tray, return_to: tool_rack,        return_preset: rack}
+  front_bumper:  {name: '앞 범퍼 (2대 협동)', pick_from: stock}  # 협동 실행기 전용 (빨간 표시 구역 픽업 거치대 → 리프트 옆 수령 거치대)
+  driver:        {name: 전동드릴,  pick_from: tool_rack,        place_preset: tray, return_to: tool_rack,        return_preset: rack}
   wrench:        {name: 스패너,    pick_from: tool_rack_wrench, place_preset: tray, return_to: tool_rack_wrench, return_preset: rack}
   socket_wrench: {name: 소켓렌치,  pick_from: tool_rack_socket, place_preset: tray, return_to: tool_rack_socket, return_preset: rack}
+  part_A:        {name: 부품A,     pick_from: stock,            place_preset: tray, return_item: waste}
   waste:         {name: 폐부품,    pick_from: workplace,        return_to: waste,   return_preset: bin}

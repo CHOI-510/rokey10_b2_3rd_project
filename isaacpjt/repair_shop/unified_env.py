@@ -47,11 +47,13 @@ EQUIP_ASSET_DIR = REPO_ROOT / 'repair_equipment' / 'asset'
 OFFICIAL_ARM_DRIVES = {
     'ur_shoulder_pan_joint': (17226.220703125, 0.5742073655128479, 330.0),
     'ur_shoulder_lift_joint': (21281.20703125, 0.7093734741210938, 330.0),
-    'ur_elbow_joint': (182618.796875, 6.0872931480407715, 150.0),
+    'ur_elbow_joint': (471094.78125, 15.70315933227539, 150.0),
     'ur_wrist_1_joint': (182618.796875, 6.0872931480407715, 56.0),
     'ur_wrist_2_joint': (4802.0947265625, 0.16006982326507568, 56.0),
     'ur_wrist_3_joint': (238.061279296875, 0.007935375906527042, 56.0),
 }
+
+INITIAL_HOME_DEG = (0.0, -95.0, 130.0, 55.0, 90.0, 0.0)
 
 
 def stage_world_pose(stage: Usd.Stage, path: str) -> Optional[Tuple[np.ndarray, np.ndarray]]:
@@ -120,9 +122,9 @@ def configure_robot_drives(
     finger_damp: float = 12.0,
     finger_max_f: float = 55.0,
 ):
-    """UR10e 공식 팔 게인 및 2F-140 force drive를 세션 레이어에 적용한다."""
+    """UR10e 공식 팔 게인, 초기 홈 관절 상태(start_home), 2F-140 force drive를 세션 레이어에 적용한다."""
     with Usd.EditContext(stage, stage.GetSessionLayer()):
-        for jname, (stiff, damp, max_f) in OFFICIAL_ARM_DRIVES.items():
+        for (jname, (stiff, damp, max_f)), home_deg in zip(OFFICIAL_ARM_DRIVES.items(), INITIAL_HOME_DEG):
             jp = stage.GetPrimAtPath(f'{robot_prim}/joints/{jname}')
             if jp and jp.IsValid():
                 d = UsdPhysics.DriveAPI.Apply(jp, 'angular')
@@ -130,6 +132,11 @@ def configure_robot_drives(
                 d.CreateStiffnessAttr().Set(float(stiff))
                 d.CreateDampingAttr().Set(float(damp))
                 d.CreateMaxForceAttr().Set(float(max_f))
+                d.CreateTargetPositionAttr().Set(float(home_deg))
+                if PhysxSchema is not None:
+                    js = PhysxSchema.JointStateAPI.Apply(jp, 'angular')
+                    js.CreatePositionAttr().Set(float(home_deg))
+                    js.CreateVelocityAttr().Set(0.0)
         fp = stage.GetPrimAtPath(f'{robot_prim}/joints/gripper_finger_joint')
         if fp and fp.IsValid():
             d = UsdPhysics.DriveAPI.Apply(fp, 'angular')
@@ -197,6 +204,17 @@ def build_robot_base_tray(
             cx.AddTranslateOp().Set(Gf.Vec3d(*map(float, c)))
             cx.AddScaleOp().Set(Gf.Vec3f(*map(float, sz)))
             UsdPhysics.CollisionAPI.Apply(cube.GetPrim())
+            tmat_path = '/World/items/stand_physics_material'
+            if not stage.GetPrimAtPath(tmat_path).IsValid():
+                tmat = UsdShade.Material.Define(stage, tmat_path)
+                tpm = UsdPhysics.MaterialAPI.Apply(tmat.GetPrim())
+                tpm.CreateStaticFrictionAttr().Set(1.05)
+                tpm.CreateDynamicFrictionAttr().Set(0.95)
+            UsdShade.MaterialBindingAPI.Apply(cube.GetPrim()).Bind(
+                UsdShade.Material(stage.GetPrimAtPath(tmat_path)),
+                UsdShade.Tokens.strongerThanDescendants,
+                'physics',
+            )
 
     org_w = base_p + Rb @ np.array([float(center_base_xy[0]), float(center_base_xy[1]), z0_b], dtype=float)
     return {
@@ -401,7 +419,7 @@ def _resolve_asset_path(usd_spec: str) -> Optional[Path]:
     p = Path(raw)
     if p.is_file():
         return p.resolve()
-    for base in (HERE, EQUIP_ASSET_DIR, SEG13_ASSET_DIR):
+    for base in (HERE, EQUIP_ASSET_DIR, SEG13_ASSET_DIR, Path.home() / 'Downloads' / 'asset'):
         cand = (base / raw).resolve()
         if cand.is_file():
             return cand
@@ -456,6 +474,7 @@ def spawn_dynamic_item(
 
         has_rb = False
         rb_prim_path = prim_path
+        has_any_collider = any(p.HasAPI(UsdPhysics.CollisionAPI) for p in Usd.PrimRange(root))
         for p in Usd.PrimRange(root):
             if p.HasAPI(UsdPhysics.RigidBodyAPI):
                 has_rb = True
@@ -465,16 +484,50 @@ def spawn_dynamic_item(
                 rb.CreateKinematicEnabledAttr().Set(False)
                 if mass_kg:
                     UsdPhysics.MassAPI.Apply(p).CreateMassAttr(float(mass_kg))
-                if PhysxSchema is not None and resolved.name == 'Front_Bumper.usd':
+                if PhysxSchema is not None:
                     prb = PhysxSchema.PhysxRigidBodyAPI.Apply(p)
-                    prb.CreateEnableCCDAttr().Set(False)
-                    prb.CreateEnableSpeculativeCCDAttr().Set(True)
-            if p.IsA(UsdGeom.Mesh) and not p.HasAPI(UsdPhysics.CollisionAPI):
+                    if resolved.name == 'Front_Bumper.usd':
+                        prb.CreateEnableCCDAttr().Set(False)
+                        prb.CreateEnableSpeculativeCCDAttr().Set(True)
+                        prb.CreateLinearDampingAttr().Set(0.25)
+                        prb.CreateAngularDampingAttr().Set(0.35)
+                    else:
+                        prb.CreateEnableCCDAttr().Set(True)
+                        prb.CreateLinearDampingAttr().Set(0.15)
+                        prb.CreateAngularDampingAttr().Set(0.25)
+            # 중요: 이미 전용 충돌체가 작성된 에셋(Front_Bumper.usd CoverCollider* 81개, spanner_Wrench.usda 등)은
+            # 시각 메쉬에 추가 충돌체를 덮어쓰면 오목 포켓이 막히므로 건드리지 않고,
+            # 충돌체가 없는 공구(drill.usda, socket_wrench.usda 등)에만 convexDecomposition을 적용한다.
+            if not has_any_collider and p.IsA(UsdGeom.Mesh) and not p.HasAPI(UsdPhysics.CollisionAPI):
                 UsdPhysics.CollisionAPI.Apply(p)
-                UsdPhysics.MeshCollisionAPI.Apply(p).CreateApproximationAttr().Set('convexHull')
+                if PhysxSchema is not None:
+                    UsdPhysics.MeshCollisionAPI.Apply(p).CreateApproximationAttr().Set('convexDecomposition')
+                    cd_api = PhysxSchema.PhysxConvexDecompositionCollisionAPI.Apply(p)
+                    cd_api.CreateMaxConvexHullsAttr().Set(32)
+                    cd_api.CreateVoxelResolutionAttr().Set(500000)
+                else:
+                    UsdPhysics.MeshCollisionAPI.Apply(p).CreateApproximationAttr().Set('convexHull')
         if not has_rb:
             UsdPhysics.RigidBodyAPI.Apply(root).CreateKinematicEnabledAttr().Set(False)
             UsdPhysics.MassAPI.Apply(root).CreateMassAttr(float(mass_kg))
+            if PhysxSchema is not None:
+                prb_root = PhysxSchema.PhysxRigidBodyAPI.Apply(root)
+                prb_root.CreateEnableCCDAttr().Set(True)
+                prb_root.CreateLinearDampingAttr().Set(0.15)
+                prb_root.CreateAngularDampingAttr().Set(0.25)
+
+        imat_path = '/World/items/item_grip_material'
+        if not stage.GetPrimAtPath(imat_path).IsValid():
+            imat = UsdShade.Material.Define(stage, imat_path)
+            ipm = UsdPhysics.MaterialAPI.Apply(imat.GetPrim())
+            ipm.CreateStaticFrictionAttr().Set(1.10)
+            ipm.CreateDynamicFrictionAttr().Set(1.05)
+        imat_obj = UsdShade.Material(stage.GetPrimAtPath(imat_path))
+        for p in Usd.PrimRange(root):
+            if p.HasAPI(UsdPhysics.CollisionAPI):
+                UsdShade.MaterialBindingAPI.Apply(p).Bind(
+                    imat_obj, UsdShade.Tokens.strongerThanDescendants, 'physics'
+                )
 
         if resolved.name == 'Front_Bumper.usd':
             _rebind_sonata_materials(stage, root, str(resolved), str(EQUIP_ASSET_DIR / 'Sonata_Maintenance_V5.usda'))
@@ -522,6 +575,18 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
 
     summary = {'enabled': True, 'robots': {}, 'tool_table_items': {}, 'bumper': {}}
 
+    # 0. PR #35 / PR #36 physics_collision.configure_physics 동일 기준: PhysicsScene CCD 활성화 (얇은 공구/범퍼 날개 터널링 원천 차단)
+    if PhysxSchema is not None:
+        scene_prim = stage.GetPrimAtPath('/World/PhysicsScene')
+        if not (scene_prim and scene_prim.IsValid()):
+            for sp in stage.Traverse():
+                if sp.IsA(UsdPhysics.Scene):
+                    scene_prim = sp
+                    break
+        if scene_prim and scene_prim.IsValid():
+            with Usd.EditContext(stage, stage.GetSessionLayer()):
+                PhysxSchema.PhysxSceneAPI.Apply(scene_prim).CreateEnableCCDAttr().Set(True)
+
     # 1. 모든 활성 로봇(robot1~N) 공용 하드웨어 조립
     hw = ucfg.get('robot_hardware') or {}
     arm_raise = float(hw.get('arm_raise_m', 0.25))
@@ -553,6 +618,10 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
             tgt_br1 = stage.GetPrimAtPath(f'{rprim}/d455_bracket_link/GraspBracketCollision_1')
             if src_ad and tgt_br1:
                 UsdPhysics.FilteredPairsAPI.Apply(src_ad).CreateFilteredPairsRel().AddTarget(tgt_br1.GetPath())
+            if PhysxSchema is not None:
+                for body in Usd.PrimRange(stage.GetPrimAtPath(rprim)):
+                    if body.HasAPI(UsdPhysics.RigidBodyAPI) and body.GetName().startswith(('ur_', 'gripper_', 'd455_')):
+                        PhysxSchema.PhysxRigidBodyAPI.Apply(body).CreateEnableSpeculativeCCDAttr().Set(True)
         configure_robot_drives(stage, rprim)
         tray_info = build_robot_base_tray(stage, rprim, rname)
         rcfg['base_tray_prim'] = tray_info['tray_prim']

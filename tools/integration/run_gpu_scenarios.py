@@ -305,10 +305,11 @@ def _start_physx_direct_nav_and_fake_vision(robot_ids):
             return res
 
         def _drive_wp(self, rid, gx, gy, gyaw, gh, pos_tol=0.035):
+            """대각선 게걸음(crabbing) 없이 진행 방향으로 먼저 차체 정면을 돌린 뒤 직진(linear.y=0)하고, 최종 도착지에서만 목표 yaw 로 정렬한다."""
             pub = self.cmd_pubs[rid]
             t0 = time.monotonic()
             while rclpy.ok() and not gh.is_cancel_requested:
-                if time.monotonic() - t0 > 110.0:
+                if time.monotonic() - t0 > 130.0:
                     pub.publish(Twist())
                     return False
                 cur = self.poses.get(rid)
@@ -318,22 +319,37 @@ def _start_physx_direct_nav_and_fake_vision(robot_ids):
                 cx, cy, cyaw = cur
                 dx, dy = gx - cx, gy - cy
                 dist = math.hypot(dx, dy)
-                eyaw = wrap(gyaw - cyaw)
-                if dist < pos_tol and abs(eyaw) < math.radians(3.0):
+                tw = Twist()
+
+                if dist > pos_tol:
+                    travel_yaw = math.atan2(dy, dx)
+                    e_travel = wrap(travel_yaw - cyaw)
+                    # 1) 진행 방향과 차체 정면이 15° 이상 차이나면 제자리 회전 후 직진
+                    if abs(e_travel) > math.radians(15.0):
+                        tw.linear.x = 0.0
+                        tw.linear.y = 0.0
+                        tw.angular.z = float(max(-1.05, min(1.05, 2.2 * e_travel)))
+                    else:
+                        vmax = min(1.45, 0.35 + 1.2 * (time.monotonic() - t0))
+                        v_fwd = min(vmax, max(0.10, 1.55 * dist)) * math.cos(e_travel)
+                        tw.linear.x = float(v_fwd)
+                        tw.linear.y = 0.0
+                        tw.angular.z = float(max(-0.95, min(0.95, 2.3 * e_travel)))
+                    pub.publish(tw)
+                    time.sleep(0.03)
+                    continue
+
+                # 2) 위치 도달 완료: 중간 경유점이면 즉시 통과, 최종 도착지면 목표 yaw 로 제자리 정렬
+                if gyaw is None:
                     pub.publish(Twist())
                     return True
-                vmax = min(1.35, 0.35 + 1.1 * (time.monotonic() - t0))
-                vx_w = max(-vmax, min(vmax, 1.6 * dx))
-                vy_w = max(-vmax, min(vmax, 1.6 * dy))
-                spd = math.hypot(vx_w, vy_w)
-                if spd > vmax:
-                    vx_w *= vmax / spd
-                    vy_w *= vmax / spd
-                c, s = math.cos(cyaw), math.sin(cyaw)
-                tw = Twist()
-                tw.linear.x = float(c * vx_w + s * vy_w)
-                tw.linear.y = float(-s * vx_w + c * vy_w)
-                tw.angular.z = float(max(-0.9, min(0.9, 1.9 * eyaw)))
+                eyaw = wrap(gyaw - cyaw)
+                if abs(eyaw) < math.radians(2.5):
+                    pub.publish(Twist())
+                    return True
+                tw.linear.x = 0.0
+                tw.linear.y = 0.0
+                tw.angular.z = float(max(-1.0, min(1.0, 2.1 * eyaw)))
                 pub.publish(tw)
                 time.sleep(0.03)
             pub.publish(Twist())
@@ -342,15 +358,25 @@ def _start_physx_direct_nav_and_fake_vision(robot_ids):
         def _exec_move(self, rid, gh):
             g = gh.request
             cur = self.poses.get(rid, (-15.5, -7.7, 1.57))
-            # 중앙 무장애 복도(y=-3.5) 경유로 장애물 회피 주행
+            # 중앙 무장애 복도(y=-3.2) 직교 경유로 장애물 회피 + 정면 직진 주행
+            raw_wps = []
+            if abs(cur[0] - g.x) > 1.8 or abs(cur[1] - g.y) > 2.2:
+                raw_wps.append((cur[0], -3.2, None))
+                raw_wps.append((g.x, -3.2, None))
+            raw_wps.append((g.x, g.y, float(g.yaw)))
+
             wps = []
-            if abs(cur[0] - g.x) > 2.0 or abs(cur[1] - g.y) > 2.5:
-                wps.append((cur[0], -3.5, g.yaw))
-                wps.append((g.x, -3.5, g.yaw))
-            wps.append((g.x, g.y, g.yaw))
+            px, py = cur[0], cur[1]
+            for idx, (wx, wy, wyaw) in enumerate(raw_wps):
+                is_last = idx == len(raw_wps) - 1
+                if not is_last and math.hypot(wx - px, wy - py) < 0.25:
+                    continue
+                wps.append((wx, wy, wyaw))
+                px, py = wx, wy
+
             ok = True
             for idx, (wx, wy, wyaw) in enumerate(wps):
-                tol = 0.025 if idx == len(wps) - 1 else 0.15
+                tol = 0.025 if idx == len(wps) - 1 else 0.14
                 if not self._drive_wp(rid, wx, wy, wyaw, gh, pos_tol=tol):
                     ok = False
                     break

@@ -37,8 +37,8 @@ unified_env:
     driver:
       prim: /World/items/driver
       usd: drill.usda               # COBOT3_SEG13_ASSET 내 에셋 (미설치 시 물리 대역 상자 자동 생성)
-      xy: [-1.64, -8.81]            # Bay 1 (tool_rack 정차 시 앞 0.73m · 왼쪽 0.40m)
-      yaw_deg: 0.0
+      xy: [-1.64, -8.76]            # Bay 1 (상판 앞모서리 -8.668 안쪽 9.2cm · 측면 파지 시 손목 D455 간섭 원천 차단)
+      yaw_deg: 90.0                 # 측면 수평 파지(side grasp) 시 손잡이 목 창이 로봇 정면을 향하도록 배치
       target_max_len: 0.24
       yup_to_zup: true
       mass_kg: 1.30
@@ -54,7 +54,7 @@ unified_env:
       prim: /World/items/socket_wrench
       usd: socket_wrench.usda       # COBOT3_SEG13_ASSET 내 에셋
       xy: [5.42, -8.81]             # Bay 3 (tool_rack_socket 정차 시 앞 0.73m · 왼쪽 0.40m)
-      yaw_deg: -46.0
+      yaw_deg: 44.0                 # yup_to_zup 회전 후 얇은 손잡이 폭(2.5cm)이 손가락 닫힘축과 수직 정렬
       target_max_len: 0.16
       yup_to_zup: true
       mass_kg: 0.25
@@ -89,7 +89,8 @@ unverified_tray_transfer: physics   # physics = PR #40 검증 완료 역방향 �
 items:
   driver:
     prim: /World/items/driver
-    grasp_z_offset: 0.04
+    approach: side                      # PR #35 · PR #40 전동드릴 수평 측면 손잡이 목 파지
+    grasp_z_offset: 0.082
   wrench:
     prim: /World/items/wrench
     grasp_z_offset: 0.037
@@ -106,7 +107,7 @@ items:
     pick_offset: [0.63, 0.0, 0.82]
 
 place_targets:
-  tray: {offset: [0.65, 0.0, 0.82], above: 0.03}        # 작업자 옆 초록 책상(Tray1 / Tray2, 상판 z=0.80m)
+  tray: {offset: [0.82, 0.0, 0.82], above: 0.04}        # 작업자 옆 초록 책상(Tray1 / Tray2, 상판 z=0.80m · 모서리 안쪽 23cm 안전 안착)
   rack: {offset: [0.73, 0.40, 0.82], above: 0.03}       # 긴 테이블 공구함(/World/ToolTable, 상판 z=0.80m)
   bin:  {offset: [0.65, 0.0, 0.85], above: 0.05}        # 폐부품 회수함(/World/ScrapStorage)
 
