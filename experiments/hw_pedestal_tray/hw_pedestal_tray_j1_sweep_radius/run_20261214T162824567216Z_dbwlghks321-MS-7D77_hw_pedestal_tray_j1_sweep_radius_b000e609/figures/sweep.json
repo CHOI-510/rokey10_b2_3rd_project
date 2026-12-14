@@ -1,0 +1,48 @@
+{
+  "robot": "robot3",
+  "pose": "arm_motion._HOME deg [0,-95,130,55,90,0]",
+  "box_top_above_rim_m": 0.2,
+  "links": {
+    "ur_base_link_inertia": {
+      "z_min_m": 0.003,
+      "z_max_m": 0.102,
+      "r_max_below_boxtop_m": 0.095
+    },
+    "ur_shoulder_link": {
+      "z_min_m": 0.102,
+      "z_max_m": 0.278,
+      "r_max_below_boxtop_m": 0.121
+    },
+    "ur_upper_arm_link": {
+      "z_min_m": 0.107,
+      "z_max_m": 0.854,
+      "r_max_below_boxtop_m": 0.272
+    },
+    "ur_forearm_link": {
+      "z_min_m": 0.42,
+      "z_max_m": 0.852,
+      "r_max_below_boxtop_m": null
+    },
+    "ur_wrist_1_link": {
+      "z_min_m": 0.419,
+      "z_max_m": 0.513,
+      "r_max_below_boxtop_m": null
+    },
+    "ur_wrist_2_link": {
+      "z_min_m": 0.398,
+      "z_max_m": 0.523,
+      "r_max_below_boxtop_m": null
+    },
+    "ur_wrist_3_link": {
+      "z_min_m": 0.35,
+      "z_max_m": 0.399,
+      "r_max_below_boxtop_m": null
+    },
+    "gripper_ur_to_robotiq_link": {
+      "z_min_m": 0.336,
+      "z_max_m": 0.353,
+      "r_max_below_boxtop_m": null
+    }
+  },
+  "sweep_radius_m": 0.272
+}

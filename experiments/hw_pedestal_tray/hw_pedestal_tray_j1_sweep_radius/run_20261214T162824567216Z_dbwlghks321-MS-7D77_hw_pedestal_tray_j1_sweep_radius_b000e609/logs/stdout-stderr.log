@@ -1,0 +1,502 @@
+[Info] [carb] Logging to file: /home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/logs/Kit/Isaac-Sim Python/5.1/kit_20261215_012824.log
+2026-12-14T16:28:24Z [1ms] [Warning] [carb.crashreporter-breakpad.plugin] [previous crash] preventing upload of minidump due to user opt-out: '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/f521e151-30e8-4ec5-dcb84bbc-1e9df50a.dmp'
+2026-12-14T16:28:24Z [1ms] [Warning] [carb.crashreporter-breakpad.plugin] [previous crash] preventing upload of minidump due to user opt-out: '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/59dfccd4-6685-44c3-e90d8396-981255fa.dmp'
+2026-12-14T16:28:24Z [2ms] [Warning] [carb.crashreporter-breakpad.plugin] [previous crash] preventing upload of minidump due to user opt-out: '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/63ef54b2-86c1-4d79-fc1e5dba-0ea4d499.dmp'
+2026-12-14T16:28:24Z [2ms] [Warning] [carb.crashreporter-breakpad.plugin] [previous crash] preventing upload of minidump due to user opt-out: '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/09366ed6-044d-4382-64c63b83-6ba6f842.dmp'
+2026-12-14T16:28:24Z [2ms] [Warning] [carb.crashreporter-breakpad.plugin] [previous crash] preventing upload of minidump due to user opt-out: '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/adb2f33f-e61d-4d72-ed6e10b8-44aaf75a.dmp'
+2026-12-14T16:28:24Z [2ms] [Warning] [carb.crashreporter-breakpad.plugin] [previous crash] preventing upload of minidump due to user opt-out: '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/a2e27d7d-0357-4988-1423fa80-3676127f.dmp'
+2026-12-14T16:28:24Z [2ms] [Warning] [carb.crashreporter-breakpad.plugin] [previous crash] preventing upload of minidump due to user opt-out: '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/4b7b3ba9-f777-4f53-74058d88-e9dee541.dmp'
+2026-12-14T16:28:24Z [3ms] [Warning] [carb.crashreporter-breakpad.plugin] [previous crash] preventing upload of minidump due to user opt-out: '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/b6f4b8da-92b2-4206-3e458fa3-9dee9cb2.dmp'
+2026-12-14T16:28:24Z [3ms] [Warning] [carb.crashreporter-breakpad.plugin] Failed to parse toml file '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/762ace0b-a5e5-4438-5fc355ad-29e49958.dmp.toml': /home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/762ace0b-a5e5-4438-5fc355ad-29e49958.dmp.toml could not be opened for parsing
+2026-12-14T16:28:24Z [3ms] [Warning] [carb.crashreporter-breakpad.plugin] [previous crash] preventing upload of minidump due to user opt-out: '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/762ace0b-a5e5-4438-5fc355ad-29e49958.dmp'
+2026-12-14T16:28:24Z [3ms] [Warning] [carb.crashreporter-breakpad.plugin] [previous crash] preventing upload of minidump due to user opt-out: '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/494dcb42-12e1-43da-73185db3-241c9e27.dmp'
+2026-12-14T16:28:24Z [3ms] [Warning] [carb.crashreporter-breakpad.plugin] [previous crash] preventing upload of minidump due to user opt-out: '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/fdc4e481-5585-4f01-4fd5bfa2-c7d52073.dmp'
+2026-12-14T16:28:24Z [4ms] [Warning] [carb.crashreporter-breakpad.plugin] [previous crash] preventing upload of minidump due to user opt-out: '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/724c8ead-ade6-460c-849c3092-8948b5a2.dmp'
+2026-12-14T16:28:24Z [4ms] [Warning] [carb.crashreporter-breakpad.plugin] [previous crash] preventing upload of minidump due to user opt-out: '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/2648fa4f-0e75-4c85-b2fb6ca9-028a735f.dmp'
+2026-12-14T16:28:24Z [4ms] [Warning] [carb.crashreporter-breakpad.plugin] [previous crash] preventing upload of minidump due to user opt-out: '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit/data/Kit/Isaac-Sim Python/5.1/1d603e1d-2075-4b0f-c9077188-d8e62ea6.dmp'
+[0.072s] [ext: omni.kit.async_engine-0.0.3] startup
+[0.434s] [ext: omni.metrics.core-0.0.3] startup
+[0.435s] [ext: omni.client.lib-1.1.0] startup
+[0.447s] [ext: omni.blobkey-1.1.2] startup
+[0.448s] [ext: omni.stats-1.0.1] startup
+[0.449s] [ext: omni.datastore-0.0.0] startup
+[0.454s] [ext: omni.client-1.3.0] startup
+[0.458s] [ext: omni.ujitso.default-1.0.0] startup
+[0.460s] [ext: omni.hsscclient-1.1.2] startup
+[0.465s] [ext: omni.gpu_foundation.shadercache.vulkan-1.0.0] startup
+[0.467s] [ext: omni.assets.plugins-0.0.0] startup
+[0.469s] [ext: omni.gpu_foundation-0.0.0] startup
+[0.477s] [ext: carb.windowing.plugins-1.0.0] startup
+2026-12-14T16:28:25Z [473ms] [Warning] [carb.windowing-glfw.gamepad] Joystick with unknown remapping detected (will be ignored):  IDOBAO ID80 System Control [03000000646900008000000011010000]
+[0.486s] [ext: omni.kit.renderer.init-0.0.0] startup
+
+|---------------------------------------------------------------------------------------------|
+| Driver Version: 580.196.07    | Graphics API: Vulkan
+|=============================================================================================|
+| GPU | Name                             | Active | LDA | GPU Memory | Vendor-ID | LUID       |
+|     |                                  |        |     |            | Device-ID | UUID       |
+|     |                                  |        |     |            | Bus-ID    |            |
+|---------------------------------------------------------------------------------------------|
+| 0   | NVIDIA GeForce RTX 4060 Ti       | Yes: 0 |     | 8188    MB | 10de      | 0          |
+|     |                                  |        |     |            | 2803      | 14ca0005.. |
+|     |                                  |        |     |            | 1         |            |
+|=============================================================================================|
+| OS: 24.04.5 LTS (Noble Numbat) ubuntu, Version: 24.04.5, Kernel: 7.0.0-38-generic
+| XServer Vendor: The X.Org Foundation, XServer Version: 12101011 (1.21.1.11)
+| Processor: AMD Ryzen 5 7500F 6-Core Processor
+| Cores: 6 | Logical Cores: 12
+|---------------------------------------------------------------------------------------------|
+| Total Memory (MB): 31688 | Free Memory: 14439
+| Total Page/Swap (MB): 8191 | Free Page/Swap: 7561
+|---------------------------------------------------------------------------------------------|
+2026-12-14T16:28:25Z [1,133ms] [Warning] [gpu.foundation.plugin] CPU performance profile is set to powersave. This profile sets the CPU to the lowest frequency reducing performance.
+2026-12-14T16:28:25Z [1,143ms] [Warning] [gpu.foundation.plugin] IOMMU is enabled.
+[1.296s] [ext: omni.kit.pipapi-0.0.0] startup
+[1.297s] [ext: omni.kit.pip_archive-0.0.0] startup
+[1.298s] [ext: omni.pip.compute-1.6.3] startup
+[1.298s] [ext: omni.materialx.libs-1.0.7] startup
+[1.305s] [ext: omni.pip.cloud-1.4.3] startup
+[1.309s] [ext: omni.isaac.core_archive-3.0.0] startup
+[1.310s] [ext: omni.usd.config-1.0.6] startup
+[1.314s] [ext: omni.gpucompute.plugins-0.0.0] startup
+[1.314s] [ext: omni.usd.libs-1.0.1] startup
+[1.392s] [ext: omni.kit.telemetry-0.5.2] startup
+[1.422s] [ext: omni.mdl-56.0.3] startup
+[1.512s] [ext: omni.iray.libs-0.0.0] startup
+[1.518s] [ext: omni.mdl.neuraylib-0.2.12] startup
+[1.520s] [ext: omni.kit.usd.mdl-1.1.5] startup
+[1.632s] [ext: omni.isaac.ml_archive-3.0.4] startup
+[1.633s] [ext: omni.kit.loop-isaac-1.3.7] startup
+[1.634s] [ext: omni.kit.test-2.0.1] startup
+[1.692s] [ext: omni.appwindow-1.1.10] startup
+[1.694s] [ext: omni.kit.renderer.core-1.1.0] startup
+[1.717s] [ext: omni.kit.renderer.capture-0.0.0] startup
+[1.720s] [ext: omni.kit.renderer.imgui-2.0.5] startup
+[1.812s] [ext: omni.ui-2.27.1] startup
+[1.824s] [ext: omni.kit.mainwindow-1.0.3] startup
+[1.825s] [ext: carb.audio-0.1.0] startup
+[1.831s] [ext: omni.uiaudio-1.0.0] startup
+[1.832s] [ext: omni.kit.uiapp-0.0.0] startup
+[1.832s] [ext: omni.usd.schema.metrics.assembler-107.3.1] startup
+[1.835s] [ext: omni.usd.schema.audio-0.0.0] startup
+[1.837s] [ext: omni.anim.graph.schema-107.3.3] startup
+[1.849s] [ext: omni.usd_resolver-1.0.0] startup
+[1.853s] [ext: omni.usd.core-1.5.3] startup
+[1.855s] [ext: omni.usd.schema.render_settings.rtx-0.0.0] startup
+[1.875s] [ext: omni.usd.schema.semantics-0.0.0] startup
+[1.878s] [ext: isaacsim.robot.schema-3.6.0] startup
+[1.885s] [ext: omni.usd.schema.geospatial-0.0.0] startup
+[1.887s] [ext: omni.usd.schema.anim-0.0.0] startup
+[1.901s] [ext: omni.kit.window.popup_dialog-2.0.24] startup
+[1.906s] [ext: usdrt.scenegraph-7.6.1] startup
+[1.949s] [ext: omni.timeline-1.0.14] startup
+[1.951s] [ext: omni.resourcemonitor-107.0.1] startup
+[1.954s] [ext: omni.activity.core-1.0.3] startup
+[1.955s] [ext: omni.kit.widget.nucleus_connector-2.0.1] startup
+[1.957s] [ext: omni.hydra.usdrt_delegate-7.5.1] startup
+[1.963s] [ext: omni.kit.actions.core-1.0.0] startup
+[1.965s] [ext: omni.graph.exec-0.9.6] startup
+[1.966s] [ext: omni.kit.commands-1.4.10] startup
+[1.969s] [ext: omni.kit.usd_undo-0.1.8] startup
+[1.970s] [ext: omni.kit.exec.core-0.13.4] startup
+[1.971s] [ext: omni.kit.audiodeviceenum-1.0.2] startup
+[1.973s] [ext: omni.hydra.scene_delegate-0.3.4] startup
+[1.977s] [ext: omni.usd-1.13.10] startup
+[2.009s] [ext: omni.kit.asset_converter-5.0.17] startup
+[2.022s] [ext: omni.usd.schema.flow-107.1.1] startup
+[2.023s] [ext: omni.usd.schema.omnigraph-1.0.0] startup
+[2.029s] [ext: omni.usd.schema.omni_sensors-0.0.0] startup
+[2.029s] [ext: omni.anim.navigation.schema-107.3.3] startup
+[2.032s] [ext: omni.inspect-1.0.2] startup
+[2.033s] [ext: omni.kit.notification_manager-1.0.10] startup
+[2.035s] [ext: omni.graph.core-2.184.5] startup
+[2.038s] [ext: isaacsim.core.deprecation_manager-0.2.7] startup
+[2.039s] [ext: omni.usd.schema.physx-107.3.26] startup
+[2.074s] [ext: omni.usd.schema.isaac-3.0.5] startup
+[2.074s] [ext: omni.usd.schema.omniscripting-1.0.0] startup
+[2.078s] [ext: omni.usd.schema.omni_lens_distortion-0.0.0] startup
+[2.079s] [ext: omni.kvdb-107.3.26] startup
+[2.081s] [ext: omni.usdphysics-107.3.26] startup
+[2.083s] [ext: omni.physx.foundation-107.3.26] startup
+[2.085s] [ext: omni.localcache-107.3.26] startup
+[2.087s] [ext: omni.convexdecomposition-107.3.26] startup
+[2.090s] [ext: omni.physx.cooking-107.3.26] startup
+[2.093s] [ext: omni.physx-107.3.26] startup
+[2.104s] [ext: omni.physics-107.3.26] startup
+[2.108s] [ext: omni.kit.usd.layers-2.2.11] startup
+[2.115s] [ext: omni.physics.physx-107.3.26] startup
+2026-12-14T16:28:26Z [2,103ms] [Warning] [carb] Acquiring non optional plugin interface which is not listed as dependency: [omni::physx::IPhysxBenchmarks v1.0] (plugin: <default plugin>), by client: omni.physics.physx.plugin. Add it to CARB_PLUGIN_IMPL_DEPS() macro of a client.
+[2.117s] [ext: omni.physics.stageupdate-107.3.26] startup
+[2.120s] [ext: omni.kit.numpy.common-0.1.3] startup
+[2.121s] [ext: isaacsim.core.version-2.0.6] startup
+[2.122s] [ext: omni.isaac.dynamic_control-2.0.7] startup
+2026-12-14T16:28:26Z [2,113ms] [Warning] [omni.isaac.dynamic_control] omni.isaac.dynamic_control is deprecated as of Isaac Sim 4.5. No action is needed from end-users.
+[2.127s] [ext: isaacsim.storage.native-1.5.1] startup
+[2.128s] [ext: omni.kit.menu.core-1.1.2] startup
+[2.129s] [ext: omni.kit.helper.file_utils-0.1.9] startup
+[2.131s] [ext: omni.usd.metrics.assembler-107.3.1] startup
+[2.139s] [ext: omni.kit.widget.context_menu-1.2.5] startup
+[2.140s] [ext: omni.warp.core-1.8.2] startup
+[2.371s] [ext: omni.usd.metrics.assembler.physics-107.3.26] startup
+[2.373s] [ext: omni.physics.tensors-107.3.26] startup
+[2.379s] [ext: omni.kit.context_menu-1.8.6] startup
+[2.381s] [ext: omni.kit.clipboard-1.0.5] startup
+[2.382s] [ext: isaacsim.core.utils-3.5.1] startup
+[2.385s] [ext: omni.kit.widget.filebrowser-2.12.3] startup
+[2.391s] [ext: omni.kit.widget.options_menu-1.1.6] startup
+[2.394s] [ext: omni.kit.widget.path_field-2.0.11] startup
+[2.395s] [ext: omni.index.libs-380600.8087.0] startup
+[2.395s] [ext: omni.ui.scene-1.11.5] startup
+[2.400s] [ext: omni.kit.widget.options_button-1.0.3] startup
+[2.401s] [ext: omni.kit.widget.browser_bar-2.0.10] startup
+[2.401s] [ext: omni.index-1.0.1] startup
+[2.402s] [ext: omni.hydra.rtx.shadercache.vulkan-1.0.0] startup
+[2.403s] [ext: omni.kit.window.filepicker-2.13.4] startup
+[2.420s] [ext: omni.volume-0.5.2] startup
+[2.423s] [ext: omni.ujitso.client-0.0.0] startup
+[2.423s] [ext: omni.graph.tools-1.79.2] startup
+[2.449s] [ext: omni.graph.image.core-0.6.1] startup
+[2.451s] [ext: omni.hydra.rtx-1.0.0] startup
+2026-12-14T16:28:27Z [2,455ms] [Warning] [omni.log] Source: omni.hydra was already registered.
+[2.484s] [ext: omni.kit.window.file_importer-1.1.18] startup
+[2.486s] [ext: omni.kit.menu.utils-2.0.5] startup
+[2.493s] [ext: omni.graph.image.nodes-1.3.1] startup
+[2.495s] [ext: omni.kit.widget.searchable_combobox-1.0.6] startup
+[2.496s] [ext: omni.kit.hydra_texture-1.4.6] startup
+[2.499s] [ext: omni.kit.material.library-2.0.7] startup
+[2.503s] [ext: omni.hydra.engine.stats-1.0.3] startup
+[2.505s] [ext: omni.kit.viewport.scene_camera_model-1.0.6] startup
+[2.509s] [ext: omni.kit.widget.settings-1.2.6] startup
+[2.511s] [ext: omni.kit.viewport.legacy_gizmos-1.0.19] startup
+[2.513s] [ext: omni.kit.widget.viewport-107.1.3] startup
+[2.516s] [ext: omni.kit.viewport.registry-104.0.6] startup
+[2.516s] [ext: omni.kit.raycast.query-1.1.0] startup
+[2.520s] [ext: omni.physx.tensors-107.3.26] startup
+[2.524s] [ext: omni.kit.window.drop_support-1.0.5] startup
+[2.525s] [ext: omni.kit.primitive.mesh-1.0.17] startup
+[2.527s] [ext: omni.kit.viewport.window-107.2.0] startup
+[2.545s] [ext: omni.kit.window.preferences-1.8.0] startup
+[2.550s] [ext: isaacsim.core.simulation_manager-1.4.4] startup
+[3.964s] [ext: omni.graph.action_core-1.1.7] startup
+[3.965s] [ext: omni.graph-1.141.2] startup
+[4.015s] [ext: omni.kit.viewport.utility-1.1.2] startup
+[4.015s] [ext: omni.kit.viewport.menubar.core-107.2.1] startup
+[4.032s] [ext: isaacsim.core.prims-0.6.1] startup
+[4.066s] [ext: omni.graph.action_nodes-1.50.4] startup
+[4.071s] [ext: omni.kit.stage_template.core-1.1.22] startup
+[4.074s] [ext: omni.syntheticdata-0.6.13] startup
+[4.111s] [ext: omni.graph.nodes-1.170.10] startup
+[4.124s] [ext: omni.graph.action-1.130.0] startup
+[4.125s] [ext: omni.kit.stage_templates-2.0.0] startup
+[4.140s] [ext: omni.kit.widget.filter-1.1.4] startup
+[4.151s] [ext: omni.kit.widget.graph-2.0.0] startup
+[4.176s] [ext: omni.kit.property.adapter.core-1.0.2] startup
+[4.178s] [ext: omni.kit.window.file_exporter-1.0.33] startup
+[4.180s] [ext: omni.kit.widget.searchfield-1.1.8] startup
+[4.183s] [ext: omni.kit.hotkeys.core-1.3.10] startup
+[4.185s] [ext: omni.kit.graph.delegate.default-1.2.3] startup
+[4.186s] [ext: omni.kit.property.adapter.fabric-1.0.3] startup
+[4.188s] [ext: omni.kit.widget.stage-3.1.4] startup
+[4.201s] [ext: omni.kit.property.adapter.usd-1.0.2] startup
+[4.204s] [ext: omni.kit.graph.editor.core-1.5.3] startup
+[4.208s] [ext: omni.kit.widget.material_preview-1.0.16] startup
+[4.211s] [ext: omni.kit.widget.highlight_label-1.0.3] startup
+[4.211s] [ext: omni.kit.window.file-2.0.5] startup
+[4.215s] [ext: omni.kit.window.content_browser_registry-0.0.6] startup
+[4.216s] [ext: omni.kit.window.property-1.12.1] startup
+[4.219s] [ext: omni.kit.window.content_browser-3.1.3] startup
+[4.230s] [ext: omni.kit.graph.usd.commands-1.3.1] startup
+[4.232s] [ext: omni.kit.property.usd-4.5.12] startup
+[4.244s] [ext: omni.graph.ui_nodes-1.50.5] startup
+[4.248s] [ext: omni.videoencoding-0.1.2] startup
+[4.249s] [ext: omni.kit.window.material_graph-1.9.1] startup
+[4.263s] [ext: omni.warp-1.8.2] startup
+[4.269s] [ext: isaacsim.core.api-4.8.0] startup
+[4.322s] [ext: omni.graph.scriptnode-1.50.0] startup
+[4.327s] [ext: isaacsim.test.docstring-1.1.0] startup
+[4.333s] [ext: isaacsim.core.experimental.utils-0.3.0] startup
+[4.352s] [ext: omni.replicator.core-1.12.27] startup
+2026-12-14T16:28:29Z [4,390ms] [Warning] [pxr.Semantics] pxr.Semantics is deprecated - please use Semantics instead
+2026-12-14T16:28:29Z [4,516ms] [Warning] [omni.graph.core.plugin] Found duplicate of category 'Replicator' - was 'Annotators', adding 'Fabric Reader'
+2026-12-14T16:28:29Z [4,516ms] [Warning] [omni.graph.core.plugin] Category 'Replicator' not accepted on node type 'omni.replicator.core.FabricReader' in extension 'omni.replicator.core'
+2026-12-14T16:28:29Z [4,517ms] [Warning] [omni.replicator.core.scripts.extension] No material configuration file, adding configuration to material settings directly.
+[4.534s] [ext: isaacsim.core.experimental.prims-0.8.1] startup
+[4.601s] [ext: omni.kit.window.extensions-1.4.27] startup
+[4.619s] [ext: isaacsim.core.experimental.objects-0.4.0] startup
+[4.652s] [ext: omni.ui_query-1.1.8] startup
+[4.653s] [ext: omni.kit.manipulator.viewport-107.0.1] startup
+[4.666s] [ext: isaacsim.robot.surface_gripper-3.3.1] startup
+[4.676s] [ext: omni.kit.ui_test-1.3.7] startup
+[4.686s] [ext: omni.graph.visualization.nodes-2.1.3] startup
+[4.709s] [ext: isaacsim.robot_motion.lula-4.0.8] startup
+[4.724s] [ext: isaacsim.core.nodes-3.4.3] startup
+[4.758s] [ext: isaacsim.gui.components-1.2.1] startup
+[4.778s] [ext: isaacsim.robot_motion.motion_generation-8.0.26] startup
+[4.800s] [ext: isaacsim.robot.manipulators-3.3.6] startup
+[4.841s] [ext: isaacsim.core.experimental.materials-0.4.0] startup
+[4.852s] [ext: isaacsim.robot.manipulators.examples-1.1.2] startup
+[4.861s] [ext: isaacsim.cortex.framework-1.0.12] startup
+[4.868s] [ext: isaacsim.cortex.behaviors-2.0.14] startup
+[4.881s] [ext: omni.isaac.cortex.sample_behaviors-2.0.5] startup
+2026-12-14T16:28:29Z [4,872ms] [Warning] [omni.isaac.cortex] omni.isaac.cortex has been deprecated in favor of isaacsim.cortex.framework. Please update your code accordingly.
+2026-12-14T16:28:29Z [4,878ms] [Warning] [omni.isaac.cortex.sample_behaviors] omni.isaac.cortex.sample_behaviors has been deprecated in favor of isaacsim.cortex.behaviors. Please update your code accordingly.
+[4.893s] [ext: omni.kit.widget.zoombar-1.0.6] startup
+[4.901s] [ext: isaacsim.gui.content_browser-0.1.11] startup
+[4.924s] [ext: omni.kit.browser.core-2.3.13] startup
+[4.986s] [ext: omni.kit.widget.stage_icons-1.0.8] startup
+[4.988s] [ext: omni.kit.widget.prompt-1.0.7] startup
+[5.003s] [ext: omni.kit.usd.collect-2.4.5] startup
+[5.058s] [ext: omni.kit.browser.folder.core-1.10.9] startup
+[5.077s] [ext: omni.kit.window.stage-2.6.1] startup
+[5.094s] [ext: omni.kit.usdz_export-1.0.9] startup
+[5.102s] [ext: omni.kit.tool.collect-2.2.18] startup
+[5.107s] [ext: omni.kit.menu.stage-1.2.7] startup
+[5.109s] [ext: omni.kit.tool.asset_importer-4.3.2] startup
+[5.120s] [ext: isaacsim.robot.wheeled_robots-4.0.24] startup
+[5.134s] [ext: isaacsim.examples.browser-0.2.1] startup
+[5.173s] [ext: isaacsim.asset.importer.urdf-2.4.30] startup
+[5.588s] [ext: omni.isaac.wheeled_robots-3.0.7] startup
+2026-12-14T16:28:30Z [5,575ms] [Warning] [omni.isaac.wheeled_robots] omni.isaac.wheeled_robots has been deprecated in favor of isaacsim.robot.wheeled_robots. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,575ms] [Warning] [omni.isaac.wheeled_robots.controllers] omni.isaac.wheeled_robots has been deprecated in favor of isaacsim.robot.wheeled_robots. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,575ms] [Warning] [omni.isaac.wheeled_robots.controllers.ackermann_controller] omni.isaac.wheeled_robots has been deprecated in favor of isaacsim.robot.wheeled_robots. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,575ms] [Warning] [omni.isaac.wheeled_robots.controllers.differential_controller] omni.isaac.wheeled_robots has been deprecated in favor of isaacsim.robot.wheeled_robots. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,575ms] [Warning] [omni.isaac.wheeled_robots.controllers.holonomic_controller] omni.isaac.wheeled_robots has been deprecated in favor of isaacsim.robot.wheeled_robots. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,575ms] [Warning] [omni.isaac.wheeled_robots.controllers.quintic_path_planner] omni.isaac.wheeled_robots has been deprecated in favor of isaacsim.robot.wheeled_robots. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,575ms] [Warning] [omni.isaac.wheeled_robots.controllers.stanley_control] omni.isaac.wheeled_robots has been deprecated in favor of isaacsim.robot.wheeled_robots. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,575ms] [Warning] [omni.isaac.wheeled_robots.controllers.wheel_base_pose_controller] omni.isaac.wheeled_robots has been deprecated in favor of isaacsim.robot.wheeled_robots. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,575ms] [Warning] [omni.isaac.wheeled_robots.impl] omni.isaac.wheeled_robots has been deprecated in favor of isaacsim.robot.wheeled_robots. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,576ms] [Warning] [omni.isaac.wheeled_robots.robots] omni.isaac.wheeled_robots has been deprecated in favor of isaacsim.robot.wheeled_robots. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,576ms] [Warning] [omni.isaac.wheeled_robots.robots.holonomic_robot_usd_setup] omni.isaac.wheeled_robots has been deprecated in favor of isaacsim.robot.wheeled_robots. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,576ms] [Warning] [omni.isaac.wheeled_robots.robots.wheeled_robot] omni.isaac.wheeled_robots has been deprecated in favor of isaacsim.robot.wheeled_robots. Please update your code accordingly.
+[5.589s] [ext: isaacsim.simulation_app-2.12.2] startup
+[5.596s] [ext: omni.isaac.franka-1.0.7] startup
+2026-12-14T16:28:30Z [5,586ms] [Warning] [omni.isaac.franka] omni.isaac.franka has been deprecated in favor of isaacsim.robot.manipulators.examples.franka. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,587ms] [Warning] [omni.isaac.franka.franka] omni.isaac.franka has been deprecated in favor of isaacsim.robot.manipulators.examples.franka. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,661ms] [Warning] [omni.isaac.franka.kinematics_solver] omni.isaac.franka has been deprecated in favor of isaacsim.robot.manipulators.examples.franka. Please update your code accordingly.
+[5.675s] [ext: omni.isaac.kit-2.0.6] startup
+2026-12-14T16:28:30Z [5,662ms] [Warning] [omni.isaac.kit] omni.isaac.kit has been deprecated in favor of isaacsim.simulation_app. Please update your code accordingly.
+[5.675s] [ext: omni.kit.selection-0.1.6] startup
+[5.681s] [ext: omni.isaac.lula-4.0.6] startup
+2026-12-14T16:28:30Z [5,669ms] [Warning] [omni.isaac.lula] omni.isaac.lula has been deprecated in favor of isaacsim.robot_motion.lula. Please update your code accordingly.
+[5.686s] [ext: isaacsim.robot_motion.lula_test_widget-1.0.12] startup
+[5.695s] [ext: isaacsim.asset.browser-1.3.23] startup
+[5.781s] [ext: omni.kit.viewport.actions-107.0.2] startup
+[5.788s] [ext: isaacsim.gui.menu-2.4.4] startup
+[5.797s] [ext: omni.isaac.manipulators-3.0.7] startup
+2026-12-14T16:28:30Z [5,784ms] [Warning] [omni.isaac.manipulators] omni.isaac.manipulators has been deprecated in favor of isaacsim.robot.manipulators. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,784ms] [Warning] [omni.isaac.manipulators.controllers] omni.isaac.manipulators has been deprecated in favor of isaacsim.robot.manipulators. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,784ms] [Warning] [omni.isaac.manipulators.controllers.pick_place_controller] omni.isaac.manipulators has been deprecated in favor of isaacsim.robot.manipulators. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,785ms] [Warning] [omni.isaac.manipulators.controllers.stacking_controller] omni.isaac.manipulators has been deprecated in favor of isaacsim.robot.manipulators. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,785ms] [Warning] [omni.isaac.manipulators.grippers] omni.isaac.manipulators has been deprecated in favor of isaacsim.robot.manipulators. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,785ms] [Warning] [omni.isaac.manipulators.grippers.gripper] omni.isaac.manipulators has been deprecated in favor of isaacsim.robot.manipulators. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,785ms] [Warning] [omni.isaac.manipulators.grippers.parallel_gripper] omni.isaac.manipulators has been deprecated in favor of isaacsim.robot.manipulators. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,785ms] [Warning] [omni.isaac.manipulators.grippers.surface_gripper] omni.isaac.manipulators has been deprecated in favor of isaacsim.robot.manipulators. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,785ms] [Warning] [omni.isaac.manipulators.manipulators] omni.isaac.manipulators has been deprecated in favor of isaacsim.robot.manipulators. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,785ms] [Warning] [omni.isaac.manipulators.manipulators.single_manipulator] omni.isaac.manipulators has been deprecated in favor of isaacsim.robot.manipulators. Please update your code accordingly.
+[5.799s] [ext: omni.isaac.lula_test_widget-1.0.6] startup
+2026-12-14T16:28:30Z [5,786ms] [Warning] [omni.isaac.lula_test_widget] omni.isaac.lula_test_widget has been deprecated in favor of isaacsim.robot_motion.lula_test_widget. Please update your code accordingly.
+[5.799s] [ext: omni.isaac.asset_browser-1.0.6] startup
+2026-12-14T16:28:30Z [5,786ms] [Warning] [omni.isaac.asset_browser] omni.isaac.asset_browser has been deprecated in favor of isaacsim.asset.browser. Please update your code accordingly.
+[5.803s] [ext: omni.kit.viewport.menubar.display-107.0.3] startup
+[5.807s] [ext: omni.isaac.menu-1.0.6] startup
+2026-12-14T16:28:30Z [5,794ms] [Warning] [omni.isaac.menu] omni.isaac.menu has been deprecated in favor of isaacsim.gui.menu. Please update your code accordingly.
+[5.809s] [ext: omni.isaac.motion_generation-8.0.7] startup
+2026-12-14T16:28:30Z [5,799ms] [Warning] [omni.isaac.motion_generation] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,800ms] [Warning] [omni.isaac.motion_generation.articulation_kinematics_solver] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,800ms] [Warning] [omni.isaac.motion_generation.articulation_motion_policy] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,800ms] [Warning] [omni.isaac.motion_generation.articulation_trajectory] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,800ms] [Warning] [omni.isaac.motion_generation.kinematics_interface] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,800ms] [Warning] [omni.isaac.motion_generation.lula] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,800ms] [Warning] [omni.isaac.motion_generation.lula.kinematics] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,800ms] [Warning] [omni.isaac.motion_generation.lula.motion_policies] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,801ms] [Warning] [omni.isaac.motion_generation.lula.path_planners] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,801ms] [Warning] [omni.isaac.motion_generation.lula.trajectory_generator] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,801ms] [Warning] [omni.isaac.motion_generation.motion_policy_controller] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,801ms] [Warning] [omni.isaac.motion_generation.motion_policy_interface] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,801ms] [Warning] [omni.isaac.motion_generation.path_planner_visualizer] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,801ms] [Warning] [omni.isaac.motion_generation.path_planning_interface] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,801ms] [Warning] [omni.isaac.motion_generation.trajectory] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,801ms] [Warning] [omni.isaac.motion_generation.world_interface] omni.isaac.motion_generation has been deprecated in favor of isaacsim.robot_motion.motion_generation. Please update your code accordingly.
+[5.815s] [ext: omni.isaac.assets_check-0.3.13] startup
+2026-12-14T16:28:30Z [5,803ms] [Warning] [omni.isaac.assets_check] omni.isaac.assets_check has been deprecated in favor of isaacsim.asset.browser. Please update your code accordingly.
+[5.817s] [ext: isaacsim.gui.sensors.icon-2.0.3] startup
+[5.831s] [ext: isaacsim.asset.importer.mjcf-2.5.13] startup
+[5.837s] [ext: omni.sensors.nv.common-3.0.0] startup
+[5.850s] [ext: isaacsim.sensors.physics-0.4.3] startup
+[5.858s] [ext: omni.sensors.net-1.0.0] startup
+[5.862s] [ext: omni.isaac.nucleus-1.0.6] startup
+2026-12-14T16:28:30Z [5,849ms] [Warning] [omni.isaac.nucleus] omni.isaac.nucleus has been deprecated in favor of isaacsim.storage.native. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,849ms] [Warning] [omni.isaac.nucleus.nucleus] omni.isaac.nucleus.nucleus has been deprecated in favor of isaacsim.storage.native. Please update your code accordingly.
+[5.863s] [ext: omni.sensors.nv.materials-2.0.0] startup
+[5.869s] [ext: isaacsim.robot.policy.examples-4.1.11] startup
+[5.874s] [ext: omni.sensors.nv.wpm-3.0.0] startup
+[5.879s] [ext: omni.sensors.nv.lidar-3.0.0] startup
+[5.888s] [ext: isaacsim.util.debug_draw-3.1.0] startup
+[5.891s] [ext: omni.sensors.nv.radar-3.0.0] startup
+[5.897s] [ext: omni.sensors.nv.ids-2.0.0] startup
+[5.899s] [ext: isaacsim.core.cloner-1.4.10] startup
+[5.901s] [ext: isaacsim.sensors.physx-2.3.2] startup
+[5.905s] [ext: isaacsim.sensors.rtx-15.8.4] startup
+[5.915s] [ext: isaacsim.sensors.camera-1.3.6] startup
+[5.930s] [ext: omni.isaac.quadruped-3.0.7] startup
+2026-12-14T16:28:30Z [5,916ms] [Warning] [omni.isaac.quadruped] omni.isaac.quadruped has been deprecated in favor of isaacsim.robot.policy.examples. Please update your code accordingly.
+[5.938s] [ext: omni.isaac.cloner-1.0.7] startup
+2026-12-14T16:28:30Z [5,924ms] [Warning] [omni.isaac.cloner] omni.isaac.cloner has been deprecated in favor of isaacsim.core.cloner. Please update your code accordingly.
+[5.940s] [ext: omni.isaac.range_sensor-4.0.6] startup
+2026-12-14T16:28:30Z [5,931ms] [Warning] [omni.isaac.range_sensor] omni.isaac.range_sensor has been deprecated in favor of isaacsim.sensors.physx. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,931ms] [Warning] [omni.isaac.range_sensor.commands] omni.isaac.range_sensor.commands has been deprecated in favor of isaacsim.sensors.physx.commands. Please update your code accordingly.
+[5.946s] [ext: omni.isaac.sensor-13.0.7] startup
+2026-12-14T16:28:30Z [5,934ms] [Warning] [omni.isaac.sensor] omni.isaac.sensor has been deprecated in favor of isaacsim.sensors.camera, isaacsim.sensors.physics, isaacsim.sensors.physx, and isaacsim.sensors.rtx. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,934ms] [Warning] [omni.isaac.sensor.camera] omni.isaac.sensor.camera has been deprecated in favor of isaacsim.sensors.camera.camera. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,935ms] [Warning] [omni.isaac.sensor.camera_view] omni.isaac.sensor.camera_view has been deprecated in favor of isaacsim.sensors.camera.camera_view. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,935ms] [Warning] [omni.isaac.sensor.commands] omni.isaac.sensor.commands has been deprecated in favor of isaacsim.sensors.physics.commands, isaacsim.sensors.physx.commands, and isaacsim.sensors.rtx.commands. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,936ms] [Warning] [omni.isaac.sensor.contact_sensor] omni.isaac.sensor.contact_sensor has been deprecated in favor of isaacsim.sensors.physics.contact_sensor. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,937ms] [Warning] [omni.isaac.sensor.imu_sensor] omni.isaac.sensor.imu_sensor has been deprecated in favor of isaacsim.sensors.physics.imu_sensor. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,937ms] [Warning] [omni.isaac.sensor.lidar_rtx] omni.isaac.sensor.lidar_rtx has been deprecated in favor of isaacsim.sensors.rtx.lidar_rtx. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,937ms] [Warning] [omni.isaac.sensor.rotating_lidar_physX] omni.isaac.sensor.imu_sensor has been deprecated in favor of isaacsim.sensors.physix.rotating_lidar_physX. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,938ms] [Warning] [omni.isaac.sensor.scripts.samples.contact_sensor] omni.isaac.sensor.scripts.samples.contact_sensor has been deprecated in favor of isaacsim.sensors.physics.scripts.samples.contact_sensor. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,938ms] [Warning] [omni.isaac.sensor.scripts.samples.imu_sensor] omni.isaac.sensor.scripts.samples.imu_sensor has been deprecated in favor of isaacsim.sensors.physics.scripts.samples.imu_sensor. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,938ms] [Warning] [omni.isaac.sensor.scripts.samples.lightbeam_sensor] omni.isaac.sensor.scripts.samples.lightbeam_sensor has been deprecated in favor of isaacsim.sensors.physx.scripts.samples.lightbeam_sensor. Please update your code accordingly.
+[5.952s] [ext: omni.kit.menu.create-2.0.1] startup
+[5.958s] [ext: omni.kit.widget.toolbar-2.0.1] startup
+[5.971s] [ext: omni.kit.manipulator.transform-107.0.0] startup
+[5.977s] [ext: omni.isaac.core-4.0.7] startup
+2026-12-14T16:28:30Z [5,964ms] [Warning] [omni.isaac.core.physics_context.physics_context] omni.isaac.core.physics_context.physics_context has been deprecated in favor of isaacsim.core.api.physics_context.physics_context. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,964ms] [Warning] [omni.isaac.core.simulation_context.simulation_context] omni.isaac.core.simulation_context.simulation_context has been deprecated in favor of isaacsim.core.api.simulation_context.simulation_context. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,964ms] [Warning] [omni.isaac.core.world.world] omni.isaac.core.world.world has been deprecated in favor of isaacsim.core.api.world.world. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,964ms] [Warning] [omni.isaac.core] omni.isaac.core has been deprecated in favor of isaacsim.core.api. Please update your code accordingly.
+[5.979s] [ext: omni.kit.scripting-107.3.2] startup
+[5.987s] [ext: omni.kit.manipulator.tool.snap-1.5.13] startup
+[5.993s] [ext: omni.kit.manipulator.selector-1.1.3] startup
+[5.995s] [ext: isaacsim.app.about-2.0.11] startup
+[6.002s] [ext: isaacsim.replicator.behavior-1.1.16] startup
+[6.003s] [ext: omni.kit.viewport.manipulator.transform-107.0.4] startup
+[6.005s] [ext: omni.isaac.window.about-2.0.7] startup
+2026-12-14T16:28:30Z [5,994ms] [Warning] [omni.isaac.window.about] omni.isaac.window.about has been deprecated in favor of isaacsim.app.about. Please update your code accordingly.
+2026-12-14T16:28:30Z [5,994ms] [Warning] [omni.isaac.window.about.about] omni.isaac.window.about.about has been deprecated in favor of isaacsim.app.about.about. Please update your code accordingly.
+[6.007s] [ext: omni.fabric.commands-1.1.6] startup
+[6.014s] [ext: omni.kit.manipulator.prim.core-107.0.8] startup
+[6.023s] [ext: omni.kit.property.audio-1.0.16] startup
+[6.024s] [ext: omni.kit.property.camera-1.0.10] startup
+[6.027s] [ext: omni.kit.property.geometry-2.0.4] startup
+[6.030s] [ext: omni.hydra.scene_api-0.1.2] startup
+[6.038s] [ext: omni.kit.property.light-1.0.12] startup
+[6.074s] [ext: omni.kit.manipulator.prim.fabric-107.0.4] startup
+[6.081s] [ext: omni.kit.manipulator.prim.usd-107.0.3] startup
+[6.082s] [ext: omni.kit.property.material-1.11.9] startup
+[6.097s] [ext: omni.kit.property.render-1.2.1] startup
+[6.104s] [ext: omni.kit.property.transform-1.5.13] startup
+[6.109s] [ext: isaacsim.gui.property-1.1.3] startup
+[6.114s] [ext: omni.kit.manipulator.camera-106.0.4] startup
+[6.119s] [ext: omni.kit.manipulator.prim-107.0.0] startup
+[6.119s] [ext: omni.isaac.surface_gripper-2.0.6] startup
+2026-12-14T16:28:30Z [6,106ms] [Warning] [omni.isaac.surface_gripper] omni.isaac.surface_gripper has been deprecated in favor of isaacsim.robot.surface_gripper. Please update your code accordingly.
+[6.121s] [ext: omni.kit.manipulator.selection-106.0.1] startup
+[6.127s] [ext: omni.kit.property.bundle-1.4.1] startup
+[6.128s] [ext: omni.kit.property.isaac-1.0.6] startup
+2026-12-14T16:28:30Z [6,115ms] [Warning] [omni.kit.property.isaac] omni.kit.property.isaac has been deprecated in favor of isaacsim.gui.property. Please update your code accordingly.
+2026-12-14T16:28:30Z [6,115ms] [Warning] [omni.kit.property.isaac.widgets] omni.kit.property.isaac.widgets has been deprecated in favor of isaacsim.gui.property.widgets. Please update your code accordingly.
+[6.128s] [ext: omni.isaac.universal_robots-1.0.6] startup
+2026-12-14T16:28:30Z [6,115ms] [Warning] [omni.isaac.universal_robots] omni.isaac.universal_robots has been deprecated in favor of isaacsim.robot.manipulators.examples.universal_robots. Please update your code accordingly.
+2026-12-14T16:28:30Z [6,115ms] [Warning] [omni.isaac.universal_robots.kinematics_solver] omni.isaac.franka has been deprecated in favor of isaacsim.robot.manipulators.examples.universal_robots. Please update your code accordingly.
+2026-12-14T16:28:30Z [6,118ms] [Warning] [omni.isaac.universal_robots.ur10] omni.isaac.franka has been deprecated in favor of isaacsim.robot.manipulators.examples.universal_robots. Please update your code accordingly.
+[6.132s] [ext: omni.isaac.core_nodes-2.0.6] startup
+2026-12-14T16:28:30Z [6,119ms] [Warning] [omni.isaac.core_nodes] omni.isaac.core_nodes has been deprecated in favor of isaacsim.core.nodes. Please update your code accordingly.
+[6.132s] [ext: omni.kit.viewport.menubar.camera-107.0.6] startup
+[6.147s] [ext: omni.kit.viewport.menubar.lighting-107.3.1] startup
+[6.152s] [ext: isaacsim.replicator.writers-1.0.17] startup
+[6.167s] [ext: omni.kit.viewport.menubar.render-107.0.10] startup
+[6.171s] [ext: omni.kit.viewport.menubar.settings-107.0.3] startup
+[6.181s] [ext: omni.kit.window.console-1.1.4] startup
+[6.189s] [ext: isaacsim.replicator.domain_randomization-1.0.16] startup
+[6.192s] [ext: isaacsim.replicator.examples-1.3.6] startup
+[6.197s] [ext: omni.ocio-0.1.1] startup
+[6.202s] [ext: omni.rtx.window.settings-0.6.19] startup
+[6.222s] [ext: omni.kit.window.status_bar-0.1.9] startup
+[6.235s] [ext: omni.kit.window.toolbar-2.0.0] startup
+[6.241s] [ext: omni.replicator.isaac-2.0.8] startup
+2026-12-14T16:28:30Z [6,227ms] [Warning] [omni.replicator.isaac] omni.replicator.isaac has been deprecated in favor of isaacsim.replicator.domain_randomization, isaacsim.replicator.examples, isaacsim.replicator.writers. Please update your code accordingly.
+[6.242s] [ext: omni.replicator.replicator_yaml-2.0.11] startup
+[6.270s] [ext: omni.rtx.settings.core-0.6.5] startup
+[6.278s] [ext: omni.usd.metrics.assembler.ui-107.3.1] startup
+[6.291s] [ext: omni.isaac.utils-2.0.6] startup
+[6.294s] [ext: semantics.schema.editor-2.0.2] startup
+[6.297s] [ext: omni.kit.ui.actions-1.0.5] startup
+[6.300s] [ext: semantics.schema.property-2.0.1] startup
+[6.302s] [ext: omni.isaac.version-2.0.7] startup
+2026-12-14T16:28:31Z [6,289ms] [Warning] [omni.isaac.version] omni.isaac.version has been deprecated in favor of isaacsim.core.version. Please update your code accordingly.
+[6.303s] [ext: omni.isaac.cortex-1.0.5] startup
+[6.303s] [ext: omni.anim.curve.core-1.3.1] startup
+[6.317s] [ext: isaacsim.core.throttling-2.2.2] startup
+[6.320s] [ext: omni.kit.menu.common-2.0.1] startup
+[6.323s] [ext: isaacsim.exp.base-5.1.0] startup
+[6.324s] [ext: isaacsim.exp.base.python-5.1.0] startup
+[6.327s] Simulation App Starting
+2026-12-14T16:28:31Z [6,380ms] [Warning] [omni.kvdb.plugin] Disabling key-value database because another kit process is locking it
+[6.484s] app ready
+Starting kit application with the following args:  ['/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/exts/isaacsim.simulation_app/isaacsim/simulation_app/simulation_app.py', '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/apps/isaacsim.exp.base.python.kit', '--/app/tokens/exe-path=/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/kit', '--/persistent/app/viewport/displayOptions=3094', '--/rtx/materialDb/syncLoads=True', '--/rtx/hydra/materialSyncLoads=True', '--/omni.kit.plugin/syncUsdLoads=True', '--/app/renderer/resolution/width=1280', '--/app/renderer/resolution/height=720', '--/app/window/width=1440', '--/app/window/height=900', '--/renderer/multiGpu/enabled=True', '--/app/fastShutdown=True', '--/app/installSignalHandlers=0', '--ext-folder', '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/exts', '--ext-folder', '/home/dbwlghks321/Documents/Codex/2026-12-12/new-chat-2/isaacsim/apps', '--/app/useFabricSceneDelegate=false', '--/physics/cudaDevice=0', '--/plugins/carb.tasking.plugin/threadCount=12', '--/plugins/omni.tbb.globalcontrol/maxThreadCount=12', '--portable', '--no-window', '--/app/window/hideUi=1']
+Passing the following args to the base kit application:  ['--out', '/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/df00e605-8173-4597-ac50-7f18c244b147/scratchpad/rec6s/sweep.json']
+Warp 1.8.2 initialized:
+   CUDA Toolkit 12.8, Driver 13.0
+   Devices:
+     "cpu"      : "x86_64"
+     "cuda:0"   : "NVIDIA GeForce RTX 4060 Ti" (8 GiB, sm_89, mempool enabled)
+   Kernel cache:
+     /home/dbwlghks321/.cache/warp/1.8.2
+Warp DeprecationWarning: The `warp.sim` module is deprecated and will be removed in v1.10. Please transition to using the forthcoming Newton library instead.
+[spawn] /World/Robot2ROS2: 끈 노드 ['Clock']
+[spawn] robot2: /World/robot2 · graph /World/Robot2ROS2 · spawn [-12.5, -7.7, 1.570796]
+[spawn] /World/Robot3ROS2: 끈 노드 ['Clock']
+[spawn] robot3: /World/robot3 · graph /World/Robot3ROS2 · spawn [-15.5, -10.3, 1.570796]
+[spawn] /World/Robot4ROS2: 끈 노드 ['Clock']
+[spawn] robot4: /World/robot4 · graph /World/Robot4ROS2 · spawn [-12.5, -10.3, 1.570796]
+[spawn] 장면 열기: /home/dbwlghks321/ws_hw_pedestal/isaacpjt/repair_shop/assets/environment_setting_robot1_nav_05_front_arm_spawn.usda
+[unified_env] robot1: hardware=gripper pedestal=integrated pedestal + tray (gripper) · USD pedestal_gripper.usda
+[unified_env] robot2: hardware=gripper pedestal=integrated pedestal + tray (gripper) · USD pedestal_gripper.usda
+[unified_env] robot3: hardware=suction pedestal=integrated pedestal + tray (suction) · USD pedestal_suction.usda
+[unified_env] robot4: hardware=suction pedestal=integrated pedestal + tray (suction) · USD pedestal_suction.usda
+[unified_env] 장애물 prim 비활성화: ['/World/TransferStation']
+[unified_env] 통일 환경 구성 완료: 로봇=['robot1', 'robot2', 'robot3', 'robot4'], 공구함물체=['toolbox_A', 'toolbox_B'], 수령거치대=['lift_1_tray', 'lift_2_tray']
+2026-12-14T16:28:34Z [9,430ms] [Warning] [omni.usd] Warning: in _AdapterLookup at line 283 of /builds/omniverse/usd-ci/USD/pxr/usdImaging/usdImaging/delegate.cpp -- Selected hydra renderer doesn't support prim type 'RenderSettings'
+
+2026-12-14T16:28:34Z [9,462ms] [Warning] [omni.fabric.plugin] USD->Fabric: Unhandled array type string[]
+[9.710s] Simulation App Startup Complete
+2026-12-14T16:28:39Z [14,868ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2SubscribeTwist'
+2026-12-14T16:28:39Z [14,868ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2SubscribeTwist'
+2026-12-14T16:28:39Z [14,869ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishOdometry'
+2026-12-14T16:28:39Z [14,869ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishOdometry'
+2026-12-14T16:28:39Z [14,869ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishRawTransformTree'
+2026-12-14T16:28:39Z [14,869ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishRawTransformTree'
+2026-12-14T16:28:39Z [14,869ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2RtxLidarHelper'
+2026-12-14T16:28:39Z [14,869ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2RtxLidarHelper'
+2026-12-14T16:28:39Z [14,869ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishOdometry'
+2026-12-14T16:28:39Z [14,869ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishRawTransformTree'
+2026-12-14T16:28:39Z [14,869ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishOdometry'
+2026-12-14T16:28:39Z [14,869ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2RtxLidarHelper'
+2026-12-14T16:28:39Z [14,869ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2SubscribeTwist'
+2026-12-14T16:28:39Z [14,869ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishRawTransformTree'
+2026-12-14T16:28:39Z [14,870ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2RtxLidarHelper'
+2026-12-14T16:28:39Z [14,870ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2SubscribeTwist'
+2026-12-14T16:28:39Z [14,871ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishClock'
+2026-12-14T16:28:39Z [14,872ms] [Warning] [omni.timeline.plugin] Deprecated: direct use of ITimeline callbacks is deprecated. Use ITimeline::getTimeline (Python: omni.timeline.get_timeline_interface) instead.
+2026-12-14T16:28:39Z [14,884ms] [Warning] [omni.usd] Warning: in _AdapterLookup at line 283 of /builds/omniverse/usd-ci/USD/pxr/usdImaging/usdImaging/delegate.cpp -- Selected hydra renderer doesn't support prim type 'RenderSettings'
+
+2026-12-14T16:28:43Z [18,646ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishRawTransformTree'
+2026-12-14T16:28:43Z [18,646ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishOdometry'
+2026-12-14T16:28:43Z [18,647ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2RtxLidarHelper'
+2026-12-14T16:28:43Z [18,647ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2SubscribeTwist'
+2026-12-14T16:28:43Z [18,650ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2RtxLidarHelper'
+[sweep] {"robot": "robot3", "pose": "arm_motion._HOME deg [0,-95,130,55,90,0]", "box_top_above_rim_m": 0.2, "links": {"ur_base_link_inertia": {"z_min_m": 0.003, "z_max_m": 0.102, "r_max_below_boxtop_m": 0.095}, "ur_shoulder_link": {"z_min_m": 0.102, "z_max_m": 0.278, "r_max_below_boxtop_m": 0.121}, "ur_upper_arm_link": {"z_min_m": 0.107, "z_max_m": 0.854, "r_max_below_boxtop_m": 0.272}, "ur_forearm_link": {"z_min_m": 0.42, "z_max_m": 0.852, "r_max_below_boxtop_m": null}, "ur_wrist_1_link": {"z_min_m": 0.419, "z_max_m": 0.513, "r_max_below_boxtop_m": null}, "ur_wrist_2_link": {"z_min_m": 0.398, "z_max_m": 0.523, "r_max_below_boxtop_m": null}, "ur_wrist_3_link": {"z_min_m": 0.35, "z_max_m": 0.399, "r_max_below_boxtop_m": null}, "gripper_ur_to_robotiq_link": {"z_min_m": 0.336, "z_max_m": 0.353, "r_max_below_boxtop_m": null}}, "sweep_radius_m": 0.272}
+2026-12-14T16:28:43Z [18,650ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2SubscribeTwist'
+2026-12-14T16:28:43Z [18,650ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishRawTransformTree'
+2026-12-14T16:28:43Z [18,650ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishOdometry'
+2026-12-14T16:28:43Z [18,653ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishRawTransformTree'
+2026-12-14T16:28:43Z [18,653ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2RtxLidarHelper'
+2026-12-14T16:28:43Z [18,653ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2SubscribeTwist'
+2026-12-14T16:28:43Z [18,653ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishOdometry'
+2026-12-14T16:28:43Z [18,655ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishClock'
+2026-12-14T16:28:43Z [18,655ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishOdometry'
+2026-12-14T16:28:43Z [18,655ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2SubscribeTwist'
+2026-12-14T16:28:43Z [18,655ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2PublishRawTransformTree'
+2026-12-14T16:28:43Z [18,655ms] [Warning] [omni.graph.core.plugin] Could not find node type interface for 'isaacsim.ros2.bridge.ROS2RtxLidarHelper'
+[30.307s] Simulation App Shutting Down

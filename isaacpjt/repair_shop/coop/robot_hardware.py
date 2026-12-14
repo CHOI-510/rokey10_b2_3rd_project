@@ -181,13 +181,13 @@ TRAY_LAYOUTS = {
     # 투핑거: 공구상자 A · B 홈 + 예비 홈. 세로("||") 배치 = 상자 긴 변이 차체 앞뒤(x · 팔 방향), 좌우(y)로 나란히.
     # 로봇이 한 손가락으로 선 상자를 잡아 들어 그대로 홈에 넣으므로 두 상자의 손잡이(팔 방향)가 서로 가리지 않는다.
     'gripper': {
-        'toolbox_A': (-0.560, -0.230, -0.320, -0.165, 0.08),
-        'toolbox_B': (-0.560, -0.230, -0.145, 0.010, 0.08),
-        'spare':     (-0.560, -0.230, 0.030, 0.360, 0.04),
+        'toolbox_A': (-0.630, -0.300, -0.320, -0.165, 0.08),
+        'toolbox_B': (-0.630, -0.300, -0.145, 0.010, 0.08),
+        'spare':     (-0.630, -0.300, 0.030, 0.330, 0.04),
     },
     # 흡착: 박스 0.45(x) x 0.35(y) x 0.30 두 개를 좌우로 나란히 담는 단일 대형 홈
     'suction': {
-        'boxes':     (-0.580, -0.120, -0.360, 0.360, 0.10),
+        'boxes':     (-0.580, -0.300, -0.360, 0.360, 0.10),
     },
 }
 
@@ -214,6 +214,8 @@ def _rect_minus(outer, holes):
 
 PEDESTAL_USD_DIR = Path(__file__).resolve().parent.parent / 'assets' / 'pedestal'
 PLAN_Z_BELOW_TOP = 0.13                             # 윤곽 계산에 쓰는 차체 메시 범위: 상판 윗면에서 아래로 (m)
+ARM_SWEEP_R = 0.272                                 # j1 회전 시 팔 아래쪽(상완 하부)이 쓸고 가는 반경 (홈 자세 · tools/measure_arm_sweep.py 실측)
+SWEEP_KEEPOUT = {'suction': ARM_SWEEP_R + 0.028, 'gripper': ARM_SWEEP_R + 0.028}    # 홈은 j1 축에서 이 거리 밖 (여유 28 mm)
 PLAN_INSET = 0.005                                  # AMR 윤곽보다 안쪽으로 줄이는 양 (m)
 PEDESTAL_USD_DZ = 0.25                              # 커밋된 USD 가 구워진 팔 상향량 (m)
 
@@ -286,7 +288,10 @@ def _inset_hull(hull, d):
 
 
 def _clip_rect(rect, hull):
-    poly = [(rect[0], rect[2]), (rect[1], rect[2]), (rect[1], rect[3]), (rect[0], rect[3])]
+    return _clip_poly([(rect[0], rect[2]), (rect[1], rect[2]), (rect[1], rect[3]), (rect[0], rect[3])], hull)
+
+
+def _clip_poly(poly, hull):
     for i, p in enumerate(hull):
         q = hull[(i + 1) % len(hull)]
         ex, ey = q[0] - p[0], q[1] - p[1]
@@ -356,6 +361,12 @@ def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: s
     for k, (a, b, c, d, dep) in layout.items():
         if not all(_inside(hull, x, y) for x in (a, b) for y in (c, d)) or dep >= H - 0.02:
             raise RuntimeError(f'{robot_prim}: 홈 {k} 가 블록 윤곽(AMR 윤곽 - {PLAN_INSET} m) 밖이거나 너무 깊음 (H {H:.3f})')
+    keep = SWEEP_KEEPOUT.get(variant)
+    if keep is not None:
+        for k, (a, b, c, d, dep) in layout.items():      # 홈 사각형과 j1 축(원점) 사이 최단 거리
+            dist = math.hypot(max(a, -b, 0.0), max(c, -d, 0.0))
+            if dist < keep - 1e-9:
+                raise RuntimeError(f'{robot_prim}: 홈 {k} 가 j1 쓸림 반경 안 (거리 {dist:.3f} m < {keep:.3f} m)')
     body_c, floor_c = (0.20, 0.22, 0.25), (0.09, 0.09, 0.10)
     UsdGeom.Xform.Define(stage, root)
     parts = []
@@ -371,7 +382,7 @@ def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: s
             UsdPhysics.CollisionAPI.Apply(g.GetPrim())
         parts.append(name)
 
-    def prism(name, poly, za, zb, color):
+    def prism(name, poly, za, zb, color, coll=True):
         """볼록 다각형 단면 기둥 (convexHull 충돌체)."""
         n = len(poly)
         m = UsdGeom.Mesh.Define(stage, f'{root}/{name}')
@@ -386,8 +397,9 @@ def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: s
         m.CreateSubdivisionSchemeAttr('none')
         m.CreateDoubleSidedAttr(True)
         m.CreateDisplayColorAttr([Gf.Vec3f(*color)])
-        UsdPhysics.CollisionAPI.Apply(m.GetPrim())
-        UsdPhysics.MeshCollisionAPI.Apply(m.GetPrim()).CreateApproximationAttr('convexHull')
+        if coll:
+            UsdPhysics.CollisionAPI.Apply(m.GetPrim())
+            UsdPhysics.MeshCollisionAPI.Apply(m.GetPrim()).CreateApproximationAttr('convexHull')
         parts.append(name)
 
     # 깊이별로 층을 나눈다: 가장 깊은 홈 바닥까지는 통짜, 그 위는 (그 깊이에서 열려 있는 홈) 을 뺀 셀 · 모두 AMR 윤곽 다각형으로 자른다
@@ -408,6 +420,11 @@ def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: s
         slot = UsdGeom.Xform.Define(stage, f'{root}/slot_{k}')
         slot.AddTranslateOp().Set(Gf.Vec3d((a + b) / 2, (c + d) / 2, z1 - dep))
         slot.GetPrim().SetCustomDataByKey('tray:size_m', Gf.Vec3d(b - a, d - c, dep))
+    if keep is not None:                                   # j1 쓸림 영역 표시 (시각 전용 · 블록 윤곽으로 자름)
+        ring = [(ARM_SWEEP_R * math.cos(2 * math.pi * i / 64), ARM_SWEEP_R * math.sin(2 * math.pi * i / 64)) for i in range(64)]
+        ring = _clip_poly(ring, hull)
+        if len(ring) >= 3:
+            prism('sweep_zone', ring, z1, z1 + 0.0006, (0.62, 0.22, 0.20), coll=False)
     cyl_r = 0.10                                           # UR 베이스 받침 플랜지 (블록 윗면)
     g = UsdGeom.Cylinder.Define(stage, f'{root}/top_flange')
     g.CreateRadiusAttr(cyl_r)

@@ -23,6 +23,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument('--out', required=True)
 ap.add_argument('--with-items', action='store_true')
 ap.add_argument('--settle-s', type=float, default=2.0, help='물체 안착 물리 시간 (sim s)')
+ap.add_argument('--box-size', type=float, nargs=3, default=[0.26, 0.34, 0.30], help='박스 x(차체 앞뒤) y(좌우) z(높이) m · 흡착 홈(깊이 0.28 x 폭 0.72)에 두 개')
+ap.add_argument('--sweep-j1', action='store_true', help='물체를 넣은 로봇(robot1·robot3)의 j1 을 홈 자세로 360° 돌려 물체가 밀리는지 측정')
 ap.add_argument('--res', type=int, nargs=2, default=[1280, 800])
 args, kit_args = ap.parse_known_args()
 kit_args.append('--/app/useFabricSceneDelegate=false')
@@ -41,7 +43,7 @@ from spawn import load_config, spawn_world  # noqa: E402
 OUT = Path(args.out)
 OUT.mkdir(parents=True, exist_ok=True)
 TOOLBOX_DIR = SHOP / 'assets' / 'toolbox'
-BOX_SIZE = (0.45, 0.35, 0.30)            # PartsRack/Box_* 와 같은 크기 (홈 안에서 0.45 = 차체 앞뒤 x)
+BOX_SIZE = tuple(args.box_size)
 
 cfg = load_config()
 world = spawn_world(cfg)
@@ -101,7 +103,7 @@ if args.with_items:
         if 'boxes' in slots:
             sp, sm = wpose(slots['boxes'])
             fy = np.array(sm.TransformDir(Gf.Vec3d(0, 1, 0)), float)
-            for i, off in enumerate((-0.18, 0.18)):              # 홈 폭 0.72 안에 0.35 두 개 (간격 1 cm)
+            for i, off in enumerate((-0.18, 0.18)):              # 홈 폭 0.72 안에 0.34 두 개 (간격 2 cm)
                 path = add_dynamic(f'/World/items/{name}_tray_box_{i}', slots['boxes'], 'box')
                 xf = UsdGeom.Xformable(stage.GetPrimAtPath(path))
                 t = xf.GetOrderedXformOps()[0]
@@ -126,6 +128,87 @@ for k, p in placed.items():
     settle[k] = {'prim': p, 'drop_m': round(float(init_rel[k][2] - rel[2]), 4),
                  'xy_shift_m': round(float(np.linalg.norm((rel - init_rel[k])[:2])), 4),
                  'final_z_world_m': round(float(wpose(p)[0][2]), 4)}
+
+sweep = {}
+if args.sweep_j1:
+    from isaacsim.core.experimental.prims import Articulation
+    from pxr import UsdPhysics as _UP
+    for rn in [n for n in SHOW if any(k.startswith(rn_ + '_') for rn_ in [n] for k in placed)]:
+        rp_ = robots[rn]['prim']
+        root_ = next(p for p in Usd.PrimRange(stage.GetPrimAtPath(rp_)) if p.HasAPI(_UP.ArticulationRootAPI))
+        art = Articulation(str(root_.GetPath()))
+        nm = list(art.dof_names)
+        pre = 'ur_' if 'ur_shoulder_pan_joint' in nm else ''
+        ix = [nm.index(pre + n) for n in ('shoulder_pan_joint', 'shoulder_lift_joint', 'elbow_joint',
+                                           'wrist_1_joint', 'wrist_2_joint', 'wrist_3_joint')]
+        home = np.deg2rad([0, -95, 130, 55, 90, 0])
+        q = art.get_dof_positions().numpy().copy()
+        q[0, ix] = home
+        art.set_dof_positions(q)
+        art.set_dof_position_targets(q)
+        for _ in range(480):
+            world.step(render=False)
+        items_ = {k: p for k, p in placed.items() if k.startswith(rn + '_')}
+        def rel_pos(path):                           # 차체 좌표계 기준 위치 (AMR 자체가 밀린 것은 제외)
+            cp, cm = wpose(f'{rp_}/chassis_link')
+            return np.array(cm.GetInverse().Transform(Gf.Vec3d(*map(float, wpose(path)[0]))), float)
+        before = {k: rel_pos(p) for k, p in items_.items()}
+        c0 = wpose(f'{rp_}/chassis_link')[0].copy()
+        worst = {k: 0.0 for k in items_}
+        comp = {k: [0.0, 0.0, 0.0] for k in items_}     # 차체 기준 |dx| |dy| |dz| 최대 (x 앞뒤 · y 좌우 · z 위아래)
+        drift = 0.0
+        # 팔 링크 메시 점 (j1 회전 중 어깨·상완·전완 · 매 스텝 월드로 변환) 과 물체 방향상자 사이 최단 거리
+        arm_meshes = []
+        for ln in ('ur_base_link_inertia', 'ur_shoulder_link', 'ur_upper_arm_link', 'ur_forearm_link'):
+            for pr in Usd.PrimRange(stage.GetPrimAtPath(f'{rp_}/{ln}'), Usd.TraverseInstanceProxies()):
+                if pr.IsA(UsdGeom.Mesh):
+                    P_ = UsdGeom.Mesh(pr).GetPointsAttr().Get()
+                    if P_:
+                        arm_meshes.append((pr, np.array([[*q, 1.0] for q in P_], float)))
+        box_def = {}
+        for k, p in items_.items():
+            if 'toolbox' in k:
+                box_def[k] = (np.array([0.0, 0.0, 0.125]), np.array([0.16, 0.0725, 0.125]))
+            else:
+                box_def[k] = (np.zeros(3), np.array(BOX_SIZE) / 2.0)
+        clear = {k: [9.9, None] for k in items_}
+
+        def arm_world_pts():
+            return np.vstack([pts_h @ np.array(UsdGeom.Xformable(pr).ComputeLocalToWorldTransform(Usd.TimeCode.Default()), float)
+                              for pr, pts_h in arm_meshes])[:, :3]
+        for a_ in np.deg2rad(np.linspace(0.0, 360.0, 181)):          # 2° 간격 · 각 2° 마다 0.1 s 물리
+            tgt = art.get_dof_positions().numpy().copy()
+            tgt[0, ix[0]] = a_
+            art.set_dof_position_targets(tgt)
+            for _ in range(24):
+                world.step(render=False)
+            drift = max(drift, float(np.linalg.norm(wpose(f'{rp_}/chassis_link')[0] - c0)))
+            apts = arm_world_pts()
+            for k, p in items_.items():
+                ip, im = wpose(p)
+                R_ = np.array(im.RemoveScaleShear().ExtractRotationMatrix(), float)   # 박스 prim 은 크기 스케일이 있어 정규화
+                loc = (apts - ip) @ R_.T
+                c_, h_ = box_def[k]
+                dd = np.abs(loc - c_) - h_
+                sd = np.linalg.norm(np.maximum(dd, 0.0), axis=1) + np.minimum(dd.max(axis=1), 0.0)
+                m_ = float(sd.min())
+                if m_ < clear[k][0]:
+                    clear[k] = [m_, round(float(np.rad2deg(a_)), 1)]
+            for k, p in items_.items():
+                dv = rel_pos(p) - before[k]
+                worst[k] = max(worst[k], float(np.linalg.norm(dv)))
+                comp[k] = [max(comp[k][i], abs(float(dv[i]))) for i in range(3)]
+        sweep[rn] = {'j1_swept_deg': 360, 'home_pose_deg': [0, -95, 130, 55, 90, 0],
+                     'item_max_displacement_vs_chassis_m': {k: round(v, 4) for k, v in worst.items()},
+                     'item_max_abs_dxyz_vs_chassis_m': {k: [round(x, 4) for x in v] for k, v in comp.items()},
+                     'min_clearance_arm_to_item_m': {k: [round(v[0], 4), v[1]] for k, v in clear.items()},
+                     'chassis_max_drift_m': round(drift, 4)}
+        # 다음 시험·촬영을 위해 j1 원위치
+        tgt = art.get_dof_positions().numpy().copy()
+        tgt[0, ix[0]] = 0.0
+        art.set_dof_position_targets(tgt)
+        for _ in range(240):
+            world.step(render=False)
 
 # 카메라: 투핑거 robot1 / 흡착 robot3 각각 측후방 사선 + 위
 rps = []
@@ -172,6 +255,7 @@ summary = {
     'images': saved,
     'settle_after_s': args.settle_s if args.with_items else None,
     'settle': settle,
+    'j1_sweep': sweep,
     'robots': {n: {'hardware': robots[n].get('hardware', 'gripper'),
                    'tray_slots': robots[n].get('base_tray_slots')} for n in SHOW},
 }
