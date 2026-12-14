@@ -51,13 +51,40 @@ arm:
   teleport_drop: 0.03               # teleport 때 공구를 그리퍼 끝에서 얼마나 아래에 둘지 (m)
   step_timeout: 20.0                # 단계 하나 최대 시간 (s) · 넘으면 fail timeout
 
-# ── 장비 (equipment_link.py · lift_setup.py) ─────────────────────
+# ── 차량 경로 · 장비 (equipment_link.py · lift_setup.py) ──────────
 # 키 = repair_common/config/equipment.yaml 의 장비 이름. ROS 쪽: ros2 launch repair_equipment fake_equipment.launch.py real:=lift_1,lift_2
 # 리프트는 Play 전에 상엽 데모 장면(repair_world_12.11.usd)의 설정 끝난 리프트를 Station 자리에 불러온다 (장면 파일은 안 바뀜).
 # 문제 있으면 enabled: false (그 장비만 꺼지고 로봇은 그대로)
+vehicle_defaults: &vehicle_defaults
+  asset: ../../repair_equipment/asset/Sonata_Maintenance_V5.usda
+  route_root: /World/VehicleRoutes
+  outside_yaw_deg: 180.0             # entry 시작 방향; exit은 entry 경로 역순으로 후진
+  wheelbase_m: 2.84
+  max_speed_mps: 0.9
+  acceleration_mps2: 0.4
+  deceleration_mps2: 0.65
+  max_steer_rad: 0.52
+  lookahead_m: 1.4
+  stop_tolerance_m: 0.08
+  settle_time_s: 0.3
+  timeout_s: 180.0
+  lifts:
+    lift_1:
+      turn: Turn1
+      prelift: PreLift1
+      dock: /World/Station1/VehicleDock
+      fixed_body: /World/Equipment/lift_1/Lift/car_lift/car_lift_body
+      dock_yaw_deg: 90.0
+    lift_2:
+      turn: Turn2
+      prelift: PreLift2
+      dock: /World/Station2/VehicleDock
+      fixed_body: /World/Equipment/lift_2/Lift/car_lift/car_lift_body
+      dock_yaw_deg: 90.0
+
 equipment:
-  lift_1: {kind: lift, spawn: {station: /World/Station1, car: true, car_placeholder: /World/Car1}}   # 차량(Sonata) 올린 상태
-  lift_2: {kind: lift, spawn: {station: /World/Station2, car_placeholder: /World/Car2}}
-  # forklift: {kind: forklift}      # TODO 상엽 · equipment_link.MOTIONS 에 등록 전엔 not_implemented 로 실패 응답
-  # car_1:    {kind: vehicle}      # TODO 상엽 · 2차: enter lift_N (건물 밖 주차 → 리프트 위) · exit parking_N (→ 건물 밖)
-  # car_2:    {kind: vehicle}      #   lift_1 의 Sonata = car_1 (equipment.yaml car_1.start: lift_1 과 맞춤)
+  lift_1: {kind: lift, spawn: {station: /World/Station1, car_placeholder: /World/Car1, driveable: true}}
+  lift_2: {kind: lift, spawn: {station: /World/Station2, car_placeholder: /World/Car2, driveable: true}}
+  # forklift: {kind: forklift}     # 기존 TODO 유지
+  car_1: {<<: *vehicle_defaults, kind: vehicle, prim: /World/VehicleRuntime/car_1, start: parking_1}
+  car_2: {<<: *vehicle_defaults, kind: vehicle, prim: /World/VehicleRuntime/car_2, start: parking_2}

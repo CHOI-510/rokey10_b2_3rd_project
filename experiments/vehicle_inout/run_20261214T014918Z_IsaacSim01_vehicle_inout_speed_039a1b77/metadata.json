@@ -1,0 +1,21 @@
+{
+  "run_id": "run_20261214T014918Z_IsaacSim01_vehicle_inout_speed_039a1b77",
+  "experiment": "vehicle_inout",
+  "issue": "#22",
+  "host": "IsaacSim01",
+  "platform": "Ubuntu 24.04, ROS 2 Jazzy, Isaac Sim 5.1",
+  "ros_domain_id": 137,
+  "branch": "feat-vehicle-inout",
+  "commit": "f5ebecaf6837577ba3c95032d1f00b52620db7fe",
+  "dirty": true,
+  "started": "2026-12-14T01:49:18Z",
+  "finished": null,
+  "exit_code": null,
+  "status": "NOT TESTED",
+  "condition": "Isaac Sim was active with the previous speed values; new values require scene restart.",
+  "purpose": "Slightly increase vehicle entry and exit speed while retaining acceleration and controlled braking.",
+  "hypothesis": "A 12.5% maximum-speed increase with matched modest acceleration/deceleration increases will shorten in/out travel without abrupt starts or stops.",
+  "command": "NOT RUN; configuration edit only.",
+  "configuration_snapshot": "config/sim_config.yaml",
+  "configuration_diff": "config/config.diff"
+}

@@ -1,0 +1,9 @@
+object,min_x_m,min_y_m,min_z_m,max_x_m,max_y_m,max_z_m,measurement_basis
+Floor,-20,-12,-0.1,20,12,0,USD world-space collision bounds
+ExteriorApron,20,-7,-0.1,28,1,0,USD world-space collision bounds
+Sonata_asset_size,5.024,2.064,1.483,,,,USD aligned asset bounds
+Lift1_carriage_at_lower,,,,,,-0.183,USD bounds plus calculated driveable-lower shift
+Lift2_carriage_at_lower,,,,,,-0.183,USD bounds plus calculated driveable-lower shift
+LiftPad_bottom,,,,,,0.008,driveable-lower target
+LiftPad_top,,,,,,0.048,driveable-lower target
+Vehicle2_stall,18.580,-3.000,,,,,PhysX log; command 0.900 m/s and measured velocity approximately 0

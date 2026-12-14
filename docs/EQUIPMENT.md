@@ -22,7 +22,7 @@ GUI · 웹 · CLI ──/equipment/command (EquipmentCommand · 서비스)──
 | 2 | 액션 goal | `/lift_1/equipment_task` {operation: raise} |
 | 3 | 토픽 → Isaac | `/lift_1/equip_cmd` `"3f2a-1 raise"` |
 | 4 | 진행 (선택) | `/lift_1/equip_result` `"3f2a-1 phase raise"` → 액션 feedback `phase` → 상태판 |
-| 5 | 완료 | `/lift_1/equip_result` `"3f2a-1 ok"` (캐리지가 0.45 m 오른 걸 확인한 뒤) → 액션 result `success: true` |
+| 5 | 완료 | `/lift_1/equip_result` `"3f2a-1 ok"` (캐리지가 설정된 `raised` 위치에 도달한 뒤) → 액션 result `success: true` |
 | 6 | 상태 | `/control/status` 의 `equipment[lift_1]` = 대기 · `raised` · DB `equipment_log` 한 줄 |
 
 정지는 1 에 `stop` → 관제가 액션 cancel → bridge 가 `"<id> stop"` → Isaac 이 그 높이에서 멈추고 `fail stopped`.
@@ -109,13 +109,20 @@ ros2 param set /lift_1/fake_equipment_server fail true
 - `id` 는 `<세션>-<번호>` (bridge 를 재시작하면 세션이 바뀜). 같은 id 는 한 번만 실행.
 - **실제 상태를 확인한 뒤에만 ok** (리프트 캐리지 높이 · 차량 위치 · 포크에 화물). teleport 로 성공 흉내 금지.
 - `stop` 을 받으면 그 자리에서 멈추고 `fail stopped`.
-- **리프트는 통합돼 있다.** 상엽님 `carlift_test.py` 의 설정 코드를 `isaacpjt/repair_shop/lift_setup.py` 로 옮겼고,
-  `run_sim.py` 가 Play 전에 데모 장면(`repair_world_12.11.usd`)의 설정 끝난 리프트를 **Station1 · Station2 자리에 참조로 불러온다**
-  (lift_1 은 Sonata 까지). 장면 파일은 안 바뀐다. 임시 상자(LiftBase · LiftPost · Car1)는 끈다.
-  `LiftMotion` 이 drive 목표 높이(0 / 0.45 m)를 주고 PhysX 캐리지 높이로 완료를 판정한다 (원본 검증 방식과 같음).
-  끄려면 `sim_config.yaml` 의 `equipment.lift_N.enabled: false`.
+- **리프트와 차량은 Isaac 에서 동작한다.** `run_sim.py` 가 Play 전에 데모 장면
+  (`repair_world_12.11.usd`)의 리프트를 Station1 · Station2 에 참조로 배치하고,
+  임시 상자(LiftBase · LiftPost · Car1 · Car2)는 끈다. Sonata 는 미리 리프트에 올려두지 않는다.
+  `VehicleMotion` 의 `enter lift_N` 이 출입구 waypoint 에서 Sonata 를 한 대 생성해
+  동적 강체로 곡선 경로를 따라 이동시키고, 리프트 패드 중앙에서 정지한다. `exit parking_N` 은
+  하강한 리프트에서 입고 경로 waypoint를 역순으로 따라 전 구간 후진하고, 입고 시작 위치를
+  통과하면 차량을 제거한다. raised target은 `lift_setup.py`, 입고 경로와 가감속 값은
+  `sim_config.yaml` 의 `vehicle_defaults` 에서 관리한다. 변경 설정은 GUI/PhysX 재검증 전이다.
+  리프트는 기존 `LiftMotion` 이 PhysX 캐리지 위치로 완료를 판정한다. 끄려면
+  `sim_config.yaml` 의 `equipment.lift_N.enabled: false`.
 - 지게차 · 차량은 같은 모양(`start` · `step` · `stop`)으로 만들어 `MOTIONS` 에 등록.
-- 관제는 시작할 때 차량이 `lift_1` 에 있다고 가정한다 (`equipment.yaml` 의 `vehicle.start` = sim_config 의 `car: true` 와 맞출 것).
+- 관제는 시작할 때 차량 위치를 논리적으로 `parking_N` 에 둔다. 외부 주차장 에셋이나
+  차량은 미리 만들지 않으며, `enter` 요청을 받으면 출입구 waypoint 에서 생성한다.
+  출고가 끝나면 차량 Prim 을 제거하고 요청한 `parking_N` 상태만 기록한다.
 - Isaac 쪽 혼자 확인 (bridge 없이):
 
 ```bash
