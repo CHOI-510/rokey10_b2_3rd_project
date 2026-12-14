@@ -21,3 +21,7 @@ Recorder는 `4be1f365ec1ce1b1ef4056f131513b2e7d9f8ae1`의 `tools/l2_validation`�
 - C_QA 미커밋 원본의 추적 diff와 미추적 tar는 `/tmp/rokey-b2-cqa.IOLH9i0c`에 보존했다. 원본 Worktree에서 수정하거나 초기화하지 않았다.
 
 기존 B03 시험의 재현 명령은 프로젝트 루트에서 `bash tools/l2_safety/verify_cpu.sh ADAPTER_WORKTREE NEW_OUT bidirectional moving-replan moving-terminal-hold`이다. 단위·실행 결과와 명령은 `/tmp/rokey-b2-runs/experiment_index.csv` 및 각 run의 `commands.sh`에 있다. 이 경로들은 현재 호스트 로컬이다.
+
+L1 최종 재시험 `run_20261214T022118230883Z_jeong_l1-yaw-restored_d864ead9`은 18개 Common 목적지 이동, 중복 실행 방지, E-stop 취소·복귀를 통과했다. Fake pose 드리프트는 벽시계 1.5 s 동안 0.0 m였다. 같은 실행의 기본 reservations 관제 및 오프스크린 Qt 회귀도 통과했다. 로그 및 측정 JSONL은 호스트 로컬 `/tmp/rokey-b2-l1-product.45ao6yHx/l1-yaw-test`와 `default-fake`에 있다.
+
+라이브 Recorder 실행 `run_20261214T022458509952Z_jeong_l2-recorder-live_731f0fe2`은 두 booking 완료, 권한·협상·재계획 상관관계 PASS를 기록했다. 두 Fake 로봇 중심 간 Recorder 최솟값은 2.445 m, 관측 범위 100%, 임계값 1.440 m였다. 필수 진행 판정이 UNVERIFIED여서 종합 종료 코드는 2다. 관제 예약 해제의 라이브 판정은 이 재계획 실행에 포함되지 않았다. 원본은 호스트 로컬 `/tmp/rokey-b2-live-1797215098/recorder`에 있다.

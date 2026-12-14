@@ -7,10 +7,12 @@ build=$(realpath "${2:?verify_cpu output}")
 websockets=$(realpath "${3:?Python dependency directory}")
 out=${4:?new output directory}
 scenario=${5:-bidirectional}
+revision=$(git -C "$adapter" rev-parse --verify "${6:-3b8dbc8f147d43e1d89bfaa5a1c6ecf115ca8a74}^{commit}")
 mkdir "$out"
 out=$(realpath "$out")
 mkdir "$out/adapter-source"
-git -C "$adapter" archive 3b8dbc8f147d43e1d89bfaa5a1c6ecf115ca8a74 | tar -x -C "$out/adapter-source"
+printf '%s\n' "$revision" > "$out/adapter.revision"
+git -C "$adapter" archive "$revision" | tar -x -C "$out/adapter-source"
 python3 - "$out/adapter-source/tools/l2/verify.py" <<'PYEDIT'
 from pathlib import Path
 import sys
