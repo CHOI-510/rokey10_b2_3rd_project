@@ -1,4 +1,5 @@
 """Add coordinate-addressable tools to the shared ToolTable without editing its USD."""
+import math
 import os
 
 from pxr import Gf, Sdf, Usd, UsdGeom
@@ -29,8 +30,11 @@ def spawn_tool_layout(stage, layout):
             prim = UsdGeom.Xform.Define(stage, item_path).GetPrim()
             prim.GetReferences().AddReference(asset_path)
             pose = item['pose']
-            UsdGeom.Xformable(prim).AddTranslateOp().Set(Gf.Vec3d(*map(float, pose[:3])))
-            UsdGeom.Xformable(prim).AddRotateZOp().Set(float(pose[3]))
+            xform = UsdGeom.Xformable(prim)
+            xform.AddTranslateOp().Set(Gf.Vec3d(*map(float, pose[:3])))
+            yaw = float(pose[3]) * 0.5 * math.pi / 180.0
+            xform.AddOrientOp(UsdGeom.XformOp.PrecisionDouble).Set(
+                Gf.Quatd(math.cos(yaw), Gf.Vec3d(0.0, 0.0, math.sin(yaw))))
             target = UsdGeom.Xform.Define(stage, item_path.AppendChild('PickTarget'))
             offset = item.get('pick_offset', [0.0, 0.0, 0.0])
             target.AddTranslateOp().Set(Gf.Vec3d(*map(float, offset)))

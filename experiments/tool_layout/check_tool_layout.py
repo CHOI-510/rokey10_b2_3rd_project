@@ -19,6 +19,10 @@ def main():
     stage = Usd.Stage.Open(stage_path)
     assert stage and stage.GetDefaultPrim()
     layout = cfg['tool_layout']
+    assert len(layout['items']) == 6
+    expected_order = ['socket_wrench_robot1', 'socket_wrench_robot2',
+                      'wrench_robot1', 'wrench_robot2', 'drill_robot1', 'drill_robot2']
+    assert [item['name'] for item in layout['items']] == expected_order
     spawn_tool_layout(stage, layout)
     cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
     table_range = cache.ComputeWorldBound(stage.GetPrimAtPath('/World/ToolTable/Top')).ComputeAlignedRange()
@@ -51,7 +55,11 @@ def main():
         config_item = cfg['items'][label]
         assert set(config_item['prim_by_robot']) == {'robot1', 'robot2'}
         assert set(config_item['pick_prim_by_robot']) == {'robot1', 'robot2'}
-    print('PASS four collidable tools rest on ToolTable; robot-specific coordinate targets resolve.')
+    socket_config = cfg['items']['socket_wrench']
+    assert set(socket_config['prim_by_robot']) == {'robot1', 'robot2'}
+    assert set(socket_config['pick_prim_by_robot']) == {'robot1', 'robot2'}
+    print('PASS six tools rest in requested order on the robot-near table edge; '
+          'robot-specific coordinate targets resolve.')
 
 
 if __name__ == '__main__':
