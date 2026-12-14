@@ -1,0 +1,4 @@
+RESULT {"case": "summon", "wall_s": 41.5}
+RESULT {"case": "concurrent", "wall_s": 87.5, "both_move_to_active": true}
+RESULT {"case": "cancel_requested", "accepted": true, "message": "T001 취소 → 로봇 충전소 복귀"}
+RESULT {"case": "db", "tasks": [["T001", "CANCELED"]], "steps": [["rmf 소환 lift_1_wait", 41.3, 1], ["rmf 소환 stock_wait", 35.5, 1], ["rmf 소환 waste_wait", 87.0, 1]], "ledger": [["robot1", "lift_1_wait", "completed", 1], ["robot1", "stock_wait", "completed", 1], ["robot2", "waste_wait", "completed", 1], ["robot1", "stock", "stopped", 1], ["robot1", "charge_A", "completed", 1]]}

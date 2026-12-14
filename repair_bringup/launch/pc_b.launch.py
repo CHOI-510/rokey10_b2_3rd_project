@@ -4,7 +4,7 @@
   ros2 launch repair_bringup pc_b.launch.py web:=true          # + 웹 (http://<PC B IP>:8080)
   ros2 launch repair_bringup pc_b.launch.py web:=true web_port:=8090   # 포트가 겹칠 때
   ros2 launch repair_bringup pc_b.launch.py gui:=false web:=true
-  ros2 launch repair_bringup pc_b.launch.py move_backend:=rmf db_path:=/tmp/test.db
+  ros2 launch repair_bringup rmf.launch.py                             # 이동만 Open-RMF (move_backend:=rmf · docs/RMF_RUNBOOK.md)
   ros2 launch repair_bringup pc_b.launch.py robots:=robot1,robot2      # 가동 로봇만 (PC A 의 robots:= 와 같게)
 """
 import os
@@ -16,6 +16,7 @@ from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -26,12 +27,17 @@ def generate_launch_description():
         DeclareLaunchArgument('web_port', default_value='8080'),
         DeclareLaunchArgument('cooperative_transport', default_value='false'),
         DeclareLaunchArgument('move_backend', default_value='reservations'),
+        DeclareLaunchArgument('rmf_allowed_waypoints', default_value='', description='rmf 전용 · 보통 rmf.launch.py 가 채운다'),
+        DeclareLaunchArgument('rmf_pose_source', default_value='amcl', description='amcl(Fake) · tf(Isaac · 실주행)'),
         DeclareLaunchArgument('db_path', default_value=os.path.expanduser('~/.ros/repair.db')),
         DeclareLaunchArgument('robots', default_value='', description='가동 로봇 (쉼표) · 비우면 robots.yaml 전부'),
         Node(package='repair_control', executable='control_node', output='screen',
              parameters=[{'move_backend': LaunchConfiguration('move_backend'),
                           'cooperative_transport': LaunchConfiguration('cooperative_transport'),
                           'db_path': LaunchConfiguration('db_path'),
+                          'rmf_pose_source': LaunchConfiguration('rmf_pose_source'),
+                          'rmf_allowed_waypoints': ParameterValue(
+                              LaunchConfiguration('rmf_allowed_waypoints'), value_type=str),
                           'robots': LaunchConfiguration('robots')}]),
         Node(package='repair_gui', executable='worker_gui', output='screen',
              condition=IfCondition(LaunchConfiguration('gui'))),

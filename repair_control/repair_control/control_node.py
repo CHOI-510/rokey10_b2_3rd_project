@@ -36,8 +36,9 @@ from .events import EventLog
 from .inventory import Inventory
 from .move_backend import make_backend
 from .reservations import Reservations
-from .scenario_fsm import ScenarioRunner, SummonRunner
+from .scenario_fsm import ScenarioRunner
 from .status_monitor import StatusMonitor
+from .summon import TimedSummonRunner
 from .task_manager import TaskManager
 
 
@@ -62,11 +63,13 @@ class ControlNode(Node):
         self.cb = ReentrantCallbackGroup()
         self.lock = threading.RLock()
         self.estop = False
+        self.estop_generation = 0           # RMF 소환은 비상정지 전 요청을 다시 보내지 않는다
 
         self._db_error_told = False
         self.db, db_warning = open_db(self.declare_parameter('db_path', default_path()).value,
                                       on_error=self._on_db_error)
         self.events = EventLog(self.get_logger(), self.db)
+        self.db_warning = db_warning        # DB 를 새로 만들었으면 RMF 이동 거절
         if db_warning:
             self.events.error(db_warning)
         pending = self.db.unfinished_for_item(names.FRONT_BUMPER)
@@ -90,6 +93,9 @@ class ControlNode(Node):
         robots_cfg = load_robots()
         # 가동 로봇: PC A 에서 실제로 띄운 로봇만 (pc_a robots:= 와 같은 값) · 비우면 robots.yaml 전부
         active = [s.strip() for s in str(self.declare_parameter('robots', '').value).split(',') if s.strip()]
+        move_backend = self.declare_parameter('move_backend', 'reservations').value
+        if move_backend == 'rmf' and (len(active) != 2 or set(active) != {'robot1', 'robot2'}):
+            raise RuntimeError('move_backend:=rmf 는 robots:=robot1,robot2 가 필요')
         unknown = [r for r in active if r not in robots_cfg['robots']]
         if unknown:
             raise RuntimeError(f'robots.yaml 에 없는 로봇: {unknown}')
@@ -103,7 +109,7 @@ class ControlNode(Node):
         self.reservations = Reservations(self.locs.get('zones'))
         for r in self.robots.values():
             self.reservations.try_acquire(r.home, r.id)
-        self.mover = make_backend(self.declare_parameter('move_backend', 'reservations').value, self)
+        self.mover = make_backend(move_backend, self)
         self.equipment = EquipmentManager(
             self, load_equipment(), lambda eid: EquipmentClient(self, eid, self.cb),
             bays={wp: c['lift'] for wp, c in self.locs['workplaces'].items() if c.get('lift')})
@@ -204,6 +210,20 @@ class ControlNode(Node):
             receiving = self.locs['workplaces'][workplace]['tray']
             if pickup not in places or receiving not in places or pickup == receiving:
                 return '협동 픽업·수령 장소 설정 확인'
+        mover = getattr(self, 'mover', None)
+        if hasattr(mover, 'can_go'):                  # RMF: 갈 수 없는 장소가 있는 작업은 접수하지 않는다
+            work = self.locs['workplaces'][workplace]
+            destinations = {work['tray'], *work.get('park', ())}
+            for item in items:
+                spec = known[item]
+                destinations.add(spec['pick_from'])
+                if spec.get('return_to'):
+                    destinations.add(spec['return_to'])
+                if spec.get('return_item'):
+                    destinations.add(known[spec['return_item']]['return_to'])
+            blocked = sorted(loc for loc in destinations if not mover.can_go(loc))
+            if blocked:
+                return f'RMF graph 미승인 작업 장소: {", ".join(blocked)}'
         busy = self.tasks.active_in(workplace)
         if busy:      # 같은 구역 두 건이면 대기 칸 · 트레이를 서로 기다리며 멈춘다 (PR #17 리뷰)
             return f'{workplace} 에 진행 중 작업 {busy} · 정비구역당 1건 (끝난 뒤 요청)'
@@ -258,7 +278,14 @@ class ControlNode(Node):
         if r is None or req.location not in self.locs['locations']:
             res.accepted, res.message = False, '로봇 또는 장소 이름 확인'
             return res
+        mover = getattr(self, 'mover', None)
+        if hasattr(mover, 'can_go') and not mover.can_go(req.location):
+            res.accepted, res.message = False, 'RMF graph에서 승인되지 않은 목적지'
+            return res
         with self.lock:
+            if getattr(mover, 'name', '') == 'rmf' and self.estop:
+                res.accepted, res.message = False, '비상정지 중 · 해제 후 다시 소환'
+                return res
             if not r.online():
                 res.accepted, res.message = False, f'{r.id} 주행 · 팔 서버 없음 (PC A 에서 안 띄움)'
                 return res
@@ -269,7 +296,8 @@ class ControlNode(Node):
                 self.events.warn('팔 상태 확인 필요였던 로봇을 작업자가 소환 → 확인한 것으로 처리', robot_id=r.id)
                 r.arm_safe = True        # 작업자가 장면을 보고 소환 = 팔이 접혀 있음을 확인한 것
             r.state = RobotState.MOVING
-        SummonRunner(self, r, req.location).start()
+            runner = TimedSummonRunner(self, r, req.location)      # lock 안에서 생성 (비상정지 순번)
+        runner.start()
         res.accepted, res.message = True, f'{r.id} → {req.location}'
         self.events.info(f'소환 {res.message}', robot_id=r.id)
         return res
@@ -291,6 +319,8 @@ class ControlNode(Node):
     def on_estop(self, req, res):
         with self.lock:
             self.estop = bool(req.data)
+            if self.estop:
+                self.estop_generation += 1
             for r in self.robots.values():
                 r.set_estop(self.estop)
             if self.estop:

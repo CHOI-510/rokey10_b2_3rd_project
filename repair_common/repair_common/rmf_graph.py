@@ -1,0 +1,202 @@
+"""Generate a clearance-checked, explicitly authored RMF graph and manifest."""
+
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+import yaml
+from PIL import Image
+from scipy.ndimage import distance_transform_edt
+
+
+def load(path):
+    return yaml.safe_load(path.read_text())
+
+
+class Raster:
+    def __init__(self, path):
+        meta = load(path)
+        self.image_path = path.parent / meta['image']
+        self.pixels = np.asarray(Image.open(self.image_path).convert('L'))
+        self.res = float(meta['resolution'])
+        self.x, self.y, self.yaw = map(float, meta['origin'])
+        occupancy = self.pixels.astype(float) / 255
+        if not meta['negate']:
+            occupancy = 1 - occupancy
+        self.free = occupancy <= meta['free_thresh']
+        self.clearance = distance_transform_edt(np.pad(self.free, 1))[1:-1, 1:-1] * self.res
+
+    def cell(self, points):
+        # Same map transform and inverted image Y as location_editor.py.
+        dx, dy = (np.asarray(points) - (self.x, self.y)).T
+        c, s = math.cos(self.yaw), math.sin(self.yaw)
+        col = np.floor((c * dx + s * dy) / self.res).astype(int)
+        row = self.free.shape[0] - 1 - np.floor((-s * dx + c * dy) / self.res).astype(int)
+        inside = ((row >= 0) & (col >= 0) & (row < self.free.shape[0]) & (col < self.free.shape[1]))
+        if not inside.all():
+            raise ValueError('Route sample outside map image')
+        return row, col
+
+    def lane(self, start, end, radius, half, heading):
+        distance = math.dist(start, end)
+        if distance < self.res:
+            raise ValueError('Coincident graph vertices')
+        subdivisions = math.ceil(distance / (self.res / 2))
+        points = np.linspace(start, end, subdivisions + 1)
+        nearest = float(self.clearance[self.cell(points)].min())
+        if heading is None:
+            return nearest - self.res * math.sqrt(2) - self.res / 4 >= radius, nearest
+        # Sample a slightly padded rectangle at subcell spacing for a fixed yaw
+        # swept candidate. Real planners may rotate outside this rectangle.
+        step = self.res / 4
+        along, across = (np.linspace(-w - step, w + step, math.ceil(2 * (w + step) / step) + 1)
+                         for w in half)
+        u, v = np.meshgrid(along, across)
+        c, s = math.cos(heading), math.sin(heading)
+        offsets = np.column_stack(((c * u - s * v).ravel(), (s * u + c * v).ravel()))
+        cells = self.cell((points[:, None, :] + offsets).reshape(-1, 2))
+        return bool(self.free[cells].all()), nearest
+
+
+def reachable(edges, root):
+    seen = {root}
+    while True:
+        more = seen | {b for a, b in edges if a in seen} | {a for a, b in edges if b in seen}
+        if more == seen:
+            return seen
+        seen = more
+
+
+def generate(common, map_path, nav_path, out, visualize=False, *, robot_ids=None):
+    locs = load(common / 'locations.yaml')['locations']
+    topology = load(common / 'rmf_topology.yaml')
+    policy = load(common / 'rmf_policy.yaml')
+    robots = load(common / 'robots.yaml')['robots']
+    fleet = load(common / 'rmf_fleet.yaml')
+    shape = load(nav_path)['global_costmap']['global_costmap']['ros__parameters']
+    footprint = yaml.safe_load(shape['footprint'])
+    pad = policy['footprint_padding_m']
+    radius = max(math.hypot(*vertex) for vertex in footprint) + pad
+    half = tuple(max(abs(vertex[axis]) for vertex in footprint) + pad for axis in (0, 1))
+    raster = Raster(map_path)
+    positions = {name: (pose['x'], pose['y']) for name, pose in locs.items()}
+    if set(positions) & topology['transit'].keys():
+        raise ValueError('Transit names collide with public destinations')
+    positions.update({name: tuple(xy) for name, xy in topology['transit'].items()})
+    temporary, fixed = (set(topology[k]) for k in ('temporary', 'fixed_heading'))
+    holds = set(topology['holding_candidates'])
+    robot = policy['robot_id']
+    charger = robots[robot]['home']
+    selected = [robot] if robot_ids is None else list(robot_ids)
+    if not selected or len(set(selected)) != len(selected) or not set(selected) <= robots.keys():
+        raise ValueError('Fleet robot IDs must be unique entries from Common')
+    chargers = {rid: robots[rid]['home'] for rid in selected}
+    if (topology['entry'] != charger or not (temporary | fixed) <= locs.keys()
+            or not holds <= topology['transit'].keys()):
+        raise ValueError('Topology roles or charger do not match Common')
+    all_edges, live_edges, details = [], [], []
+    for a, b in topology['links']:
+        docking = fixed & {a, b}
+        if len(docking) > 1:
+            raise ValueError('A docking lane must have one fixed-heading endpoint')
+        heading = locs[next(iter(docking))]['yaw'] if docking else None
+        free, clearance = raster.lane(positions[a], positions[b], radius, half, heading)
+        if not free:
+            raise ValueError(f'{a} → {b} crosses occupied/unknown space or lacks footprint clearance ({clearance:.3f} m)')
+        all_edges.append((a, b))
+        if not (temporary | fixed) & {a, b}:
+            live_edges.append((a, b))
+        details.append({'from': a, 'to': b, 'center_clearance_m': round(clearance, 3),
+                        'mode': 'fixed_heading_candidate' if docking else 'circumscribed',
+                        'live_lane': (a, b) in live_edges})
+
+    if not locs.keys() <= reachable(all_edges, charger):
+        raise ValueError('A Common destination is missing from the CPU candidate topology')
+    eligible = sorted(locs.keys() & reachable(live_edges, charger))
+    if not set(chargers.values()) <= set(eligible) or len(set(chargers.values())) != len(chargers):
+        raise ValueError('Fleet robots require distinct chargers connected to the Live Graph')
+    names = list(positions)
+    indexes = {name: i for i, name in enumerate(names)}
+    def graph(edges):
+        linked = reachable(edges, charger)
+        vertices = [[*positions[name], {'name': name,
+                    **({'is_charger': True} if name in chargers.values() else {}),
+                    **({'is_holding_point': True} if name in holds & linked else {})}]
+                    for name in names]
+        lanes = [[indexes[a], indexes[b], {}] for edge in edges for a, b in (edge, edge[::-1])]
+        return {'building_name': 'repair_shop', 'doors': {},
+                'levels': {topology['level']: {'vertices': vertices, 'lanes': lanes}}}
+
+    fleet_data = fleet['rmf_fleet']
+    fleet_data['name'] = policy['fleet_name']
+    fleet_data['profile'] = {'footprint': round(radius, 4),
+                             'vicinity': round(radius + policy['vicinity_margin_m'], 4)}
+    fleet_data['robots'] = {rid: {'charger': home} for rid, home in chargers.items()}
+    out.mkdir(parents=True, exist_ok=True)
+    for name, data in (('live.graph.yaml', graph(live_edges)), ('fake.graph.yaml', graph(all_edges)),
+                       ('fleet.yaml', fleet)):
+        (out / name).write_text(yaml.safe_dump(data, sort_keys=False))
+    inputs = [map_path, raster.image_path, nav_path, *(common / name for name in
+              ('locations.yaml', 'robots.yaml', 'rmf_topology.yaml', 'rmf_policy.yaml', 'rmf_fleet.yaml'))]
+    result = {'public_destinations': sorted(locs), 'provisional_wait_park': sorted(temporary),
+              'fixed_heading_only': sorted(fixed), 'live_allowlist': eligible, 'robot': robot,
+              'circumscribed_radius_m': round(radius, 4),
+              'costmap_inflation_radius_m': shape['inflation_layer']['inflation_radius'],
+              'adapter': policy['adapter'], 'lanes': details,
+              'sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}}
+    if robot_ids is not None:
+        result['robots'] = chargers
+    (out / 'manifest.json').write_text(json.dumps(result, indent=2) + '\n')
+    if visualize:
+        plot(raster, positions, locs, temporary, fixed, all_edges, live_edges, out)
+    return result
+
+
+def plot(raster, points, locs, temporary, fixed, edges, live, out):
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from matplotlib.transforms import Affine2D
+
+    height, width = raster.pixels.shape
+    fig, ax = plt.subplots(figsize=(14, 8), layout='constrained')
+    transform = Affine2D().rotate(raster.yaw).translate(raster.x, raster.y) + ax.transData
+    ax.imshow(raster.pixels, cmap='gray', extent=(0, width*raster.res, 0, height*raster.res),
+              transform=transform)
+    for a, b in edges:
+        ax.plot(*zip(points[a], points[b]), color='#117966' if (a, b) in live else '#cc6600',
+                linestyle='-' if (a, b) in live else '--', linewidth=1.8)
+    for name in locs:
+        color = '#c44800' if name in temporary | fixed else '#064b8d'
+        ax.scatter(*points[name], s=22, c=color, zorder=4)
+        ax.annotate(name, points[name], fontsize=7, xytext=(3, 6), textcoords='offset points')
+    for name in set(points) - locs.keys():
+        ax.scatter(*points[name], s=15, c='#117966', marker='s')
+        if name.startswith('h_'):
+            ax.annotate(name, points[name], fontsize=7, xytext=(4, 5), textcoords='offset points')
+    ax.autoscale()
+    ax.set(xlabel='map x (m)', ylabel='map y (m)', aspect='equal',
+           title='Repair shop L1 lanes and destinations')
+    ax.plot([], [], color='#117966', label='Circumscribed footprint clearance')
+    ax.plot([], [], '--', color='#cc6600', label='CPU only: temporary or fixed heading')
+    ax.legend(loc='lower right')
+    fig.savefig(out / 'shop-l1-graph.png', dpi=150)
+    plt.close(fig)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for arg in ('common', 'map', 'nav', 'out'):
+        parser.add_argument(f'--{arg}', type=Path, required=True)
+    parser.add_argument('--plot', action='store_true')
+    parser.add_argument('--robots', nargs='+', help='Fleet robot IDs from Common')
+    args = parser.parse_args()
+    result = generate(args.common, args.map, args.nav, args.out, args.plot, robot_ids=args.robots)
+    print(json.dumps({k: result[k] for k in ('public_destinations', 'live_allowlist')}))
+
+
+if __name__ == '__main__':
+    main()

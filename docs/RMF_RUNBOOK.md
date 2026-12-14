@@ -1,0 +1,55 @@
+# Open-RMF 이동 (`move_backend:=rmf`) 실행
+
+관제 · 작업 흐름 · 목적지 예약은 그대로이고 **주행 요청만** RMF(Easy Full Control)를 거칩니다.
+`robot1` · `robot2` → RMF Schedule 이 교통 조율 → adapter → 기존 `/robotN/move_to` → Nav2.
+기본값은 `reservations` 입니다.
+
+## 준비 (PC B)
+
+```bash
+sudo apt install ros-jazzy-rmf-fleet-adapter ros-jazzy-rmf-fleet-adapter-python \
+  ros-jazzy-rmf-traffic-ros2 ros-jazzy-rmf-task-msgs python3-uvicorn python3-wsproto
+cd <ws>/src && git clone -b l2-standard-adapter https://github.com/CHOI-510/repair_rmf.git
+git -C repair_rmf checkout bafe4f9c49a18ef7a24e6eaea4b5a548d2823525   # rmf_policy.yaml 의 pin
+cd <ws> && colcon build --symlink-install
+```
+
+## 실행
+
+```bash
+# PC A: Isaac(--robots robot1,robot2) 뒤에
+ros2 launch repair_bringup pc_a.launch.py robots:=robot1,robot2
+
+# PC B: RMF + 관제 (pc_b.launch.py 대신)
+ros2 launch repair_bringup rmf.launch.py                      # 실주행: TF 위치 · live graph
+```
+
+| 인자 | 기본 | 설명 |
+|---|---|---|
+| `profile` | `live` | `fake`: amcl 위치 · 전체 graph (PC A 는 `use_fake:=true use_sim_time:=false`, 비전은 `pc_c.launch.py use_fake:=true`) |
+| `discovery_range` | 빈 값 | `ROS_AUTOMATIC_DISCOVERY_RANGE`. 한 대에서 격리 시험할 때 `LOCALHOST` |
+| `db_path` | `~/.ros/repair.db` | 관제와 adapter 가 같은 파일을 씁니다 |
+| `gui` · `web` · `control` | true · false · true | `control:=false` 면 RMF 만 |
+
+`reservations` 로 돌아가려면 위 launch 를 끄고 `pc_b.launch.py robots:=robot1,robot2` 를 실행합니다.
+전환 전에는 로봇이 정지해 있어야 합니다.
+
+## 시연 · 비교
+
+```bash
+ros2 run repair_control cli summon robot1 stock_wait
+ros2 run repair_control cli summon robot2 waste_wait      # 바로 이어서 → 동시 이동
+ros2 run repair_control cli cancel T001                   # 작업 취소 (소환은 estop on 으로 정지)
+sqlite3 ~/.ros/repair.db "SELECT step, ok, ROUND(ended_at-started_at,1) AS sec FROM task_steps ORDER BY id"
+```
+
+소환은 `task_id='SUMMON'`, step `<백엔드> 소환 <장소>` 로 남습니다.
+
+## 알아둘 동작
+
+- 실주행에서 **`stock` · `waste` 는 거절**합니다(지도 여유 0.65 · 0.60 m < 약 0.771 m). 이 둘이 필요한 작업(`part_A` 등)은 `reservations` 로 돌립니다.
+- 협동 운반(`front_bumper`)은 거절합니다.
+- RMF 이동 중이거나 정지 미확인이면 장비의 동선 구역 잠금을 거절하고, 구역이 잠겨 있으면 새 이동을 보류합니다.
+- 비상정지로 끊긴 소환은 다시 보내지 않습니다. 해제 후 다시 소환합니다.
+- 응답 유실 · 정지 미확인이면 예약을 유지하고 그 로봇과 다른 로봇의 새 이동을 막습니다. 로봇이 멈춘 것을 확인하고 RMF · 관제를 다시 시작합니다.
+- `tool_rack` 일대의 대기 자리 간격(약 1.6~1.7 m)은 RMF vicinity 두 배(1.78 m)보다 좁아, 두 대가 함께 서면 RMF 가 대기시킬 수 있습니다(미검증).

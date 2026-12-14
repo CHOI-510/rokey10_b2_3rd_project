@@ -24,7 +24,7 @@ Isaac Sim 디지털 트윈 정비소에서 모바일 매니퓰레이터 4대가 
 
 PC A는 Isaac과 주행·팔을 맡고, PC B는 관제·DB·화면을 실행한다. PC C는 비전 서버를 실행한다.
 장비(리프트 1 · 2 · 지게차 · 차량 2대)는 관리자 GUI · 작업자 웹 · CLI 에서 수동 조작한다. 1차 통합에서는 켜고 싶은 장비만 부분 실행 ([장비](docs/EQUIPMENT.md)).
-Open-RMF는 외부 `repair_rmf` 저장소에서 연동할 예정이다.
+이동만 Open-RMF 로 바꿔 실행할 수 있다 ([RMF 실행](docs/RMF_RUNBOOK.md)).
 
 **처음이면 [환경 세팅 · 실행](docs/SETUP.md) → 내 할 일은 [MERGE.md 「1차」](docs/MERGE.md) → 큰 그림은 [로드맵](docs/ROADMAP.md).**
 
@@ -134,13 +134,5 @@ GUI와 웹은 `/control/status`를 구독하고 `/work/request` 등 관제 서�
 
 ## Open-RMF
 
-별도 저장소 `repair_rmf`에 nav graph와 fleet adapter를 둘 예정이다. 기반 데모는 [OpenRMF_Jazzy_Demo](https://github.com/CHOI-510/OpenRMF_Jazzy_Demo) · 연결 계획과 DDS 차이는 [로드맵](docs/ROADMAP.md#관제--open-rmf---확장).
-관제는 `node.mover.go(로봇, 장소)`를 통해 이동한다. 현재 실행 가능한 백엔드는 `reservations`이며, `rmf`를 선택하면 오류를 기록하고 이동에 실패한다.
-
-```bash
-ros2 run repair_control control_node --ros-args -p move_backend:=reservations   # 기본: 관제가 장소 예약
-```
-
-- fleet adapter 는 기존 `/robotN/move_to` 를 그대로 부른다 → 주행 코드 변경 없음
-- `locations.yaml` 장소 이름 = nav graph waypoint 이름, `robot1~4` = fleet 로봇 이름
-- 배정은 `allocator.py`, 이동은 `move_backend.py` (`RmfBackend` 에 TODO 정리)
+`move_backend:=rmf` 를 고르면 `robot1`·`robot2` 의 이동만 RMF 가 조율하고, 기존 `/robotN/move_to` 로 주행한다. 기본값은 `reservations`.
+실행 · 제한은 [RMF 실행](docs/RMF_RUNBOOK.md), fleet adapter 는 별도 저장소 `repair_rmf`(pin: `repair_common/config/rmf_policy.yaml`).
