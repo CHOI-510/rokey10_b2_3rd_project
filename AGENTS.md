@@ -39,3 +39,7 @@ described in [experiments/README.md](experiments/README.md).
 - Include run IDs, artifact paths, reproduction command, and missing measurements
   in handoff. Keep running the feature if recording fails and report the
   artifact failure separately.
+
+## PR #51 통합 기준
+
+[PR #51 통합 상태](docs/PR51_BASELINE.md) · [실행 매뉴얼](docs/PR51_RUNBOOK.md)

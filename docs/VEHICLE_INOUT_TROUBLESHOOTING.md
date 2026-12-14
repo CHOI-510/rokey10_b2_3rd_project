@@ -1,5 +1,7 @@
 # Sonata 자동차 입출고 트러블슈팅
 
+> [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+
 차량 입출고는 `VehicleMotion`이 Sonata를 동적 강체로 생성해 USD waypoint를 따라 움직이고, 출고 때 입고 경로를 역순으로 후진한다. 관련 설정은 `isaacpjt/repair_shop/sim_config.yaml`의 `vehicle_defaults`, 장비 ROS 명령은 `car_1`·`car_2` namespace를 사용한다.
 
 ## 실행 전 확인

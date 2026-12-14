@@ -1,5 +1,7 @@
 # repair_web · 작업자 웹
 
+> [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+
 은정 · PC B에서 정적 HTTP와 rosbridge를 실행한다. 같은 네트워크의 태블릿에서 `http://<PC B IP>:8080`에 접속한다. 브라우저는 WebSocket(기본 9090)으로 `/control/status`를 구독하고 관제 허용 서비스에 요청한다 (작업 · 소환 · 재고 · 비상정지 · 장비 `/equipment/command` · 로봇 직접 명령은 막힘). launch가 공통 YAML(locations · robots · equipment · routes)로 `config.json`을 생성한다.
 
 배치 (오른손잡이 · 왼쪽 보기 · 오른쪽 누르기): **왼쪽** 로봇 상태 · 로봇 소환 · 재고 · 통계·알림 / **가운데** 정비소 맵 · 작업 현황 / **오른쪽** 작업 지시(정비구역 버튼 아래 차량 · 리프트 상태) · 장비.

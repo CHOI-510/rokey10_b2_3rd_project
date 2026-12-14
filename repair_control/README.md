@@ -1,5 +1,7 @@
 # repair_control · 관제
 
+> [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+
 은정 · PC B. 작업 요청, 완료·취소, 소환, 재고 조정과 비상정지 서비스를 받는다. GUI·웹·CLI에는 `/control/status`를 발행하고 주행·팔·비전에 작업을 요청한다. [인터페이스](../docs/INTERFACES.md)
 
 `allocator.py`는 로봇을 배정하고, `task_manager.py`, `scenario_fsm.py`는 작업 상태와 실행을 관리한다.

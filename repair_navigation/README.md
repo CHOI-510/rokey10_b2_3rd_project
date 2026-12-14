@@ -1,5 +1,7 @@
 # repair_navigation · 주행
 
+> [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+
 `/robotN/move_to`는 map 기준 x·y(m)와 yaw(rad)를 받는다. 실제 서버는
 Nav2 접근이 성공하면 TF와 필터 odometry를 확인하며 마지막 정차를 보정한다.
 위치·자세가 정차 범위에 들어오고 저속 상태를 1초 유지한 뒤 성공을 반환한다.

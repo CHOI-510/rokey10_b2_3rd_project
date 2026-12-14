@@ -1,5 +1,7 @@
 # repair_database · SQLite 저장과 통계
 
+> [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+
 은정 · PC B. ament_python 패키지로 관제와 같은 프로세스에서 쓴다. 의존 라이브러리는 Python 표준 `sqlite3`뿐이다. 관제는 `open_db(path)`로 열고, 리포트는 `RepairDB(path)`로 연다.
 
 ```bash

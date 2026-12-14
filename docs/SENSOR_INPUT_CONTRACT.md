@@ -1,5 +1,7 @@
 # Isaac Sim 센서 입력 연결 계약
 
+> [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+
 `isaacpjt/repair_shop/sensor_input.py`의 `SensorInput`을 센서 모드에서만
 로봇마다 생성한다. ROS 2 Bridge를 켜고 Kit를 업데이트한 후, 첫 Play/reset
 전에 생성한다. 기존 Isaac 내부 ROS Python 환경을 사용한다.

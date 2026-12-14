@@ -1,5 +1,7 @@
 # 주행 독립 검증 인수인계
 
+> 이 문서는 통합 이전의 진행·검증 기록이다. 현재 상태는 [PR #51 통합 상태](docs/PR51_BASELINE.md) · [실행 매뉴얼](docs/PR51_RUNBOOK.md)를 참고한다.
+
 ## 기준과 P0/P1 정합성
 
 검증 브랜치 `agent/nav-validation`, 시작 HEAD `9c5904950e9daf03b22b53a05ab9508c17cd0e5d`, Jazzy Domain 159, localhost. 처음 확인한 staged/unstaged 변경은 없었다. GitHub에서 PR #30 HEAD `556c36b43db38d984ea819eca7ab4123cd536175`와 RMF L2/L3 `4bd9bc195262c7e99df352f561a054017c4489a4`를 확인했다.

@@ -1,5 +1,7 @@
 # repair_shop · 정비소 장면
 
+> [PR #51 통합 상태](../../docs/PR51_BASELINE.md) · [실행 매뉴얼](../../docs/PR51_RUNBOOK.md)
+
 PC A GPU. `run_sim.py` 가 Isaac 앱과 ROS 2 Bridge 확장을 열고 `sim_config.yaml` 을 읽어 장면을 연다.
 ROS 쪽 `setup_env.sh` 를 source 한 터미널과 분리한다.
 `assets/environment_setting_robot1_nav_05.usd`를 먼저 배치한다.

@@ -1,10 +1,12 @@
 # 정비소 시스템 아키텍처
 
+> [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+
 `repair_bringup`이 PC별 ROS 프로세스를 실행한다. 소스 경로는 `~/3rd_project_ws/src/repair_project`이며 빌드 결과는 `~/3rd_project_ws/{build,install,log}`에 생긴다.
 
 | 실행 위치 | 담당 | 구성 |
 |---|---|---|
-| PC A · Isaac GPU | 상엽(환경·장비), 우현(주행), 지환(팔) | 별도 Isaac 런타임, 로봇별 MoveTo 및 PickPlace 서버, Nav2는 별도 준비 |
+| PC A · Isaac GPU | 상엽(환경·장비), 우현(주행), 지환(팔) | 별도 Isaac 런타임, 로봇별 MoveTo 및 PickPlace 서버, Nav2와 선택 협동 운반 브리지 |
 | PC B · 관제 | 은정 | 관제, 프로세스 내부 SQLite, PyQt GUI, 선택 실행 rosbridge 및 정적 웹 |
 | PC C · 비전 | 지환 | 로봇 4대 공용 Detect 서버 하나 |
 | PC A/B/C 공통 | 은정 | generated interfaces, 공통 이름·설정, bringup launch |
@@ -12,7 +14,7 @@
 1. GUI·웹·CLI가 품목과 작업장을 관제에 요청한다. 관제는 가용 로봇과 재고를 확인하고 작업을 배정한다.
 2. 관제는 설정에 따라 장소를 예약하고 이동 → 감지 → 집기 → 트레이 배치를 수행한다. 운반 로봇은 작업장 옆 대기 칸에서 기다리고 작업은 `ASSISTING`에 들어간다 (`after_deliver: stay` · 축소판 `return` 은 복귀).
 3. 작업자가 정비 완료 신호를 보내면 대기하던 같은 로봇이 폐부품 회수, 공구 반납 및 복귀를 진행한다 (`return` 모드는 가용 로봇을 다시 배정). 관제는 처리 결과를 상태 토픽에 내보내고 DB에 기록한다.
-4. Isaac은 센서와 구동에 표준 ROS 메시지를 사용하는 구조다. Nav2와 팔·비전 서버가 시뮬레이터와 관제 사이를 연결한다. 0.5차까지 통합 장면 · 복제 spawn · robot1 주행 그래프 · 팔 문자열 브리지(소환 파지)가 동작한다. 손목 카메라 · 진짜 비전 · 실제 파지는 1차 목표다.
+4. Isaac은 센서와 구동에 표준 ROS 메시지를 사용하는 구조다. Nav2와 팔·비전 서버가 시뮬레이터와 관제 사이를 연결한다. PR #51은 unified 장면, 손목 RGB-D, YOLO Detect, 실제 물리 파지와 트레이 전송, 협동 운반 실행기를 기존 구조에 결합한다.
 
 ## 저장소 경계
 

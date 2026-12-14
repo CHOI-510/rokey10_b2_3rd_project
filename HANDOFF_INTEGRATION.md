@@ -1,5 +1,7 @@
 # 주행 최종 통합 인수인계 (agent/nav-integration)
 
+> 이 문서는 통합 이전의 진행·검증 기록이다. 현재 상태는 [PR #51 통합 상태](docs/PR51_BASELINE.md) · [실행 매뉴얼](docs/PR51_RUNBOOK.md)를 참고한다.
+
 로컬 브랜치만 존재 (push/PR/main 병합 없음). 상세 결과: [experiments/nav_integration/comparison_report.md](experiments/nav_integration/comparison_report.md),
 GPU 절차: [docs/NAV_INTEGRATION_GPU.md](docs/NAV_INTEGRATION_GPU.md).
 

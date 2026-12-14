@@ -1,5 +1,7 @@
 # repair_interfaces · ROS 2 계약
 
+> [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+
 은정 · PC A/B/C 공통 빌드. `msg/`는 상태와 품목(RobotState · TaskState · LocationState · InventoryItem · EventEntry · **EquipmentState · BayState** · SystemStatus)을, `srv/`는 관제 명령(WorkRequest · WorkDone · TaskCancel · Summon · InventoryAdjust · **EquipmentCommand**)과 Detect를, `action/`은 MoveTo·PickPlace·EquipmentTask를 정의한다. ROS 이름과 실제 입출력은 [인터페이스 표](../docs/INTERFACES.md)에 정리했다.
 
 ```bash
