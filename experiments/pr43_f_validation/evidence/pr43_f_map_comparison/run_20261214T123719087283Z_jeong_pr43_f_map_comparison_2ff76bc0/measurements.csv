@@ -1,0 +1,6 @@
+item,stop,stop_cell,support_cell,horizontal_separation_m
+tool_set_a,tool_rack,FREE,OCCUPIED,0.829
+tool_set_b,tool_rack,FREE,OCCUPIED,0.824
+bulb_box,stock,FREE,OCCUPIED,9.252
+engine_oil,stock,FREE,OCCUPIED,9.681
+washer_fluid,stock,FREE,OCCUPIED,10.107
