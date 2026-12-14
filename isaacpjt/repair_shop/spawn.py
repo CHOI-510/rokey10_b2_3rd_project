@@ -108,8 +108,9 @@ def spawn_world(cfg):
     if (cfg.get('unified_env') or {}).get('enabled', False):
         from unified_env import setup_unified_scene
         setup_unified_scene(get_current_stage(), cfg)
+    render_hz = float(cfg.get('rendering_hz', 30.0))
     world = World(
-        physics_dt=1.0 / 240.0, rendering_dt=1.0 / 60.0, stage_units_in_meters=1.0,
+        physics_dt=1.0 / 240.0, rendering_dt=1.0 / render_hz, stage_units_in_meters=1.0,
     )
     # TODO(2차 · B 방식): 새 로봇 USD 를 참조로 spawn + graphs.build_robot_graph 로 그래프 생성
     return world

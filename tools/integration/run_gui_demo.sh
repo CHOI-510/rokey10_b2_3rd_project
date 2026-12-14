@@ -82,15 +82,11 @@ if [ "$NAV_MODE" = "nav2" ]; then
     PIDS+=($!)
 
     WEIGHTS_CAND="${SEG13_WEIGHTS:-$HOME/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt}"
-    if [ -f "$WEIGHTS_CAND" ] && python3 -c "import ultralytics" 2>/dev/null; then
+    if [ -f "$WEIGHTS_CAND" ]; then
         export SEG13_WEIGHTS="$WEIGHTS_CAND"
-        VISION_FAKE="false"
-    else
-        if [ -f "$WEIGHTS_CAND" ]; then
-            echo "[gui_demo] 참고: best.pt는 존재하지만 시스템 python3에 ultralytics가 미설치되어 fake_detect_server로 실행합니다."
-        fi
-        VISION_FAKE="true"
     fi
+    # detect_server는 seg13 YOLO 가중치가 있으면 YOLO-seg, 없거나 다른 클래스용이면 실제 손목 D455 Depth 테이블탑 세그멘테이션으로 자동 동작
+    VISION_FAKE="${VISION_FAKE:-false}"
     ros2 launch repair_bringup pc_c.launch.py use_fake:="$VISION_FAKE" \
         > /tmp/jihwan_gui_pcc.log 2>&1 &
     PIDS+=($!)

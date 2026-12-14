@@ -11,8 +11,8 @@ from physics_lidar_noise import add_distance_noise
 
 
 class PhysicsLidar:
-    BEAM_COUNT = 360
-    PERIOD = 0.1
+    BEAM_COUNT = 180
+    PERIOD = 0.15
     RANGE_MIN = 0.15
     RANGE_MAX = 20.0
     ANGLE_INCREMENT = math.tau / BEAM_COUNT

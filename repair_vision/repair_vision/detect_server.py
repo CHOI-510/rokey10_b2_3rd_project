@@ -199,7 +199,7 @@ class DetectServer(Node):
         self.declare_parameter('device', os.environ.get('SEG13_DEVICE', 'cpu'))
         self.declare_parameter('conf', 0.15)
         self.declare_parameter('imgsz', 640)
-        self.declare_parameter('snapshot_timeout', 18.0)
+        self.declare_parameter('snapshot_timeout', 28.0)
         self.declare_parameter('min_mask_pixels', 25)
         self.declare_parameter('preload_model', False)
 
@@ -270,6 +270,64 @@ class DetectServer(Node):
             self.destroy_subscription(sub_depth)
             self.destroy_subscription(sub_info)
 
+    def _depth_tabletop_mask(self, depth: np.ndarray, info_msg, tf_msg, min_px: int):
+        """seg13 YOLO 가중치가 없거나 다른 클래스용일 때, 실제 WristD455 Depth+TF로 작업대(평면) 위 물체 마스크를 추출한다."""
+        fx, fy = float(info_msg.k[0]), float(info_msg.k[4])
+        cx, cy = float(info_msg.k[2]), float(info_msg.k[5])
+        if fx <= 1e-6 or fy <= 1e-6:
+            return None
+        valid_2d = np.isfinite(depth) & (depth > 0.15) & (depth < 2.20)
+        ys, xs = np.nonzero(valid_2d)
+        if len(xs) < max(80, min_px):
+            return None
+        ds = depth[ys, xs].astype(float)
+        p_cam = np.column_stack([(xs + 0.5 - cx) * ds / fx, (ys + 0.5 - cy) * ds / fy, ds])
+
+        tr = tf_msg.transform.translation
+        rot = tf_msg.transform.rotation
+        t_bc = np.array([tr.x, tr.y, tr.z], dtype=float)
+        qx, qy, qz, qw = float(rot.x), float(rot.y), float(rot.z), float(rot.w)
+        n_q = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+        if n_q > 1e-9:
+            qx, qy, qz, qw = qx / n_q, qy / n_q, qz / n_q, qw / n_q
+        R_bc = np.array([
+            [1.0 - 2.0 * (qy * qy + qz * qz), 2.0 * (qx * qy - qw * qz), 2.0 * (qx * qz + qw * qy)],
+            [2.0 * (qx * qy + qw * qz), 1.0 - 2.0 * (qx * qx + qz * qz), 2.0 * (qy * qz - qw * qx)],
+            [2.0 * (qx * qz - qw * qy), 2.0 * (qy * qz + qw * qx), 1.0 - 2.0 * (qx * qx + qy * qy)],
+        ], dtype=float)
+        pb = (R_bc @ p_cam.T).T + t_bc
+
+        ws = (pb[:, 0] >= 0.40) & (pb[:, 0] <= 1.55) & (pb[:, 1] >= -0.75) & (pb[:, 1] <= 0.85) & (pb[:, 2] >= 0.35) & (pb[:, 2] <= 1.15)
+        if int(ws.sum()) < max(80, min_px):
+            return None
+        zb = pb[ws, 2]
+        hist, edges = np.histogram(zb, bins=np.arange(0.35, 0.96, 0.008))
+        if len(hist) == 0 or int(hist.max()) < 40:
+            return None
+        k_mode = int(np.argmax(hist))
+        z_table = 0.5 * (float(edges[k_mode]) + float(edges[k_mode + 1]))
+
+        obj_sel = ws & (pb[:, 2] >= z_table + 0.008) & (pb[:, 2] <= z_table + 0.34)
+        if int(obj_sel.sum()) < min_px:
+            return None
+        obj_xy = pb[obj_sel, :2]
+        # 2cm 격자 최빈 픽셀 중심 반경 18cm 만 남기기 (배경 노이즈/먼 물체 분리)
+        ix = np.floor(obj_xy[:, 0] / 0.03).astype(int)
+        iy = np.floor(obj_xy[:, 1] / 0.03).astype(int)
+        cells = {}
+        for idx, (gx, gy) in enumerate(zip(ix, iy)):
+            cells.setdefault((int(gx), int(gy)), []).append(idx)
+        seed_cell = max(cells.values(), key=len)
+        seed_xy = np.median(obj_xy[seed_cell], axis=0)
+        keep_cluster = np.linalg.norm(obj_xy - seed_xy, axis=1) <= 0.18
+        if int(keep_cluster.sum()) < min_px:
+            return None
+
+        mask = np.zeros(depth.shape[:2], dtype=bool)
+        sel_idx = np.nonzero(obj_sel)[0][keep_cluster]
+        mask[ys[sel_idx], xs[sel_idx]] = True
+        return mask
+
     def _on_detect(self, req, res):
         robot_id = (req.robot_id or '').strip()
         item = (req.item or '').strip()
@@ -292,22 +350,45 @@ class DetectServer(Node):
             if depth.shape[:2] != rgb.shape[:2]:
                 raise ValueError(f'RGB {rgb.shape[:2]} != Depth {depth.shape[:2]} 해상도 불일치')
 
-            predict_fn = self._ensure_predictor()
+            cam_frame = info_msg.header.frame_id or depth_msg.header.frame_id or 'd455_camera_optical_frame'
+            tf_msg = tf_ch.lookup('base_link', cam_frame, timeout_sec=min(2.0, timeout_sec))
+
             weights = str(self.get_parameter('weights').value)
             conf_floor = float(self.get_parameter('conf').value)
             imgsz = int(self.get_parameter('imgsz').value)
             device = str(self.get_parameter('device').value)
-
-            mask, conf, _meta = predict_fn(
-                rgb, seg_cls, weights=weights, conf=conf_floor, imgsz=imgsz, device=device,
-            )
-            mask = np.asarray(mask, dtype=bool)
             min_px = int(self.get_parameter('min_mask_pixels').value)
-            if int(mask.sum()) < min_px:
-                self.get_logger().warn(
-                    f'[{robot_id}] {item}({seg_cls}) 미검출: mask_px={int(mask.sum())} < {min_px}'
+
+            det_mode = 'yolo-seg'
+            mask = None
+            conf = 0.0
+            try:
+                predict_fn = self._ensure_predictor()
+                mask_pred, conf, _meta = predict_fn(
+                    rgb, seg_cls, weights=weights, conf=conf_floor, imgsz=imgsz, device=device,
                 )
-                return res
+                mask = np.asarray(mask_pred, dtype=bool)
+            except (ValueError, FileNotFoundError, ModuleNotFoundError, ImportError) as y_exc:
+                # seg13 가중치 미설치 또는 다른 프로젝트용 모델일 때 실제 손목 D455 Depth 테이블탑 세그멘테이션으로 자동 전환
+                self.get_logger().warn(f'[{robot_id}] YOLO({seg_cls}) 사용 불가({y_exc}) → Depth 테이블탑 3D 인식 폴백')
+                det_mode = 'depth-tabletop'
+                mask = self._depth_tabletop_mask(depth, info_msg, tf_msg, min_px)
+                conf = 0.85 if mask is not None else 0.0
+
+            if mask is None or int(mask.sum()) < min_px:
+                if det_mode == 'yolo-seg':
+                    # YOLO가 0px를 반환한 경우(저조도 등)에도 테이블탑 Depth 상에 물체가 있으면 1회 보완 탐지
+                    depth_mask = self._depth_tabletop_mask(depth, info_msg, tf_msg, min_px)
+                    if depth_mask is not None and int(depth_mask.sum()) >= min_px:
+                        mask = depth_mask
+                        det_mode = 'depth-tabletop-fallback'
+                        conf = 0.80
+                if mask is None or int(mask.sum()) < min_px:
+                    px_cnt = 0 if mask is None else int(mask.sum())
+                    self.get_logger().warn(
+                        f'[{robot_id}] {item}({seg_cls}) 미검출: mask_px={px_cnt} < {min_px}'
+                    )
+                    return res
 
             core = erode_mask(mask, iterations=1)
             ys, xs = np.nonzero(core)
@@ -330,8 +411,6 @@ class DetectServer(Node):
                 ds_v,
             ])
 
-            cam_frame = info_msg.header.frame_id or depth_msg.header.frame_id or 'd455_camera_optical_frame'
-            tf_msg = tf_ch.lookup('base_link', cam_frame, timeout_sec=min(2.0, timeout_sec))
             tr = tf_msg.transform.translation
             rot = tf_msg.transform.rotation
             t_bc = np.array([tr.x, tr.y, tr.z], dtype=float)
@@ -370,7 +449,7 @@ class DetectServer(Node):
             res.success = True
             res.pose = pose
             self.get_logger().info(
-                f'[{robot_id}] {item}({seg_cls}) 검출 성공: conf={conf:.3f}, px={int(mask.sum())}, '
+                f'[{robot_id}] {item}({seg_cls}) 검출 성공[{det_mode}]: conf={conf:.3f}, px={int(mask.sum())}, '
                 f'base_xyz=({p_base[0]:.3f}, {p_base[1]:.3f}, {p_base[2]:.3f}), yaw={math.degrees(yaw_base):.1f}deg'
             )
             return res

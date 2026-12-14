@@ -333,11 +333,11 @@ class SmoothArmMotion(ArmMotion):
         world,
         robot_cfg,
         cfg,
-        empty_cart_speed: float = 0.42,
-        carry_cart_speed: float = 0.22,
-        ang_speed: float = 1.05,
-        empty_joint_speed: float = 1.35,
-        carry_joint_speed: float = 0.48,
+        empty_cart_speed: float = 0.56,
+        carry_cart_speed: float = 0.25,
+        ang_speed: float = 1.25,
+        empty_joint_speed: float = 1.75,
+        carry_joint_speed: float = 0.55,
     ):
         super().__init__(world, robot_cfg, cfg)
         self.empty_cart_speed = float(empty_cart_speed)
