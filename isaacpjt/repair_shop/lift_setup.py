@@ -25,11 +25,57 @@ DEMO_USD = os.path.normpath(os.path.join(HERE, '..', '..', 'repair_equipment', '
 TRAVEL = 0.45                      # 리프트 최대 상승 (m) · 원본 값
 GROUND_CLEARANCE = 0.008            # 차체가 바닥에 내려앉기 전 시작 여유 (m)
 CAR_ROOT_Z_OFFSET = -0.232          # 차 에셋 최저점과 lift pad 상단 간 기준 오프셋 (m)
-RAISED_POSITION = 0.20              # 천장 여유 확보를 위한 낮춘 상승 목표 (m)
+RAISED_POSITION = 0.15              # 천장 접촉 여유를 더 확보한 상승 목표 (m)
 DRIVE_STIFFNESS = 3_500_000.0
 DRIVE_DAMPING = 160_000.0
 TRAVEL_SPEED = 0.12
 PLACEHOLDERS = ('LiftBase', 'LiftPost0', 'LiftPost1')
+
+
+def configure_vehicle_entry_ground(stage):
+    """Replace the floor/apron collision seam with one continuous runtime collider.
+
+    The visible environment and its source USD remain untouched. The original
+    colliders are disabled only in the stage session layer, then a single
+    invisible static cube is authored over their combined bounds.
+    """
+    from pxr import Usd, UsdGeom, UsdPhysics
+
+    ground_path = Sdf.Path('/World/VehicleGroundContinuous')
+    if stage.GetPrimAtPath(ground_path):
+        return str(ground_path)
+
+    floor_path = Sdf.Path('/World/Floor')
+    apron_path = Sdf.Path('/World/ExteriorApron')
+    floor = stage.GetPrimAtPath(floor_path)
+    apron = stage.GetPrimAtPath(apron_path)
+    if not floor or not apron:
+        raise ValueError('continuous vehicle ground requires /World/Floor and /World/ExteriorApron')
+
+    cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
+    ranges = [cache.ComputeWorldBound(prim).ComputeAlignedRange() for prim in (floor, apron)]
+    lower = Gf.Vec3d(*(min(float(r.GetMin()[i]) for r in ranges) for i in range(3)))
+    upper = Gf.Vec3d(*(max(float(r.GetMax()[i]) for r in ranges) for i in range(3)))
+    if abs(float(ranges[0].GetMax()[2] - ranges[1].GetMax()[2])) > 1e-4:
+        raise ValueError('floor and exterior apron tops do not align')
+
+    with Usd.EditContext(stage, stage.GetSessionLayer()):
+        for prim in (floor, apron):
+            collision = UsdPhysics.CollisionAPI.Apply(prim)
+            collision.CreateCollisionEnabledAttr().Set(False)
+
+        collider = UsdGeom.Cube.Define(stage, ground_path)
+        collider.CreateSizeAttr(2.0)
+        collider.CreateVisibilityAttr().Set(UsdGeom.Tokens.invisible)
+        xf = UsdGeom.Xformable(collider.GetPrim())
+        xf.ClearXformOpOrder()
+        xf.AddTranslateOp(UsdGeom.XformOp.PrecisionDouble).Set((lower + upper) * 0.5)
+        xf.AddScaleOp(UsdGeom.XformOp.PrecisionDouble).Set((upper - lower) * 0.5)
+        UsdPhysics.CollisionAPI.Apply(collider.GetPrim()).CreateCollisionEnabledAttr().Set(True)
+    print(f'[vehicle] continuous entry ground collider {ground_path} '
+          f'bounds={tuple(round(float(v), 3) for v in lower)}..'
+          f'{tuple(round(float(v), 3) for v in upper)}', flush=True)
+    return str(ground_path)
 
 
 def configure(stage, lift: Sdf.Path, car: Sdf.Path = None, travel: float = TRAVEL):
@@ -193,6 +239,27 @@ def _grounded_lower_target(stage, joint):
     return GROUND_CLEARANCE - pad_top_at_zero - CAR_ROOT_Z_OFFSET - car_bottom
 
 
+def _driveable_lower_target(stage, joint):
+    """Lower the pads to floor level so a Sonata can roll onto them."""
+    q, world_axis = _joint_coordinate(stage, joint)
+    if abs(world_axis[2]) < 0.9:
+        raise ValueError(f'{joint.GetPath()}: driveable lift axis must be vertical')
+    carriage = stage.GetPrimAtPath(joint.GetBody1Rel().GetTargets()[0])
+    pads = [p for p in carriage.GetChildren() if p.GetName().startswith('LiftPad')]
+    if len(pads) != 4:
+        raise ValueError(f'{carriage.GetPath()}: expected four lift pads')
+    cache = UsdGeom.XformCache()
+    pad_tops, pad_heights = [], []
+    for pad in pads:
+        height = float(UsdGeom.Cylinder(pad).GetHeightAttr().Get())
+        top = Gf.Vec3d(0, 0, height / 2)
+        pad_tops.append((cache.GetLocalToWorldTransform(pad).Transform(top))[2])
+        pad_heights.append(height)
+    target_top = sum(pad_heights) / len(pad_heights) + GROUND_CLEARANCE
+    current_top = sum(pad_tops) / len(pad_tops)
+    return q + (target_top - current_top) / world_axis[2]
+
+
 def _lower_spawn_pose(stage, joint_path, carriage_path, target_q, car_path=None):
     """Move a saved raised lift and optional car to the requested start coordinate."""
     joint = UsdPhysics.PrismaticJoint.Get(stage, joint_path)
@@ -253,7 +320,8 @@ def spawn_lift(stage, eid: str, spawn: dict):
     carriage = base.AppendChild('car_lift_carriage')
     car_path = root.AppendChild('Car') if spawn.get('car') else None
     joint_schema = UsdPhysics.PrismaticJoint.Get(stage, joint)
-    lowered = _grounded_lower_target(stage, joint_schema)
+    lowered = (_driveable_lower_target(stage, joint_schema) if spawn.get('driveable')
+               else _grounded_lower_target(stage, joint_schema))
     joint_schema.GetLowerLimitAttr().Set(lowered)
     joint_schema.GetUpperLimitAttr().Set(RAISED_POSITION)
     # Start with the lift low enough for the car tires to rest on the floor.

@@ -153,13 +153,20 @@ class CollisionAudit:
     """Collect every reported unintended contact, with collider paths and exact stage."""
 
     PERMITTED = {'grasp_contact', 'wheel_support', 'pickup_support', 'tray_support', 'calibration_pad_contact'}
+    PICKUP = {
+        'init', 'settle', 'home', 'open', 'sweep', 'reopen', 'observe', 'capture',
+        'capture_coarse', 'observe_refine', 'observe_side', 'capture_side', 'view_back',
+        'view_top', 'fixed_target', 'above', 'pre', 'down', 'close', 'squeeze', 'probe',
+        'edge_open', 'via_up', 'via_rot',
+    }
     PLACEMENT = {'lower', 'release', 'retreat', 'retreat_up', 'swing_back', 'verify'}
 
-    def __init__(self, stage, robot_path, item_path):
+    def __init__(self, stage, robot_path, item_path, pick_from='support'):
         from omni.physx import get_physx_simulation_interface
 
         self.robot = robot_path
         self.item = item_path
+        self.pick_from = pick_from
         self.step = 'init'
         self.events = defaultdict(dict)
         self.callback_errors = 0
@@ -167,10 +174,11 @@ class CollisionAudit:
         self._subscription = get_physx_simulation_interface().subscribe_contact_report_events(self._on_contact)
 
     def _category(self, a, b):
+        step = self.step[3:] if self.step.startswith('rt_') else self.step
         robot_a, robot_b = _within(a, self.robot), _within(b, self.robot)
-        push_cycle = self.step.startswith(('push', 'reobserve', 'recapture'))
+        push_cycle = step.startswith(('push', 'reobserve', 'recapture'))
         if robot_a and robot_b:
-            empty_close = self.step in ('sweep', 'reopen', 'edge_open') or push_cycle
+            empty_close = step in ('sweep', 'reopen', 'edge_open') or push_cycle
             if empty_close and all('inner_finger_pad' in p for p in (a, b)):
                 return 'calibration_pad_contact'
             return 'self'
@@ -178,7 +186,7 @@ class CollisionAudit:
             a, b, robot_a = b, a, True
         if robot_a:
             if _within(b, self.item):
-                if 'inner_finger_pad' in a or ('push' in self.step and 'finger' in a):
+                if 'inner_finger_pad' in a or ('push' in step and 'finger' in a):
                     return 'grasp_contact'
                 return 'robot_item'
             if b == FLOOR and '/Rollers/' in a:
@@ -186,14 +194,16 @@ class CollisionAudit:
             return 'robot_environment'
         if _within(a, self.item) or _within(b, self.item):
             other = b if _within(a, self.item) else a
-            if other.startswith('/World/items/fixture') and (push_cycle or self.step in (
-                    'init', 'settle', 'home', 'open', 'sweep', 'reopen', 'observe', 'capture',
-                    'capture_coarse', 'observe_refine', 'observe_side', 'capture_side', 'view_back',
-                    'view_top', 'fixed_target', 'above', 'pre', 'down', 'close', 'squeeze', 'probe',
-                    'edge_open', 'via_up', 'via_rot')):
+            if self.pick_from == 'tray':
+                if other.startswith(TRAY + '/'):
+                    return 'tray_support' if (push_cycle or step in self.PICKUP) else 'payload_hit_tray'
+                if other.startswith('/World/items/fixture') and step in self.PLACEMENT:
+                    return 'pickup_support'
+                return 'item_environment'
+            if other.startswith('/World/items/fixture') and (push_cycle or step in self.PICKUP):
                 return 'pickup_support'
             if other.startswith(TRAY + '/'):
-                return 'tray_support' if self.step in self.PLACEMENT else 'payload_hit_tray'
+                return 'tray_support' if step in self.PLACEMENT else 'payload_hit_tray'
             return 'item_environment'
         return None
 

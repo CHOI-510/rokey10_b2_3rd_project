@@ -1,0 +1,10 @@
+run_id,scenario,verdict,reason,sim_s,app_wall_s,plate_contact,seat_ok,drift_2s_mm,tilt_deg,unexpected_pairs_by_step,drill_inner_knuckle
+run_20261214T021413297000Z_IsaacSim16_pr35_A_spanner_b2f21433,A_spanner,PASS,pass,57.33,248.6,True,True,0.02,1.77,0,
+run_20261214T022216916808Z_IsaacSim16_pr35_B_spanner_56a6577a,B_spanner,PASS,pass,57.23,205.6,True,True,0.06,1.77,0,
+run_20261214T022625713752Z_IsaacSim16_pr35_C_spanner_c5590dba,C_spanner,FAIL,collision_audit_unexpected,0.0,4.5,,,,,6,
+run_20261214T022907561296Z_IsaacSim16_pr35_C_spanner_d541d95f,C_spanner,FAIL,collision_audit_unexpected,0.0,4.3,,,,,22,
+run_20261214T023232536414Z_IsaacSim16_pr35_C_spanner_78abcb1b,C_spanner,FAIL,collision_audit_unexpected,0.0,4.4,,,,,3,
+run_20261214T023422915827Z_IsaacSim16_pr35_C_spanner_55024cd0,C_spanner,FAIL,observe_no_joint_path,5.73,72.9,,,,,0,
+run_20261214T023749745746Z_IsaacSim16_pr35_C_spanner_2b3ea989,C_spanner,FAIL,dropped,31.97,230.5,,,,,0,
+run_20261214T024250838795Z_IsaacSim16_pr35_C_spanner_05ff6388,C_spanner,FAIL,dropped,34.4,238.5,,,,,0,
+run_20261214T024836013567Z_IsaacSim16_pr35_C_spanner_5346dbd5,C_spanner,PASS,pass,45.35,268.5,True,True,0.15,1.78,0,

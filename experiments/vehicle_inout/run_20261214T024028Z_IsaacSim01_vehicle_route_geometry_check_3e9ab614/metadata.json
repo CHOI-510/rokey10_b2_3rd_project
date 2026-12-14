@@ -1,0 +1,21 @@
+{
+  "run_id": "run_20261214T024028Z_IsaacSim01_vehicle_route_geometry_check_3e9ab614",
+  "experiment": "vehicle_inout",
+  "issue": "#22",
+  "host": "IsaacSim01",
+  "platform": "Ubuntu 24.04, Isaac Sim 5.1 USD/Python libraries",
+  "ros_domain_id": 137,
+  "branch": "feat-vehicle-inout",
+  "commit": "f5ebecaf6837577ba3c95032d1f00b52620db7fe",
+  "dirty": true,
+  "started": "2026-12-14T02:40:28Z",
+  "finished": "2026-12-14T02:40:29Z",
+  "exit_code": 0,
+  "status": "PASS",
+  "purpose": "Check configured vehicle routes, reverse-path symmetry, pure-pursuit settling and static obstacle overlaps.",
+  "condition": "Offline kinematic bicycle model and static USD AABB check; no Isaac GUI or PhysX simulation.",
+  "command": "See commands.sh",
+  "observation": "Four lift_1/lift_2 entry and reverse-exit route simulations settled with 1.3–2.0 mm endpoint error; static obstacle AABB hits=0.",
+  "configuration_snapshot": "config/",
+  "configuration_diff": "config/config.diff"
+}

@@ -109,7 +109,7 @@ class WristClearance:
         cache = UsdGeom.XformCache()
         for p in self.robot.GetChildren():
             name = p.GetName()
-            if not name.startswith(('gripper_', 'd455_')):
+            if not name.startswith(('gripper_', 'd455_')) and name != 'ur_wrist_3_link':
                 continue
             for path, points in _shapes_in_frame(p, self.tool0, cache).items():
                 if path in self.tool:
@@ -133,6 +133,8 @@ class WristClearance:
                 arm = vertices @ lr.T + lp
                 lo, hi = arm.min(axis=0), arm.max(axis=0)
                 for tool_path, points in tool.items():
+                    if link == 'wrist_2_link' and '/ur_wrist_3_link/' in tool_path:
+                        continue
                     low, high = tool_bounds[tool_path]
                     lower = np.linalg.norm(np.maximum(np.maximum(lo - high, low - hi), 0))
                     distance = lower if lower > limit else convex_distance(arm, points, limit)

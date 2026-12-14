@@ -1,0 +1,24 @@
+{
+  "run_id": "run_20261214T021753Z_IsaacSim01_vehicle_entry_ground_seam_6d4a2b81",
+  "experiment": "vehicle_inout",
+  "issue": "#22",
+  "host": "IsaacSim01",
+  "platform": "Ubuntu 24.04, ROS 2 Jazzy, Isaac Sim 5.1",
+  "ros_domain_id": 137,
+  "branch": "feat-vehicle-inout",
+  "commit": "f5ebecaf6837577ba3c95032d1f00b52620db7fe",
+  "dirty": true,
+  "started": "2026-12-14T02:09:36Z",
+  "finished": "2026-12-14T02:17:53Z",
+  "status": "NOT TESTED",
+  "purpose": "Remove the Floor/ExteriorApron seam while leaving collision openings under the lowered lift carriages.",
+  "condition": "USD bounds and lowered carriage/pad heights inspected offline. Existing Isaac process was not restarted; the session-layer mesh/pits are not physically tested.",
+  "command": "No new Isaac run; active process loaded earlier code.",
+  "observation": "car_1 previously entered the lift successfully. car_2 stalled at x=18.580 m on the Floor/ExteriorApron boundary before reaching the lift. At lowered position carriage frame bottom is about -0.183 m; pad bottom/top are 0.008/0.048 m.",
+  "raw_log_local_only": {
+    "path": "/tmp/vehicle2_entry_ground_seam_20261214.log",
+    "bytes": 52174
+  },
+  "configuration_snapshot": "config/equipment_link.py, config/lift_setup.py",
+  "configuration_diff": "config/vehicle_ground.diff"
+}

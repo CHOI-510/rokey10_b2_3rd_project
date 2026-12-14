@@ -1,0 +1,32 @@
+{
+  "run_id": "run_20261214T023422915827Z_IsaacSim16_pr35_C_spanner_55024cd0",
+  "scenario": "C_spanner",
+  "verdict": "FAIL",
+  "reason": "observe_no_joint_path",
+  "sim_s": 5.73,
+  "app_wall_s": 72.9,
+  "plate_contact": null,
+  "seat_ok": null,
+  "drift_2s_mm": null,
+  "tilt_deg": null,
+  "unexpected_pairs_by_step": 0,
+  "drill_inner_knuckle": null,
+  "lower_force": null,
+  "lower_cart_speed_mps": null,
+  "drop_at": null,
+  "drop_item_tcp_distance_m": null,
+  "lower_slip_max_m": null,
+  "base_place_judge": null,
+  "plate_verify": [],
+  "unexpected_contacts": [],
+  "start_arm_deg": [
+    180.0,
+    -95.0,
+    130.0,
+    55.0,
+    90.0,
+    -0.0
+  ],
+  "failed_step": "observe",
+  "lift_rise_min_m": null
+}

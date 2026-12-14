@@ -168,8 +168,24 @@ def parse_own():
                     help='>0: 고정 카메라 2대(로봇 사선 · 정면 낮게)로 N tick 마다 프레임 저장 + 단계 완료 스냅샷 + GIF (GUI 녹화 대용 · 느려짐)')
     ap.add_argument('--rank', choices=['com', 'overlap'], default='com',
                     help='후보 순위: com = 무게중심 근사 거리 우선(기존) · overlap = 옆면 겹침(넓은 접촉) 우선, 같은 겹침(2mm 단위)이면 COM 거리')
-    ap.add_argument('--place-at', choices=['tray', 'pick'], default='tray',
-                    help='놓는 곳: tray = 기존 트레이 (긴 운반) · pick = 같은 평면 상판의 집은 자리 (들기 · 2초 유지 후 제자리 놓기 · 운반 거의 없음)')
+    ap.add_argument('--place-at', choices=['tray', 'pick', 'support'], default='tray',
+                    help='놓는 곳: tray = 트레이 · pick = 집은 자리 그대로 · support = 작업대(책상) 상판 (--pick-from tray 역방향 전용)')
+    ap.add_argument('--pick-from', choices=['support', 'tray'], default='support',
+                    help='집는 곳: support = 작업대(책상) 상판(기존) · tray = 차체 위 베이스 트레이에서 인식·파지해 작업대(책상)에 안착')
+    ap.add_argument('--round-trip', action='store_true',
+                    help='왕복 실행: 1구간(작업대→베이스 트레이 안착 검증) 직후 연속 물리로 2구간(베이스 트레이 재인식·파지→작업대 안착 검증)까지 수행')
+    ap.add_argument('--tray-item-offset', type=float, nargs=2, default=[0.0, 0.0], metavar=('X', 'Y'),
+                    help='[--pick-from tray] 트레이 중심 기준 초기 물체 오프셋 m (트레이 로컬 축)')
+    ap.add_argument('--tray-dyaw', type=float, default=0.0,
+                    help='[--pick-from tray] 트레이 긴 축 정렬 대비 초기 물체 yaw 회전 deg')
+    ap.add_argument('--tray-obs-xy', type=float, nargs=2, default=None, metavar=('FWD', 'LEFT'),
+                    help='[--pick-from tray] 트레이 관찰 TCP 위치 (차체 기준 m · 기본 --base-tray 중심)')
+    ap.add_argument('--tray-obs-height', type=float, default=0.48,
+                    help='[--pick-from tray] 트레이 바닥 윗면 위 관찰 TCP 높이 m')
+    ap.add_argument('--tray-obs-tilt', type=float, default=0.0,
+                    help='[--pick-from tray] 트레이 관찰 기울기 deg (기본 0 = 수직 내려다보기)')
+    ap.add_argument('--table-place-xy', type=float, nargs=2, default=None, metavar=('FWD', 'LEFT'),
+                    help='[--place-at support] 작업대 위 놓을 목표 중심 (차체 기준 m · 기본 NOMINAL + --offset)')
     ap.add_argument('--strict-env', action='store_true',
                     help='--side-strict 에 팔/공구 메쉬 정점-정적 상자(받침 · 트레이 · 바닥) 여유 ≥ --edge-env-clear 검사 추가 (5a68a99b: forearm-받침 실제 충돌을 기존 필터가 못 봄)')
     ap.add_argument('--edge-regrasp', action='store_true',
@@ -189,22 +205,43 @@ def parse_own():
     ap.add_argument('--mimic-damping', type=float, default=None, help='손끝 mimic 감쇠비 세션 override (USD 0.005) · 주파수는 --mimic-freq (grasp_standalone 인자)')
     ap.add_argument('--gui-cam-view', action=argparse.BooleanOptionalAction, default=True, help='GUI 에서 손목 D455 RGB 뷰포트 창 추가')
     ap.add_argument('--hold-open', type=float, default=0.0, help='GUI 에서 끝난 뒤 창을 이 시간(초) 더 띄워 둠')
+    ap.add_argument('--spanner-080', action='store_true',
+                    help='스패너 전용 0.80 m 작업대와 +0.25 m 받침대 설정')
     first, _ = ap.parse_known_args()
+    if first.spanner_080 and first.item != 'spanner':
+        ap.error('--spanner-080 옵션은 스패너에만 사용할 수 있습니다')
     import yaml
     prof_all = yaml.safe_load(open(first.profiles, encoding='utf-8'))
     prof = dict(prof_all.get('defaults', {}))
     item_prof = prof_all.get(first.item, {}) or {}
     args_def = dict(prof.get('args', {}))
     args_def.update(item_prof.get('args', {}) or {})
+    if first.spanner_080:
+        args_def.update(tray_mount='base', support='flat', support_height=0.80,
+                        plane_aware=True, grip_fixed_n=30.0, timeout=800.0,
+                        arm_raise=0.25, pad_cap='taper', cap_layer=0.002, cap_taper=0.003,
+                        mimic_damping=0.7, obs_tilt=30.0, obs_dist=0.42, obs_joint=True,
+                        empty_speed=1.5, start_home=True)
     prof.update(item_prof)
     prof['args'] = args_def
     ap.set_defaults(**args_def)                       # 설정표 값 = 기본값 · 명령줄에 준 값이 우선
     own_, rest_ = ap.parse_known_args()
+    own_.spanner_080 = first.spanner_080
+    if own_.spanner_080 and own_.pad_model != 'rubber':
+        ap.error('--spanner-080 옵션에는 고무 패드가 필요합니다')
     own_.profile = prof
     return own_, rest_
 
 
 own, rest_argv = parse_own()
+if own.round_trip:
+    own.tray_mount = 'base'
+    own.pick_from = 'support'
+    own.place_at = 'tray'
+elif own.pick_from == 'tray':
+    own.tray_mount = 'base'
+    if own.place_at == 'tray':
+        own.place_at = 'support'
 if own.tray_mount == 'base':          # 베이스 트레이: 실제 메쉬 계획 검사 · 환경(트레이 포함) 검사를 항상 켠다
     own.mesh_selfcheck = True
     own.strict_mesh = True
@@ -216,6 +253,8 @@ os.makedirs(own.out, exist_ok=True)
 gs_argv = [os.path.join(RS, 'grasp_standalone.py'), '--usd', own.usd, '--grasp-along=-0.02']
 if own.headless:
     gs_argv.append('--headless')
+if own.spanner_080:
+    gs_argv.extend(('--mimic-freq', '2500'))
 sys.argv = gs_argv + rest_argv
 import grasp_standalone as gs  # noqa: E402  (SimulationApp 생성 · 검증된 기본값: maxForce 12 · margin 0.5 · 공식 팔 게인)
 
@@ -298,6 +337,10 @@ def build_base_tray(base, rcfg):
     top_lo, top_hi = bbox_base(f"{rcfg['prim']}/top_link")
     ch_lo, ch_hi = bbox_base(bpath)
     ped_lo, ped_hi = bbox_base(f"{rcfg['prim']}/ur_base_link_inertia")
+    ped_riser = f"{rcfg['prim']}/mid_mount/arm_pedestal"
+    if st.GetPrimAtPath(ped_riser).IsValid():
+        r_lo, r_hi = bbox_base(ped_riser)
+        ped_lo, ped_hi = np.minimum(ped_lo, r_lo), np.maximum(ped_hi, r_hi)
     W, L = own.base_tray_size
     wall, plate, rim, gap = own.base_tray_wall, own.base_tray_plate, own.base_tray_rim, own.base_tray_gap
     z0_b = float(top_hi[2]) + gap                                   # 트레이 바닥판 아랫면 (차체 좌표)
@@ -489,6 +532,7 @@ def place_scene(rcfg, base, grasp_quat):
     yaw = yaw0 + math.radians(own.dyaw)
     top = own.support_height
     target = base_to_world(base, NOMINAL[0] + own.offset[0], NOMINAL[1] + own.offset[1], 0)[:2]
+    table_target = base_to_world(base, *(own.table_place_xy if own.table_place_xy else (NOMINAL[0] + own.offset[0], NOMINAL[1] + own.offset[1])), 0)[:2]
     if own.mass > 0:
         spec['mass'] = own.mass
     item, info = define_item(spec)
@@ -501,8 +545,10 @@ def place_scene(rcfg, base, grasp_quat):
         origin_xy = target
         z0 = top + 0.002
     xf = UsdGeom.Xformable(item)
-    xf.AddTranslateOp().Set(Gf.Vec3d(float(origin_xy[0]), float(origin_xy[1]), z0))
-    xf.AddRotateZOp().Set(math.degrees(yaw))
+    tx_op = xf.AddTranslateOp()
+    tx_op.Set(Gf.Vec3d(float(origin_xy[0]), float(origin_xy[1]), z0))
+    rz_op = xf.AddRotateZOp()
+    rz_op.Set(math.degrees(yaw))
     # 받침
     fixtures = []
     if spec['support'] == 'spanner_posts':
@@ -587,14 +633,30 @@ def place_scene(rcfg, base, grasp_quat):
             static_box(f'{TRAY_PATH}/rim_{k}', (cxy[0], cxy[1], tt + rim_h / 2), (sx, sy, rim_h), tyaw, (0.25, 0.35, 0.5))
     if own.item == 'spanner':
         gs.args.item_collision = 'usd'
+    if own.pick_from == 'tray':
+        # [--pick-from tray] 초기 물체를 작업대 대신 베이스 트레이 안쪽에 배치 (받침 상판은 놓을 목표면으로 그대로 유지)
+        bbc_t = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
+        rt = bbc_t.ComputeRelativeBound(item, item).ComputeAlignedRange()
+        mnt, mxt = rt.GetMin(), rt.GetMax()
+        c_loc = np.array([0.5 * (mnt[0] + mxt[0]), 0.5 * (mnt[1] + mxt[1])], float)
+        tray_ax = tyaw + (math.pi / 2 if tl >= tw else 0.0)
+        local_y_longer = (mxt[1] - mnt[1]) > (mxt[0] - mnt[0])
+        yaw = (tray_ax - math.pi / 2 if local_y_longer else tray_ax) + math.radians(own.tray_dyaw)
+        tray_target = tc + gs.yaw_rot_xy(tyaw, own.tray_item_offset)
+        origin_xy = tray_target - gs.yaw_rot_xy(yaw, c_loc)
+        z0 = tt + 0.004
+        tx_op.Set(Gf.Vec3d(float(origin_xy[0]), float(origin_xy[1]), z0))
+        rz_op.Set(math.degrees(yaw))
+        target = tray_target
     fr = apply_friction(item)
-    info.update(yaw_deg=math.degrees(yaw), yaw0_deg=math.degrees(yaw0), target_xy=target.tolist(), support=spec['support'],
+    info.update(yaw_deg=math.degrees(yaw), yaw0_deg=math.degrees(yaw0), target_xy=target.tolist(),
+                table_place_xy=table_target.tolist(), pick_from_initial=own.pick_from, support=spec['support'],
                 fixtures=fixtures, support_top=top, tray_center_xy=tc.tolist(), tray_yaw_deg=math.degrees(tyaw),
                 tray_size=[tw, tl], tray_top=tt, friction_override=fr, ref_local=ref.tolist(),
                 nominal_fixed_xy=base_to_world(base, NOMINAL[0], NOMINAL[1], 0)[:2].tolist(),
                 base_at_placement=[float(v) for v in base[0]], base_yaw_at_placement_deg=math.degrees(yaw_of(yaw_quat(base[1]))))
-    log(f'배치: {own.item} rest={own.rest} 목표 xy={np.round(target, 3)} yaw={math.degrees(yaw):.1f}° (기본 {math.degrees(yaw0):.1f}° '
-        f'+ {own.dyaw}°) 받침={spec["support"]}')
+    log(f'배치({own.pick_from}→{own.place_at}): {own.item} rest={own.rest} 초기 xy={np.round(target, 3)} yaw={math.degrees(yaw):.1f}° '
+        f'작업대 목표 xy={np.round(table_target, 3)} 받침={spec["support"]}')
     return info, yaw0
 
 
@@ -1137,7 +1199,8 @@ class Monitor(grasp_diag.ContactMonitor):
                 if pts:
                     side = 'L' if 'left' in pad else 'R'
                     # 한 패드에 충돌체가 여럿(고무 골무 층 · 립 등)이면 같은 콜백의 접촉 쌍을 합산 (덮어쓰면 작은 쌍 하나만 힘으로 읽힘)
-                    same = side in self.latest and self.latest[side][0] == self.ncall
+                    multi_cap = own.spanner_080 or own.pad_cap != 'none'
+                    same = multi_cap and side in self.latest and self.latest[side][0] == self.ncall
                     if same:
                         pts = [tuple(x) for x in self.latest[side][1]] + pts
                     self.latest[side] = (self.ncall, np.array(pts, float))
@@ -1157,7 +1220,7 @@ class Monitor(grasp_diag.ContactMonitor):
                     fz = sum(c.impulse[2] for c in cs) * 240.0
                     if same and side in self.lift_force and self.lift_force[side][0] == self.ncall:
                         fz = self.lift_force[side][2] + fz
-                    self.lift_force[side] = (self.ncall, abs(fz), fz)          # 수직 성분 = 패드가 떠받치는 하중 (손목 힘센서 흉내)
+                    self.lift_force[side] = (self.ncall, abs(fz), fz) if multi_cap else (self.ncall, abs(fz))          # 수직 성분 = 패드가 떠받치는 하중 (손목 힘센서 흉내)
             except Exception:  # noqa: BLE001
                 continue
 
@@ -1399,6 +1462,21 @@ class SelfCheck:
                         pts.append(Rb.T @ (np.array([cx, cy, cz]) - base[0]))
         pts = np.array(pts)
         self.base_box = (pts.min(0), pts.max(0)) if len(pts) else None
+        ppts = []
+        for n in ('ur_base_link_inertia', 'mid_mount/arm_pedestal'):
+            pr = stage().GetPrimAtPath(f'{robot_prim}/{n}')
+            if not pr.IsValid():
+                continue
+            rng = bc.ComputeWorldBound(pr).ComputeAlignedRange()
+            if rng.IsEmpty():
+                continue
+            lo, hi = np.array(rng.GetMin()), np.array(rng.GetMax())
+            for cx in (lo[0], hi[0]):
+                for cy in (lo[1], hi[1]):
+                    for cz in (lo[2], hi[2]):
+                        ppts.append(Rb.T @ (np.array([cx, cy, cz]) - base[0]))
+        ppts = np.array(ppts)
+        self.ped_box = (ppts.min(0), ppts.max(0)) if len(ppts) else None
 
     def spheres(self, q):
         """관절각 q → {그룹: (월드 중심 N×3, 반지름)} (Lula FK · 호출 전 ik.set_robot_base_pose 필요)."""
@@ -1434,9 +1512,11 @@ class SelfCheck:
             if v < best:
                 best, pair = v, f'{a}-{b}'
         bmin = 9.0
-        if self.base_box is not None:
-            Rb = rotm(base_pose[1])
-            lo, hi = self.base_box
+        Rb = rotm(base_pose[1])
+        for btag, box in (('base', self.base_box), ('pedestal', getattr(self, 'ped_box', None))):
+            if box is None:
+                continue
+            lo, hi = box
             for g in self.BASE_CHECK:
                 if g not in sp:
                     continue
@@ -1450,7 +1530,7 @@ class SelfCheck:
                 if v < bmin:
                     bmin = v
                 if v < best:
-                    best, pair = v, f'{g}-base'
+                    best, pair = v, f'{g}-{btag}'
         # 자세: 팔꿈치(forearm 원점)가 어깨-손목 선보다 위인가 (elbow-up) · 손목2 특이점 여유
         ik = self.m.ik
         ps = np.asarray(ik.compute_forward_kinematics('upper_arm_link', np.asarray(q, float))[0])
@@ -1466,15 +1546,21 @@ class SelfCheck:
 
 # ───────────────────────── 시험 진행 ─────────────────────────
 class Run:
-    def __init__(self, world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads):
+    def __init__(self, world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads, home_q=None, audit=None):
+        import arm_motion as am
+        self.home_q = np.array(am._HOME, float) if home_q is None else np.asarray(home_q, float).copy()
         self.world, self.m, self.rcfg, self.cfg = world, m, rcfg, cfg
         self.base_path, self.gq0, self.pi, self.monitor, self.pads = base_path, gq0, place_info, monitor, pads
+        self.audit = audit
+        self.pick_from = own.pick_from
+        self.place_target = own.place_at
+        self.leg = 1
         self.sim_t = 0.0
         self._last = None
         self.frame = 0
         self.i, self.t_step = 0, 0.0
         self.finished, self.passed, self.reason = False, False, ''
-        self.metrics = {'steps_done': []}
+        self.metrics = {'steps_done': [], 'direction': 'round_trip' if own.round_trip else f'{self.pick_from}_to_{self.place_target}'}
         self.rows = []
         self.grasp = None        # (world p_tcp, quat)
         self.quat = gq0
@@ -1482,37 +1568,68 @@ class Run:
         steps = [('settle', self.s_settle), ('home', self.s_home), ('open', self.s_open)]
         if not own.no_finger_sweep:
             steps += [('sweep', self.s_sweep), ('reopen', self.s_open)]
+        steps += self._build_leg_steps('')
+        self.steps = steps
+
+    def _build_leg_steps(self, pfx=''):
+        steps = []
         if own.mode == 'perception':
-            steps += [('observe', self.s_observe), ('capture', self.s_capture)]
+            steps += [(pfx + 'observe', self.s_observe), (pfx + 'capture', self.s_capture)]
             if own.refine_view:          # 1차 촬영 중심 바로 위로 카메라를 옮겨 다시 촬영 (원근 · 옆면 편향 감소)
-                steps = steps[:-1] + [('capture_coarse', self.s_capture), ('observe_refine', self.s_observe),
-                                      ('capture', self.s_capture)]
+                steps = steps[:-1] + [(pfx + 'capture_coarse', self.s_capture), (pfx + 'observe_refine', self.s_observe),
+                                      (pfx + 'capture', self.s_capture)]
             if own.profile.get('region') == 'side_seg':     # 설정표: 옆 촬영으로 부위 찾기 (드릴만)
-                steps += [('observe_side', self.s_observe), ('capture_side', self.s_capture), ('view_back', self.s_home_reset), ('view_top', self.s_view_back)]          # 기울인 관찰 자세 → 관절 공간 홈 복귀 (직선 복귀는 손목 꼬임으로 멈춤)
+                steps += [(pfx + 'observe_side', self.s_observe), (pfx + 'capture_side', self.s_capture),
+                          (pfx + 'view_back', self.s_home_reset), (pfx + 'view_top', self.s_view_back)]
         else:
-            steps += [('fixed_target', self.s_fixed)]
+            steps += [(pfx + 'fixed_target', self.s_fixed)]
         if not own.capture_only:
             if own.profile.get('approach') == 'side' and own.side_via > 0:
-                steps += [('via_up', self.s_via_up), ('via_rot', self.s_via_rot)]
+                steps += [(pfx + 'via_up', self.s_via_up), (pfx + 'via_rot', self.s_via_rot)]
             if own.edge_regrasp:
-                steps += [('edge_open', self.s_open)]
-            steps += [('above', self.s_above)]
+                steps += [(pfx + 'edge_open', self.s_open)]
+            steps += [(pfx + 'above', self.s_above)]
             if own.profile.get('approach') == 'side' or own.edge_regrasp:
-                steps += [('pre', self.s_pre)]
-            steps += [('down', self.s_down), ('close', self.s_close), ('squeeze', self.s_squeeze)]
+                steps += [(pfx + 'pre', self.s_pre)]
+            steps += [(pfx + 'down', self.s_down), (pfx + 'close', self.s_close), (pfx + 'squeeze', self.s_squeeze)]
             if own.grip in ('adaptive', 'force'):
-                steps += [('probe', self.s_probe)]
+                steps += [(pfx + 'probe', self.s_probe)]
             if own.tray_mount == 'base':
-                if own.place_at != 'tray':
-                    raise gs.Abort('bad_args', '--tray-mount base 는 --place-at tray 전용')
-                # 들기 · 유지 → 위로 올림 → 관절 공간 회전(차체 위 트레이 위) → 내리기 → 놓기 → 퇴각 → 위로 → 관절 공간 홈 복귀 → 안착 확인
-                steps += [('lift', self.s_lift), ('hold', self.s_hold), ('raise', self.s_raise), ('swing', self.s_swing),
-                          ('lower', self.s_lower), ('release', self.s_release), ('retreat', self.s_retreat),
-                          ('retreat_up', self.s_retreat_up), ('swing_back', self.s_swing_back), ('verify', self.s_verify)]
+                if not ((self.pick_from == 'support' and self.place_target == 'tray') or
+                        (self.pick_from == 'tray' and self.place_target == 'support')):
+                    raise gs.Abort('bad_args', '--tray-mount base 는 support↔tray 양방향 운반 전용')
+                steps += [(pfx + 'lift', self.s_lift), (pfx + 'hold', self.s_hold), (pfx + 'raise', self.s_raise),
+                          (pfx + 'swing', self.s_swing), (pfx + 'lower', self.s_lower), (pfx + 'release', self.s_release),
+                          (pfx + 'retreat', self.s_retreat), (pfx + 'retreat_up', self.s_retreat_up),
+                          (pfx + 'swing_back', self.s_swing_back), (pfx + 'verify', self.s_verify)]
             else:
-                steps += [('lift', self.s_lift), ('hold', self.s_hold), ('transport', self.s_transport), ('lower', self.s_lower),
-                          ('release', self.s_release), ('retreat', self.s_retreat), ('verify', self.s_verify)]
-        self.steps = steps
+                steps += [(pfx + 'lift', self.s_lift), (pfx + 'hold', self.s_hold), (pfx + 'transport', self.s_transport),
+                          (pfx + 'lower', self.s_lower), (pfx + 'release', self.s_release), (pfx + 'retreat', self.s_retreat),
+                          (pfx + 'verify', self.s_verify)]
+        return steps
+
+    def _cur_step(self):
+        return self.steps[min(self.i, len(self.steps) - 1)][0]
+
+    @staticmethod
+    def _base_step(name):
+        return name[3:] if name.startswith('rt_') else name
+
+    def pick_surface_z(self):
+        return float(own.tray_top if self.pick_from == 'tray' else own.support_height)
+
+    def place_surface_z(self):
+        return float(own.support_height if self.place_target in ('support', 'pick') else own.tray_top)
+
+    def table_place_center_xy(self):
+        return np.array(self.pi.get('table_place_xy', self.pi['target_xy']), float)
+
+    def place_center_xy(self):
+        if self.place_target == 'support':
+            return self.table_place_center_xy()
+        if self.place_target == 'pick':
+            return np.array(self.grasp_world[:2], float)
+        return np.array(self.pi['tray_center_xy'], float)
 
     # 공통
     def item_pose(self):
@@ -1555,8 +1672,7 @@ class Run:
             # [장면 초기화] USD 기본 팔 자세(관절 0 = 정면 수평 뻗음)에서 홈으로 가는 스윙이 높은 작업대 상판과 겹칠 수 있음.
             # 실제 운용은 팔을 접은(홈) 상태로 작업대에 도착하므로 시작 관절만 홈으로 1회 초기화(물체 텔레포트 아님 · 이후 전부 물리 구동).
             self._start_home_done = True
-            import arm_motion as am
-            q = np.array(am._HOME, float)
+            q = self.home_q.copy()
             r = self.m.robot
             r.set_dof_positions(q[None, :], dof_indices=self.m.arm)
             r.set_dof_velocities(np.zeros((1, len(q))), dof_indices=self.m.arm)
@@ -1574,13 +1690,13 @@ class Run:
         if np.linalg.norm(p[0] - self.prev) > 1e-4 and self.t_step < 6.0:
             self.prev = p[0]
             return 'running'
-        if p[0][2] < own.support_height - 0.05:
+        if p[0][2] < self.pick_surface_z() - 0.05:
             self.end(False, 'item_settle_failed')
             return 'fail'
         self.rest_pose = (p[0].copy(), p[1].copy())
         self.rest_z = float(p[0][2])
         self.metrics['item_rest_world_xy'] = np.round(p[0][:2], 5).tolist()
-        if own.support == 'flat' or ITEMS[own.item].get('support') == 'flat':
+        if self.pick_from == 'support' and (own.support == 'flat' or ITEMS[own.item].get('support') == 'flat'):
             # settle 뒤 실제 월드 footprint (메시 정점 · 판정 전용) 로 완전 지지 재확인
             Pm = getattr(self, '_mesh_local', None)
             if Pm is None:
@@ -1611,6 +1727,8 @@ class Run:
         return 'done'
 
     def s_home(self):
+        if own.spanner_080:
+            return self.goto_joint(self.home_q, 'home')
         return self.m.home()
 
     def s_home_reset(self):
@@ -1693,11 +1811,12 @@ class Run:
 
     def s_observe(self):
         sj = getattr(self, '_side_joint', None)
-        if own.tray_mount == 'base' and sj and sj.get('q_view') is not None and self.steps[self.i][0] == 'observe_side':
-            r = self.goto_joint(sj['q_view'], 'observe_side')        # 계획 joint_chain 과 같은 관절 직선
+        bstep = self._base_step(self._cur_step())
+        if own.tray_mount == 'base' and sj and sj.get('q_view') is not None and bstep == 'observe_side':
+            r = self.goto_joint_seq(sj['q_view'], self._cur_step())        # 계획 joint_chain 과 같은 관절 직선(또는 홈 경유 2구간)
         elif own.obs_joint:
             # 관찰 자세를 IK 해 + 관절 공간 직선으로 이동 (joint_chain 으로 자기/차체/환경 간섭 사전 검사)
-            # 높은 작업대 관찰점에서 데카르트 직선(goto) 이동 시 손목이 접히며 카메라-forearm 간섭이 발생하는 문제를 회피한다.
+            # 높은 작업대 관찰점 및 뒤쪽 베이스 트레이 관찰점까지 360° 다중 시드로 안전 경로를 탐색한다.
             if not hasattr(self, '_obs_jq'):
                 import arm_motion as am
                 p, qo = self._obs_p(), self._obs_quat()
@@ -1707,32 +1826,47 @@ class Run:
                 d = (look - p) if look is not None else np.array([0.0, 0.0, -1.0])
                 d = d / max(1e-9, float(np.linalg.norm(d)))
                 seen = []
-                # 관찰 방향(접근축) 둘레 회전 4가지 × 시작해로 IK 해 가족을 넓혀 손목 특이점 회피
+                # 관찰 방향(접근축) 둘레 회전 4가지 × 전방/측방/후방(트레이) pan 시드
                 for oyaw in (0, 180, 90, -90):
                     h = math.radians(oyaw) / 2
                     qv = q_mul(np.array([math.cos(h), d[0] * math.sin(h), d[1] * math.sin(h), d[2] * math.sin(h)]), qo)
-                    for dpan in (0, 45, -45, 90):
+                    for dpan in (0, 45, -45, 90, -90, 135, -135, 180):
                         for w1 in (0, 90, -90):
-                            seed = np.array(am._HOME, float)
+                            seed = self.home_q.copy()
                             seed[0] += math.radians(dpan); seed[3] += math.radians(w1)
-                            sol, ok = self.ik_sol(p, qv, seed)
-                            if not ok or any(np.abs(sol - s0).max() < 1e-3 for s0 in seen):
+                            if not self.m._within_limits(self.m.arm, seed):
                                 continue
-                            seen.append(sol)
+                            sol, ok = self.ik_sol(p, qv, seed)
+                            if not ok or not self.m._within_limits(self.m.arm, sol) or any(np.abs(sol - s0).max() < 1e-3 for s0, _ in seen):
+                                continue
+                            seen.append((sol, qv))
                             J = self.joint_chain(q0, sol, 'observe')
                             tries.append({'oyaw': oyaw, 'dpan': dpan, 'w1': w1, 'ok': J['ok'], 'why': J.get('why'), 'min_clear_m': J.get('min_clear_m'),
                                           'pair': J.get('pair'), 'travel_deg': J.get('travel_deg'), 'q_deg': np.degrees(sol).round(1).tolist()})
                             if J['ok'] and (best is None or J['travel_deg'] < best[0]):
-                                best = (J['travel_deg'], sol, qv)
+                                best = (J['travel_deg'], sol, qv, None)
+                if best is None and seen:
+                    t0v = time.monotonic()
+                    for sol, qv in sorted(seen, key=lambda x: float(np.abs(x[0] - q0).max()))[:4]:
+                        V, q_via = self.via_search(q0, sol, None, t0v, n=20, budget_s=15.0)
+                        if q_via is not None and (best is None or V['travel_deg'] < best[0]):
+                            best = (V['travel_deg'], sol, qv, q_via)
+                            break
                 if best is not None:
                     self._obs_q = best[2]               # 이후 capture 의 데카르트 유지도 같은 방향
+                    self._obs_via_q = best[3]
                 self.metrics['observe_joint_plan'] = {'n_ik_ok': len(tries), 'tries': tries[:24],
+                                                      'via_deg': None if (best is None or best[3] is None) else np.degrees(best[3]).round(1).tolist(),
                                                       'chosen_deg': None if best is None else np.degrees(best[1]).round(1).tolist()}
                 if best is None:
                     self.end(False, 'observe_no_joint_path')
                     return 'fail'
                 self._obs_jq = best[1]
-            r = self.goto_joint(self._obs_jq, 'observe')
+            if getattr(self, '_obs_via_q', None) is not None and not getattr(self, '_obs_via_done', False):
+                if self.goto_joint(self._obs_via_q, self._cur_step() + '_a') == 'done':
+                    self._obs_via_done = True
+                return 'running'
+            r = self.goto_joint(self._obs_jq, self._cur_step())
         else:
             if own.obs_rise and not getattr(self, '_obs_risen', False):
                 # 높은 작업대 상판 모서리 회피: 홈에서 관찰점까지 직선 이동 전, 먼저 제자리에서 관찰 높이까지 수직 상승
@@ -1768,9 +1902,10 @@ class Run:
         if own.overview and not getattr(self, '_ov_done', False):
             self._ov_done = True
             self.overview_shots()
-        if self.steps[self.i][0] == 'capture_coarse':
+        bstep = self._base_step(self._cur_step())
+        if bstep == 'capture_coarse':
             return self.coarse(np.asarray(rgb), depth, seg)
-        if self.steps[self.i][0] == 'capture_side':
+        if bstep == 'capture_side':
             return self.perceive_side(np.asarray(rgb), depth, seg)
         return self.perceive(np.asarray(rgb), depth, seg)
 
@@ -1811,9 +1946,11 @@ class Run:
         tgt = base[0] + Rb @ np.array([NOMINAL[0], NOMINAL[1] - 0.1, 0.18])
         views = {'oblique': base[0] + Rb @ np.array([1.35, 1.15, 0.75]), 'front_low': base[0] + Rb @ np.array([1.45, 0.25, 0.22])}
         tgts = {}
-        if own.tray_mount == 'base':          # 집는 곳(0.80 m 상판 윗면) + 받침대 올린 UR 팔 + 차체 뒤쪽 베이스 트레이 내부까지 가림 없이 한 화면에 담는 좌후방 고각 시점
-            views = {'base_overview': base[0] + Rb @ np.array([-1.25, 1.25, 1.75])}
-            tgts = {'base_overview': base[0] + Rb @ np.array([0.10, 0.35, 0.65])}
+        if own.tray_mount == 'base':          # 집는 곳 + 차체 위 트레이를 함께 보는 시점 · 트레이 근접 시점
+            views['base_overview'] = base[0] + Rb @ np.array([0.35, 1.75, 1.45])
+            tgts['base_overview'] = base[0] + Rb @ np.array([0.20, 0.15, 0.30])
+            views['tray_close'] = base[0] + Rb @ np.array([own.base_tray[0] - 0.55, own.base_tray[1] + 0.75, 0.95])
+            tgts['tray_close'] = base[0] + Rb @ np.array([own.base_tray[0], own.base_tray[1], 0.30])
         self.rec_cams = {}
         for name, eye in views.items():
             tgt_ = tgts.get(name, tgt)
@@ -1881,22 +2018,27 @@ class Run:
         """관찰 TCP 목표 (한 번만 계산 · 매 tick 차체 포즈로 다시 계산하면 미세 흔들림마다 궤적이 재시작된다)."""
         if getattr(self, '_obs_target', None) is None:
             base = world_pose(self.base_path)
-            oxy = own.obs_xy if own.obs_xy else (NOMINAL[0], NOMINAL[1])
-            self._obs_target = base_to_world(base, oxy[0], oxy[1], own.support_height + own.obs_height)
-            if own.obs_tilt:
-                # 비스듬히 보기: 작업대 관찰점 P 를 어깨 쪽 위에서 tilt 만큼 기울여 봄 (수직 관찰 시 손목-forearm 접힘 회피).
+            if self.pick_from == 'tray':
+                oxy = own.tray_obs_xy if own.tray_obs_xy else tuple(own.base_tray)
+                surf, obs_h, tilt = own.tray_top, own.tray_obs_height, own.tray_obs_tilt
+            else:
+                oxy = own.obs_xy if own.obs_xy else (NOMINAL[0], NOMINAL[1])
+                surf, obs_h, tilt = own.support_height, own.obs_height, own.obs_tilt
+            self._obs_target = base_to_world(base, oxy[0], oxy[1], surf + obs_h)
+            if tilt:
+                # 비스듬히 보기: 관찰점 P 를 어깨 쪽 위에서 tilt 만큼 기울여 봄 (수직 관찰 시 손목-forearm 접힘 회피).
                 # TCP = P + D(-u sinθ + z cosθ) · 접근축은 P 를 향함.
-                P = base_to_world(base, oxy[0], oxy[1], own.support_height)
+                P = base_to_world(base, oxy[0], oxy[1], surf)
                 sh = world_pose(f"{self.rcfg['prim']}/ur_shoulder_link")[0]
                 u = P[:2] - sh[:2]
                 u = u / max(1e-6, float(np.linalg.norm(u)))
-                th = math.radians(own.obs_tilt)
+                th = math.radians(tilt)
                 self._obs_target = P + own.obs_dist * np.array([-u[0] * math.sin(th), -u[1] * math.sin(th), math.cos(th)])
                 ax = np.array([-u[1], u[0], 0.0])                  # z × u (수평 · u 에 수직)
                 h = -th / 2
                 self._obs_q = q_mul(np.array([math.cos(h), ax[0] * math.sin(h), ax[1] * math.sin(h), 0.0]), self.gq0)
                 self._obs_look = P
-                self.metrics['obs_tilt'] = {'tilt_deg': own.obs_tilt, 'dist_m': own.obs_dist, 'look_at_world': np.round(P, 4).tolist(),
+                self.metrics['obs_tilt'] = {'tilt_deg': tilt, 'dist_m': own.obs_dist, 'look_at_world': np.round(P, 4).tolist(),
                                             'tcp_world': np.round(self._obs_target, 4).tolist()}
         return self._obs_target
 
@@ -1909,12 +2051,13 @@ class Run:
         R_bo, t_bo = Rb.T @ R_wo, Rb.T @ (t_wo - base[0])      # camera optical → base TF
         mask, ids = item_mask(seg)
         n_mask = int(mask.sum())
-        Image.fromarray(rgb[:, :, :3].astype(np.uint8)).save(os.path.join(own.out, 'wrist_rgb.png'))
+        fpfx = 'rt_' if getattr(self, 'leg', 1) == 2 else ''
+        Image.fromarray(rgb[:, :, :3].astype(np.uint8)).save(os.path.join(own.out, f'{fpfx}wrist_rgb.png'))
         dv = np.where(np.isfinite(depth), depth, 0)
         dn = np.clip(dv / max(1e-6, np.percentile(dv[dv > 0], 99) if (dv > 0).any() else 1), 0, 1)
-        Image.fromarray((255 * (1 - dn)).astype(np.uint8)).save(os.path.join(own.out, 'wrist_depth.png'))
-        Image.fromarray((mask * 255).astype(np.uint8)).save(os.path.join(own.out, 'wrist_mask.png'))
-        np.savez_compressed(os.path.join(own.out, 'wrist_capture.npz'), depth=depth.astype(np.float32), mask=mask,
+        Image.fromarray((255 * (1 - dn)).astype(np.uint8)).save(os.path.join(own.out, f'{fpfx}wrist_depth.png'))
+        Image.fromarray((mask * 255).astype(np.uint8)).save(os.path.join(own.out, f'{fpfx}wrist_mask.png'))
+        np.savez_compressed(os.path.join(own.out, f'{fpfx}wrist_capture.npz'), depth=depth.astype(np.float32), mask=mask,
                             K=np.array(cam.K()), R_base_optical=R_bo, t_base_optical=t_bo)
         self.metrics['camera'] = {'prim': CAM_PRIM, 'resolution': [cam.W, cam.H], 'K': cam.K(), 'focal_mm': cam.f,
                                   'h_aperture_mm': cam.hap, 'hfov_deg': round(math.degrees(2 * math.atan(cam.W / 2 / cam.fx)), 2),
@@ -1988,6 +2131,11 @@ class Run:
         rear = u if (hi_pos >= hi_neg) == bool(rule.get('rear_is_higher', True)) else -u
         return c, rear, (hi_pos, hi_neg)
 
+    def side_above_p(self, pg, aw):
+        p = np.asarray(pg, float) - own.approach * np.asarray(aw, float)
+        z = max(float(pg[2]) + 0.10, float(own.tray_top) + 0.52) if self.pick_from == 'tray' else float(pg[2]) + 0.10
+        return np.array([p[0], p[1], z])
+
     def side_strict_select(self, pw_c, a0, cw, rule, zb, base):
         """[--side-strict] 4 방향 × 관찰 기울기 × 거리 후보를 관찰 경로 · 잡기 경로 · 놓기(운반) 경로 전부 연속 IK + 자기충돌(카메라 포함) 여유로 걸러,
         통과한 것 중 최소 여유가 가장 큰 후보를 고른다. 실제 물체 포즈는 쓰지 않음."""
@@ -2000,7 +2148,7 @@ class Run:
         zb_w = base[0][2] + zb
         for aw, cws in ((a0, cw), (a0, -cw), (-a0, cw), (-a0, -cw)):
             q, pg = self.side_pose(pw_c, aw, cws)
-            above = pg - own.approach * aw + [0, 0, 0.10]
+            above = self.side_above_p(pg, aw)
             gpos = [(tp, tq), (above, q), (pg - own.approach * aw, q), (pg, q), (pg + [0, 0, own.lift], q)]
             E = self.endpoint_check(gpos[1:], q_now)
             if own.side_via > 0:                   # 분할 경로: 위로 올림(위 촬영 자세 유지) → 제자리 손목 회전 → 옆 접근 위치로
@@ -2012,7 +2160,7 @@ class Run:
                 # [base] 위 촬영 → 옆 접근 위 자세의 큰 재배향은 관절 공간 직선 (실행도 같은 goto_joint) · 이후 접근은 연속 IK 직선
                 qa_j, jtr = self.joint_reorient(q_now, above, q, 'grasp_reorient', wm)
                 if qa_j is not None:
-                    G = self.strict_chain(gpos[1:], qa_j, 'grasp', wm, env=envs)
+                    G = self.strict_chain(gpos[1:], self._q_end(qa_j), 'grasp', wm, env=envs)
                 else:
                     G = {'label': 'grasp', 'ok': False, 'why': 'reorient_' + str(jtr[0]['why'] if jtr else 'no_ik'), 'min_clear_m': 9.0}
                 G['reorient_trials'] = jtr
@@ -2035,14 +2183,31 @@ class Run:
             else:
                 T = (self.strict_chain([(lift_p, q), (tr, q), (pl, q), (back, q), (back + [0, 0, own.approach], q)], G['_q_end'], 'transfer' if own.place_at == 'tray' else 'place_back', wm, env=envs)
                      if G['ok'] else {'label': 'transfer', 'ok': None, 'why': 'not_checked(grasp_fail)'})
+            if not G['ok'] or not T['ok']:
+                out.append({'approach_world': aw.round(3).tolist(), 'closing_world': cws.round(3).tolist(),
+                            'grasp': {k: (round(v_, 4) if isinstance(v_, float) else v_) for k, v_ in G.items() if not k.startswith('_')},
+                            'transfer': {k: (round(v_, 4) if isinstance(v_, float) else v_) for k, v_ in T.items() if not k.startswith('_')},
+                            'ok_all': False})
+                continue
+            vt_cached = None
+            if own.tray_mount == 'base':
+                qh = self.home_q.copy()
+                if own.obs_joint:
+                    vt_cached = self.joint_chain(qh, q_now, 'view_top', wrist_margin_deg=0.0)
+                else:
+                    hp, hq = self.m._tcp_from_q(qh)
+                    vt_cached = self.strict_chain([(hp, hq), (tp, tq)], qh, 'view_top', 0.0, env=envs)
+            found_dir = False
             for tilt in rule.get('view_tilt_deg', [35, 50, 20]):
+                if found_dir:
+                    break
                 tr_ = math.radians(tilt)
                 v = math.cos(tr_) * aw + np.array([0, 0, -math.sin(tr_)])
                 qa, _ = self.side_pose(pw_c, v, cws)
                 qb, _ = self.side_pose(pw_c, v, -cws)
                 da, db = (abs(float(np.dot(x, self.gq0))) for x in (qa, qb))
                 qv = qa if da >= db else qb
-                for D in rule.get('view_dist', [0.40, 0.48, 0.34]):
+                for D in rule.get('view_dist', [0.40, 0.48, 0.34, 0.28]):
                     pv = pw_c - v * (D + self.gm.pad_center_app)
                     qv_j = None
                     if own.tray_mount == 'base':
@@ -2050,22 +2215,16 @@ class Run:
                         V = {'label': 'view', 'ok': qv_j is not None, 'why': None if qv_j is not None else 'reorient_' + str(vtr[0]['why'] if vtr else 'no_ik'),
                              'min_clear_m': min([t['min_clear_m'] for t in vtr] or [9.0]), 'trials': vtr}
                         if qv_j is not None:
-                            V['_q_end'] = qv_j
+                            V['_q_end'] = self._q_end(qv_j)
                     else:
                         V = self.strict_chain([(tp, tq), (pv, qv)], q_now, 'view', 0.0, env=envs)
                     rec = {'approach_world': aw.round(3).tolist(), 'closing_world': cws.round(3).tolist(), 'tilt_deg': tilt, 'view_dist': D}
                     chains = [('view', V), ('grasp', G), ('transfer', T)]
                     if own.tray_mount == 'base':
-                        # 실제로 실행하는 복귀 경로도 검사: view_back = 관절 직선 → 홈 · view_top = 홈 → 위 촬영 자세 (Cartesian)
-                        import arm_motion as am
-                        qh = np.array(am._HOME, float)
+                        qh = self.home_q.copy()
                         if V['ok']:
                             VB = self.joint_chain(V['_q_end'], qh, 'view_home', wrist_margin_deg=0.0)
-                            if VB['ok']:
-                                hp, hq = self.m._tcp_from_q(qh)
-                                VT = self.strict_chain([(hp, hq), (tp, tq)], qh, 'view_top', 0.0, env=envs)
-                            else:
-                                VT = {'label': 'view_top', 'ok': None, 'why': 'not_checked(view_home_fail)', 'min_clear_m': 9.0}
+                            VT = vt_cached if VB['ok'] else {'label': 'view_top', 'ok': None, 'why': 'not_checked(view_home_fail)', 'min_clear_m': 9.0}
                         else:
                             VB = VT = {'label': 'view_home', 'ok': None, 'why': 'not_checked(view_fail)', 'min_clear_m': 9.0}
                         chains += [('view_home', VB), ('view_top', VT)]
@@ -2075,10 +2234,12 @@ class Run:
                     rec['ok_all'] = ok_all
                     out.append(rec)
                     if ok_all:
+                        found_dir = True
                         score = min(V['min_clear_m'], G['min_clear_m'], T['min_clear_m'])
                         if best is None or score > best[0]:
                             best = (score, (aw, cws, q, pg, tilt, D, pv, qv))
                             self._side_joint = {'q_above': qa_j, 'q_view': qv_j}
+                        break
         self.metrics['side_strict_trials'] = out
         self.metrics['side_strict_n_ok'] = int(sum(r['ok_all'] for r in out))
         if best is None:
@@ -2101,7 +2262,8 @@ class Run:
         cw = np.r_[Rb[:2, :2] @ rear, 0.0]
         pw_c = base[0] + Rb @ np.array([c[0], c[1], zb + 0.5 * h])
         a0 = np.array([-cw[1], cw[0], 0.0])
-        if np.dot(a0[:2], pw_c[:2] - base[0][:2]) < 0:
+        ur_xy = world_pose(self.m.base)[0][:2]
+        if np.dot(a0[:2], pw_c[:2] - ur_xy) < 0:
             a0 = -a0
         trials = []
         ok_v = ok_g = False
@@ -2156,9 +2318,10 @@ class Run:
         cam, sd, rule = self.cam, self._side, own.profile.get('side', {})
         R_wo, t_wo = optical_pose_world(CAM_PRIM)
         mask, ids = item_mask(seg)
-        Image.fromarray(rgb[:, :, :3].astype(np.uint8)).save(os.path.join(own.out, 'side_rgb.png'))
-        Image.fromarray((mask * 255).astype(np.uint8)).save(os.path.join(own.out, 'side_mask.png'))
-        np.savez_compressed(os.path.join(own.out, 'side_capture.npz'), depth=depth.astype(np.float32), mask=mask,
+        fpfx = 'rt_' if getattr(self, 'leg', 1) == 2 else ''
+        Image.fromarray(rgb[:, :, :3].astype(np.uint8)).save(os.path.join(own.out, f'{fpfx}side_rgb.png'))
+        Image.fromarray((mask * 255).astype(np.uint8)).save(os.path.join(own.out, f'{fpfx}side_mask.png'))
+        np.savez_compressed(os.path.join(own.out, f'{fpfx}side_capture.npz'), depth=depth.astype(np.float32), mask=mask,
                             K=np.array(cam.K()), R_world_optical=R_wo, t_world_optical=t_wo)
         cam.close()
         self.cam = None
@@ -2227,16 +2390,17 @@ class Run:
             return 'fail'
         if own.side_strict:                       # 옆 촬영으로 바뀐 최종 잡기점으로 잡기 · 놓기 경로를 다시 엄격 검사 (실패면 닿기 전에 중단 · 이유 보존)
             tp, tq, q_top = self._top_pose_q
-            ab = pw - own.approach * aw + [0, 0, 0.10]
+            ab = self.side_above_p(pw, aw)
             gp = [(tp, tq), (ab, q), (pw - own.approach * aw, q), (pw, q), (pw + [0, 0, own.lift], q)]
             if own.side_via > 0:
                 via = np.array([ab[0], ab[1], max(float(tp[2]), float(ab[2])) + own.side_via])
                 gp = [(tp, tq), (via, tq), (via, q)] + gp[1:]
             if own.tray_mount == 'base':
                 # [base] 최종 잡기점으로 바뀐 위 접근 자세도 관절 직선 재배향 (실행 s_above = goto_joint 같은 경로)
-                qa_j, jtr = self.joint_reorient(q_top, ab, q, 'grasp_final_reorient', rule.get('wrist_margin_deg', 15))
+                prev_qa = self._q_end((getattr(self, '_side_joint', None) or {}).get('q_above'))
+                qa_j, jtr = self.joint_reorient(q_top, ab, q, 'grasp_final_reorient', rule.get('wrist_margin_deg', 15), extra_seed=prev_qa)
                 if qa_j is not None:
-                    G = self.strict_chain(gp[1:], qa_j, 'grasp_final', rule.get('wrist_margin_deg', 15), env='all')
+                    G = self.strict_chain(gp[1:], self._q_end(qa_j), 'grasp_final', rule.get('wrist_margin_deg', 15), env='all')
                     self._side_joint = dict(getattr(self, '_side_joint', None) or {}, q_above=qa_j)
                 else:
                     G = {'label': 'grasp_final', 'ok': False, 'why': 'reorient_' + str(jtr[0]['why'] if jtr else 'no_ik')}
@@ -2281,7 +2445,8 @@ class Run:
             ax.set_aspect('equal')
             ax.legend(fontsize=7)
             fig.tight_layout()
-            fig.savefig(os.path.join(own.out, 'side_profile.png'), dpi=120)
+            fpfx = 'rt_' if getattr(self, 'leg', 1) == 2 else ''
+            fig.savefig(os.path.join(own.out, f'{fpfx}side_profile.png'), dpi=120)
             plt.close(fig)
         except Exception as exc:  # noqa: BLE001
             log(f'side plot 실패: {exc}')
@@ -2311,7 +2476,8 @@ class Run:
         gm = self.gm
         side = own.profile.get('approach') == 'side'
         a0 = np.array([-cw[1], cw[0], 0.0])
-        if np.dot(a0[:2], pw_c[:2] - base[0][:2]) < 0:
+        ur_xy = world_pose(self.m.base)[0][:2]
+        if np.dot(a0[:2], pw_c[:2] - ur_xy) < 0:
             a0 = -a0                                              # 로봇에서 멀어지는 쪽을 먼저
         trials = []
         res = {'ok': False}
@@ -2902,11 +3068,25 @@ class Run:
             tool_q = q_mul(q, q_inv(self.m.tcp_rotation))
             tool_p = p - q_rot(tool_q, self.m.tcp_offset)
             import arm_motion as am
-            sol, ok = self.m.ik.compute_inverse_kinematics('tool0', tool_p, tool_q, warm_start=am._GRASP_SEED,
-                                                           position_tolerance=0.001, orientation_tolerance=0.01)
-            if wrist_margin_deg > 0 and ok and abs(math.sin(float(sol[4]))) < math.sin(math.radians(wrist_margin_deg)):
-                return False                      # 손목 특이점(wrist_2 ≈ 0/180°) 근처: 국소 IK 가 마지막 cm 를 못 따라감
-            return bool(ok) and self.m._within_limits(self.m.arm, np.asarray(sol))
+            Rb_ur = rotm(base[1])
+            d_loc = Rb_ur.T @ (np.asarray(p, float) - base[0])
+            pan_est = math.atan2(float(d_loc[1]), float(d_loc[0]))
+            seeds = [self.q_actual(), am._GRASP_SEED]
+            for dp in (0.0, math.pi / 2, -math.pi / 2, math.pi):
+                sd = self.home_q.copy()
+                sd[0] = wrap(pan_est + dp)
+                seeds.append(sd)
+            for ws in seeds:
+                if not self.m._within_limits(self.m.arm, ws):
+                    continue
+                sol, ok = self.m.ik.compute_inverse_kinematics('tool0', tool_p, tool_q, warm_start=ws,
+                                                               position_tolerance=0.001, orientation_tolerance=0.01)
+                if not (ok and self.m._within_limits(self.m.arm, np.asarray(sol))):
+                    continue
+                if wrist_margin_deg > 0 and abs(math.sin(float(sol[4]))) < math.sin(math.radians(wrist_margin_deg)):
+                    continue                  # 손목 특이점(wrist_2 ≈ 0/180°) 근처 제외
+                return True
+            return False
         except Exception as exc:  # noqa: BLE001
             log(f'ik 검사 오류: {exc}')
             return False
@@ -2916,7 +3096,8 @@ class Run:
         ip, iq = self.item_pose()
         Ri = rotm(iq)
         # [비교 전용] 인식 받침면 높이 오차 (월드 = base z + base 좌표 z · 차체 수평 가정)
-        self.metrics['support_z_err_m'] = {k: (round(float(base[0][2] + info[k] - own.support_height), 4) if info.get(k) is not None else None)
+        psurf = self.pick_surface_z()
+        self.metrics['support_z_err_m'] = {k: (round(float(base[0][2] + info[k] - psurf), 4) if info.get(k) is not None else None)
                                            for k in ('z_support_m', 'z_support_far_m', 'z_bottom_used_m')}
         loc = Ri.T @ (pw - np.array([0, 0, self.gm.contact_app]) - ip)
         c_w = base[0][:2] + Rb[:2, :2] @ np.array(info['centroid_xy'])
@@ -2964,7 +3145,8 @@ class Run:
                 a = proj(np.array([p[0] - 0.04 * cax[0], p[1] - 0.04 * cax[1], zc]))
                 b = proj(np.array([p[0] + 0.04 * cax[0], p[1] + 0.04 * cax[1], zc]))
                 dr.line([a, b], fill=(0, 128, 255), width=3)
-            im.save(os.path.join(own.out, 'wrist_overlay.png'))
+            fpfx = 'rt_' if getattr(self, 'leg', 1) == 2 else ''
+            im.save(os.path.join(own.out, f'{fpfx}wrist_overlay.png'))
         except Exception as exc:  # noqa: BLE001
             self.metrics['overlay_error'] = f'{type(exc).__name__}: {exc}'
 
@@ -3010,17 +3192,27 @@ class Run:
         pg, q = np.asarray(self.grasp_world, float), self.quat
         side = getattr(self, 'side_dir', None)
         if side is not None:
-            appr = [(pg - own.approach * side + [0, 0, 0.10], q), (pg - own.approach * side, q), (pg, q), (pg + [0, 0, own.lift], q)]
+            appr = [(self.side_above_p(pg, side), q), (pg - own.approach * side, q), (pg, q), (pg + [0, 0, own.lift], q)]
         else:
             appr = [(pg + [0, 0, own.approach], q), (pg, q), (pg + [0, 0, own.lift], q)]
         out = {'t_plan_s': None, 'candidates': []}
+        self._top_grasp_q_above = None
         sj = getattr(self, '_side_joint', None)
-        if side is not None and sj and sj.get('q_above') is not None:      # 옆 잡기: 위 자세까지는 관절 직선(side_strict 가 검사 · 실행 동일)
-            J0 = self.joint_chain(q_now, sj['q_above'], 'base_grasp_reorient')
-            G = self.strict_chain(appr, sj['q_above'], 'base_grasp', 15.0, env='all') if J0['ok'] else J0
+        if side is not None and sj and sj.get('q_above') is not None:      # 옆 잡기: 위 자세까지는 관절 직선(또는 홈 경유 · side_strict 가 검사 · 실행 동일)
+            J0 = self.joint_chain_seq(q_now, sj['q_above'], 'base_grasp_reorient')
+            G = self.strict_chain(appr, self._q_end(sj['q_above']), 'base_grasp', 15.0, env='all') if J0['ok'] else J0
             G['reorient'] = {k: v for k, v in J0.items() if not k.startswith('_')}
         else:
             G = self.strict_chain([(tp, tq)] + appr, q_now, 'base_grasp', 15.0, env='all')
+            if not G['ok']:
+                # 관찰 자세와 파지 yaw 차이가 클 때(특히 트레이 위 파지): above 까지는 관절 직선 재배향 후 수직 접근
+                qa_top, jtr_top = self.joint_reorient(q_now, appr[0][0], q, 'base_grasp_reorient', 15.0)
+                if qa_top is not None:
+                    G2 = self.strict_chain(appr, self._q_end(qa_top), 'base_grasp', 15.0, env='all')
+                    G2['reorient_trials'] = jtr_top
+                    if G2['ok']:
+                        G = G2
+                        self._top_grasp_q_above = qa_top
         out['grasp'] = {k: v for k, v in G.items() if not k.startswith('_')}
         if not G['ok']:
             return self._bt_fail(out, 'grasp_' + str(G['why']), t0w)
@@ -3028,7 +3220,12 @@ class Run:
         sol_g, okg = self.ik_sol(pg, q, q_lift)
         rel = self.carried_points(sol_g if okg else q_lift)
         out['carried_points'] = 0 if rel is None else int(len(rel))
-        carry_z = max(own.tray_top + own.carry_height, float(getattr(self, 'z_bottom_world', 0.0)) + 0.10)
+        dest_surf = self.place_surface_z()
+        b_est = max(0.0, float(pg[2] - getattr(self, 'z_bottom_world', pg[2])))
+        low_est = float(getattr(self, 'pad_low_closed', self.gm.pad_app[1]))
+        pl_z_est = dest_surf + max(b_est + own.release_drop, low_est + own.pad_clear)
+        carry_z = max(own.tray_top + own.carry_height, float(getattr(self, 'z_bottom_world', 0.0)) + 0.10,
+                      pl_z_est + max(0.10, own.approach))
         lift_p = pg + [0, 0, own.lift]
         raise_p = np.array([lift_p[0], lift_p[1], max(lift_p[2], carry_z)])
         R = self.strict_chain([(lift_p, q), (raise_p, q)], q_lift, 'raise', 15.0, env='all', carry=rel)
@@ -3036,18 +3233,21 @@ class Run:
         if not R['ok']:
             return self._bt_fail(out, 'raise_' + str(R['why']), t0w)
         q_raise = R['_q_end']
-        # 놓는 yaw 후보: 물체 긴 축(인식 PCA) → 트레이 긴 축 정렬 2개 + 0/±90/180
+        # 놓는 yaw 후보: 트레이 놓기는 트레이 긴 축 정렬, 작업대 놓기는 차체 정면/측면 축 정렬 + 0/±90/180
         pinfo = self.metrics.get('perception', {})
         base = world_pose(self.base_path)
         Rb = rotm(base[1])
-        tyaw = math.radians(self.pi['tray_yaw_deg'])
-        tray_ax = math.atan2(math.cos(tyaw), -math.sin(tyaw)) if self.pi['tray_size'][1] >= self.pi['tray_size'][0] else tyaw
+        tyaw = yaw_of(yaw_quat(base[1])) if self.place_target == 'support' else math.radians(self.pi['tray_yaw_deg'])
+        if self.place_target == 'support':
+            ref_ax = tyaw + math.pi / 2
+        else:
+            ref_ax = math.atan2(math.cos(tyaw), -math.sin(tyaw)) if self.pi['tray_size'][1] >= self.pi['tray_size'][0] else tyaw
         cands = []
         if side is not None:
-            cands += [math.pi / 2, -math.pi / 2]
+            cands += [-math.pi / 2, math.pi / 2] if self.place_target == 'support' else [math.pi / 2, -math.pi / 2]
         if pinfo.get('axis_u') is not None:
             u = Rb[:2, :2] @ np.array(pinfo['axis_u'][:2], float)
-            a = wrap(tray_ax - math.atan2(u[1], u[0]))
+            a = wrap(ref_ax - math.atan2(u[1], u[0]))
             for ca in (a, wrap(a + math.pi)):
                 if all(abs(wrap(ca - c)) > math.radians(5) for c in cands):
                     cands.append(ca)
@@ -3108,6 +3308,16 @@ class Run:
                         sol, ok = self.ik_sol(above_p, qp, sd_)
                         if ok and self.m._within_limits(self.m.arm, sol) and all(np.abs(sol - x).max() > 1e-2 for x in sols):
                             sols.append(sol)
+            for hp in (0.0, math.pi / 4, math.pi / 2, -math.pi / 4, math.pi, -math.pi * 0.75):
+                for w1 in (0.0, math.pi / 2, -math.pi / 2):
+                    sd_ = self.home_q.copy()
+                    sd_[0] += hp
+                    sd_[3] += w1
+                    if not self.m._within_limits(self.m.arm, sd_):
+                        continue
+                    sol, ok = self.ik_sol(above_p, qp, sd_)
+                    if ok and self.m._within_limits(self.m.arm, sol) and all(np.abs(sol - x).max() > 1e-2 for x in sols):
+                        sols.append(sol)
             rec['n_ik'] = len(sols)
             # 손목2 부호가 들기 자세와 다른 해는 어떤 관절 경로도 손목 특이점(sin≈0)을 지나므로 제외 (기록만)
             sgn = np.sign(math.sin(float(q_raise[4])))
@@ -3146,11 +3356,11 @@ class Run:
                         tr['retreat'] = rtry[-1]
                         tr['retreat_tries'] = rtry
                         if Rt['ok']:
-                            H = self.joint_chain(Rt['_q_end'], np.array(am._HOME, float), 'swing_back')
+                            H = self.joint_chain(Rt['_q_end'], self.home_q, 'swing_back')
                             tr['swing_back'] = {k: v for k, v in H.items() if not k.startswith('_')}
                             q_bv = None
                             if not H['ok']:
-                                VH, q_bv = self.via_search(Rt['_q_end'], np.array(am._HOME, float), None, t0w)
+                                VH, q_bv = self.via_search(Rt['_q_end'], self.home_q, None, t0w)
                                 tr['swing_back_via'] = VH
                                 if q_bv is not None:
                                     H = {'ok': True, 'travel_deg': VH['travel_deg'], 'min_clear_m': VH['min_clear_m']}
@@ -3161,7 +3371,7 @@ class Run:
                                 if best is None or cost < best[0]:
                                     best = (cost, dict(dpsi=dpsi, qp=qp, sd=sd, pl=pl, above=above_p, q_above=sol, off=off, q_via=q_via, q_back_via=q_bv, shift=shift,
                                                        retreat_up=rp[-1][0], retreat_path=[np.array(p) for p, _ in rp[1:-1]], retreat_tag=rtag,
-                                                       q_home=np.array(am._HOME, float), raise_p=raise_p, min_sphere_clear_m=score))
+                                                       q_home=self.home_q.copy(), raise_p=raise_p, min_sphere_clear_m=score))
                 trials.append(tr)
                 if tr.get('ok_all'):
                     break
@@ -3197,8 +3407,33 @@ class Run:
         return True
 
     def place_shifts(self, pg, cands, tyaw, urb):
-        """[계획] (dpsi, 트레이 안 이동 xy(월드), 태그) 후보. 중앙 먼저(기존과 동일) → 팔에서 먼 쪽 → 먼 쪽+옆.
-        이동량은 인식 점군 footprint(dpsi 회전 · 트레이 축 bbox) 가 내벽 안쪽 --place-margin 이상 남는 범위로 제한."""
+        """[계획] (dpsi, 목표면 안 이동 xy(월드), 태그) 후보.
+        - place_target == 'tray': 트레이 내벽 안쪽 --place-margin 이상 남는 범위에서 중앙 → 먼 쪽 이동.
+        - place_target == 'support': 작업대(flat_rect 또는 table) 안쪽 --place-margin 이상 남는 범위에서 목표점 → 주변 격자."""
+        if self.place_target == 'support':
+            base = world_pose(self.base_path)
+            Rb2 = rotm(base[1])[:2, :2]
+            tc = self.table_place_center_xy()
+            is_flat = (own.support == 'flat' or ITEMS[own.item].get('support') == 'flat')
+            rects = [own.flat_rect[i:i + 4] for i in range(0, len(own.flat_rect), 4)] if is_flat else None
+            cand_local = [('center', (0.0, 0.0)), ('fwd-', (-0.08, 0.0)), ('fwd+', (0.08, 0.0)),
+                          ('left-', (0.0, -0.08)), ('left+', (0.0, 0.08)),
+                          ('diag--', (-0.08, -0.08)), ('diag-+', (-0.08, 0.08))]
+            res = []
+            for a in cands:
+                if getattr(self, '_Pi_world', None) is not None and rects is not None and own.place_margin >= 0:
+                    dxy = np.array([gs.yaw_rot_xy(a, v) for v in self._Pi_world[:, :2] - pg[:2]])
+                    lt = np.array([gs.yaw_rot_xy(-tyaw, v) for v in dxy])
+                    off0 = np.asarray(gs.yaw_rot_xy(tyaw, 0.5 * (lt.min(0) + lt.max(0))), float)
+                    for tag, lv in cand_local:
+                        w = np.asarray(gs.yaw_rot_xy(tyaw, lv), float)
+                        pts_w = (tc - off0 + w) + dxy
+                        pts_b = (pts_w - base[0][:2]) @ Rb2
+                        if (support_report(pts_b, rects)['min_margin_m'] or -1.0) >= own.place_margin:
+                            res.append((a, w, tag))
+                else:
+                    res.append((a, np.zeros(2), 'center'))
+            return res if res else [(a, np.zeros(2), 'center') for a in cands]
         out = [(a, np.zeros(2), 'center') for a in cands]
         if getattr(self, '_Pi_world', None) is None or own.place_margin < 0:
             return out
@@ -3265,7 +3500,7 @@ class Run:
     def plan_pan_cart(self, q_raise, raise_p, carry_z, rel, side, q, pg, tyaw):
         import arm_motion as am
         urb = world_pose(self.m.base)
-        tc = np.array(self.pi['tray_center_xy'])
+        tc = self.place_center_xy()
         d_now = raise_p[:2] - urb[0][:2]
         d_tgt = tc - urb[0][:2]
         pan0 = wrap(math.atan2(d_tgt[1], d_tgt[0]) - math.atan2(d_now[1], d_now[0]))
@@ -3310,14 +3545,14 @@ class Run:
                         rec['retreat'] = rtry[-1]
                         rec['retreat_tries'] = rtry
                         if Rt['ok']:
-                            H = self.joint_chain(Rt['_q_end'], np.array(am._HOME, float), 'swing_back')
+                            H = self.joint_chain(Rt['_q_end'], self.home_q, 'swing_back')
                             rec['swing_back'] = {kk: vv for kk, vv in H.items() if not kk.startswith('_')}
                             if H['ok']:
                                 cost = Sa['travel_deg'] + H['travel_deg']
                                 rec['ok_all'] = True
                                 trials.append(rec)
                                 best = (cost, dict(dpsi=dpsi, qp=rv, sd=sd, pl=pl, above=above_p, q_above=C['_q_end'], off=off, q_via=qv,
-                                                   cart_in=True, retreat_up=rp[-1][0], retreat_path=[np.array(p) for p, _ in rp[1:-1]], retreat_tag=rtag, q_home=np.array(am._HOME, float), raise_p=raise_p,
+                                                   cart_in=True, retreat_up=rp[-1][0], retreat_path=[np.array(p) for p, _ in rp[1:-1]], retreat_tag=rtag, q_home=self.home_q.copy(), raise_p=raise_p,
                                                    min_sphere_clear_m=min(Sa['min_clear_m'], C['min_clear_m'], L['min_clear_m'], Rt['min_clear_m'], H['min_clear_m'])))
                                 return {'trials': trials, 'best': best}
                 trials.append(rec)
@@ -3352,33 +3587,112 @@ class Run:
         self.end(False, f'base_transfer_blocked_{why}' if not own.transfer_plan_only else f'transfer_plan_only_fail_{why}')
         return False
 
-    def joint_targets(self, p, q, seed):
-        """[계획] 목표 TCP 자세의 IK 해 여러 개 (시드: 현재 · 손목 1/2/3 ±90° · wrist3 ±180°) → 관절 이동량 작은 순."""
+    @staticmethod
+    def _q_end(q_or_seq):
+        return q_or_seq[-1] if isinstance(q_or_seq, list) else q_or_seq
+
+    def joint_chain_seq(self, q0, q_or_seq, label, wm=10.0):
+        seq = q_or_seq if isinstance(q_or_seq, list) else [q_or_seq]
+        cur = np.asarray(q0, float)
+        tot_deg, min_c = 0.0, 9.0
+        last = {'ok': True}
+        for k, qt in enumerate(seq):
+            wmk = 0.0 if (len(seq) > 1 and k == 0) else wm
+            J = self.joint_chain(cur, qt, f'{label}_{k}' if len(seq) > 1 else label, wrist_margin_deg=wmk)
+            if not J['ok']:
+                return J
+            tot_deg += J['travel_deg']
+            min_c = min(min_c, J['min_clear_m'])
+            cur = np.asarray(qt, float)
+            last = J
+        res = dict(last, travel_deg=round(tot_deg, 1), min_clear_m=round(min_c, 4))
+        res['_q_end'] = cur
+        return res
+
+    def joint_targets(self, p, q, seed, extra_seed=None):
+        """[계획] 목표 TCP 자세의 IK 해 여러 개 (현재 시드 주변 + 전방/후방/우측·좌측 pan 시드) → 관절 이동량 작은 순."""
+        import arm_motion as am
         seed = np.asarray(seed, float)
-        seeds = [seed.copy()]
+        seeds = []
+        if extra_seed is not None:
+            seeds.append(np.asarray(extra_seed, float).copy())
+        seeds.append(seed.copy())
         for j, dv in ((3, math.pi / 2), (3, -math.pi / 2), (4, math.pi / 2), (4, -math.pi / 2), (5, math.pi), (5, -math.pi),
                       (5, math.pi / 2), (5, -math.pi / 2)):
             sd = seed.copy()
             sd[j] += dv
             seeds.append(sd)
-        sols = []
+        local_sols = []
         for sd in seeds:
             if not self.m._within_limits(self.m.arm, sd):
                 continue
             sol, ok = self.ik_sol(np.asarray(p, float), q, sd)
-            if ok and self.m._within_limits(self.m.arm, sol) and all(np.abs(sol - x).max() > 1e-2 for x in sols):
-                sols.append(sol)
-        return sorted(sols, key=lambda x: float(np.abs(x - seed).max()))
+            if ok and self.m._within_limits(self.m.arm, sol) and all(np.abs(sol - x).max() > 1e-2 for x in local_sols):
+                local_sols.append(sol)
+        local_sols.sort(key=lambda x: float(np.abs(x - seed).max()))
+        pan_seeds = []
+        for dpan in (150, -150, 135, -135, 180, -180, 90, -90, 45, -45):
+            for slift, el, w1 in ((-122, 146, -25), (-25, 150, -130), (-95, 130, 55), (-95, 130, -35)):
+                for w3 in (0, 180, -180):
+                    pan_seeds.append(np.radians([dpan, slift, el, w1, 105, w3]))
+        pan_sols = []
+        for sd in pan_seeds:
+            if not self.m._within_limits(self.m.arm, sd):
+                continue
+            sol, ok = self.ik_sol(np.asarray(p, float), q, sd)
+            if (ok and self.m._within_limits(self.m.arm, sol)
+                    and all(np.abs(sol - x).max() > 1e-2 for x in local_sols + pan_sols)):
+                pan_sols.append(sol)
+        pan_sols.sort(key=lambda x: float(np.abs(x - seed).max()))
+        return local_sols[:5] + pan_sols[:7]
 
-    def joint_reorient(self, q0, p, q, label, wm=10.0):
-        """q0 → (p, q) 의 IK 해들 중 관절 직선 경로가 전부 검사 통과하는 첫 해. 반환 (해 또는 None, 시도 기록)."""
+    def joint_reorient(self, q0, p, q, label, wm=10.0, extra_seed=None):
+        """q0 → (p, q) 의 IK 해들 중 관절 직선(반대편 pan 은 홈 경유 2구간 우선) 경로가 통과하는 첫 해."""
+        import arm_motion as am
         tries = []
-        for sol in self.joint_targets(p, q, q0)[:6]:
+        sols = self.joint_targets(p, q, q0, extra_seed=extra_seed)
+        near = [s for s in sols if abs(float(s[0] - q0[0])) <= math.radians(110)][:6]
+        far = [s for s in sols if abs(float(s[0] - q0[0])) > math.radians(110)][:6]
+        for sol in near:
             J = self.joint_chain(q0, sol, label, wrist_margin_deg=wm)
             tries.append({k: v for k, v in J.items() if not k.startswith('_')})
             if J['ok']:
                 return sol, tries
+        qh = self.home_q.copy()
+        if (far or near) and float(np.abs(q0 - qh).max()) > 1e-2:
+            ckey = tuple(np.round(q0, 4).tolist())
+            cache = getattr(self, '_home_chain_cache', None)
+            if cache is None:
+                cache = self._home_chain_cache = {}
+            if ckey not in cache:
+                cache[ckey] = self.joint_chain(q0, qh, label + '_to_home', wrist_margin_deg=0.0)
+            Ja = cache[ckey]
+            if Ja['ok']:
+                for sol in far + near:
+                    Jb = self.joint_chain(qh, sol, label + '_from_home', wrist_margin_deg=wm)
+                    rec = {k: v for k, v in Jb.items() if not k.startswith('_')}
+                    rec['via_home'] = True
+                    rec['min_clear_m'] = round(min(Ja['min_clear_m'], Jb['min_clear_m']), 4)
+                    rec['travel_deg'] = round(Ja['travel_deg'] + Jb['travel_deg'], 1)
+                    tries.append(rec)
+                    if Jb['ok']:
+                        return [qh, sol], tries
         return None, tries
+
+    def goto_joint_seq(self, q_or_seq, key):
+        if not isinstance(q_or_seq, list):
+            return self.goto_joint(q_or_seq, key)
+        if getattr(self, '_jseq_key', None) != key:
+            self._jseq_key = key
+            self._jseq_idx = 0
+        idx = self._jseq_idx
+        if idx >= len(q_or_seq):
+            return 'done'
+        r = self.goto_joint(q_or_seq[idx], f'{key}_{idx}')
+        if r == 'done':
+            self._jseq_idx = idx + 1
+            return 'done' if self._jseq_idx >= len(q_or_seq) else 'running'
+        return r
 
     def goto_joint(self, qt, key):
         """관절 공간 min-jerk 직선 (계획 joint_chain 과 같은 경로) · 끝나면 국소 IK 시작해를 qt 로."""
@@ -3386,7 +3700,8 @@ class Run:
         qt = np.asarray(qt, float)
         if m._seg is None or m._seg.get('key') != key:
             q0 = m._current_cmd().copy()
-            spd = own.empty_speed if (own.empty_speed > 0 and key in ('swing_back', 'swing_back_a', 'observe', 'observe_side', 'above')) else own.swing_speed
+            bkey = self._base_step(key)
+            spd = own.empty_speed if (own.empty_speed > 0 and bkey.startswith(('swing_back', 'observe', 'above'))) else own.swing_speed
             T = max(0.5, 1.875 * float(np.max(np.abs(qt - q0))) / spd)
             m._seg = {'kind': 'joint', 'key': key, 't0': m.phys_t, 'T': T, 'q0': q0}
         sg = m._seg
@@ -3399,6 +3714,9 @@ class Run:
         return 'running'
 
     def s_raise(self):
+        if own.transport_speed > 0 and self.t_step == 0.0:
+            self.m.cart_speed = own.transport_speed
+            self.m.ang_speed = min(self.m.ang_speed, 2.0 * own.transport_speed)
         self.reflex('raise')
         self.m.gripper(True)
         if not self.carried_check('raise'):
@@ -3454,9 +3772,11 @@ class Run:
             if not hasattr(self, '_above_q0'):
                 self._above_q0 = self.m._current_cmd().copy()
                 self.metrics['above_joint_start_vs_plan_deg'] = round(float(np.degrees(np.abs(self._above_q0 - self._side_joint_q0).max())), 2) if hasattr(self, '_side_joint_q0') else None
-            return self.goto_joint(sj['q_above'], 'above')
-        if getattr(self, 'side_dir', None) is not None:          # 옆 접근: 손잡이 앞 0.12 m 의 위 0.10 m
-            return self.goto(self.grasp_world - own.approach * self.side_dir + [0, 0, 0.10])
+            return self.goto_joint_seq(sj['q_above'], self._cur_step())
+        if own.tray_mount == 'base' and getattr(self, '_top_grasp_q_above', None) is not None:
+            return self.goto_joint_seq(self._top_grasp_q_above, self._cur_step())
+        if getattr(self, 'side_dir', None) is not None:          # 옆 접근: 손잡이 앞 0.12 m 의 위 (트레이 파지 시 고고도 진입)
+            return self.goto(self.side_above_p(self.grasp_world, self.side_dir))
         return self.goto(self.grasp_world + [0, 0, own.approach])
 
     def via_point(self):
@@ -3503,11 +3823,11 @@ class Run:
         return sides
 
     def tip_clear_now(self, key):
-        """[판정 전용] 지금 손가락 충돌형상 최저점 - 받침 윗면(배치값) m · 단계별 최소."""
+        """[판정 전용] 지금 손가락 충돌형상 최저점 - 집는 받침 윗면(배치값) m · 단계별 최소."""
         if not hasattr(self, 'fg'):
             return
         z_tip = min(float(self.fg.world(sd, ln)[:, 2].min()) for (sd, ln) in self.fg.corners)   # 손가락 충돌형상 정점 최저 z
-        c = round(float(z_tip - own.support_height), 4)
+        c = round(float(z_tip - self.pick_surface_z()), 4)
         d = self.metrics.setdefault('tip_clear_vs_support_m', {})
         if key not in d or c < d[key]:
             d[key] = c
@@ -3518,11 +3838,12 @@ class Run:
         pos = self.finger()
         self.fh.append((self.sim_t, pos))
         sign = 1.0 if self.m.closed[0] > self.m.opened[0] else -1.0
-        if abs(self.m.closed[0] - pos) < math.radians(2.0) and self.pads_touch_item('close') != {'L', 'R'}:
+        cstep = self._cur_step()
+        if abs(self.m.closed[0] - pos) < math.radians(2.0) and self.pads_touch_item(cstep) != {'L', 'R'}:
             self.metrics['finger_closed_deg'] = round(math.degrees(pos), 2)
             self.end(False, 'gripper_closed_empty')
             return 'fail'
-        if own.grip == 'force' and self.pad_force() > 0.5 and self.pads_touch_item('close') == {'L', 'R'}:
+        if own.grip == 'force' and self.pad_force() > 0.5 and self.pads_touch_item(cstep) == {'L', 'R'}:
             # 힘 제어: 양쪽 패드가 닿는 순간 그 각도를 기준으로 고정 (강성 1000 으로 계속 닫으면 순간 큰 힘)
             self.stall_pos, self.grip_sign = pos, sign
             self.margin_deg = 0.0
@@ -3543,7 +3864,7 @@ class Run:
                     self.tau = 0.5
                     self.m.grip_hold = pos + sign * self.tau / own.finger_stiffness
                 self.metrics.update(finger_stalled_deg=round(math.degrees(pos), 2),
-                                    pads_touching_item=sorted(self.pads_touch_item('close')))
+                                    pads_touching_item=sorted(self.pads_touch_item(cstep)))
                 return 'done'
         return 'running'
 
@@ -3703,7 +4024,7 @@ class Run:
             self.metrics['probe_item_rise_m'] = round(rise, 4)
             # 옆 잡기(유연 패드·테이퍼 손잡이)는 probe 중 패드 압축·목 안착으로 1~5 mm 만 뜨고 lift 에서 13+ cm 상승하므로 양 패드 실접촉으로 빈손 여부만 조기 판정 (실제 들림 합격 판정은 lift/hold min_rise≥50 mm 가 그대로 수행)
             if getattr(self, 'side_dir', None) is not None:
-                if self.pads_touch_item('probe') != {'L', 'R'} and rise < 0.002:
+                if self.pads_touch_item(self._cur_step()) != {'L', 'R'} and rise < 0.002:
                     self.end(False, 'probe_no_physical_lift')
                     return 'fail'
             elif rise < 0.01:
@@ -3808,21 +4129,18 @@ class Run:
                                 release_item_bottom_above_surface_m=round(float(z - b - surf), 4),
                                 release_item_bottom_above_tray_m=round(float(z - b - own.tray_top), 4))
         if getattr(self, '_place', None) is None:
-            tc = np.array(self.pi['tray_center_xy'])
-            surf = own.tray_top
-            if own.place_at == 'pick':                                     # 같은 상판의 집은 자리 (TCP xy 그대로)
-                tc = np.array(self.grasp_world[:2])
-                surf = own.support_height
+            tc = self.place_center_xy()
+            surf = self.place_surface_z()
             b = self.grasp_world[2] - self.z_bottom_world                  # TCP 에서 물체 바닥까지 (인식/고정값)
             z_obj = surf + b + own.release_drop
             low = getattr(self, 'pad_low_closed', self.gm.pad_app[1])         # 닫은 상태 실측 (없으면 열린 상태 값)
             z_pad = surf + low + own.pad_clear
-            if getattr(self, 'side_dir', None) is not None and own.place_at == 'tray' and own.tray_mount != 'base':   # 옆 잡기 + 트레이: 손목을 테두리 밖으로 빼려 놓는 점을 접근 방향으로 이동 (pick = 집은 자리 그대로)
+            if getattr(self, 'side_dir', None) is not None and self.place_target == 'tray' and own.tray_mount != 'base':
                 tc = tc + own.profile.get('place_shift_app', 0.0) * self.side_dir[:2]
             if own.tray_mount == 'base' and getattr(self, '_place_item_off', None) is not None:
-                tc = tc - self._place_item_off          # [base] 인식 점군 footprint 중심(트레이 축 bbox 중심)을 트레이 중심에 · TCP 아님
+                tc = tc - self._place_item_off          # [base] 인식 점군 footprint 중심을 목표 중심에 · TCP 아님
             self._place = np.array([tc[0], tc[1], max(z_obj, z_pad)])
-            self.metrics.update(place_xy_rule=('pick_same_xy' if own.place_at == 'pick' else 'tray_center+side_shift' if getattr(self, 'side_dir', None) is not None else 'tray_center'),
+            self.metrics.update(place_xy_rule=('pick_same_xy' if self.place_target == 'pick' else 'support_table_center' if self.place_target == 'support' else 'tray_center+side_shift' if getattr(self, 'side_dir', None) is not None else 'tray_center'),
                                 place_item_off_xy_m=None if getattr(self, '_place_item_off', None) is None else np.round(self._place_item_off, 4).tolist(),
                                 place_tcp_z_m=round(float(self._place[2]), 4), place_limited_by='pad' if z_pad > z_obj else 'object',
                                 release_item_bottom_above_tray_m=round(float(self._place[2] - b - own.tray_top), 4),
@@ -3876,6 +4194,8 @@ class Run:
         self.m.grip_hold = None
         r = self.m.gripper(False)
         if r == 'done' or self.t_step > 4.0:
+            self.m.cart_speed = gs.args.cart_speed
+            self.m.ang_speed = gs.args.ang_speed
             self.metrics['release_finger_deg'] = round(math.degrees(self.finger()), 2)
             return 'done'
         return 'running'
@@ -3938,7 +4258,7 @@ class Run:
         mx = float(np.max(np.abs(L[:, 0]) - inner[0] / 2))
         my = float(np.max(np.abs(L[:, 1]) - inner[1] / 2))
         low = float(L[:, 2].min() - floor_local)
-        ic = self.monitor.item_contacts.get('verify', {})
+        ic = self.monitor.item_contacts.get(self._cur_step(), {})
         tray_c = {k: v for k, v in ic.items() if 'place_tray' in k}
         other_c = {k: v for k, v in ic.items() if 'place_tray' not in k}
         last = [p for (t, p) in self.vhist if t >= self.t_step - 2.0]
@@ -3968,6 +4288,88 @@ class Run:
         self.metrics['base_place_judge'] = J
         return not fails, (fails[0] if fails else None)
 
+    def support_place_judge(self, ip):
+        """[판정 · 정답 포즈 사용 허용] 작업대(책상) 상판 안착: 물체 메쉬 전체 footprint 가 상판 사각형 안(걸침 0) ·
+        최저점이 상판 윗면 아래로 2 mm 넘게 안 들어감 · 물체-상판(fixture) 실접촉 있음 · 다른 환경 접촉 없음 ·
+        2 s 동안 이동 ≤ 5 mm · 휴지 대비 기울기 ≤ 10°."""
+        Pm = getattr(self, '_mesh_local', None)
+        if Pm is None:
+            Pm = self._mesh_local = item_mesh_points_local(stage().GetPrimAtPath(ITEM_PATH))
+        W = ip[0] + Pm @ rotm(ip[1]).T
+        base = world_pose(self.base_path)
+        Rb2 = rotm(base[1])[:2, :2]
+        is_flat = (own.support == 'flat' or ITEMS[own.item].get('support') == 'flat')
+        if is_flat:
+            rects = [own.flat_rect[i:i + 4] for i in range(0, len(own.flat_rect), 4)]
+            rep = support_report((W[:, :2] - base[0][:2]) @ Rb2, rects)
+            min_margin = float(rep['min_margin_m']) if rep['min_margin_m'] is not None else -1.0
+        else:
+            tc = self.table_place_center_xy()
+            byaw = yaw_of(yaw_quat(base[1]))
+            lt = np.array([gs.yaw_rot_xy(-byaw, v) for v in W[:, :2] - tc])
+            min_margin = float(0.17 - np.max(np.abs(lt)))
+            rep = {'min_margin_m': round(min_margin, 4), 'outside_frac': round(float((np.max(np.abs(lt), axis=1) > 0.17).mean()), 4), 'n_points': int(len(W))}
+        low = float(W[:, 2].min() - own.support_height)
+        ic = self.monitor.item_contacts.get(self._cur_step(), {})
+        sup_c = {k: v for k, v in ic.items() if 'fixture' in k}
+        other_c = {k: v for k, v in ic.items() if 'fixture' not in k}
+        last = [p for (t, p) in self.vhist if t >= self.t_step - 2.0]
+        hold_move = float(max(np.linalg.norm(p - last[0]) for p in last)) if last else 9.0
+        z0 = q_rot(self.rest_pose[1], np.array([0, 0, 1.0]))
+        z1 = q_rot(ip[1], np.array([0, 0, 1.0]))
+        tilt_rest = math.degrees(math.acos(float(np.clip(np.dot(z0, z1), -1, 1))))
+        J = {'footprint_report': rep, 'min_margin_m': round(min_margin, 4), 'item_lowest_above_support_mm': round(low * 1000, 2),
+             'item_support_contacts_verify': sup_c, 'item_other_contacts_verify': other_c, 'hold_2s_move_mm': round(hold_move * 1000, 2),
+             'tilt_vs_rest_deg': round(tilt_rest, 2), 'n_mesh_pts': int(len(Pm))}
+        fails = []
+        if min_margin < 0.0:
+            fails.append('footprint_outside_support')
+        if low < -0.002:
+            fails.append('item_below_support')
+        if not sup_c:
+            fails.append('no_item_support_contact')
+        if other_c:
+            fails.append('item_other_contact')
+        if hold_move > 0.005:
+            fails.append('hold_moved')
+        if tilt_rest > 10.0:
+            fails.append('tilt_gt_10deg')
+        J['fails'] = fails
+        self.metrics['support_place_judge'] = J
+        return not fails, (fails[0] if fails else None)
+
+    def _start_round_trip_leg2(self, ip):
+        """[왕복 2구간 전환] 1구간(작업대→트레이) 안착 통과 직후, 연속 물리로 2구간(트레이→작업대) 단계를 이어 붙인다."""
+        self.metrics['leg1_support_to_tray'] = {k: self.metrics.get(k) for k in (
+            'chosen', 'gt_comparison', 'lift_rise_min_m', 'hold_seconds', 'in_hand_rotation_max_deg',
+            'base_transfer_plan', 'base_place_judge', 'place_item_tray_local_xy_m', 'place_item_tilt_deg')}
+        self.metrics.pop('in_hand_rotation_max_deg', None)
+        self.leg = 2
+        self.pick_from = 'tray'
+        self.place_target = 'support'
+        if self.audit is not None:
+            self.audit.pick_from = 'tray'
+        self.rest_pose = (ip[0].copy(), ip[1].copy())
+        self.rest_z = float(ip[0][2])
+        self.m.cart_speed = gs.args.cart_speed
+        self.m.ang_speed = gs.args.ang_speed
+        self.m.grip_hold = None
+        self.m._seg = None
+        self.m._ik_prev = None
+        self.quat = self.gq0
+        for attr in ('_obs_target', '_obs_q', '_obs_look', '_obs_jq', '_obs_via_q', '_obs_via_done',
+                     '_obs_risen', '_obs_rise_p', '_still', '_top_obs', '_top_pose_q', '_side',
+                     '_side_joint', '_side_joint_q0', '_top_grasp_q_above', '_above_q0', '_bt',
+                     '_bt_done', '_place', '_place_item_off', '_probe', 'W_meas', 'lw', 'ft_ref',
+                     'fhist', 'tact_hist', 'stall_pos', 'tau', 'rel0', 'relq0', '_dist0', 'hold',
+                     '_swing_a_done', '_back_via_done', '_rup', '_ret_i', '_ret_h', 'vhist',
+                     '_jseq_key', '_jseq_idx',
+                     '_Rp0', '_rel0', '_Rrel0', '_lw_dbg', '_dn_dbg', '_vb_dbg', 'side_dir', 'side_dir_place'):
+            if hasattr(self, attr):
+                delattr(self, attr)
+        self.steps += [('rt_reopen', self.s_open)] + self._build_leg_steps('rt_')
+        log('왕복 1구간(작업대→베이스 트레이) PASS → 2구간(베이스 트레이 재인식·파지 → 작업대 안착) 시작')
+
     def s_verify(self):
         ip = self.item_pose()
         self.vhist = getattr(self, 'vhist', [])
@@ -3978,19 +4380,46 @@ class Run:
         speed = float(np.linalg.norm(last[-1] - last[0]) / 0.5)
         base = world_pose(self.base_path)
         tyaw = yaw_of(yaw_quat(base[1]))
+        pad_touch = bool(self.pads_touch_item(self._cur_step()))
+        tilt = math.degrees(math.acos(np.clip(q_rot(ip[1], np.array([0, 0, 1.0]))[2], -1, 1)))
+        if self.place_target == 'support':
+            is_flat = (own.support == 'flat' or ITEMS[own.item].get('support') == 'flat')
+            Rb2 = rotm(base[1])[:2, :2]
+            if is_flat:
+                rects = [own.flat_rect[i:i + 4] for i in range(0, len(own.flat_rect), 4)]
+                bxy = ((ip[0][:2] - base[0][:2]) @ Rb2).reshape(1, 2)
+                inside = (support_report(bxy, rects)['min_margin_m'] or -1.0) > 0.0
+            else:
+                d_sup = gs.yaw_rot_xy(-tyaw, ip[0][:2] - self.table_place_center_xy())
+                inside = abs(d_sup[0]) < 0.17 and abs(d_sup[1]) < 0.17
+            z_ok = own.support_height - 0.01 < ip[0][2] < own.support_height + 0.30
+            d_tbl = ip[0][:2] - self.table_place_center_xy()
+            self.metrics.update(place_item_support_offset_xy_m=np.round(d_tbl, 4).tolist(), place_item_z_m=round(float(ip[0][2]), 4),
+                                place_speed_mps=round(speed, 4), place_inside_support=bool(inside), place_pad_touch_after_release=pad_touch,
+                                place_item_tilt_deg=round(tilt, 1))
+            ok = inside and z_ok and speed < 0.01 and not pad_touch
+            oks, whys = self.support_place_judge(ip)
+            if ok and not oks:
+                self.metrics['place_success'] = False
+                self.metrics['place_at'] = self.place_target
+                self.end(False, f'support_place_{whys}')
+                return 'done'
+            self.metrics['place_success'] = bool(ok)
+            self.metrics['place_at'] = self.place_target
+            self.end(ok, 'pass' if ok else ('place_outside_support' if not inside else
+                                            ('place_unstable' if speed >= 0.01 else ('fingers_still_touching' if pad_touch else 'place_z_bad'))))
+            return 'done'
         d = ip[0][:2] - np.array(self.pi['tray_center_xy'])
         loc = gs.yaw_rot_xy(-tyaw, d)
         inside = abs(loc[0]) < self.pi['tray_size'][0] / 2 and abs(loc[1]) < self.pi['tray_size'][1] / 2
         z_ok = own.tray_top - 0.01 < ip[0][2] < own.tray_top + 0.25
-        if own.place_at == 'pick':
+        if self.place_target == 'pick':
             # 같은 상판 제자리: 처음 놓인 위치(판정용 실제 포즈)에서 xy 3 cm 이내 · 상판 위
             p0 = np.array(self.metrics.get('edge_item_xy_before_grasp') if own.edge_regrasp else self.metrics.get('item_rest_world_xy', ip[0][:2]))
             dxy = float(np.linalg.norm(ip[0][:2] - p0))
             self.metrics['place_back_dxy_m'] = round(dxy, 4)
             inside = dxy < 0.03
             z_ok = own.support_height - 0.01 < ip[0][2] < own.support_height + 0.25
-        pad_touch = bool(self.pads_touch_item('verify'))
-        tilt = math.degrees(math.acos(np.clip(q_rot(ip[1], np.array([0, 0, 1.0]))[2], -1, 1)))
         self.metrics.update(place_item_tray_local_xy_m=np.round(loc, 4).tolist(), place_item_z_m=round(float(ip[0][2]), 4),
                             place_speed_mps=round(speed, 4), place_inside_tray=bool(inside), place_pad_touch_after_release=pad_touch,
                             place_item_tilt_deg=round(tilt, 1))
@@ -3999,12 +4428,15 @@ class Run:
             okb, whyb = self.base_place_judge(ip)
             if ok and not okb:
                 self.metrics['place_success'] = False
-                self.metrics['place_at'] = own.place_at
+                self.metrics['place_at'] = self.place_target
                 self.end(False, f'base_place_{whyb}')
                 return 'done'
         self.metrics['place_success'] = bool(ok)
-        self.metrics['place_at'] = own.place_at
-        self.end(ok, 'pass' if ok else (('place_outside_tray' if own.place_at == 'tray' else 'place_back_moved') if not inside else
+        self.metrics['place_at'] = self.place_target
+        if ok and own.round_trip and self.leg == 1:
+            self._start_round_trip_leg2(ip)
+            return 'done'
+        self.end(ok, 'pass' if ok else (('place_outside_tray' if self.place_target == 'tray' else 'place_back_moved') if not inside else
                                         ('place_unstable' if speed >= 0.01 else ('fingers_still_touching' if pad_touch else 'place_z_bad'))))
         return 'done'
 
@@ -4025,8 +4457,9 @@ class Run:
             row[f'npts_{sd}'] = rec[5] if fresh else 0
             # 접촉 법선 수직 성분 |n_z| (0 = 수평으로 누름 · 클수록 쐐기처럼 위/아래로 밀어냄) · 접촉점 높이 (받침 윗면 기준 mm)
             row[f'nz_{sd}'] = round(rec[6], 3) if fresh else ''
-            row[f'cz_min_{sd}_mm'] = round((rec[7] - own.support_height) * 1000, 2) if fresh else ''
-            row[f'cz_mean_{sd}_mm'] = round((rec[8] - own.support_height) * 1000, 2) if fresh else ''
+            psurf_f = self.pick_surface_z()
+            row[f'cz_min_{sd}_mm'] = round((rec[7] - psurf_f) * 1000, 2) if fresh else ''
+            row[f'cz_mean_{sd}_mm'] = round((rec[8] - psurf_f) * 1000, 2) if fresh else ''
         tp, tq = self.tcp()
         ip, iq = self.item_pose()
         # 패드 평행성: 각 패드 자세를 TCP 기준으로 (squeeze 시작 대비 회전각) + 좌우 패드 상대 회전각
@@ -4153,7 +4586,8 @@ class Run:
                 return
         if hasattr(self, 'rest_z'):
             self.sample()
-        if name in ('close', 'squeeze', 'probe', 'lift', 'hold', 'transport', 'raise', 'swing', 'lower', 'release'):
+        bstep = self._base_step(name)
+        if bstep in ('close', 'squeeze', 'probe', 'lift', 'hold', 'transport', 'raise', 'swing', 'lower', 'release'):
             self.force_log(name)
         if own.tray_mount == 'base' and self.frame % 4 == 0:
             self.tray_track(name)
@@ -4164,7 +4598,7 @@ class Run:
                 self.rec_grab(name)
         if getattr(self, 'sc', None) is not None and self.frame % 4 == 0:
             self.self_monitor(name)
-        if own.grip == 'force' and hasattr(self, 'tau') and name in ('squeeze', 'probe', 'lift', 'hold', 'transport', 'raise', 'swing', 'lower'):
+        if own.grip == 'force' and hasattr(self, 'tau') and bstep in ('squeeze', 'probe', 'lift', 'hold', 'transport', 'raise', 'swing', 'lower'):
             self.force_servo()
         r = fn()
         if self.finished:
@@ -4183,10 +4617,10 @@ class Run:
             self.end(False, f'ik_fail_{name}')
             return
         self.t_step += dt if 0 < dt < 0.1 else 1 / 60
-        lim = own.step_timeout if name != 'settle' else 8.0
+        lim = own.step_timeout if bstep != 'settle' else 8.0
         seg = getattr(self.m, '_seg', None)
-        if seg and seg.get('kind') == 'joint' and name in ('swing', 'swing_back', 'above', 'observe', 'observe_side'):   # 관절 min-jerk 계획 시간 + 여유 (느린 회전 속도에서 계획대로 끝날 수 있게)
-            lim = max(lim, float(seg.get('T', 0.0)) * (2.0 if name == 'swing' else 1.0) + 5.0)
+        if seg and seg.get('kind') == 'joint' and bstep in ('swing', 'swing_back', 'above', 'observe', 'observe_side'):   # 관절 min-jerk 계획 시간 + 여유 (느린 회전 속도에서 계획대로 끝날 수 있게)
+            lim = max(lim, float(seg.get('T', 0.0)) * (2.0 if bstep == 'swing' else 1.0) + 5.0)
         if self.t_step > lim:
             self.end(False, f'timeout_{name}')
 
@@ -4429,15 +4863,45 @@ def main():
         if own.collision_audit:                  # [Codex physics_collision] 자기충돌 켬 + 카메라/브래킷 충돌체 + 조립 접면만 필터 · 전 구간 접촉 감사
             import physics_collision as pcol
             result['collision_coverage'] = pcol.configure_physics(st, rcfg['prim'], ITEM_PATH)
-            audit = pcol.CollisionAudit(st, rcfg['prim'], ITEM_PATH)
             floor = pcol.FloorClearance(st, rcfg['prim'], ITEM_PATH) if hasattr(pcol, 'FloorClearance') else None
+        import arm_motion as am
+        home_q = np.array(am._HOME, float)
+        if own.spanner_080:
+            home_q[0] = math.pi
+        if own.start_home:
+            with Usd.EditContext(st, st.GetSessionLayer()):
+                for jn, qr in zip(gs.OFFICIAL_ARM_DRIVES, home_q):
+                    jp = st.GetPrimAtPath(f"{rcfg['prim']}/joints/{jn}")
+                    if jp.IsValid():
+                        deg = float(math.degrees(qr))
+                        js = PhysxSchema.JointStateAPI.Apply(jp, 'angular')
+                        js.CreatePositionAttr().Set(deg)
+                        js.CreateVelocityAttr().Set(0.0)
+                        tp_attr = jp.GetAttribute('drive:angular:physics:targetPosition')
+                        if tp_attr:
+                            tp_attr.Set(deg)
         world = World(physics_dt=1.0 / 240.0, rendering_dt=1.0 / 60.0, stage_units_in_meters=1.0)
         world.reset()
         m = gs.StandaloneArmMotion(world, rcfg, cfg, 'previous', 'smooth', gs.args.cart_speed, gs.args.ang_speed, gs.args.joint_speed)
         if not m._ready():
             raise gs.Abort('arm_init_failed', '')
         m.attach_physics(world)
-        run = Run(world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads)
+        if own.start_home:
+            qh0 = home_q.copy()
+            m.robot.set_dof_positions(qh0[None, :], dof_indices=m.arm)
+            m.robot.set_dof_velocities(np.zeros((1, len(qh0))), dof_indices=m.arm)
+            m.robot.set_dof_position_targets(qh0[None, :], dof_indices=m.arm)
+            m._q_cmd, m._interp, m._seg = qh0.copy(), None, None
+            monitor.data.clear()
+            monitor.item_contacts.clear()
+        if own.collision_audit:
+            import physics_collision as pcol
+            audit = pcol.CollisionAudit(st, rcfg['prim'], ITEM_PATH, pick_from=own.pick_from)
+        run = Run(world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads, home_q=home_q, audit=audit)
+        if own.spanner_080:
+            run.metrics['start_pose'] = 'home_before_physics'
+            run.metrics['start_arm_deg'] = np.rad2deg(m._positions(m.arm).astype(float)).round(2).tolist()
+            log(f"시작 팔 관절 (deg): {run.metrics['start_arm_deg']}")
         if not own.headless:                      # GUI: 뷰포트를 로봇 · 베이스 트레이 · 픽업 상판이 함께 보이게
             try:
                 from isaacsim.core.utils.viewports import set_camera_view

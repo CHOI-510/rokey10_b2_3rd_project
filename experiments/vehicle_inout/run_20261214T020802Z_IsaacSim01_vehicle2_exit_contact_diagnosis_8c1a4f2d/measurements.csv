@@ -1,0 +1,3 @@
+vehicle,result,x_m,y_m,yaw_deg,command_speed_mps,measured_speed_mps,source
+car_1,exit_complete,23.998,-3.000,-179.97,0.112,0.030,/tmp/vehicle2_exit_stall_20261214.log
+car_2,stalled,21.420,-2.999,180.0,0.900,0.000,/tmp/vehicle2_exit_stall_20261214.log

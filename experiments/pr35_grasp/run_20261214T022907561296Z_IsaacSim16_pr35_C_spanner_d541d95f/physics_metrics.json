@@ -1,0 +1,275 @@
+{
+  "run_id": "run_20261214T022907561296Z_IsaacSim16_pr35_C_spanner_d541d95f",
+  "scenario": "C_spanner",
+  "verdict": "FAIL",
+  "reason": "collision_audit_unexpected",
+  "sim_s": 0.0,
+  "app_wall_s": 4.3,
+  "plate_contact": null,
+  "seat_ok": null,
+  "drift_2s_mm": null,
+  "tilt_deg": null,
+  "unexpected_pairs_by_step": 22,
+  "drill_inner_knuckle": null,
+  "lower_force": null,
+  "lower_cart_speed_mps": null,
+  "drop_at": null,
+  "drop_item_tcp_distance_m": null,
+  "lower_slip_max_m": null,
+  "base_place_judge": null,
+  "plate_verify": [],
+  "unexpected_contacts": [
+    {
+      "step": "init",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_right_inner_finger/collisions/robotiq_2f_140_inner_finger/node_STL_BINARY_"
+      ],
+      "events": 2,
+      "min_separation_m": -0.052813440561294556,
+      "max_impulse_Ns": 23.889814376831573
+    },
+    {
+      "step": "init",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_right_inner_finger_pad/collisions/mesh_0/box"
+      ],
+      "events": 2,
+      "min_separation_m": -0.05988327041268349,
+      "max_impulse_Ns": 0.23006476461887523
+    },
+    {
+      "step": "init",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_right_inner_finger_pad/collisions/rubber_cap_taper"
+      ],
+      "events": 2,
+      "min_separation_m": -0.06488305330276489,
+      "max_impulse_Ns": 0.16555735468864802
+    },
+    {
+      "step": "init",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_right_outer_finger/collisions/robotiq_2f_140_outer_finger/node_STL_BINARY_"
+      ],
+      "events": 2,
+      "min_separation_m": -0.04260137677192688,
+      "max_impulse_Ns": 15.859006881714258
+    },
+    {
+      "step": "init",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_right_inner_knuckle/collisions/robotiq_2f_140_inner_knuckle/node_STL_BINARY_"
+      ],
+      "events": 2,
+      "min_separation_m": -0.049110978841781616,
+      "max_impulse_Ns": 10.357576370239299
+    },
+    {
+      "step": "init",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_left_inner_finger_pad/collisions/rubber_cap_taper"
+      ],
+      "events": 2,
+      "min_separation_m": -0.07993537187576294,
+      "max_impulse_Ns": 2.6166706085205496
+    },
+    {
+      "step": "init",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_left_inner_finger_pad/collisions/mesh_0/box"
+      ],
+      "events": 2,
+      "min_separation_m": -0.07993525266647339,
+      "max_impulse_Ns": 5.375707626342812
+    },
+    {
+      "step": "init",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_left_inner_knuckle/collisions/robotiq_2f_140_inner_knuckle/node_STL_BINARY_"
+      ],
+      "events": 2,
+      "min_separation_m": -0.04911103844642639,
+      "max_impulse_Ns": 31.51890945434594
+    },
+    {
+      "step": "init",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_left_inner_finger/collisions/robotiq_2f_140_inner_finger/node_STL_BINARY_"
+      ],
+      "events": 2,
+      "min_separation_m": -0.07173533737659454,
+      "max_impulse_Ns": 22.17360496520996
+    },
+    {
+      "step": "init",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_left_outer_finger/collisions/robotiq_2f_140_outer_finger/node_STL_BINARY_"
+      ],
+      "events": 2,
+      "min_separation_m": -0.042601704597473145,
+      "max_impulse_Ns": 5.293385028839119
+    },
+    {
+      "step": "init",
+      "category": "self",
+      "colliders": [
+        "/World/robot1/d455_bracket_link/GraspBracketCollision_1",
+        "/World/robot1/gripper_ur_to_robotiq_link/collisions/ur_to_robotiq_adapter/node_STL_BINARY_"
+      ],
+      "events": 2,
+      "min_separation_m": 6.154179573059082e-06,
+      "max_impulse_Ns": 51.72530469657729
+    },
+    {
+      "step": "settle",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_right_inner_finger/collisions/robotiq_2f_140_inner_finger/node_STL_BINARY_"
+      ],
+      "events": 3,
+      "min_separation_m": -0.030289769172668457,
+      "max_impulse_Ns": 69.57599639892665
+    },
+    {
+      "step": "settle",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_right_inner_finger_pad/collisions/mesh_0/box"
+      ],
+      "events": 3,
+      "min_separation_m": -0.033188194036483765,
+      "max_impulse_Ns": 4.485135078430208
+    },
+    {
+      "step": "settle",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_right_inner_finger_pad/collisions/rubber_cap_taper"
+      ],
+      "events": 4,
+      "min_separation_m": -0.03472068905830383,
+      "max_impulse_Ns": 17.94362640380865
+    },
+    {
+      "step": "settle",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_right_outer_finger/collisions/robotiq_2f_140_outer_finger/node_STL_BINARY_"
+      ],
+      "events": 4,
+      "min_separation_m": -0.02228236198425293,
+      "max_impulse_Ns": 17.789743423461946
+    },
+    {
+      "step": "settle",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_right_inner_knuckle/collisions/robotiq_2f_140_inner_knuckle/node_STL_BINARY_"
+      ],
+      "events": 4,
+      "min_separation_m": -0.036943286657333374,
+      "max_impulse_Ns": 4.108337402343758
+    },
+    {
+      "step": "settle",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_left_inner_finger_pad/collisions/rubber_cap_taper"
+      ],
+      "events": 4,
+      "min_separation_m": -0.05662547051906586,
+      "max_impulse_Ns": 2.2221801280975626
+    },
+    {
+      "step": "settle",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_left_inner_finger_pad/collisions/mesh_0/box"
+      ],
+      "events": 4,
+      "min_separation_m": -0.05635848641395569,
+      "max_impulse_Ns": 36.97986221313503
+    },
+    {
+      "step": "settle",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_left_inner_knuckle/collisions/robotiq_2f_140_inner_knuckle/node_STL_BINARY_"
+      ],
+      "events": 4,
+      "min_separation_m": -0.025180667638778687,
+      "max_impulse_Ns": 48.83929061889657
+    },
+    {
+      "step": "settle",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_left_inner_finger/collisions/robotiq_2f_140_inner_finger/node_STL_BINARY_"
+      ],
+      "events": 4,
+      "min_separation_m": -0.047531500458717346,
+      "max_impulse_Ns": 42.21382141113328
+    },
+    {
+      "step": "settle",
+      "category": "robot_environment",
+      "colliders": [
+        "/World/items/fixture_flat0",
+        "/World/robot1/gripper_left_outer_finger/collisions/robotiq_2f_140_outer_finger/node_STL_BINARY_"
+      ],
+      "events": 4,
+      "min_separation_m": -0.03851240873336792,
+      "max_impulse_Ns": 4.339265823364266
+    },
+    {
+      "step": "settle",
+      "category": "self",
+      "colliders": [
+        "/World/robot1/d455_bracket_link/GraspBracketCollision_1",
+        "/World/robot1/gripper_ur_to_robotiq_link/collisions/ur_to_robotiq_adapter/node_STL_BINARY_"
+      ],
+      "events": 4,
+      "min_separation_m": 6.120651960372925e-06,
+      "max_impulse_Ns": 38.813188416542815
+    }
+  ],
+  "start_arm_deg": [
+    0.3100000023841858,
+    -95.02999877929688,
+    130.2100067138672,
+    56.9900016784668,
+    90.47000122070312,
+    -7.449999809265137
+  ],
+  "failed_step": "settle",
+  "lift_rise_min_m": null
+}
