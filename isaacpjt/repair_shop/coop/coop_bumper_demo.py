@@ -2418,4 +2418,9 @@ def main():
 simulation_app = None
 
 if __name__ == '__main__':
-    sys.exit(main())
+    exit_code = main()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    if simulation_app is not None:
+        os._exit(exit_code)
+    sys.exit(exit_code)
