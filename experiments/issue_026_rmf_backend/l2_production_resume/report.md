@@ -41,3 +41,23 @@
 - `/tmp/l2-core-two-fleet.2NS9vl/runs/control-isaac-two-fleet/run_20261214T092213607423Z_jeong_control-isaac-two-fleet_26821e8b` (1016K)
 - `/tmp/rokey-b2-replan-1797214193` (76M)
 - `/tmp/rokey-b2-live-1797215098/recorder` (3.5M)
+
+## 승인 관문 재현
+
+기존 원격/PR HEAD `e8cbbea4627a348aa085a74020052f1a04ecca37`, 제품 후보 `5debed1`, Adapter `bafe4f9`. 추적용 Adapter 변경은 [패치](approval-trace.patch)에 보존했다. 발급 조건과 timeout의 동작 변경은 없다.
+
+| 시점 | 관측 |
+|---|---|
+| 기존 Isaac T2 wall 1797240163.609 / .623 s | 두 booking 큐잉, 참가자 0/1. 원장 레코드 두 건 `accepted`. 원본에 DDS Set/Notice/Ack 캡처가 없어 각 plan/version 및 최초 누락 이벤트는 복구 불가. 승인과 MoveTo UUID 및 lease 미발행. |
+| 재현 T1 wall 1797242832.851 s | Control booking `repair-control-ab1e40a4-1594-4914-962d-0143a0204e73` 수락 |
+| T1 wall 1797242833.698 s | 참가자 0, callback plan 0, Set 0/itinerary version 0. ROS sim 2.808333479 s, TF와 odom 2.791666812 s, steady 171164.355197217 s, Adapter DB 소유권 true. 정차 미확인 관문에 걸리지 않았고, 첫 차단은 `conflict=None`: Notice와 선택된 Conclusion/Ack 없음. |
+| T1 wall 1797242845.701 s | Adapter 취소 수락. 승인, MoveTo 및 FollowPath 미발행. 최종 정차·이격·동시 이동은 미측정. |
+| 보존 CPU wall 1797238638.586 s | conflict 1의 결론과 참가자 1 plan 2005/Set 9 및 참가자 0 plan 2005/Set 19 Ack 확인. |
+| CPU wall 1797238641.726–.827 s | robot2의 terminal 뒤 pose 정차가 확인된 후 ROS sim 132.555033927 s에서 승인 구간 끝 130.248280022 s의 만료 감지. RMF 재계획 요청. |
+| CPU wall 1797238651.844 / 1797238653.736 s | 참가자 1 plan 2007/Set 11, 참가자 0 plan 2006/Set 25 관측. 보존 캡처에는 새 Set에 대한 후속 Notice·Conclusion·Ack 없음. 원래 Ack가 새 Set과 불일치하여 같은 `approved_pair`에서 차단. |
+
+두 실패는 승인 관문을 공유한다. T1에는 협상 라운드 자체가 없고 CPU에는 후속 Set과 일치하는 새 합의가 없다. UUID/lease는 이 관문 뒤에서 생성되므로 최초 실패가 아니다. 안전 계약에서 양 참가자의 선택·Ack를 필수로 유지할 경우 충돌이 없는 T1에는 승인 근거가 생기지 않는다. 이후 검토에는 공식 Schedule의 현행 revision에 대한 충돌 없는 실행 권한 증명을 도입할지 결정해야 한다. 이 경우 실제 충돌의 Notice/Conclusion/Ack와 재승인 경계는 별도로 유지해야 한다.
+
+- T1 진단 및 명령 `/tmp/l2-approval.ZU6Ej2/runs/isaac-t1-approval-trace/run_20261214T100643649731Z_jeong_isaac-t1-approval-trace_836a8edb`. 재개는 Adapter 독립 클론에 패치를 적용하고 해당 run의 `commands.sh` 및 `config/t1.sh`를 사용한다. 새 출력 경로를 지정한다.
+- 집중 승인 가드 5건 PASS `/tmp/l2-approval.ZU6Ej2/runs/approval-guard-targeted/run_20261214T100837335572Z_jeong_approval-guard-targeted_22819589`. 직전 실행은 ROS 메시지 overlay 누락으로 import 실패했고 같은 상위 디렉터리에 보존했다.
+- T1 FAIL. T2 재실행 및 T3–T8 NOT TESTED. 이번 변경에는 이동 승인 동작의 수정이 포함되지 않는다.

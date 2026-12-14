@@ -1,0 +1,39 @@
+diff --git a/repair_rmf/traffic.py b/repair_rmf/traffic.py
+index c144ec9..ebcaefc 100644
+--- a/repair_rmf/traffic.py
++++ b/repair_rmf/traffic.py
+@@ -47,6 +47,7 @@ class StrictTraffic:
+     def __init__(self, node, name):
+         super().__init__(node, name)
+         self.pending = None
++        self.approval_trace = None
+         self.stop_unconfirmed = False
+         self.stopped_task = None
+         self.settle_after = None
+@@ -229,7 +230,25 @@ class StrictTraffic:
+             return
+         if not self.available or self.motion is not None or self.stop_unconfirmed:
+             return
+-        if not self.agreements.approved_pair(participant.id, self.itineraries.set_versions):
++        approved = self.agreements.approved_pair(participant.id, self.itineraries.set_versions)
++        if not approved:
++            conflict = self.agreements.latest.get(participant.id)
++            trace = (move.task_id, move.plan_id, conflict, sorted(self.itineraries.set_versions.items()))
++            if self.approval_trace != trace:
++                self.approval_trace = trace
++                versions = self.itineraries.versions
++                plans = {pid: plan.plan for pid, plan in self.itineraries.plans.items()}
++                peers = sorted(self.agreements.participants.get(conflict, ()))
++                selected = sorted(self.agreements.selected.get(conflict, ()))
++                acks = {pid: self.agreements.acks.get((conflict, pid)) for pid in peers}
++                self.get_logger().info(
++                    f'APPROVAL_WAIT task={move.task_id} participant={participant.id} plan={move.plan_id} '
++                    f'conflict={conflict} peers={peers} selected={selected} acks={acks} '
++                    f'sets={self.itineraries.set_versions} versions={versions} plans={plans} '
++                    f'ros_ns={self.get_clock().now().nanoseconds} steady_ns={time.monotonic_ns()} '
++                    f'tf_ns={self.last_stamp_ns} odom_ns={self.tf.odom_stamp if self.tf else None} '
++                    f'owned={ownership.owned(self.node.ownership_db, move.task_id, self.name, started_at=self.node.ownership_started_at)[0]}'
++                )
+             return
+         plan = self.itineraries.plans.get(participant.id)
+         if plan is None or plan.plan != move.plan_id:
