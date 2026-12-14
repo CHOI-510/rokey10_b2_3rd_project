@@ -1,0 +1,4 @@
+run,exit_code,verdict,plate_contact,drift_2s_mm,tilt_deg,unexpected_contacts,home_return,sim_s,wall_s
+run_20261214T030123916272Z_IsaacSim16_pr35_A_spanner_2573d1b4,0,PASS,True,0.02,1.77,0,True,57.33,256.608
+run_20261214T030556961871Z_IsaacSim16_pr35_B_spanner_c2155c0e,0,PASS,True,0.02,1.77,0,True,57.33,213.884
+run_20261214T030931090501Z_IsaacSim16_pr35_C_spanner_0cf283b6,0,PASS,True,0.15,1.78,0,True,45.35,278.726
