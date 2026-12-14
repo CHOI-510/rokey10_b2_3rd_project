@@ -98,7 +98,7 @@ class ArmLink:
     def reply(self, cid: str, ok: bool, reason: str = ''):
         text = f'{cid} ok' if ok else f'{cid} fail {reason or "unknown"}'
         self.pub.publish(String(data=text))
-        print(f'[arm_link] → {text}')
+        print(f'[arm_link] → {text}', flush=True)
 
     def close(self):
         self.node.destroy_node()
