@@ -70,7 +70,7 @@ def reachable(edges, root):
         seen = more
 
 
-def generate(common, map_path, nav_path, out, visualize=False):
+def generate(common, map_path, nav_path, out, visualize=False, *, robot_ids=None):
     locs = load(common / 'locations.yaml')['locations']
     topology = load(common / 'rmf_topology.yaml')
     policy = load(common / 'rmf_policy.yaml')
@@ -90,6 +90,10 @@ def generate(common, map_path, nav_path, out, visualize=False):
     holds = set(topology['holding_candidates'])
     robot = policy['robot_id']
     charger = robots[robot]['home']
+    selected = [robot] if robot_ids is None else list(robot_ids)
+    if not selected or len(set(selected)) != len(selected) or not set(selected) <= robots.keys():
+        raise ValueError('Fleet robot IDs must be unique entries from Common')
+    chargers = {rid: robots[rid]['home'] for rid in selected}
     if (topology['entry'] != charger or not (temporary | fixed) <= locs.keys()
             or not holds <= topology['transit'].keys()):
         raise ValueError('Topology roles or charger do not match Common')
@@ -112,12 +116,14 @@ def generate(common, map_path, nav_path, out, visualize=False):
     if not locs.keys() <= reachable(all_edges, charger):
         raise ValueError('A Common destination is missing from the CPU candidate topology')
     eligible = sorted(locs.keys() & reachable(live_edges, charger))
+    if not set(chargers.values()) <= set(eligible) or len(set(chargers.values())) != len(chargers):
+        raise ValueError('Fleet robots require distinct chargers connected to the Live Graph')
     names = list(positions)
     indexes = {name: i for i, name in enumerate(names)}
     def graph(edges):
         linked = reachable(edges, charger)
         vertices = [[*positions[name], {'name': name,
-                    **({'is_charger': True} if name == charger else {}),
+                    **({'is_charger': True} if name in chargers.values() else {}),
                     **({'is_holding_point': True} if name in holds & linked else {})}]
                     for name in names]
         lanes = [[indexes[a], indexes[b], {}] for edge in edges for a, b in (edge, edge[::-1])]
@@ -128,7 +134,7 @@ def generate(common, map_path, nav_path, out, visualize=False):
     fleet_data['name'] = policy['fleet_name']
     fleet_data['profile'] = {'footprint': round(radius, 4),
                              'vicinity': round(radius + policy['vicinity_margin_m'], 4)}
-    fleet_data['robots'] = {robot: {'charger': charger}}
+    fleet_data['robots'] = {rid: {'charger': home} for rid, home in chargers.items()}
     out.mkdir(parents=True, exist_ok=True)
     for name, data in (('live.graph.yaml', graph(live_edges)), ('fake.graph.yaml', graph(all_edges)),
                        ('fleet.yaml', fleet)):
@@ -141,6 +147,8 @@ def generate(common, map_path, nav_path, out, visualize=False):
               'costmap_inflation_radius_m': shape['inflation_layer']['inflation_radius'],
               'adapter': policy['adapter'], 'lanes': details,
               'sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}}
+    if robot_ids is not None:
+        result['robots'] = chargers
     (out / 'manifest.json').write_text(json.dumps(result, indent=2) + '\n')
     if visualize:
         plot(raster, positions, locs, temporary, fixed, all_edges, live_edges, out)
@@ -184,8 +192,9 @@ def main():
     for arg in ('common', 'map', 'nav', 'out'):
         parser.add_argument(f'--{arg}', type=Path, required=True)
     parser.add_argument('--plot', action='store_true')
+    parser.add_argument('--robots', nargs='+', help='Fleet robot IDs from Common')
     args = parser.parse_args()
-    result = generate(args.common, args.map, args.nav, args.out, args.plot)
+    result = generate(args.common, args.map, args.nav, args.out, args.plot, robot_ids=args.robots)
     print(json.dumps({k: result[k] for k in ('public_destinations', 'live_allowlist')}))
 
 

@@ -59,6 +59,9 @@ def _setup(context):
     if sensor_mode not in ('true', 'false'):
         raise RuntimeError('sensor_odom must be true or false')
     sensor_odom = sensor_mode == 'true'
+    live_l2 = LaunchConfiguration('l2_live_execution').perform(context) == 'true'
+    if live_l2 and (flag('fake_nav') or sim_time.perform(context).lower() != 'true'):
+        raise ValueError('Live L2 execution requires Isaac and real Nav2')
     if sensor_odom and flag('fake_nav'):
         raise RuntimeError('sensor_odom requires real navigation')
     actions = []
@@ -96,7 +99,12 @@ def _setup(context):
                 parameters=[str(wheel_config_path), {'use_sim_time': sim_time_parameter}],
             ))
         # Nav2 owns its namespace and remaps /tf and /tf_static to relative names.
-        params_file = _params_for(ns, navigation / 'params/nav2_params.yaml', drive_gate=True)
+        nav_params = navigation / 'params/nav2_params.yaml'
+        if live_l2:
+            monitor = yaml.safe_load(nav_params.read_text(encoding='utf-8'))['collision_monitor']['ros__parameters']
+            if not (monitor['Stop']['enabled'] and monitor['scan']['enabled'] and monitor['source_timeout'] > 0):
+                raise ValueError('Live L2 execution requires Collision Monitor stop and fresh LiDAR')
+        params_file = _params_for(ns, nav_params, drive_gate=True)
 
         def remove_params(_context):
             Path(params_file).unlink(missing_ok=True)
@@ -131,6 +139,7 @@ def _setup(context):
                 parameters=[{
                     'use_sim_time': sim_time_parameter,
                     'drive_gate': True,
+                    'l2_live_execution': live_l2,
                     'sensor_odom': sensor_odom,
                     'require_sim_mode': require_mode,
                     'sensor_wheel_names': wheel_names,
@@ -160,6 +169,7 @@ def generate_launch_description():
         DeclareLaunchArgument('encounter_yield', default_value='false'),
         DeclareLaunchArgument('require_sim_mode', default_value='true'),
         DeclareLaunchArgument('sensor_freshness_sec', default_value='0.35'),
+        DeclareLaunchArgument('l2_live_execution', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('sensor_odom', default_value='false'),
         DeclareLaunchArgument(
             'wheel_kinematics_file',

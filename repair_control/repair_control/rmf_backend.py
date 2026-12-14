@@ -27,6 +27,7 @@ from repair_database.request_ledger import RequestLedger
 from repair_interfaces.msg import RobotState
 
 from . import tf_pose
+from .reservations import RMF_SCHEDULE
 from .reservations import go as reservation_go
 
 TERMINAL = ('completed', 'failed', 'canceled', 'killed')
@@ -83,6 +84,8 @@ class RmfIo:
         from rmf_task_msgs.msg import ApiRequest, ApiResponse
         from std_msgs.msg import String
 
+        self._node = node
+        self._live_ready = {}
         self._request_type, self._cancel_type = ApiRequest, CancelGoal
         latched = QoSProfile(depth=50, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self._responses, self._tasks, self._active, self._poses = {}, {}, {}, {}
@@ -100,6 +103,8 @@ class RmfIo:
         self._states = node.create_subscription(String, '/repair_rmf/task_states', self._on_task, latched,
                                                 callback_group=node.cb)
         for rid in node.robots:
+            node.create_subscription(String, names.ns(rid, 'l2_live_ready'),
+                                     lambda msg, r=rid: self._on_live_ready(r, msg), 10, callback_group=node.cb)
             move = names.ns(rid, names.MOVE_TO)
             node.create_subscription(GoalStatusArray, move + '/_action/status',
                                      lambda m, r=rid: self._on_status(r, m), latched, callback_group=node.cb)
@@ -115,6 +120,21 @@ class RmfIo:
         self._zone_pub = node.create_publisher(String, '/repair_rmf/zone_locks', latched)
         self._reservations = node.reservations
         node.create_timer(0.5, self._publish_zones, callback_group=node.cb)
+
+    def _on_live_ready(self, rid, msg):
+        if msg.data == 'ready':
+            self._live_ready[rid] = time.monotonic()
+        else:
+            self._live_ready.pop(rid, None)
+
+    def live_traffic_ready(self):
+        now = time.monotonic()
+        return all(
+            now - self._live_ready.get(rid, -math.inf) < 1.0
+            and self._node.count_publishers(names.ns(rid, 'l2_live_ready')) == 1
+            and self._node.count_publishers(names.ns(rid, 'l2_command')) == 1
+            for rid in self._node.robots
+        )
 
     def _on_permit_adapter(self, msg):
         self._permit_adapter = msg.data, time.monotonic()
@@ -239,6 +259,7 @@ class RmfBackend:
         self._replays = {}                 # robot_id → 다시 실행된 booking
         source, use_ledger, mode = 'amcl', True, 'single'
         self.partitions = {}
+        self.negotiated = False
         self.allowed_waypoints = None
         try:
             declare = getattr(node, 'declare_parameter', None)
@@ -254,12 +275,19 @@ class RmfBackend:
                 self.timeout = float(declare('rmf_timeout_sec', self.timeout).value)
                 source = declare('rmf_pose_source', source).value
                 use_ledger = bool(declare('rmf_request_ledger', True).value)
-                mode = declare('rmf_transit_mode', 'single').value
+                if getattr(node, 'has_parameter', lambda _: False)('rmf_transit_mode'):
+                    mode = node.get_parameter('rmf_transit_mode').value
+                else:
+                    mode = declare('rmf_transit_mode', 'single').value
                 raw_partitions = declare('rmf_fake_partitions', '{}').value
                 if mode == 'partitioned_fake':
                     if source != 'amcl' or not use_ledger:
                         raise ValueError('partitioned_fake requires Fake AMCL and a persistent ledger')
                     self.partitions = _partitions(raw_partitions, node.robots)
+                elif mode == 'negotiated':
+                    if source != 'tf' or not use_ledger or len(node.robots) != 2 or not self.allowed_waypoints:
+                        raise ValueError('negotiated requires two TF robots, Live Graph allowlist, and persistent ledger')
+                    self.negotiated = True
                 elif mode != 'single':
                     raise ValueError('invalid rmf_transit_mode')
             if source not in ('amcl', 'tf'):
@@ -279,8 +307,8 @@ class RmfBackend:
                 self.io.on_replay = self._on_replay
                 if (self._position_recovery or self._orphans) and hasattr(node, 'create_timer'):
                     node.create_timer(1.0, self.recover_startup)
-            if self.partitions and self.ledger is None:
-                raise ValueError('partitioned_fake requires a persistent ledger')
+            if (self.partitions or self.negotiated) and self.ledger is None:
+                raise ValueError('concurrent RMF requires a persistent ledger')
         except Exception as error:         # RMF 메시지 없음 등 → 이동은 전부 거절 (fail-closed)
             self.io = None
             node.events.error(f'move_backend:=rmf 사용 불가: {error}')
@@ -492,10 +520,13 @@ class RmfBackend:
             return self._refuse(robot, 'Fake 분리 주행 adapter의 permit 신호 없음')
         if bounds and not (_inside(bounds, pose) and _inside(bounds, location_xyyaw(self.node.locs, loc))):
             return self._refuse(robot, '현재 위치 또는 목적지가 할당된 Fake 구역 밖')
+        if self.negotiated and not io.live_traffic_ready():
+            return self._refuse(robot, '두 로봇의 Schedule 승인 실행 경로를 확인할 수 없음')
+        transit = RMF_SCHEDULE if self.negotiated else tuple(bounds) if bounds else None
         waypoint = self.waypoints.get(loc, loc)
         yaw = location_xyyaw(self.node.locs, loc)[2]
         told = False
-        while not res.start_transit(rid, tuple(bounds) if bounds else None):  # 로봇 동선 구역이 잠겨 있으면 RMF 경로를 확인할 수 없으므로 제자리 대기
+        while not res.start_transit(rid, transit):  # 로봇 동선 구역이 잠겨 있으면 RMF 경로를 확인할 수 없으므로 제자리 대기
             check()
             with self.node.lock:
                 if self.node.estop:
@@ -530,7 +561,7 @@ class RmfBackend:
                 except Exception:
                     done, final = True, 'not_sent'
                     raise
-                if self.node.estop:
+                if self.node.estop or (self.negotiated and not io.live_traffic_ready()):
                     done, final = True, 'not_sent'
                     return False
                 robot.state = RobotState.MOVING

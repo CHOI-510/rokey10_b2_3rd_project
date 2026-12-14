@@ -6,7 +6,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 from archive import Recorder, lock_domain
-from judge import correlate, evaluate, minimum_distance, read, reservations
+from judge import correlate, evaluate, minimum_distance, read, reservations, simultaneous_motion
 
 
 def row(kind, t, source='test', **data):
@@ -26,6 +26,15 @@ def test_continuous_minimum_between_observations():
     assert minimum_distance(a, b, 0, 10, 9) == (None, None, 0)
     a.insert(1, pose('a', 5, 0, valid=False))
     assert minimum_distance(a, b, 0, 10, 10) == (None, None, 0)
+
+
+def test_simultaneous_motion_counts_only_contiguous_fresh_speed_samples():
+    a = [pose('a', t, t, linear=0.1) for t in (0, 10, 20)]
+    b = [pose('b', t, -t, angular=0.2) for t in (5, 15, 25)]
+    assert simultaneous_motion(a, b, 0, 20, 10) == (15, 15)
+    b[2]['data'].pop('angular')
+    assert simultaneous_motion(a, b, 0, 20, 10) == (10, 10)
+    assert simultaneous_motion(a, b, 0, 20, 9) == (None, 0)
 
 
 def test_scope_lock_dedup_and_manifest(tmp_path, monkeypatch):

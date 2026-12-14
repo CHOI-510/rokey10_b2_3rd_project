@@ -25,14 +25,8 @@ def read(directory):
     return manifest, sorted(rows, key=lambda row: (row['at_ns'], row['seq']))
 
 
-def minimum_distance(first, second, start, end, gap):
-    """Minimize relative linear motion on each overlapping segment."""
-    minimum, minimum_at, covered = None, None, 0
+def overlapping_pose_segments(first, second, start, end, gap):
     i = j = 0
-
-    def xy(a, b, t):
-        ratio = (t - a['at_ns']) / (b['at_ns'] - a['at_ns'])
-        return [x + ratio * (y - x) for x, y in zip(a['data']['xy'], b['data']['xy'])]
 
     while i + 1 < len(first) and j + 1 < len(second):
         a, b = first[i:i + 2]
@@ -43,19 +37,43 @@ def minimum_distance(first, second, start, end, gap):
                 and all(row['data'].get('valid') and row['data'].get('frame') == 'map'
                         for row in (a, b, c, d))
                 and max(b['at_ns'] - a['at_ns'], d['at_ns'] - c['at_ns']) <= gap):
-            pos = [x - y for x, y in zip(xy(a, b, left), xy(c, d, left))]
-            delta = [x - y - p for x, y, p in zip(xy(a, b, right), xy(c, d, right), pos)]
-            squared = sum(x*x for x in delta)
-            ratio = max(0., min(1., -sum(x*y for x, y in zip(pos, delta)) / squared)) if squared else 0.
-            distance = math.hypot(*(x + ratio*y for x, y in zip(pos, delta)))
-            if minimum is None or distance < minimum:
-                minimum, minimum_at = distance, left + round(ratio * (right - left))
-            covered += right - left
+            yield a, b, c, d, left, right
         if b['at_ns'] <= d['at_ns']:
             i += 1
         else:
             j += 1
+
+def minimum_distance(first, second, start, end, gap):
+    """Minimize relative linear motion on each overlapping segment."""
+    minimum, minimum_at, covered = None, None, 0
+
+    def xy(a, b, t):
+        ratio = (t - a['at_ns']) / (b['at_ns'] - a['at_ns'])
+        return [x + ratio * (y - x) for x, y in zip(a['data']['xy'], b['data']['xy'])]
+
+    for a, b, c, d, left, right in overlapping_pose_segments(first, second, start, end, gap):
+        pos = [x - y for x, y in zip(xy(a, b, left), xy(c, d, left))]
+        delta = [x - y - p for x, y, p in zip(xy(a, b, right), xy(c, d, right), pos)]
+        squared = sum(x*x for x in delta)
+        ratio = max(0., min(1., -sum(x*y for x, y in zip(pos, delta)) / squared)) if squared else 0.
+        distance = math.hypot(*(x + ratio*y for x, y in zip(pos, delta)))
+        if minimum is None or distance < minimum:
+            minimum, minimum_at = distance, left + round(ratio * (right - left))
+        covered += right - left
     return minimum, minimum_at, covered
+
+
+def simultaneous_motion(first, second, start, end, gap):
+    """Observed wall-time lower estimate, with no interpolation across missing speed samples."""
+    moving_ns, observed_ns = 0, 0
+    for a, b, c, d, left, right in overlapping_pose_segments(first, second, start, end, gap):
+        data = [row['data'] for row in (a, b, c, d)]
+        if all(type(sample.get(key)) in (int, float) and math.isfinite(sample[key])
+               for sample in data for key in ('linear', 'angular')):
+            observed_ns += right - left
+            if all(sample['linear'] > .03 or sample['angular'] > .06 for sample in data):
+                moving_ns += right - left
+    return (moving_ns if observed_ns else None), observed_ns
 
 
 def correlate(rows):
@@ -377,11 +395,15 @@ def evaluate(manifest, rows):
     for first, second in combinations(names, 2):
         threshold = names[first] + names[second] + config['clearance_m']
         minimum, at, covered = minimum_distance(poses[first], poses[second], first_action, end, config['gap_ns'])
+        overlap, observed = simultaneous_motion(poses[first], poses[second], first_action, end, config['gap_ns'])
         ratio = covered / (end - first_action) if end > first_action else 0
         status = ('FAIL' if minimum is not None and minimum < threshold
                   else 'PASS' if ratio == 1 else 'UNVERIFIED')
         pair_results[f'{first}/{second}'] = dict(minimum_m=minimum, minimum_at_ns=at,
                                                 threshold_m=threshold, margin_m=None if minimum is None else minimum - threshold,
+                                                footprint_gap_m=None if minimum is None else minimum - names[first] - names[second],
+                                                simultaneous_motion_wall_s=None if overlap is None else overlap / 1e9,
+                                                speed_coverage=observed / (end - first_action) if end > first_action else 0,
                                                 coverage=ratio, status=status)
     agreements = negotiations(rows, set(participants.values()))
     yields = [r['data'] | {'end_ns': r['at_ns']} for r in rows

@@ -8,7 +8,7 @@ from test_rmf_backend import Io
 from repair_common.config_loader import load_locations
 from repair_control import rmf_backend
 from repair_control.move_backend import make_backend
-from repair_control.reservations import Reservations
+from repair_control.reservations import RMF_SCHEDULE, Reservations
 from repair_database.db import SCHEMA_VERSION, RepairDB
 from repair_database.request_ledger import RequestLedger
 
@@ -292,6 +292,19 @@ def test_partitioned_transit_keeps_global_equipment_and_recovery_interlocks():
     assert not reservations.start_transit('robot2', 'east')
     reservations.end_transit('robot1')
     assert reservations.start_transit('robot2', 'east')
+
+
+def test_negotiated_transit_preserves_equipment_and_uncertain_stop_interlocks():
+    reservations = Reservations({'aisle': {'rect': [0, 0, 1, 1]}})
+    assert reservations.start_transit('robot1', RMF_SCHEDULE)
+    assert not reservations.start_transit('robot2', 'fake_partition')
+    assert reservations.start_transit('robot2', RMF_SCHEDULE)
+    assert not reservations.lock_zones(['aisle'], 'forklift', [])[0]
+    reservations.hold_transit('robot1')
+    reservations.end_transit('robot2')
+    assert not reservations.start_transit('robot2', RMF_SCHEDULE)
+    reservations.end_transit('robot1')
+    assert reservations.start_transit('robot2', RMF_SCHEDULE)
 
 
 def test_partitions_require_clearance_and_every_robot():

@@ -95,7 +95,11 @@ class ControlNode(Node):
         # 가동 로봇: PC A 에서 실제로 띄운 로봇만 (pc_a robots:= 와 같은 값) · 비우면 robots.yaml 전부
         active = [s.strip() for s in str(self.declare_parameter('robots', '').value).split(',') if s.strip()]
         move_backend = self.declare_parameter('move_backend', 'reservations').value
-        if move_backend == 'rmf':
+        transit_mode = self.declare_parameter('rmf_transit_mode', 'single').value
+        if move_backend == 'rmf' and transit_mode == 'negotiated':
+            if len(active) != 2 or set(active) != {'robot1', 'robot2'}:
+                raise RuntimeError('RMF negotiated requires robots:=robot1,robot2')
+        elif move_backend == 'rmf' and transit_mode == 'single':
             l1_robot = load_rmf_policy()['robot_id']
             if any(r != l1_robot for r in active):
                 raise RuntimeError(f'RMF L1 지원 로봇: {l1_robot}')

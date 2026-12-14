@@ -24,7 +24,7 @@ def generate_launch_description():
     robot_launch = os.path.join(get_package_share_directory('repair_bringup'), 'launch', 'robot.launch.py')
     args = ('use_fake', 'fake_nav', 'fake_manip', 'encounter_yield',
             'sensor_odom', 'wheel_kinematics_file', 'use_sim_time', 'scan_refine',
-            'require_sim_mode', 'sensor_freshness_sec')
+            'require_sim_mode', 'sensor_freshness_sec', 'l2_live_execution')
 
     def robots(context):
         all_ids = list(load_robots()['robots'])
@@ -74,6 +74,7 @@ def generate_launch_description():
         DeclareLaunchArgument('encounter_safety_verified', default_value='false'),
         DeclareLaunchArgument('require_sim_mode', default_value='true'),
         DeclareLaunchArgument('sensor_freshness_sec', default_value='0.35'),
+        DeclareLaunchArgument('l2_live_execution', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('sensor_odom', default_value='false'),
         DeclareLaunchArgument(
             'wheel_kinematics_file',

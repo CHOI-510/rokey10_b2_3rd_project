@@ -1,4 +1,4 @@
-"""CPU-only FollowPath integration for A02 approved trajectories."""
+"""Execute RMF-approved trajectories through a namespaced FollowPath server."""
 
 import json
 import math
@@ -10,6 +10,7 @@ from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import PoseStamped
 from nav2_msgs.action import FollowPath
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
+from rclpy.clock import Clock, ClockType
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from repair_common import names
 from repair_interfaces.action import MoveTo
@@ -27,11 +28,11 @@ KEYS = ('session', 'booking', 'robot', 'goal_uuid', 'schedule_id')
 
 
 class L2Execution:
-    def __init__(self, node, group, alignment, gate):
+    def __init__(self, node, group, alignment, gate, path_action):
         self.node, self.alignment, self.gate = node, alignment, gate
         self.robot = node.get_namespace().strip('/')
         if not self.robot or '/' in self.robot or not node.get_parameter('use_sim_time').value:
-            raise ValueError('L2 Fake FollowPath requires a robot namespace and use_sim_time')
+            raise ValueError('L2 FollowPath requires a robot namespace and use_sim_time')
         self.lock = Lock()
         self.slot = Lock()
         self.grants = {}
@@ -44,7 +45,7 @@ class L2Execution:
         self.latest_revision = -1
         self.latest_end = -1
         self.control = (True, -math.inf)
-        self.client = ActionClient(node, FollowPath, 'l2_follow_path_fake', callback_group=group)
+        self.client = ActionClient(node, FollowPath, path_action, callback_group=group)
         node.create_subscription(String, 'l2_command', self.receive_command, 10, callback_group=group)
         node.create_subscription(SystemStatus, names.SYSTEM_STATUS, self.receive_control, 10, callback_group=group)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -52,6 +53,18 @@ class L2Execution:
         self.server = ActionServer(node, MoveTo, names.MOVE_TO, goal_callback=self.accept,
                                    execute_callback=self.execute, cancel_callback=lambda _: CancelResponse.ACCEPT,
                                    callback_group=group)
+        if path_action == 'follow_path':
+            self.readiness = node.create_publisher(String, 'l2_live_ready', 10)
+            node.create_timer(0.2, self.publish_live_readiness, callback_group=group,
+                              clock=Clock(clock_type=ClockType.STEADY_TIME))
+
+    def publish_live_readiness(self):
+        try:
+            self.healthy()
+            ready = self.client.server_is_ready()
+        except (RuntimeError, ValueError):
+            ready = False
+        self.readiness.publish(String(data='ready' if ready else 'blocked'))
 
     def receive_schedule(self, msg):
         if not msg.node_uuid:
@@ -263,7 +276,7 @@ class L2Execution:
             if self.gate and not self.gate.begin():
                 raise PathInvalid('DriveGate refused L2 execution')
             if not self.client.server_is_ready():
-                raise PathInvalid('CPU Fake FollowPath backend unavailable')
+                raise PathInvalid('FollowPath backend unavailable')
             clock, last_tick = self.node.get_clock().now().nanoseconds, time.monotonic()
             initial_clock = clock
 

@@ -38,3 +38,12 @@ def test_rejects_shortcut_across_shop_obstacle(tmp_path):
     topology_path.write_text(yaml.safe_dump(topology))
     with pytest.raises(ValueError, match='crosses occupied/unknown'):
         generate(tmp_path, MAP, NAV, tmp_path / 'bad')
+
+
+def test_l2_fleet_marks_both_common_chargers(tmp_path):
+    report = generate(COMMON, MAP, NAV, tmp_path, robot_ids=['robot1', 'robot2'])
+    assert report['robots'] == {'robot1': 'charge_A', 'robot2': 'charge_B'}
+    fleet = load(tmp_path / 'fleet.yaml')['rmf_fleet']
+    assert fleet['robots'] == {rid: {'charger': home} for rid, home in report['robots'].items()}
+    vertices = load(tmp_path / 'live.graph.yaml')['levels']['L1']['vertices']
+    assert {meta['name'] for _, _, meta in vertices if meta.get('is_charger')} == set(report['robots'].values())

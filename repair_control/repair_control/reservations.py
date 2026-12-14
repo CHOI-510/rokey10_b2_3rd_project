@@ -17,6 +17,7 @@ import time
 from repair_interfaces.msg import RobotState
 
 WAIT_POLL = 0.5
+RMF_SCHEDULE = object()
 
 
 class Reservations:
@@ -118,14 +119,17 @@ class Reservations:
 
     def start_transit(self, robot_id: str, partition=None) -> bool:
         """경로를 모르는 이동 시작 등록 · 로봇 동선 구역이 하나라도 잠겨 있으면 False (lock_zones 와 같은 lock).
-        검증된 분리 구역의 이동만 공존한다. 미확인 이동은 전역 잠금이다."""
+        검증된 Fake 분리 구역 또는 동일 RMF Schedule 권한의 이동만 공존한다. 미확인 이동은 전역 잠금이다."""
         with self._lock:
             if robot_id in self.transit:
                 return partition is None and self._transit_partitions.get(robot_id) is None
-            if any(
-                    partition is None or self._transit_partitions.get(other) in (None, partition)
-                    for other in self.transit):
-                return False
+            for other in self.transit:
+                active = self._transit_partitions.get(other)
+                if active is RMF_SCHEDULE and partition is RMF_SCHEDULE:
+                    continue
+                if (active is None or partition is None or active == partition
+                        or active is RMF_SCHEDULE or partition is RMF_SCHEDULE):
+                    return False
             if any(self.zones[z].get('places') or self.zones[z].get('rect') for z in self.zone_owner):
                 return False
             self.transit.add(robot_id)

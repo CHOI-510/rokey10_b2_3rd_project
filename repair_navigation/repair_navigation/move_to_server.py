@@ -46,12 +46,19 @@ class MoveToServer(Node):
             self._gate = DriveGate(self, self._alignment.buffer, sensor)
         encounter = self.declare_parameter('encounter_yield', False).value
         self._l2 = None
-        if self.declare_parameter('l2_fake_execution', False).value:
+        fake_l2 = self.declare_parameter('l2_fake_execution', False).value
+        live_l2 = self.declare_parameter('l2_live_execution', False).value
+        if fake_l2 or live_l2:
+            if fake_l2 and live_l2:
+                raise ValueError('Select one L2 execution backend')
             if encounter or self._alignment.refine:
-                raise ValueError('L2 Fake execution excludes encounter replanning and scan refinement')
+                raise ValueError('L2 execution excludes encounter replanning and scan refinement')
+            if live_l2 and self._gate is None:
+                raise ValueError('Live L2 execution requires DriveGate')
             from .l2_execution import L2Execution
 
-            self._l2 = L2Execution(self, group, self._alignment, self._gate)
+            path_action = 'follow_path' if live_l2 else 'l2_follow_path_fake'
+            self._l2 = L2Execution(self, group, self._alignment, self._gate, path_action)
             return
         self.nav = ActionClient(self, NavigateToPose, names.NAV2_ACTION, callback_group=group)
         self._encounter = None
