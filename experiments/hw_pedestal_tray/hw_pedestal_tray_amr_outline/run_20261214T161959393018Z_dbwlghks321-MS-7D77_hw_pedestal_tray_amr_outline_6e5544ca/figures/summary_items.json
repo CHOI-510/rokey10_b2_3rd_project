@@ -1,0 +1,52 @@
+{
+  "tag": "items",
+  "images": {
+    "robot1_iso": "/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/df00e605-8173-4597-ac50-7f18c244b147/scratchpad/rec5/robot1_iso_items.png",
+    "robot1_top": "/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/df00e605-8173-4597-ac50-7f18c244b147/scratchpad/rec5/robot1_top_items.png",
+    "robot3_iso": "/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/df00e605-8173-4597-ac50-7f18c244b147/scratchpad/rec5/robot3_iso_items.png",
+    "robot3_top": "/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/df00e605-8173-4597-ac50-7f18c244b147/scratchpad/rec5/robot3_top_items.png"
+  },
+  "settle_after_s": 2.0,
+  "settle": {
+    "robot1_toolbox_A": {
+      "prim": "/World/items/robot1_tray_toolbox_A",
+      "drop_m": 0.01,
+      "xy_shift_m": 0.0007,
+      "final_z_world_m": 0.4714
+    },
+    "robot1_toolbox_B": {
+      "prim": "/World/items/robot1_tray_toolbox_B",
+      "drop_m": 0.01,
+      "xy_shift_m": 0.0008,
+      "final_z_world_m": 0.4713
+    },
+    "robot3_box_0": {
+      "prim": "/World/items/robot3_tray_box_0",
+      "drop_m": 0.01,
+      "xy_shift_m": 0.0005,
+      "final_z_world_m": 0.6014
+    },
+    "robot3_box_1": {
+      "prim": "/World/items/robot3_tray_box_1",
+      "drop_m": 0.01,
+      "xy_shift_m": 0.0002,
+      "final_z_world_m": 0.6014
+    }
+  },
+  "robots": {
+    "robot1": {
+      "hardware": "gripper",
+      "tray_slots": {
+        "toolbox_A": "/World/robot1/mid_mount/arm_pedestal/slot_toolbox_A",
+        "toolbox_B": "/World/robot1/mid_mount/arm_pedestal/slot_toolbox_B",
+        "spare": "/World/robot1/mid_mount/arm_pedestal/slot_spare"
+      }
+    },
+    "robot3": {
+      "hardware": "suction",
+      "tray_slots": {
+        "boxes": "/World/robot3/mid_mount/arm_pedestal/slot_boxes"
+      }
+    }
+  }
+}

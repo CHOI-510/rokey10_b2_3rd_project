@@ -181,13 +181,13 @@ TRAY_LAYOUTS = {
     # 투핑거: 공구상자 A · B 홈 + 예비 홈. 세로("||") 배치 = 상자 긴 변이 차체 앞뒤(x · 팔 방향), 좌우(y)로 나란히.
     # 로봇이 한 손가락으로 선 상자를 잡아 들어 그대로 홈에 넣으므로 두 상자의 손잡이(팔 방향)가 서로 가리지 않는다.
     'gripper': {
-        'toolbox_A': (-0.675, -0.345, -0.320, -0.165, 0.08),
-        'toolbox_B': (-0.675, -0.345, -0.145, 0.010, 0.08),
-        'spare':     (-0.675, -0.345, 0.030, 0.360, 0.04),
+        'toolbox_A': (-0.560, -0.230, -0.320, -0.165, 0.08),
+        'toolbox_B': (-0.560, -0.230, -0.145, 0.010, 0.08),
+        'spare':     (-0.560, -0.230, 0.030, 0.360, 0.04),
     },
     # 흡착: 박스 0.45(x) x 0.35(y) x 0.30 두 개를 좌우로 나란히 담는 단일 대형 홈
     'suction': {
-        'boxes':     (-0.675, -0.145, -0.360, 0.360, 0.10),
+        'boxes':     (-0.580, -0.120, -0.360, 0.360, 0.10),
     },
 }
 
@@ -213,6 +213,8 @@ def _rect_minus(outer, holes):
 
 
 PEDESTAL_USD_DIR = Path(__file__).resolve().parent.parent / 'assets' / 'pedestal'
+PLAN_Z_BELOW_TOP = 0.13                             # 윤곽 계산에 쓰는 차체 메시 범위: 상판 윗면에서 아래로 (m)
+PLAN_INSET = 0.005                                  # AMR 윤곽보다 안쪽으로 줄이는 양 (m)
 PEDESTAL_USD_DZ = 0.25                              # 커밋된 USD 가 구워진 팔 상향량 (m)
 
 
@@ -237,6 +239,78 @@ def load_tray_pedestal_usd(stage, root: str, dz: float, variant: str) -> Optiona
             'slots': slots, 'block_m': info.get('block_m'), 'parts_count': sum(1 for _ in Usd.PrimRange(prim)) - 1}
 
 
+def _hull2d(pts):
+    P = sorted(set((round(float(x), 5), round(float(y), 5)) for x, y in pts))
+
+    def cr(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lo, up = [], []
+    for p in P:
+        while len(lo) >= 2 and cr(lo[-2], lo[-1], p) <= 0:
+            lo.pop()
+        lo.append(p)
+    for p in reversed(P):
+        while len(up) >= 2 and cr(up[-2], up[-1], p) <= 0:
+            up.pop()
+        up.append(p)
+    return lo[:-1] + up[:-1]                          # 반시계
+
+
+def _clip_halfplane(poly, nx, ny, c):
+    """nx*x + ny*y <= c 인 쪽만 남긴다 (Sutherland-Hodgman)."""
+    out = []
+    for i, p in enumerate(poly):
+        q = poly[(i + 1) % len(poly)]
+        dp, dq = nx * p[0] + ny * p[1] - c, nx * q[0] + ny * q[1] - c
+        if dp <= 0:
+            out.append(p)
+        if (dp < 0 < dq) or (dq < 0 < dp):
+            t = dp / (dp - dq)
+            out.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
+    return out
+
+
+def _inset_hull(hull, d):
+    """볼록 다각형(반시계)을 d 만큼 안쪽으로 줄인다 (모든 변을 d 안쪽으로 민 반평면의 교집합)."""
+    big = [(-5.0, -5.0), (5.0, -5.0), (5.0, 5.0), (-5.0, 5.0)]
+    poly = big
+    for i, p in enumerate(hull):
+        q = hull[(i + 1) % len(hull)]
+        ex, ey = q[0] - p[0], q[1] - p[1]
+        L = math.hypot(ex, ey)
+        if L < 1e-9:
+            continue
+        nx, ny = ey / L, -ex / L                     # 반시계 → 오른쪽 = 바깥 법선
+        poly = _clip_halfplane(poly, nx, ny, nx * p[0] + ny * p[1] - d)
+    return poly
+
+
+def _clip_rect(rect, hull):
+    poly = [(rect[0], rect[2]), (rect[1], rect[2]), (rect[1], rect[3]), (rect[0], rect[3])]
+    for i, p in enumerate(hull):
+        q = hull[(i + 1) % len(hull)]
+        ex, ey = q[0] - p[0], q[1] - p[1]
+        L = math.hypot(ex, ey)
+        if L < 1e-9 or not poly:
+            continue
+        nx, ny = ey / L, -ex / L
+        poly = _clip_halfplane(poly, nx, ny, nx * p[0] + ny * p[1])
+    return poly
+
+
+def _poly_area(poly):
+    return 0.5 * sum(poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1]
+                     for i in range(len(poly)))
+
+
+def _inside(hull, x, y, tol=1e-6):
+    for i, p in enumerate(hull):
+        q = hull[(i + 1) % len(hull)]
+        if (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]) < -tol:
+            return False
+    return True
+
+
 def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: str = 'gripper') -> dict:
     """차체 상판 전체 폭 일체형 받침 블록(높이 = 팔 상향량) + 윗면 트레이 홈.
 
@@ -251,20 +325,37 @@ def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: s
     bbc = UsdGeom.BBoxCache(tc, ['default', 'render'])
     rng = bbc.ComputeWorldBound(stage.GetPrimAtPath(f'{robot_prim}/top_link')).ComputeAlignedRange()
     lo, hi = rng.GetMin(), rng.GetMax()
-    # 평면 크기는 차체(chassis_link · 덮개 포함) 윗면 윤곽 안쪽으로 제한 — AMR 보다 커지지 않게 (top_link 판은 4~10 mm 더 넓다)
-    crng = bbc.ComputeWorldBound(stage.GetPrimAtPath(f'{robot_prim}/chassis_link')).ComputeAlignedRange()
-    clo, chi = crng.GetMin(), crng.GetMax()
-    pts = [M.Transform(Gf.Vec3d(x, y, hi[2])) for x in (clo[0], chi[0]) for y in (clo[1], chi[1])]
-    # 월드 AABB → mid_mount 프레임 (로봇 yaw 가 90° 배수일 때 정확 · 스폰 자세가 모두 90°)
-    x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
-    y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
+    # 평면 윤곽 = 차체 윗부분(z 0.15 m 이상) 메시의 볼록껍질을 INSET 만큼 줄인 다각형 (AMR 의 좁아지는 앞뒤 끝 · 둥근 모서리까지 따라감)
+    top_ws = []
+    pts = [M.Transform(Gf.Vec3d(x, y, hi[2])) for x in (lo[0], hi[0]) for y in (lo[1], hi[1])]
+    for nm in ('chassis_link', 'front_cover_link', 'rear_cover_link', 'left_side_cover_link', 'right_side_cover_link'):
+        root_p = stage.GetPrimAtPath(f'{robot_prim}/{nm}')
+        if not root_p.IsValid():
+            continue
+        for pr in Usd.PrimRange(root_p, Usd.TraverseInstanceProxies()):
+            if not pr.IsA(UsdGeom.Mesh):
+                continue
+            P = UsdGeom.Mesh(pr).GetPointsAttr().Get()
+            if not P:
+                continue
+            L2W = UsdGeom.Xformable(pr).ComputeLocalToWorldTransform(tc)
+            for q in P:
+                w = L2W.Transform(Gf.Vec3d(*q))
+                if w[2] >= hi[2] - PLAN_Z_BELOW_TOP:
+                    v = M.Transform(w)
+                    top_ws.append((v[0], v[1]))
+    if len(top_ws) < 8:
+        raise RuntimeError(f'{robot_prim}: 차체 메시 윤곽을 읽지 못했습니다')
+    hull = _inset_hull(_hull2d(top_ws), PLAN_INSET)
+    x0, x1 = min(p[0] for p in hull), max(p[0] for p in hull)
+    y0, y1 = min(p[1] for p in hull), max(p[1] for p in hull)
     z0 = max(p[2] for p in pts)
     z1 = dz - 0.003
     H = z1 - z0
     layout = TRAY_LAYOUTS[variant]
     for k, (a, b, c, d, dep) in layout.items():
-        if not (x0 < a < b < x1 and y0 < c < d < y1) or dep >= H - 0.02:
-            raise RuntimeError(f'{robot_prim}: 홈 {k} 가 블록({x0:.3f}..{x1:.3f}, {y0:.3f}..{y1:.3f}, H {H:.3f}) 밖')
+        if not all(_inside(hull, x, y) for x in (a, b) for y in (c, d)) or dep >= H - 0.02:
+            raise RuntimeError(f'{robot_prim}: 홈 {k} 가 블록 윤곽(AMR 윤곽 - {PLAN_INSET} m) 밖이거나 너무 깊음 (H {H:.3f})')
     body_c, floor_c = (0.20, 0.22, 0.25), (0.09, 0.09, 0.10)
     UsdGeom.Xform.Define(stage, root)
     parts = []
@@ -280,15 +371,38 @@ def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: s
             UsdPhysics.CollisionAPI.Apply(g.GetPrim())
         parts.append(name)
 
-    # 깊이별로 층을 나눈다: 가장 깊은 홈 바닥까지는 통짜, 그 위는 (그 깊이에서 열려 있는 홈) 을 뺀 셀
+    def prism(name, poly, za, zb, color):
+        """볼록 다각형 단면 기둥 (convexHull 충돌체)."""
+        n = len(poly)
+        m = UsdGeom.Mesh.Define(stage, f'{root}/{name}')
+        m.CreatePointsAttr([Gf.Vec3f(x, y, za) for x, y in poly] + [Gf.Vec3f(x, y, zb) for x, y in poly])
+        counts, idx = [n, n], list(range(n - 1, -1, -1)) + list(range(n, 2 * n))
+        for i in range(n):
+            j = (i + 1) % n
+            counts.append(4)
+            idx += [i, j, n + j, n + i]
+        m.CreateFaceVertexCountsAttr(counts)
+        m.CreateFaceVertexIndicesAttr(idx)
+        m.CreateSubdivisionSchemeAttr('none')
+        m.CreateDoubleSidedAttr(True)
+        m.CreateDisplayColorAttr([Gf.Vec3f(*color)])
+        UsdPhysics.CollisionAPI.Apply(m.GetPrim())
+        UsdPhysics.MeshCollisionAPI.Apply(m.GetPrim()).CreateApproximationAttr('convexHull')
+        parts.append(name)
+
+    # 깊이별로 층을 나눈다: 가장 깊은 홈 바닥까지는 통짜, 그 위는 (그 깊이에서 열려 있는 홈) 을 뺀 셀 · 모두 AMR 윤곽 다각형으로 자른다
     depths = sorted({v[4] for v in layout.values()}, reverse=True)
-    box('block', x0, x1, y0, y1, z0, z1 - depths[0], body_c)
+    prism('block', hull, z0, z1 - depths[0], body_c)
     levels = depths + [0.0]
     for li in range(len(depths)):
         za, zb = z1 - levels[li], z1 - levels[li + 1]
         holes = [v[:4] for v in layout.values() if v[4] >= levels[li] - 1e-9]
-        for ci, (a, b, c, d) in enumerate(_rect_minus((x0, x1, y0, y1), holes)):
-            box(f'layer{li}_{ci}', a, b, c, d, za, zb, body_c)
+        ci = 0
+        for cell in _rect_minus((x0, x1, y0, y1), holes):
+            poly = _clip_rect(cell, hull)
+            if len(poly) >= 3 and abs(_poly_area(poly)) > 1e-6:
+                prism(f'layer{li}_{ci}', poly, za, zb, body_c)
+                ci += 1
     for k, (a, b, c, d, dep) in layout.items():           # 홈 바닥 표시판 (시각 전용) · 슬롯 기준 Xform
         box(f'floor_{k}', a, b, c, d, z1 - dep, z1 - dep + 0.001, floor_c, coll=False)
         slot = UsdGeom.Xform.Define(stage, f'{root}/slot_{k}')
@@ -306,6 +420,7 @@ def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: s
         'kind': f'integrated pedestal + tray ({variant})',
         'block_m': [round(x1 - x0, 3), round(y1 - y0, 3), round(H, 3)],
         'block_x_range_m': [round(x0, 3), round(x1, 3)],
+        'outline_pts': len(hull),
         'slots': {k: {'prim': f'{root}/slot_{k}', 'size_m': [round(v[1] - v[0], 3), round(v[3] - v[2], 3), v[4]]}
                   for k, v in layout.items()},
         'parts_count': len(parts),
