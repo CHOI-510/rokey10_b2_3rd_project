@@ -177,15 +177,30 @@ def raise_arm_mount(stage, robot_prim: str, dz: float, pedestal: str = 'column')
 # 좌표: mid_mount 프레임 (x = 차체 앞 · 원점 = UR 베이스 중심 · z 0 = mid_mount 원점)
 # 홈 사각형: (x0, x1, y0, y1, 깊이 m) · 차체 상판(0.91 x 0.78 m) 안쪽 · 팔 베이스(반경 ~0.1 m) 뒤쪽에 배치
 TOOLBOX_POCKET = (0.155, 0.33)                    # 공구상자 0.145 x 0.32 + 사방 5 mm
+TOOLBOX_CHAMFER = 0.010                             # 공구상자 홈 윗 가장자리 45° 모따기 (m) — 홈 사이 벽 0.02 m 라 한쪽 최대 0.01
 TOOLBOX_DEPTH = 0.13                                # 공구상자(높이 0.25 m) 홈 깊이 — 0.08 m 는 j1 회전 반력에 상자가 기울어 빠져나옴
+TOOLBOX_CLR = 0.008                                 # 공구상자(0.32 x 0.145) 홈 사방 여유 (m). 5 mm: 끼임 보고(CV 세션) · 12 mm: 회전 시험에서 B 15.5° 쓰러짐 → 8 mm 로 절충
+TOOLBOX_SIZE = (0.32, 0.145)
+
+
+def _gripper_layout(clr):
+    """투핑거 홈 (mid_mount x 앞 · y 좌). 앞쪽 끝은 j1 쓸림 반경 밖(-0.30), 뒤쪽은 AMR 윤곽까지.
+    A · B 는 y 로 나란히(사이 벽 0.02 m = 10 mm 모따기 둘이 맞닿는 값), 오른쪽에 예비 홈."""
+    L, W = TOOLBOX_SIZE[0] + 2 * clr, TOOLBOX_SIZE[1] + 2 * clr
+    xf = -0.300
+    a0 = -0.280
+    b0 = a0 + W + 0.020
+    return {
+        'toolbox_A': (xf - L, xf, a0, a0 + W, TOOLBOX_DEPTH),
+        'toolbox_B': (xf - L, xf, b0, b0 + W, TOOLBOX_DEPTH),
+        'spare':     (xf - L, xf, b0 + W + 0.023, 0.280, 0.04),
+    }
+
+
 TRAY_LAYOUTS = {
     # 투핑거: 공구상자 A · B 홈 + 예비 홈. 세로("||") 배치 = 상자 긴 변이 차체 앞뒤(x · 팔 방향), 좌우(y)로 나란히.
     # 로봇이 한 손가락으로 선 상자를 잡아 들어 그대로 홈에 넣으므로 두 상자의 손잡이(팔 방향)가 서로 가리지 않는다.
-    'gripper': {
-        'toolbox_A': (-0.630, -0.300, -0.320, -0.165, TOOLBOX_DEPTH),
-        'toolbox_B': (-0.630, -0.300, -0.145, 0.010, TOOLBOX_DEPTH),
-        'spare':     (-0.630, -0.300, 0.030, 0.330, 0.04),
-    },
+    'gripper': _gripper_layout(TOOLBOX_CLR),
     # 흡착: 박스 0.45(x) x 0.35(y) x 0.30 두 개를 좌우로 나란히 담는 단일 대형 홈
     'suction': {
         'boxes':     (-0.580, -0.300, -0.360, 0.360, 0.10),
@@ -317,6 +332,10 @@ def _inside(hull, x, y, tol=1e-6):
     return True
 
 
+def _chamfered(k):
+    return TOOLBOX_CHAMFER if k.startswith('toolbox') else 0.0
+
+
 def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: str = 'gripper') -> dict:
     """차체 상판 전체 폭 일체형 받침 블록(높이 = 팔 상향량) + 윗면 트레이 홈.
 
@@ -360,7 +379,8 @@ def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: s
     H = z1 - z0
     layout = TRAY_LAYOUTS[variant]
     for k, (a, b, c, d, dep) in layout.items():
-        if not all(_inside(hull, x, y) for x in (a, b) for y in (c, d)) or dep >= H - 0.02:
+        ch = _chamfered(k)
+        if not all(_inside(hull, x, y) for x in (a - ch, b + ch) for y in (c - ch, d + ch)) or dep >= H - 0.02:
             raise RuntimeError(f'{robot_prim}: 홈 {k} 가 블록 윤곽(AMR 윤곽 - {PLAN_INSET} m) 밖이거나 너무 깊음 (H {H:.3f})')
     keep = SWEEP_KEEPOUT.get(variant)
     if keep is not None:
@@ -406,16 +426,48 @@ def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: s
     # 깊이별로 층을 나눈다: 가장 깊은 홈 바닥까지는 통짜, 그 위는 (그 깊이에서 열려 있는 홈) 을 뺀 셀 · 모두 AMR 윤곽 다각형으로 자른다
     depths = sorted({v[4] for v in layout.values()}, reverse=True)
     prism('block', hull, z0, z1 - depths[0], body_c)
-    levels = depths + [0.0]
-    for li in range(len(depths)):
+    ch_all = max((_chamfered(k) for k in layout), default=0.0)
+    levels = sorted(set(depths) | ({ch_all} if ch_all > 0 else set()), reverse=True) + [0.0]
+    for li in range(len(levels) - 1):
         za, zb = z1 - levels[li], z1 - levels[li + 1]
-        holes = [v[:4] for v in layout.values() if v[4] >= levels[li] - 1e-9]
+        holes = []
+        for k, v in layout.items():
+            if v[4] >= levels[li] - 1e-9:
+                ch = _chamfered(k) if levels[li + 1] < ch_all - 1e-9 + 1e-12 and levels[li + 1] < ch_all else 0.0
+                holes.append((v[0] - ch, v[1] + ch, v[2] - ch, v[3] + ch))
         ci = 0
         for cell in _rect_minus((x0, x1, y0, y1), holes):
             poly = _clip_rect(cell, hull)
             if len(poly) >= 3 and abs(_poly_area(poly)) > 1e-6:
                 prism(f'layer{li}_{ci}', poly, za, zb, body_c)
                 ci += 1
+
+    def tri_prism(name, pts):
+        """삼각기둥 (pts = 6 점: 한쪽 삼각형 3 + 반대쪽 삼각형 3 · 같은 순서) · convexHull 충돌체."""
+        m = UsdGeom.Mesh.Define(stage, f'{root}/{name}')
+        m.CreatePointsAttr([Gf.Vec3f(*p) for p in pts])
+        m.CreateFaceVertexCountsAttr([3, 3, 4, 4, 4])
+        m.CreateFaceVertexIndicesAttr([0, 2, 1, 3, 4, 5, 0, 1, 4, 3, 1, 2, 5, 4, 2, 0, 3, 5])
+        m.CreateSubdivisionSchemeAttr('none')
+        m.CreateDoubleSidedAttr(True)
+        m.CreateDisplayColorAttr([Gf.Vec3f(*body_c)])
+        UsdPhysics.CollisionAPI.Apply(m.GetPrim())
+        UsdPhysics.MeshCollisionAPI.Apply(m.GetPrim()).CreateApproximationAttr('convexHull')
+        parts.append(name)
+
+    for k, (a, b, c, d, dep) in layout.items():           # 입구 45° 모따기: 확장한 윗층 구멍 안쪽을 경사 쐐기로 되메운다
+        ch = _chamfered(k)
+        if ch <= 0:
+            continue
+        zt, zb_ = z1, z1 - ch
+        tri_prism(f'chamfer_{k}_ylo', [(a - ch, c, zb_), (a - ch, c - ch, zb_), (a - ch, c - ch, zt),
+                                       (b + ch, c, zb_), (b + ch, c - ch, zb_), (b + ch, c - ch, zt)])
+        tri_prism(f'chamfer_{k}_yhi', [(a - ch, d, zb_), (a - ch, d + ch, zb_), (a - ch, d + ch, zt),
+                                       (b + ch, d, zb_), (b + ch, d + ch, zb_), (b + ch, d + ch, zt)])
+        tri_prism(f'chamfer_{k}_xlo', [(a, c - ch, zb_), (a - ch, c - ch, zb_), (a - ch, c - ch, zt),
+                                       (a, d + ch, zb_), (a - ch, d + ch, zb_), (a - ch, d + ch, zt)])
+        tri_prism(f'chamfer_{k}_xhi', [(b, c - ch, zb_), (b + ch, c - ch, zb_), (b + ch, c - ch, zt),
+                                       (b, d + ch, zb_), (b + ch, d + ch, zb_), (b + ch, d + ch, zt)])
     for k, (a, b, c, d, dep) in layout.items():           # 홈 바닥 표시판 (시각 전용) · 슬롯 기준 Xform
         box(f'floor_{k}', a, b, c, d, z1 - dep, z1 - dep + 0.001, floor_c, coll=False)
         slot = UsdGeom.Xform.Define(stage, f'{root}/slot_{k}')
