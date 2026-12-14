@@ -1,0 +1,106 @@
+#usda 1.0
+(
+    defaultPrim = "PedestalTray"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "PedestalTray" (
+    customData = {
+        dictionary tray = {
+            double baked_dz_m = 0.25
+            double3 block_m = (0.932, 0.79, 0.247)
+            string frame = "mid_mount"
+            string source = "tools/make_pedestal_usd.py"
+            string variant = "suction"
+        }
+    }
+)
+{
+    def Cube "block" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
+        double size = 1
+        float3 xformOp:scale = (0.93161446, 0.78999, 0.14699997)
+        double3 xformOp:translate = (-0.24999999999999956, 0, 0.07350001490116119)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "layer0_0" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
+        double size = 1
+        float3 xformOp:scale = (0.04080723, 0.78999, 0.1)
+        double3 xformOp:translate = (-0.6954036146402355, 0, 0.197)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "layer0_1" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
+        double size = 1
+        float3 xformOp:scale = (0.53, 0.034995005, 0.1)
+        double3 xformOp:translate = (-0.41000000000000003, -0.37749750196933746, 0.197)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "layer0_2" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
+        double size = 1
+        float3 xformOp:scale = (0.53, 0.034995005, 0.1)
+        double3 xformOp:translate = (-0.41000000000000003, 0.37749750196933746, 0.197)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "layer0_3" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
+        double size = 1
+        float3 xformOp:scale = (0.36080724, 0.78999, 0.1)
+        double3 xformOp:translate = (0.035403614640235906, 0, 0.197)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "floor_boxes"
+    {
+        color3f[] primvars:displayColor = [(0.09, 0.09, 0.1)]
+        double size = 1
+        float3 xformOp:scale = (0.53, 0.72, 0.001)
+        double3 xformOp:translate = (-0.41000000000000003, 0, 0.1475)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Xform "slot_boxes" (
+        customData = {
+            dictionary tray = {
+                double3 size_m = (0.53, 0.72, 0.1)
+            }
+        }
+    )
+    {
+        double3 xformOp:translate = (-0.41000000000000003, 0, 0.147)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Cylinder "top_flange"
+    {
+        uniform token axis = "Z"
+        double height = 0.002
+        color3f[] primvars:displayColor = [(0.13, 0.13, 0.15)]
+        double radius = 0.1
+        double3 xformOp:translate = (0, 0, 0.248)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}
+

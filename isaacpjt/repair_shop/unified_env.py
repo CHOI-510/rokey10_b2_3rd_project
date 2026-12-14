@@ -607,6 +607,7 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
         kind = str(rcfg.get('hardware', 'gripper'))      # gripper = 2F-140 투핑거 · suction = 4컵 흡착
         pedestal = str(hw.get('pedestal', 'column'))      # column = 기존 기둥 라이저 · tray = 일체형 블록 + 홈
         ped = robot_hardware.raise_arm_mount(stage, rprim, arm_raise, pedestal=kind if pedestal == 'tray' else 'column')
+        print(f'[unified_env] {rname}: hardware={kind} pedestal={((ped or {}).get("pedestal") or {}).get("kind")}', flush=True)
         mimic_n, caps, suction = 0, None, None
         if kind == 'suction':
             suction = robot_hardware.install_suction_tool(stage, rprim)

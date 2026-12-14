@@ -10,6 +10,7 @@
   4. 팔 링크 visuals 인스턴스 해제: deinstance_link_visuals (GUI 표시 정합)
 """
 import math
+from pathlib import Path
 from collections import defaultdict, deque
 from typing import Optional
 
@@ -160,7 +161,9 @@ def raise_arm_mount(stage, robot_prim: str, dz: float, pedestal: str = 'column')
         if pedestal == 'column':
             ped = build_arm_pedestal(stage, f'{stop}/arm_pedestal', dz)
         else:
-            ped = build_tray_pedestal(stage, robot_prim, f'{stop}/arm_pedestal', dz, variant=pedestal)
+            ped = load_tray_pedestal_usd(stage, f'{stop}/arm_pedestal', dz, pedestal)      # 커밋된 USD 우선
+            if ped is None:                                                                # dz 가 다르거나 USD 없음 → 코드 생성
+                ped = build_tray_pedestal(stage, robot_prim, f'{stop}/arm_pedestal', dz, variant=pedestal)
     return {
         'dz_m': dz,
         'moved_bodies': len(moved),
@@ -206,6 +209,31 @@ def _rect_minus(outer, holes):
         if run is not None:
             out.append((xs[i], xs[i + 1], run, ys[-1]))
     return out
+
+
+PEDESTAL_USD_DIR = Path(__file__).resolve().parent.parent / 'assets' / 'pedestal'
+PEDESTAL_USD_DZ = 0.25                              # 커밋된 USD 가 구워진 팔 상향량 (m)
+
+
+def load_tray_pedestal_usd(stage, root: str, dz: float, variant: str) -> Optional[dict]:
+    """tools/make_pedestal_usd.py 가 만든 pedestal_<variant>.usda 를 mid_mount 아래에 참조로 붙인다.
+
+    mid_mount 프레임 기준으로 구워져 있어 별도 변환이 필요 없다. dz 가 구운 값과 다르거나 파일이 없으면 None
+    (호출 쪽이 build_tray_pedestal 로 코드 생성한다).
+    """
+    path = PEDESTAL_USD_DIR / f'pedestal_{variant}.usda'
+    if abs(dz - PEDESTAL_USD_DZ) > 1e-6 or not path.is_file():
+        return None
+    prim = UsdGeom.Xform.Define(stage, root).GetPrim()
+    prim.GetReferences().AddReference(str(path))
+    slots = {k: {'prim': f'{root}/slot_{k}', 'size_m': [round(v[1] - v[0], 3), round(v[3] - v[2], 3), v[4]]}
+             for k, v in TRAY_LAYOUTS[variant].items()}
+    for k, v in slots.items():
+        if not stage.GetPrimAtPath(v['prim']).IsValid():
+            raise RuntimeError(f'{path.name}: 홈 prim {k} 없음 (USD 와 TRAY_LAYOUTS 불일치 · make_pedestal_usd.py 재실행)')
+    info = dict(prim.GetCustomData().get('tray', {})) or {}
+    return {'path': root, 'kind': f'integrated pedestal + tray ({variant}) · USD {path.name}', 'usd': str(path),
+            'slots': slots, 'block_m': info.get('block_m'), 'parts_count': sum(1 for _ in Usd.PrimRange(prim)) - 1}
 
 
 def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: str = 'gripper') -> dict:
