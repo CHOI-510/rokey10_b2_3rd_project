@@ -172,7 +172,7 @@ def run_stage_boot():
 
     ros_env = make_isolated_ros_env()
     isaac_env = make_isaac_env(ros_env)
-    isaac_py = os.path.expanduser('~/isaacsim/python.sh')
+    isaac_py = os.path.join(os.environ.get('ISAAC_DIR', os.path.expanduser('~/isaacsim')), 'python.sh')
 
     proc, lf = spawn_proc(
         [
@@ -300,7 +300,7 @@ def _start_physx_direct_nav_and_fake_vision(robot_ids):
             res.pose.header.frame_id = f'{req.robot_id}/base_link'
             res.pose.pose.position.x = 0.73
             res.pose.pose.position.y = 0.40
-            res.pose.pose.position.z = 0.81
+            res.pose.pose.position.z = 0.10      # z <= 0.35 = 가짜 좌표 → 팔 서버가 Isaac 에 안 넘김
             res.pose.pose.orientation.w = 1.0
             return res
 
@@ -410,7 +410,7 @@ def run_tool_pick_place():
 
     ros_env = make_isolated_ros_env()
     isaac_env = make_isaac_env(ros_env)
-    isaac_py = os.path.expanduser('~/isaacsim/python.sh')
+    isaac_py = os.path.join(os.environ.get('ISAAC_DIR', os.path.expanduser('~/isaacsim')), 'python.sh')
 
     procs = []
     rclpy_mod = nav_node = nav_ex = None
@@ -566,7 +566,7 @@ def run_coop_bumper(workplace: str = 'lift_1'):
 
     ros_env = make_isolated_ros_env()
     isaac_env = make_isaac_env(ros_env)
-    isaac_py = os.path.expanduser('~/isaacsim/python.sh')
+    isaac_py = os.path.join(os.environ.get('ISAAC_DIR', os.path.expanduser('~/isaacsim')), 'python.sh')
 
     procs = []
     rclpy_mod = nav_node = nav_ex = None
@@ -696,7 +696,7 @@ def run_full_cycle_fast(workplace: str = 'lift_1'):
 
     ros_env = make_isolated_ros_env()
     isaac_env = make_isaac_env(ros_env)
-    isaac_py = os.path.expanduser('~/isaacsim/python.sh')
+    isaac_py = os.path.join(os.environ.get('ISAAC_DIR', os.path.expanduser('~/isaacsim')), 'python.sh')
 
     procs = []
     rclpy_mod = nav_node = nav_ex = None

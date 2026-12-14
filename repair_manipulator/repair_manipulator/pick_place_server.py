@@ -36,7 +36,7 @@ from .observed_pick import observed_pick_command
 class PickPlaceServer(Node):
     def __init__(self):
         super().__init__('pick_place_server')
-        self.declare_parameter('timeout', 90.0)        # 팔 동작 하나 최대 시간 (s)
+        self.declare_parameter('timeout', 240.0)       # 팔 동작 하나 최대 시간 (s · 관제 pick/place 270 s 보다 짧게)
         self.declare_parameter('stop_timeout', 25.0)   # 취소 후 Isaac 이 접고 응답할 때까지 (Isaac HOME_TIMEOUT 20 s 보다 길게)
         self.declare_parameter('observed_pick', False)
         self.declare_parameter('max_pick_observation_age_s', 2.0)
@@ -147,7 +147,7 @@ class PickPlaceServer(Node):
             self.get_logger().error(f'{cid} {msg} · 팔 상태 확인 필요')
             return False, msg
         self.get_logger().warn(f'← Isaac: {cid} {result}')
-        return False, reason                             # stopped · stop_home_failed · 그 밖의 실패 이유
+        return False, reason                             # stopped · stop_home_failed · home_failed · 그 밖의 실패 이유
 
     def _on_result(self, msg: String):
         parts = msg.data.strip().split(' ', 1)

@@ -2,11 +2,13 @@
 import time
 import types
 
+import pytest
 from fakes import FakeNode, wait_until
 from repair_interfaces.msg import RobotState, TaskState
 from test_scenario import FINAL, start
 
 from repair_control.battery_model import BatteryModel
+from repair_control.clients import RobotHandle
 from repair_database.db import RepairDB
 
 
@@ -68,3 +70,29 @@ def test_low_start_robot_is_not_announced():
     m = BatteryModel({'assign_min': 40.0})
     r = types.SimpleNamespace(id='robot4', state=RobotState.CHARGING, battery=35.0, location='charge_D', home='charge_D')
     assert m.update([r], 0.5) == []
+
+
+@pytest.mark.parametrize('message', ['timeout', 'stop_unconfirmed', 'home_failed', 'stop_home_failed', 'no_result'])
+@pytest.mark.parametrize('estop', [False, True])
+def test_unsafe_arm_fails_without_retry(message, estop):
+    n = FakeNode()
+    robot = n.robots['robot1']
+    pick = robot.pick
+
+    def uncertain(item, pose):
+        pick(item, pose)
+        robot.arm_safe = message not in RobotHandle.UNSAFE_ARM     # RobotHandle._arm 과 같은 판정
+        n.estop = estop
+        return False
+
+    for r in n.robots.values():
+        if r.id != 'robot1':
+            r.task_id = 'busy'
+    robot.pick = uncertain
+    task, _ = start(n, ['driver'])
+    assert wait_until(lambda: any('팔 상태 확인 필요' in line for line in n.get_logger().lines), timeout=5)
+    n.estop = False
+    assert wait_until(lambda: task.state in FINAL, timeout=5)
+    assert task.state == TaskState.FAILED and robot.state == RobotState.FAILED
+    assert [x[0] for x in robot.log].count('pick') == 1
+    assert not any('재시도' in line for line in n.get_logger().lines)

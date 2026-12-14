@@ -89,12 +89,12 @@ ros2 run repair_control cli done T001
 ros2 run repair_control cli status
 ```
 
-영상은 `rqt_image_view`가 설치된 ROS 셸에서 두 이미지 토픽을 선택해 확인한다. 작업 전후 bag과 Isaac 로그를 보관한다.
+손목 카메라 토픽은 bag에 넣지 않는다. 구독자가 있으면 Isaac이 팔을 관측 자세로 보내므로 주행 중 팔이 펴질 수 있다.
+영상은 로봇이 정지해 있을 때만 `rqt_image_view`가 설치된 ROS 셸에서 두 이미지 토픽을 선택해 확인하고 바로 닫는다. 작업 전후 bag과 Isaac 로그를 보관한다.
 
 ```bash
 ros2 bag record /clock /control/status /robot1/arm_cmd /robot1/arm_result \
-  /robot1/amcl_pose /robot1/wrist_cam/rgb /robot1/wrist_cam/depth \
-  /robot1/wrist_cam/camera_info
+  /robot1/amcl_pose
 # 별도 ROS 도메인의 관측용 노드에서 BAG_DIR을 실제 기록 경로로 지정
 ros2 bag play "$BAG_DIR"
 ```

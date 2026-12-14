@@ -11,6 +11,7 @@
 0.5차: 장면(env_usd) 하나 = 우현 맵 장면 + 상엽 팔 동작. 팔은 /<ns>/arm_cmd 를 받으면 ArmTask 로 실행.
 """
 import argparse
+import sys
 from contextlib import ExitStack
 from importlib.util import find_spec
 from uuid import uuid4
@@ -42,6 +43,9 @@ parser.add_argument('--no-render', action='store_true',
 parser.add_argument('--sim-telemetry-file', default='',
                     help='Optional JSON path to periodically dump live item/bumper/robot poses for automated checks')
 args, kit_args = parser.parse_known_args()
+# tee 로 받으면 stdout 이 블록 버퍼라 Isaac 종료 때 마지막 로그가 사라진다 → 줄 단위로 내보냄
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(line_buffering=True)
 if not (0.0 <= args.physics_lidar_noise_sigma < float('inf')):
     parser.error('--physics-lidar-noise-sigma must be finite and non-negative')
 if args.physics_lidar_noise_sigma and not args.physics_lidar:
@@ -113,7 +117,8 @@ try:
 
     import time  # noqa: E402
 
-    from arm_link import ArmLink, ArmTask, q_mul, q_rot, set_world_pose, world_pose  # noqa: E402
+    from arm_link import (ArmLink, ArmTask, home_result, q_mul, q_rot, set_world_pose,  # noqa: E402
+                          step_wrist, world_pose)
     try:
         from arm_motion import SmoothArmMotion as ArmMotion  # noqa: E402
     except ImportError:
@@ -180,14 +185,18 @@ class RobotArm:
                 self.home_deadline = time.monotonic() + self.HOME_TIMEOUT
             r = self.motion.home()
             self._follow()
-            if r == 'running' and time.monotonic() < self.home_deadline:
+            now = time.monotonic()
+            if now >= getattr(self, '_home_diag_t', 0.0):           # 진단: 접기 진행 상황 5 s 마다
+                self._home_diag_t = now + 5.0
+                print(f'[run_sim] {self.rcfg["name"]} 팔 접기 {r} · 남은 {self.home_deadline - now:.1f}s '
+                      f'· pending={self.pending}', flush=True)
+            if r == 'running' and now < self.home_deadline:
                 self._busy()
                 return
             if r != 'done':
                 print(f'[run_sim] {self.rcfg["name"]} 팔 접기 {r} (timeout 또는 fail)', flush=True)
-                if self.pending and self.pending[2] == 'stopped':
-                    # 정지 요청은 '접힌 것까지' 확인돼야 stopped. 못 접었으면 주행하면 안 되므로 따로 알림
-                    self.pending = (self.pending[0], False, 'stop_home_failed')
+            # 접힌 것까지 확인돼야 ok · stopped. 못 접었으면 주행하면 안 되므로 home_failed · stop_home_failed
+            self.pending = home_result(self.pending, r)
             self.homing = False
             if self.pending:
                 self.link.reply(*self.pending)
@@ -211,6 +220,8 @@ class RobotArm:
             return
         self.task.step()
         if self.task.done:
+            print(f'[run_sim] {self.rcfg["name"]} {self.task.cid} 동작 종료 ok={self.task.ok} '
+                  f'reason={self.task.reason!r} → 접기 시작', flush=True)
             self.pending = (self.task.cid, self.task.ok, self.task.reason)
             self.task = None
             self._start_home()
@@ -393,9 +404,16 @@ def main(resources):
             if coop_runner is not None:
                 coop_runner.step()
             for a in arms:
-                a.step()
+                try:
+                    a.step()
+                except Exception:                     # 진단: 팔 루프 예외가 조용히 묻히지 않게
+                    import traceback
+                    print(f'[run_sim] {a.rcfg["name"]} 팔 step 예외', flush=True)
+                    traceback.print_exc()
+                    sys.stdout.flush()
+                    raise
             for arm_obj, wcam in wrist_cams:
-                wcam.step(arm_obj, world.current_time)
+                step_wrist(arm_obj, wcam, world.current_time)
             for lidar in lidars:
                 lidar.step(world.current_time)
         sim_time = world.current_time if world.is_playing() else None

@@ -13,4 +13,7 @@ ros2 launch repair_bringup pc_a.launch.py fake_nav:=true
 
 Fake는 동작 시간과 실패율을 흉내 낸다. 실제 서버는 PickPlace를 `arm_cmd`로 번역하고 `arm_result`를 기다린다. 유효한 검출 좌표가 있으면 기본 경로는 `pick ITEM X Y Z YAW`를 보낸다. 엄격 관측 검증 옵션 `observed_pick`은 노드 파라미터이며 `pick_cv`를 사용한다. Isaac의 `arm_link.py`와 `arm_motion.py`가 물리 파지, 베이스 트레이 적재, 작업자 책상 하역과 rack 반납을 실행한다.
 
-실제 드릴 검증에서 양쪽 PICK 이후 접기 실패 로그와 성공 응답이 함께 발생했다. 마지막 rack 반납은 timeout으로 종료됐다. MoveIt 및 학습 조작 적용은 후속 작업이다.
+서버 `timeout` 기본값은 240 s(관제 270 s)다. 접기 실패는 `home_failed`로 응답하며, `timeout` · `stop_unconfirmed` · `home_failed`는 관제가 재시도하지 않는다.
+
+손목 카메라 토픽을 계속 구독하면(bag · rqt) Isaac이 팔을 관측 자세로 보낸다. 주행 · 조작 시험 중에는 상시 구독하지 않는다.
+마지막 rack 반납이 timeout으로 끝난 실측이 있다. MoveIt 및 학습 조작 적용은 후속 작업이다.

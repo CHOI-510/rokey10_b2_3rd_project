@@ -14,7 +14,7 @@
 | `/control/estop` | std_srvs/SetBool | GUI·웹·CLI → 관제 / 정지 설정 → 결과, 메시지 |
 | `/control/status` | SystemStatus | 관제 → GUI·웹·CLI / 로봇, 작업, 장소, 재고, 이벤트 및 정지 상태 |
 | `/robotN/move_to` | MoveTo | 관제 → 주행 / map 기준 x·y(m), yaw(rad) → success |
-| `/robotN/pick_place` | PickPlace | 관제 → 팔 / PICK=0(품목, PoseStamped), PLACE=1(품목, preset) → success, message (취소면 `stopped` = 접힘까지 확인 · `stop_unconfirmed` · `stop_home_failed`) |
+| `/robotN/pick_place` | PickPlace | 관제 → 팔 / PICK=0(품목, PoseStamped), PLACE=1(품목, preset) → success, message (취소면 `stopped` = 접힘까지 확인 · `stop_unconfirmed` · `stop_home_failed`, 접기 실패는 `home_failed`) |
 | `/cooperative_transport` | CooperativeTransport | 관제 → 협동 브리지 / 작업 ID, 두 로봇 ID, 픽업·수령·복귀 장소 → 수행 결과와 로봇별 정지 확인 |
 | `/vision/detect` | Detect | 관제 → 비전 / 로봇 ID, 품목 → success, `robotN/base_link` 기준 PoseStamped |
 | `/robotN/amcl_pose` | PoseWithCovarianceStamped | 주행 → 관제 상태판 |
@@ -39,7 +39,9 @@ WorkRequest의 작업장이 비어 있으면 첫 번째 작업장을 선택한�
 | Isaac → 장비 bridge | `/<장비>/equip_result` | String · `"<id> ok"` \| `"<id> fail <이유>"` \| `"<id> phase <text>"` |
 
 팔 연동 (0.5차 ~): Isaac 은 `repair_interfaces` 를 import 할 수 없어서 팔 동작을 Isaac 이 직접 실행하고, `pick_place_server` 가 PickPlace 액션과 위 문자열 토픽을 번역한다.
-`id` 는 팔 서버가 만드는 `<세션>-<번호>` (서버를 재시작하면 세션이 바뀜) 이고 Isaac 은 받은 id 를 그대로 돌려준다. 액션이 취소되면 `"<id> stop"` 을 보내고 Isaac 은 그 동작을 버린 뒤 `"<id> fail stopped"`. 명령마다 결과는 반드시 하나 (없으면 팔 서버가 `timeout` 파라미터(기본 90 s) 뒤 실패).
+`id` 는 팔 서버가 만드는 `<세션>-<번호>` (서버를 재시작하면 세션이 바뀜) 이고 Isaac 은 받은 id 를 그대로 돌려준다. 액션이 취소되면 `"<id> stop"` 을 보내고 Isaac 은 그 동작을 버린 뒤 `"<id> fail stopped"`. 명령마다 결과는 반드시 하나 (없으면 팔 서버가 `timeout` 파라미터(기본 240 s) 뒤 실패 · 관제 pick/place 대기는 270 s).
+`ok` · `stopped` 는 팔이 접힌 뒤에만 보낸다. 못 접으면 `fail home_failed`(정지 요청이었으면 `stop_home_failed`).
+관제는 `timeout` · `stop_unconfirmed` · `stop_home_failed` · `home_failed` · 액션 결과 없음이면 재인식 · 재시도 없이 그 로봇을 FAILED(확인 필요)로 둔다.
 `preset`: `tray`(작업장 트레이 위) · `rack`(공구정리대 책상 위) · `bin`. 유효한 Detect pose는 `<id> pick <item> <x> <y> <z> <yaw>` (m, rad)로 전달한다. 좌표 없는 PICK은 prim 기반 경로를 사용한다. 노드의 `observed_pick` 설정은 엄격히 검증한 pose를 `pick_cv`로 전달한다. 협동 브리지는 `/coop_cmd`와 `/coop_result`의 String을 사용한다.
 
 0.5차 robot1 장면은 저장된 RTX 스캔 그래프를 사용한다. Isaac은
