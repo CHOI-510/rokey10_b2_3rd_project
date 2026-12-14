@@ -52,15 +52,26 @@ class ArmLink:
             self._stops.add(parts[0])
             print(f'[arm_link] ← {parts[0]} stop')
             return
-        if len(parts) != 3 or parts[1] not in ('pick', 'place'):
+        if len(parts) < 3 or parts[1] not in ('pick', 'place'):
             print(f'[arm_link] 형식 오류 무시: "{msg.data}"')
             return
-        cid, op, arg = parts
+        cid, op, arg = parts[0], parts[1], parts[2]
+        cv_pose = None
+        if op == 'pick' and len(parts) >= 6:
+            try:
+                cx, cy, cz = float(parts[3]), float(parts[4]), float(parts[5])
+                cyaw = float(parts[6]) if len(parts) >= 7 else None
+                cv_pose = (cx, cy, cz, cyaw)
+            except ValueError:
+                cv_pose = None
         if cid in self._seen:
             return
         self._seen.add(cid)
-        self._queue.append((cid, op, arg))
-        print(f'[arm_link] ← {cid} {op} {arg}')
+        self._queue.append((cid, op, arg, cv_pose))
+        if cv_pose is not None:
+            print(f'[arm_link] ← {cid} {op} {arg} (CV base_xyz=({cv_pose[0]:.3f},{cv_pose[1]:.3f},{cv_pose[2]:.3f}))')
+        else:
+            print(f'[arm_link] ← {cid} {op} {arg}')
 
     def spin(self):
         rclpy.spin_once(self.node, timeout_sec=0.0)
@@ -449,10 +460,11 @@ class ArmTask:
     held: 로봇별로 run_sim.py 가 유지하는 dict. pick 으로 잡은 물체를 place 때까지 기억한다.
     """
 
-    def __init__(self, cid, op, arg, motion, robot_cfg, cfg, held):
+    def __init__(self, cid, op, arg, motion, robot_cfg, cfg, held, cv_pose=None):
         self.cid, self.op, self.arg = cid, op, arg
         self.m, self.rcfg, self.cfg = motion, robot_cfg, cfg
         self.held = held
+        self.cv_pose = cv_pose
         self.arm = cfg['arm']
         self.attach = cfg.get('grasp_mode', 'attach') == 'attach'
         self.quat = np.array(self.arm['grasp_quat'], dtype=float)
@@ -732,10 +744,69 @@ class ArmTask:
             return grasp_pos, q_des
         return grasp_pos, ref_quat
 
+    def _cv_pose_world(self):
+        """CV(/vision/detect)가 전달한 base_link 기준 (x, y, z, yaw)를 실시간 월드 좌표와 주축 벡터로 변환한다."""
+        if not self.cv_pose:
+            return None
+        base = world_pose(robot_base_path(self.rcfg))
+        if base is None:
+            return None
+        import math
+        cx, cy, cz, cyaw = self.cv_pose
+        p_w = base[0] + q_rot(base[1], np.array([float(cx), float(cy), float(cz)], dtype=float))
+        if not (np.all(np.isfinite(p_w)) and 0.35 < float(p_w[2]) < 1.35):
+            return None
+        u_w = None
+        if cyaw is not None and math.isfinite(cyaw):
+            u_b = np.array([math.cos(float(cyaw)), math.sin(float(cyaw)), 0.0], dtype=float)
+            u_w3 = q_rot(yaw_quat(base[1]), u_b)
+            n = float(np.linalg.norm(u_w3[:2]))
+            if n > 1e-6:
+                u_w = u_w3[:2] / n
+        return p_w, u_w
+
+    def _quat_align_closing_to_axis(self, v_2d: np.ndarray, ref_quat: np.ndarray):
+        """검증된 하향 자세(ref_quat)의 닫힘축을 목표 닫힘축(±v_2d)에 최소 Z회전(±90°)으로 정렬한다."""
+        import math
+        rprim = self.rcfg['prim']
+        p_tcp, q_tcp = world_pose(self.rcfg['tcp_prim'])
+        p_lpad, _ = world_pose(f'{rprim}/gripper_left_inner_finger_pad')
+        p_rpad, _ = world_pose(f'{rprim}/gripper_right_inner_finger_pad')
+        if any(x is None for x in (p_tcp, p_lpad, p_rpad)):
+            return ref_quat
+        R_tcp = _quat_to_rotm(q_tcp)
+        close_loc = R_tcp.T @ (p_rpad - p_lpad)
+        close_loc /= max(1e-9, float(np.linalg.norm(close_loc)))
+        close_ref_w = q_rot(ref_quat, close_loc)
+        psi_0 = math.atan2(float(close_ref_w[1]), float(close_ref_w[0]))
+        psi_des = math.atan2(float(v_2d[1]), float(v_2d[0]))
+        dpsi = ((psi_des - psi_0 + 0.5 * math.pi) % math.pi) - 0.5 * math.pi
+        q_yaw = np.array([math.cos(0.5 * dpsi), 0.0, 0.0, math.sin(0.5 * dpsi)], dtype=float)
+        return q_mul(q_yaw, ref_quat)
+
     # pick
     def _goto_item(self, dz):
-        if self._grab_pos is None:            # 위치·자세는 처음 한 번 실시간 3D 형상에서 계산
-            if self.pick_path:
+        if self._grab_pos is None:            # 위치·자세는 처음 한 번 CV 탐지 좌표(우선) 또는 실시간 3D 형상에서 계산
+            cv_w = None if self.attach else self._cv_pose_world()
+            if cv_w is not None:
+                p_cv, u_cv = cv_w
+                tcp_z = max(0.80 + 0.034, float(p_cv[2]) + 0.024)
+                grasp_pos = np.array([float(p_cv[0]), float(p_cv[1]), float(tcp_z)], dtype=float)
+                if u_cv is not None:
+                    v_cv = np.array([-u_cv[1], u_cv[0]], dtype=float)
+                    q_des = self._quat_align_closing_to_axis(v_cv, self.quat)
+                else:
+                    q_des = self.quat
+                if (not hasattr(self.m, 'can_reach')
+                        or (self.m.can_reach(grasp_pos + np.array([0.0, 0.0, 0.12]), q_des)
+                            and self.m.can_reach(grasp_pos, q_des))):
+                    self._grab_pos, self._grab_quat = grasp_pos, q_des
+                    print(
+                        f'[arm_link] [{self.rcfg.get("name")}] CV 탐지 좌표로 상단 파지 계획: '
+                        f'world={np.round(grasp_pos, 3).tolist()}',
+                        flush=True,
+                    )
+            if self._grab_pos is None and self.pick_path:
                 p = world_pose(resolve_rigid_body_path(self.pick_path))
                 if p is None:
                     self.reason = 'pick_prim_not_found'
@@ -750,7 +821,7 @@ class ArmTask:
                         self._grab_pos += q_rot(yaw_quat(p[1]), np.array([lx, ly, 0.0]))
                     self._grab_pos[2] += getattr(self, 'grasp_z_offset', 0.0)
                     self._grab_quat = self.quat
-            else:
+            elif self._grab_pos is None:
                 self._grab_pos = self._rel(self.pick_offset)
                 self._grab_quat = self.quat
         return self.m.goto(self._grab_pos + np.array([0.0, 0.0, dz]), getattr(self, '_grab_quat', self.quat))
@@ -857,10 +928,22 @@ class ArmTask:
 
     def _goto_side_item(self, d_along: float, dz: float):
         if not hasattr(self, '_side_grab_info') or self._side_grab_info is None:
-            neck, z_min, barrel_u = _extract_side_neck_world(self.pick_path or self.item_path)
-            if neck is None:
-                self.reason = 'pick_prim_not_found'
-                return 'fail'
+            cv_w = self._cv_pose_world()
+            if cv_w is not None:
+                p_cv, u_cv = cv_w
+                z_min = 0.80
+                neck = np.array([float(p_cv[0]), float(p_cv[1]), max(z_min + 0.075, min(z_min + 0.105, float(p_cv[2]) - 0.02))], dtype=float)
+                barrel_u = u_cv if u_cv is not None else q_rot(self.base_yaw, np.array([1.0, 0.0, 0.0]))[:2]
+                print(
+                    f'[arm_link] [{self.rcfg.get("name")}] CV 탐지 좌표로 측면 파지 계획: '
+                    f'neck={np.round(neck, 3).tolist()}',
+                    flush=True,
+                )
+            else:
+                neck, z_min, barrel_u = _extract_side_neck_world(self.pick_path or self.item_path)
+                if neck is None:
+                    self.reason = 'pick_prim_not_found'
+                    return 'fail'
             # 드릴 배럴 전후축(±b0: 손잡이 등쪽 진입 -> 좁은 3.5cm 좌우 옆면 파지)을 최우선 탐색하고, 불가 시 수직 측면(±p0) 폴백
             b0 = np.array([barrel_u[0], barrel_u[1], 0.0], dtype=float)
             b0 /= max(1e-9, float(np.linalg.norm(b0)))

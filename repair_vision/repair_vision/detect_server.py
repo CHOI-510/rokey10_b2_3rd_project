@@ -323,22 +323,40 @@ class DetectServer(Node):
             if fx <= 1e-6 or fy <= 1e-6:
                 raise ValueError(f'유효하지 않은 CameraInfo K: {list(info_msg.k)}')
 
-            z_med = float(np.median(ds_v))
-            u_med = float(np.median(xs_v)) + 0.5
-            v_med = float(np.median(ys_v)) + 0.5
-            p_cam = np.array([
-                (u_med - cx) * z_med / fx,
-                (v_med - cy) * z_med / fy,
-                z_med,
-            ], dtype=float)
+            # 마스크 내 전체 유효 Depth 픽셀을 카메라 3D 점군으로 역투영 → base_link 변환 후 3D 중심 및 2D PCA 주축(yaw) 산출
+            p_cam_all = np.column_stack([
+                (xs_v + 0.5 - cx) * ds_v / fx,
+                (ys_v + 0.5 - cy) * ds_v / fy,
+                ds_v,
+            ])
 
             cam_frame = info_msg.header.frame_id or depth_msg.header.frame_id or 'd455_camera_optical_frame'
             tf_msg = tf_ch.lookup('base_link', cam_frame, timeout_sec=min(2.0, timeout_sec))
             tr = tf_msg.transform.translation
             rot = tf_msg.transform.rotation
-            p_base = quat_rotate_xyzw((rot.x, rot.y, rot.z, rot.w), p_cam) + np.array([tr.x, tr.y, tr.z], dtype=float)
+            t_bc = np.array([tr.x, tr.y, tr.z], dtype=float)
+            qx, qy, qz, qw = float(rot.x), float(rot.y), float(rot.z), float(rot.w)
+            n_q = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+            if n_q > 1e-9:
+                qx, qy, qz, qw = qx / n_q, qy / n_q, qz / n_q, qw / n_q
+            R_bc = np.array([
+                [1.0 - 2.0 * (qy * qy + qz * qz), 2.0 * (qx * qy - qw * qz), 2.0 * (qx * qz + qw * qy)],
+                [2.0 * (qx * qy + qw * qz), 1.0 - 2.0 * (qx * qx + qz * qz), 2.0 * (qy * qz - qw * qx)],
+                [2.0 * (qx * qz - qw * qy), 2.0 * (qy * qz + qw * qx), 1.0 - 2.0 * (qx * qx + qy * qy)],
+            ], dtype=float)
+            p_base_all = (R_bc @ p_cam_all.T).T + t_bc
+            p_base = np.median(p_base_all, axis=0)
             if not np.all(np.isfinite(p_base)):
                 raise ValueError(f'변환 좌표 비유한값: {p_base}')
+
+            yaw_base = 0.0
+            if len(p_base_all) >= 12:
+                xy_c = p_base_all[:, :2] - p_base_all[:, :2].mean(axis=0)
+                cov = np.cov(xy_c.T)
+                if np.all(np.isfinite(cov)):
+                    ew, ev = np.linalg.eigh(cov)
+                    u_b = ev[:, int(np.argmax(ew))]
+                    yaw_base = float(math.atan2(float(u_b[1]), float(u_b[0])))
 
             pose = PoseStamped()
             pose.header.stamp = rgb_msg.header.stamp
@@ -346,13 +364,14 @@ class DetectServer(Node):
             pose.pose.position.x = float(p_base[0])
             pose.pose.position.y = float(p_base[1])
             pose.pose.position.z = float(p_base[2])
-            pose.pose.orientation.w = 1.0
+            pose.pose.orientation.z = float(math.sin(0.5 * yaw_base))
+            pose.pose.orientation.w = float(math.cos(0.5 * yaw_base))
 
             res.success = True
             res.pose = pose
             self.get_logger().info(
                 f'[{robot_id}] {item}({seg_cls}) 검출 성공: conf={conf:.3f}, px={int(mask.sum())}, '
-                f'base_xyz=({p_base[0]:.3f}, {p_base[1]:.3f}, {p_base[2]:.3f})'
+                f'base_xyz=({p_base[0]:.3f}, {p_base[1]:.3f}, {p_base[2]:.3f}), yaw={math.degrees(yaw_base):.1f}deg'
             )
             return res
         except Exception as exc:  # noqa: BLE001

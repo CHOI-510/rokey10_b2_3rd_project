@@ -15,6 +15,7 @@
 TODO(지환 · 1차 이후): MoveIt 으로 바꿀 때는 _send() 자리만 바뀐다 (docs/ROADMAP.md 「MoveIt」).
 """
 import itertools
+import math
 import os
 import threading
 import time
@@ -65,7 +66,16 @@ class PickPlaceServer(Node):
         res = PickPlace.Result()
         try:
             if g.mode == PickPlace.Goal.PICK:
-                ok, res.message = self._send(gh, f'pick {g.item}')
+                body = f'pick {g.item}'
+                p = g.pose.pose.position
+                q = g.pose.pose.orientation
+                # 실제 CV(/vision/detect)가 반환한 유효 base_link 3D 좌표(z>0.35m, fake 더미 z=0.10 제외)를 Isaac 파지점으로 전달
+                if (g.pose.header.frame_id
+                        and all(math.isfinite(v) for v in (p.x, p.y, p.z, q.z, q.w))
+                        and p.z > 0.35 and math.hypot(p.x, p.y) > 0.10):
+                    yaw = 2.0 * math.atan2(q.z, q.w) if (q.z * q.z + q.w * q.w) > 1e-6 else 0.0
+                    body = f'pick {g.item} {p.x:.4f} {p.y:.4f} {p.z:.4f} {yaw:.4f}'
+                ok, res.message = self._send(gh, body)
             else:
                 ok, res.message = self._send(gh, f'place {g.preset or "tray"}')
         finally:
