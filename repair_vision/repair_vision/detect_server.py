@@ -199,7 +199,7 @@ class DetectServer(Node):
         self.declare_parameter('device', os.environ.get('SEG13_DEVICE', 'cpu'))
         self.declare_parameter('conf', 0.15)
         self.declare_parameter('imgsz', 640)
-        self.declare_parameter('snapshot_timeout', 8.0)
+        self.declare_parameter('snapshot_timeout', 18.0)
         self.declare_parameter('min_mask_pixels', 25)
         self.declare_parameter('preload_model', False)
 

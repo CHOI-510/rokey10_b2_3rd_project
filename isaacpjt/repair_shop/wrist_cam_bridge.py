@@ -14,8 +14,11 @@ import numpy as np
 
 from arm_link import q_inv, q_mul, q_rot, robot_base_path, world_pose
 
-# +0.25m 전방 장착 + +0.25m UR 받침대 기준 0.80m 작업대 전방/좌측 상판 안전 관측 자세
-_OBSERVE_Q = np.deg2rad([28.0, -68.0, 92.0, -102.0, -90.0, 28.0])
+# +0.25m 전방 장착 + +0.25m UR 받침대 기준 0.80m 작업대 위 고공 안전 관측 경유/목표 자세
+#   _OBSERVE_VIA_Q: tool0=(+0.47, +0.26, 1.47m) / tip_z=1.25m (상판 모서리 밖·상판 45cm 위 안전 통과)
+#   _OBSERVE_Q:     tool0=(+0.88, +0.39, 1.48m) / tip_z=1.26m (상판 위 46cm 고도에서 수직 하향 촬영 · 충돌 0)
+_OBSERVE_VIA_Q = np.deg2rad([18.0, -100.0, 75.0, 115.0, 90.0, -24.0])
+_OBSERVE_Q = np.deg2rad([18.0, -82.0, 56.0, -64.0, -90.0, 18.0])
 
 
 class WristCamBridge:
@@ -63,6 +66,8 @@ class WristCamBridge:
         self._cx = self.width / 2.0
         self._cy = self._height / 2.0
         self._observing = False
+        self._obs_via_done = False
+        self._no_sub_since = None
 
     def has_subscribers(self) -> bool:
         return (
@@ -100,20 +105,46 @@ class WristCamBridge:
         return True
 
     def step(self, robot_arm, sim_time_sec: float) -> bool:
-        """구독자가 있을 때 관측 자세 유도 및 스냅샷 발행을 수행한다. 관측 제어 중이면 True 반환."""
+        """구독자가 있을 때 고공 경유 관측 자세 유도 및 스냅샷 발행을 수행한다."""
         if not self.has_subscribers():
             if self._observing:
-                self._observing = False
-                robot_arm._start_home()
+                if self._no_sub_since is None:
+                    self._no_sub_since = time.monotonic()
+                elif time.monotonic() - self._no_sub_since > 1.2 and robot_arm.task is None and not robot_arm.coop_locked:
+                    if robot_arm.motion._ready() and robot_arm.motion.goto_joints(_OBSERVE_VIA_Q) == 'running':
+                        self._publish_tf_only(sim_time_sec)
+                        return True
+                    self._observing = False
+                    self._obs_via_done = False
+                    self._no_sub_since = None
+                    robot_arm._start_home()
             return False
+
+        self._no_sub_since = None
+        # Replicator 렌더 프로덕트는 팔이 이동하는 동안 미리 워밍업해 스냅샷 지연을 제거한다.
+        self._ensure_replicator()
 
         # 팔이 이미 다른 pick/place 작업을 수행 중이면 간섭하지 않고 현재 시점만 발행
         if robot_arm.task is None and not robot_arm.coop_locked:
             self._observing = True
             robot_arm.homing = False
+            if not robot_arm.motion._ready():
+                return True
+            if not self._obs_via_done:
+                cur_q = robot_arm.motion._positions(robot_arm.motion.arm)
+                # 이미 고공 자세(목표와 25° 이내)에 있으면 바로 _OBSERVE_Q 로, 아니면 _OBSERVE_VIA_Q 로 먼저 올려 상판 간섭 회피
+                if np.max(np.abs(_OBSERVE_Q - cur_q)) < np.deg2rad(25.0):
+                    self._obs_via_done = True
+                else:
+                    via_state = robot_arm.motion.goto_joints(_OBSERVE_VIA_Q)
+                    if via_state == 'done':
+                        self._obs_via_done = True
+                    else:
+                        self._publish_tf_only(sim_time_sec)
+                        return True
             pose_state = robot_arm.motion.goto_joints(_OBSERVE_Q)
             if pose_state == 'running':
-                # 관측 자세 도달 직후 깨끗한 프레임을 보내기 위해 이동 중엔 대기
+                # 관측 자세 도달 직후 흔들림 없는 프레임을 보내기 위해 이동 중엔 대기
                 self._publish_tf_only(sim_time_sec)
                 return True
 
