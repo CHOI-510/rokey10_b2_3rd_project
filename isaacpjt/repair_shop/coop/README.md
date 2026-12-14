@@ -105,3 +105,82 @@ PG_GUI=1 ./run_case.sh --mode pick_transport_place --pose-source seg --grasp-mod
   - 마찰 파지 들기: `+17.94 cm`, 유지 처짐 `-0.55 mm`, 롤 `0.10°`, 피치 `0.48°`
   - 폐쇄 사슬 주행·회전 운반(`5.54 m`, `-27.4°` 회전): 최대 롤 `0.46°`, 양손 간격 오차 최대 `7.17 mm`, IK 실패 `0 step`
   - 수령 거치대 안착 및 퇴각: 위치 오차 **`18.36 mm` (`1.84 cm`)**, 방위각 오차 **`1.00°`**, 안착 롤/피치 `0.00° / 0.00°`, 퇴각 후 `1.5 s` 드리프트 `0.00 mm`, 전 구간 예상 밖 충돌 **0건**
+
+## 6. PR #36 재검증 및 결과 계약
+
+`run_case.sh`는 Isaac 실행기가 0으로 종료되고 이번 실행 ID의 `result.json`이
+`PASS`일 때 0을 반환한다. 실행기의 비정상 종료 코드(예를 들어 GNU timeout의
+124)는 그대로 전달한다. 결과는 `$EXPERIMENT_RUN_DIR/artifacts`에 저장된다.
+실행기가 Python을 시작하지 못한 경우에도 출력 경로에 쓸 수 있으면 래퍼가
+`FAIL` JSON을 남긴다. `stdout.log`와 `stderr.log`에서 원인을 확인할 수 있다.
+`wheel_zero_targets_sent`는 로봇별 0 바퀴 속도 목표의 기록이며, 물리적으로
+정지했는지는 별도 측정이 필요하다.
+
+### IsaacSim16 물리 재현
+
+저장소 루트에서 1절의 다섯 환경변수를 IsaacSim16의 실제 경로로 설정한 뒤 아래를
+실행한다. 실행별 기록 디렉터리는 자동 생성되며 두 실행은 순차적으로 진행된다.
+
+```bash
+: "${ISAAC:?Isaac Sim 설치 경로}"
+: "${COBOT3_FRONT_ARM_USD:?전방 팔 USD 경로}"
+: "${COBOT3_SEG13_ASSET:?부품 USD 폴더}"
+: "${COBOT3_SEG13_PYTHON:?Seg Python 경로}"
+: "${COBOT3_SEG13_WEIGHTS:?best.pt 경로}"
+export ISAAC COBOT3_FRONT_ARM_USD COBOT3_SEG13_ASSET COBOT3_SEG13_PYTHON COBOT3_SEG13_WEIGHTS
+
+evidence_dir=$(mktemp -d /tmp/pr36-isaacsim16.XXXXXX)
+record_coop() {
+  local layout=$1
+  shift
+  python3 tools/experiment/record_run.py run --output "$evidence_dir" \
+    --experiment "pr36_$layout" --issue '#36' --isaac-version 5.1 \
+    --purpose '종료 코드와 안착·퇴각 물리 검증' --condition "$layout, IsaacSim16 GPU" \
+    --config isaacpjt/repair_shop/coop/coop_items.yaml \
+    -- bash isaacpjt/repair_shop/coop/run_case.sh \
+    --mode pick_transport_place --pose-source seg --grasp-mode friction \
+    --base-comp on --follower-mode admittance "$@"
+}
+record_coop default
+default_rc=$?
+record_coop offset \
+  --bumper-offset-x 0.06 --bumper-offset-y -0.03 --bumper-offset-yaw-deg 6.0 \
+  --place-xy -10.80 -5.10 --place-yaw-deg 68.0
+offset_rc=$?
+printf 'default=%s offset=%s artifacts=%s\n' "$default_rc" "$offset_rc" "$evidence_dir"
+```
+
+각 Run에서 종료 코드 0, 해당 Run의 `artifacts/result.json`의 `verdict=PASS`,
+두 `collision_audit.*.unexpected_count=0`,
+`place_metrics.place_stand_supported=true`,
+`place_metrics.both_bases_retreated=true`를 함께 확인한다.
+
+### 후속 관제 연동 설계
+
+- **기존 세션 사용.** 관제에는 기존 `run_sim.py`의 스테이지와 `World`에
+  연결되는 협동 작업 실행기가 필요하다. 독립 데모의 복제, 스테이지 열기,
+  `World.reset()`, 앱 종료를 거치지 않고 기존 시뮬레이션 스텝에서 상태
+  기계를 진행한다. 기존 두 articulation, 양쪽 D455, 그리퍼와 접촉 감사
+  구성을 검증한 뒤 바인딩한다. USD 하드웨어 보강이 필요한 경우 작업 도중
+  변경하는 대신 세션 준비 단계에 적용할 수 있는지 확인한다.
+- **작업 요청.** ROS 2 액션 목표에 `task_id`, `leader_id`, `follower_id`,
+  `item_id`, 픽업·수령 거치대의 `PoseStamped`를 사용한다. ID는 세션 설정의
+  ROS namespace와 USD prim 경로에 매핑한다. 서로 다른 두 ID와 유효한
+  프레임 변환을 확인한 뒤 거치대 자세를 Isaac 월드 좌표로 변환한다.
+  로봇 현재 위치는 목표에 들어온 추정값으로 덮어쓰지 않고 작업을
+  시작할 때 세션에서 읽는다.
+- **진행·종료.** 액션 피드백에 `task_id`, 단계, 두 로봇 ID, 시각, 오류
+  사유를 싣는다. 결과는 `SUCCEEDED`, `ABORTED`, `CANCELED`와 판정
+  근거를 전달한다. 취소 요청 접수와 정지 확인을 별도로 보고한다. 바퀴
+  0 명령을 낸 뒤 신선한 odom 또는 시뮬레이션 속도로 양쪽 정지가 일정
+  시간 유지됐는지 확인하고, 파지 중에는 하중을 지지하는 안전 상태까지
+  확인한다. 확인 시간 초과나 센서 손실은 정지 미확인으로 보고하고
+  제어권을 유지한다.
+- **제어권.** Nav2는 namespace별 `cmd_vel` 경로로, 협동 모듈은 Isaac
+  articulation의 네 바퀴 속도 타깃으로 같은 로봇을 구동한다. 기존 Nav2
+  `drive_gate`는 ROS 명령 경로에 있으므로 직접 articulation 쓰기를 막을 수
+  없다. 두 로봇을 동시에 예약하고 Nav2 목표를 취소한 뒤, 이동 정지와
+  ROS→바퀴 경로의 차단을 확인해야 한다. 팔의 기존 `joint_command` 또는
+  `ArmLink`도 동시에 쓰지 않도록 예약한다. 작업 종료 후에는 양쪽의 정지
+  확인과 안전 상태가 끝난 뒤 두 로봇 제어권을 반납한다. 정지 및 비상정지
+  경로는 두 제어 경로 모두에 적용해야 한다.

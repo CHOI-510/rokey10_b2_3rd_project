@@ -91,6 +91,13 @@ json.dump(meta, open(out_meta, 'w'), indent=2, ensure_ascii=False)
 """
 
 
+def validate_model_paths(weights: str = SEG13_WEIGHTS, python_bin: str = SEG13_PYTHON):
+    if not os.path.isfile(weights):
+        raise FileNotFoundError(f'seg13 weights not found: {weights}')
+    if not os.path.isfile(python_bin):
+        raise FileNotFoundError(f'seg13 python not found: {python_bin}')
+
+
 def predict_mask_cpu(
     rgb: np.ndarray,
     target_classes=('front_bumper', 'rear_bumper'),
@@ -107,10 +114,7 @@ def predict_mask_cpu(
     """
     from PIL import Image
 
-    if not os.path.isfile(python_bin):
-        raise FileNotFoundError(f'seg13 python not found: {python_bin}')
-    if not os.path.isfile(weights):
-        raise FileNotFoundError(f'seg13 weights not found: {weights}')
+    validate_model_paths(weights, python_bin)
 
     with tempfile.TemporaryDirectory(prefix='seg13_cpu_') as td:
         img_path = os.path.join(td, 'input.png')

@@ -10,6 +10,8 @@
   4. 폐쇄 사슬 + Leader-Follower 대형 주행·회전 운반(5): 실시간 6-DoF 베이스 기울기 보상 + 수평 비등방성 어드미턴스로 수령 거치대 상공 진입
   5. 수령 거치대 안착 및 퇴각(6): 광폭 고무 안장 H-프레임 수령 거치대(z=0.25m)에 수직 하강 · 개방 · 후방 직선 이탈 · 팔 접기 · 베이스 후진 퇴각
 """
+from __future__ import annotations
+
 import argparse
 import csv
 import json
@@ -17,12 +19,15 @@ import math
 import os
 import re
 import shutil
+import signal
 import sys
 import tempfile
 import time
+import traceback
+from contextlib import ExitStack
 from pathlib import Path
 
-ap = argparse.ArgumentParser(description='Dual-robot cooperative bumper approach, Seg, grasp, transport, and place')
+ap = argparse.ArgumentParser(allow_abbrev=False, description='Dual-robot cooperative bumper approach, Seg, grasp, transport, and place')
 ap.add_argument('--usd', default=os.environ.get(
     'COBOT3_FRONT_ARM_USD',
     os.path.expanduser('~/rokey_moveit_ws/src/front_arm_isaac/usd/environment_setting_robot1_nav_05_front_arm.usd'),
@@ -84,7 +89,6 @@ ap.add_argument('--gui-hold-seconds', type=float, default=0.0,
                 help='GUI 모드(PG_GUI=1) 완료 후 화면 확인 대기 시간(s)')
 ap.add_argument('--record', action='store_true', help='외부 다각도 PNG/GIF 녹화 활성화 (기본 OFF = 고속 물리 검증)')
 ap.add_argument('--timeout', type=float, default=320.0, help='최대 시뮬레이션 wall-clock 제한(s)')
-args, _ = ap.parse_known_args()
 
 COOP_DIR = Path(__file__).resolve().parent
 REPAIR_SHOP_DIR = COOP_DIR.parent
@@ -94,54 +98,73 @@ for p in (str(COOP_DIR), str(REPAIR_SHOP_DIR), str(PERC_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-os.makedirs(args.out, exist_ok=True)
-FRAMES_DIR = os.path.join(args.out, 'frames')
-os.makedirs(FRAMES_DIR, exist_ok=True)
 
-from isaacsim import SimulationApp  # noqa: E402
+def initialize_simulation():
+    global simulation_app, np, omni, rep, yaml, Image, ImageDraw
+    global Gf, PhysxSchema, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade
+    global World, Articulation, LulaKinematicsSolver, interface_config_loader
+    global clone_spawn, physics_collision, q_inv, q_mul, q_rot, world_pose
+    global compute_adaptive_flank_goals, compute_optimal_dual_grasp, compute_optimal_wing_grasp
+    global load_cad_bumper_vertices, register_cad_to_seg_points, rotm_to_quat_wxyz
+    global AdmittanceConfig, FormationTransportController, LeaderFollowerCoordinator
+    global MecanumFormationDriver, RIDGEBACK_WHEEL_NAMES, min_jerk, wrap_angle
+    global robot_hardware, seg_bridge
+    global _TRAVEL_Q, _HIGH_OUT_L, _HIGH_OUT_F, _GRASP_SEED_Q, _GRASP_SEED_RAISED_Q
 
-simulation_app = SimulationApp({
-    'headless': bool(args.headless),
-    'width': 1280,
-    'height': 720,
-    'extra_args': [
-        '--/app/useFabricSceneDelegate=false',
-    ],
-})
+    import seg_bridge
 
-import numpy as np  # noqa: E402
-import omni.kit.app  # noqa: E402
-import omni.replicator.core as rep  # noqa: E402
-import omni.usd  # noqa: E402
-import yaml  # noqa: E402
-from PIL import Image, ImageDraw  # noqa: E402
-from pxr import Gf, PhysxSchema, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade  # noqa: E402
-from isaacsim.core.api import World  # noqa: E402
-from isaacsim.core.experimental.prims import Articulation  # noqa: E402
-from isaacsim.robot_motion.motion_generation import LulaKinematicsSolver, interface_config_loader  # noqa: E402
+    seg_bridge.validate_model_paths()
 
-import clone_spawn  # noqa: E402
-import physics_collision  # noqa: E402
-from arm_link import q_inv, q_mul, q_rot, world_pose  # noqa: E402
-from dual_grasp_planner import (  # noqa: E402
-    compute_adaptive_flank_goals,
-    compute_optimal_dual_grasp,
-    compute_optimal_wing_grasp,
-    load_cad_bumper_vertices,
-    register_cad_to_seg_points,
-    rotm_to_quat_wxyz,
-)
-from leader_follower_ctrl import (  # noqa: E402
-    AdmittanceConfig,
-    FormationTransportController,
-    LeaderFollowerCoordinator,
-    MecanumFormationDriver,
-    RIDGEBACK_WHEEL_NAMES,
-    min_jerk,
-    wrap_angle,
-)
-import robot_hardware  # noqa: E402
-import seg_bridge  # noqa: E402
+    from isaacsim import SimulationApp  # noqa: E402
+
+    simulation_app = SimulationApp({
+        'headless': args.headless,
+        'fast_shutdown': False,
+        'width': 1280,
+        'height': 720,
+        'extra_args': [
+            '--/app/useFabricSceneDelegate=false',
+        ],
+    })
+
+    import numpy as np  # noqa: E402
+    import omni.kit.app  # noqa: E402
+    import omni.replicator.core as rep  # noqa: E402
+    import omni.usd  # noqa: E402
+    import yaml  # noqa: E402
+    from PIL import Image, ImageDraw  # noqa: E402
+    from pxr import Gf, PhysxSchema, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade  # noqa: E402
+    from isaacsim.core.api import World  # noqa: E402
+    from isaacsim.core.experimental.prims import Articulation  # noqa: E402
+    from isaacsim.robot_motion.motion_generation import LulaKinematicsSolver, interface_config_loader  # noqa: E402
+
+    import clone_spawn  # noqa: E402
+    import physics_collision  # noqa: E402
+    from arm_link import q_inv, q_mul, q_rot, world_pose  # noqa: E402
+    from dual_grasp_planner import (  # noqa: E402
+        compute_adaptive_flank_goals,
+        compute_optimal_dual_grasp,
+        compute_optimal_wing_grasp,
+        load_cad_bumper_vertices,
+        register_cad_to_seg_points,
+        rotm_to_quat_wxyz,
+    )
+    from leader_follower_ctrl import (  # noqa: E402
+        AdmittanceConfig,
+        FormationTransportController,
+        LeaderFollowerCoordinator,
+        MecanumFormationDriver,
+        RIDGEBACK_WHEEL_NAMES,
+        min_jerk,
+        wrap_angle,
+    )
+    import robot_hardware  # noqa: E402
+
+    _TRAVEL_Q = np.deg2rad([0.0, -125.0, 125.0, 90.0, 90.0, 0.0])         # 주행용 안전 접힘 자세
+    _HIGH_OUT_L = np.deg2rad([35.0, -100.0, 50.0, -40.0, -90.0, 0.0])     # Leader 바깥쪽 상공 완전 회피 자세
+    _HIGH_OUT_F = np.deg2rad([-35.0, -100.0, 50.0, -40.0, -90.0, 0.0])    # Follower 바깥쪽 상공 완전 회피 자세
+    _GRASP_SEED_Q = np.deg2rad([0.0, -70.0, 95.0, -115.0, -90.0, 0.0])
+    _GRASP_SEED_RAISED_Q = np.deg2rad([0.0, -52.0, 98.0, -135.0, -90.0, 0.0])
 
 t_wall_start = time.monotonic()
 
@@ -180,11 +203,6 @@ OFFICIAL_ARM_DRIVES = {
     'ur_wrist_3_joint': (238.061279296875, 0.007935375906527042, 56.0),
 }
 
-_TRAVEL_Q = np.deg2rad([0.0, -125.0, 125.0, 90.0, 90.0, 0.0])         # 주행용 안전 접힘 자세
-_HIGH_OUT_L = np.deg2rad([35.0, -100.0, 50.0, -40.0, -90.0, 0.0])     # Leader 바깥쪽 상공 완전 회피 자세
-_HIGH_OUT_F = np.deg2rad([-35.0, -100.0, 50.0, -40.0, -90.0, 0.0])    # Follower 바깥쪽 상공 완전 회피 자세
-_GRASP_SEED_Q = np.deg2rad([0.0, -70.0, 95.0, -115.0, -90.0, 0.0])
-_GRASP_SEED_RAISED_Q = np.deg2rad([0.0, -52.0, 98.0, -135.0, -90.0, 0.0])
 
 
 def prepare_dual_robot_stage(src_usd: str, leader_spawn: list, follower_spawn: list) -> str:
@@ -712,7 +730,7 @@ class CoopRobotHandle:
         self.art.set_dof_position_targets(targets, dof_indices=self.finger_idx)
 
 
-class CoopCollisionAudit(physics_collision.CollisionAudit):
+class CoopCollisionCategories:
     """2대 협동 로봇 + 픽업 거치대 + 수령 거치대 단계별 PhysX 실제 접촉 감사기."""
 
     PERMITTED = {
@@ -1099,7 +1117,10 @@ def make_gif(frames_dir: str, view_prefix: str, out_gif: str, duration_ms: int =
     return out_gif
 
 
-def main():
+def run_demo(result, resources):
+    class CoopCollisionAudit(CoopCollisionCategories, physics_collision.CollisionAudit):
+        pass
+
     cfg_all = yaml.safe_load((COOP_DIR / 'coop_items.yaml').read_text(encoding='utf-8'))
     item_cfg = cfg_all['items']['front_bumper']
     assert item_cfg['required_robots'] == 2, 'front_bumper must require 2 robots'
@@ -1242,16 +1263,15 @@ def main():
         place_yaw_rad=place_yaw_rad,
     )
 
+    resources.callback(rec.close)
+
     # 접촉 감사기 (두 로봇 각각 · 로봇간 충돌 및 거치대 단계별 허용/비허용 정밀 분리)
     audits = {
         'leader': CoopCollisionAudit(stage, '/World/robot1', '/World/robot2', bumper_info['rb_path']),
         'follower': CoopCollisionAudit(stage, '/World/robot2', '/World/robot1', bumper_info['rb_path']),
     }
 
-    result = {
-        'verdict': 'RUNNING',
-        'reason': '',
-        'args': vars(args),
+    result.update({
         'cad_metadata': {
             'item': 'front_bumper',
             'required_robots': bumper_info['required_robots_customdata'],
@@ -1279,7 +1299,7 @@ def main():
         'place_metrics': {},
         'robot_hardware_runtime_only': hw_reports,
         'pad_reports': pad_reports,
-    }
+    })
 
     trace_rows = []
     sim_t = 0.0
@@ -2100,7 +2120,9 @@ def main():
             # 6-4. 양 베이스 수령 거치대에서 0.55m 후진 이탈 후 1.5s 무접촉 안착 검증
             retreat_goal_L = [*(bL_dock_xy - 0.55 * v_place).tolist(), yL_dock]
             retreat_goal_F = [*(bF_dock_xy - 0.55 * v_place).tolist(), yF_dock]
-            drive_pair_to(retreat_goal_L, retreat_goal_F, 'coop_retreat_base', '15_retreat_from_place', max_s=5.0, pos_tol=0.04)
+            retreat_complete = drive_pair_to(
+                retreat_goal_L, retreat_goal_F, 'coop_retreat_base', '15_retreat_from_place', max_s=5.0, pos_tol=0.04,
+            )
 
             bp_settle_0, _ = world_pose(bumper_info['rb_path'])
             step_sim('place_verify', int(1.5 / dt), record_trace=True)
@@ -2141,6 +2163,7 @@ def main():
             upright_ok = (abs(r_final) < 5.0) and (abs(p_final) < 6.0)
             placed_ok = (
                 transport_ok
+                and retreat_complete
                 and place_stand_supported
                 and (not still_touching_robot)
                 and (not robot_collision_any)
@@ -2151,6 +2174,7 @@ def main():
                 and (place_settle_drift_mm < 8.0)
             )
             result['place_metrics'] = {
+                'both_bases_retreated': retreat_complete,
                 'place_stand_supported': place_stand_supported,
                 'released_untouched_by_robots': (not still_touching_robot),
                 'zero_robot_collisions_all_phases': (not robot_collision_any),
@@ -2170,7 +2194,7 @@ def main():
             result['reason'] = (
                 'ok' if all_ok
                 else (
-                    f'transport={transport_ok},supported={place_stand_supported},released={not still_touching_robot},'
+                    f'transport={transport_ok},retreated={retreat_complete},supported={place_stand_supported},released={not still_touching_robot},'
                     f'no_coll={not robot_collision_any},xy_err={place_xy_err_m*100:.1f}cm,yaw_err={place_yaw_err_deg:.1f}deg,'
                     f'z_ok={on_stand_z_ok},upright={upright_ok},drift={place_settle_drift_mm:.1f}mm'
                 )
@@ -2185,14 +2209,11 @@ def main():
             result['reason'] = 'ok'
             log(f'최종 결과(pick_lift): {result["verdict"]}')
 
-    except Exception as exc:
-        if result['verdict'] == 'RUNNING':
-            result['verdict'] = 'FAIL'
-            result['reason'] = f'exception:{exc}'
-        log(f'실행 중단: {exc}')
-        import traceback
+    except (Exception, KeyboardInterrupt) as exc:
+        mark_failure(result, f'exception:{type(exc).__name__}:{exc}')
         traceback.print_exc()
     finally:
+        stop_wheels(result, leader, follower)
         # 접촉 감사 요약
         result['collision_audit'] = {}
         for name, a in audits.items():
@@ -2209,7 +2230,7 @@ def main():
         result['sim_seconds'] = round(sim_t, 3)
         result['wall_seconds'] = round(time.monotonic() - t_wall_start, 2)
 
-        # CSV / JSON / GIF 저장
+        # CSV / GIF 저장
         if trace_rows:
             with open(os.path.join(args.out, 'trace.csv'), 'w', newline='', encoding='utf-8') as f:
                 w = csv.DictWriter(f, fieldnames=list(trace_rows[0].keys()))
@@ -2220,17 +2241,112 @@ def main():
         make_gif(FRAMES_DIR, 'rear_wing', os.path.join(args.out, 'coop_rear_wing.gif'), duration_ms=480)
         make_gif(FRAMES_DIR, 'place_wing', os.path.join(args.out, 'coop_place_wing.gif'), duration_ms=480)
 
-        with open(os.path.join(args.out, 'result.json'), 'w', encoding='utf-8') as f:
-            json.dump(result, f, indent=2, ensure_ascii=False)
+    if result['verdict'] == 'PASS' and not args.headless and args.gui_hold_seconds > 0:
+        t_hold_end = time.monotonic() + args.gui_hold_seconds
+        while simulation_app.is_running() and time.monotonic() < t_hold_end:
+            simulation_app.update()
 
-        if not args.headless and args.gui_hold_seconds > 0:
-            t_hold_end = time.monotonic() + float(args.gui_hold_seconds)
-            while simulation_app.is_running() and time.monotonic() < t_hold_end:
-                simulation_app.update()
 
-        rec.close()
-        simulation_app.close()
+def stop_wheels(result, *robots):
+    stopped = {}
+    for robot in robots:
+        try:
+            robot.set_wheel_rates([0, 0, 0, 0])
+        except Exception:
+            stopped[robot.name] = False
+            traceback.print_exc()
+        else:
+            stopped[robot.name] = True
+    result['wheel_zero_targets_sent'] = stopped
+    if not all(stopped.values()):
+        mark_failure(result, 'wheel_zero_target_failed')
 
+
+def mark_failure(result, reason):
+    if result['verdict'] != 'FAIL':
+        result.update(verdict='FAIL', reason=reason)
+    log(f'실행 중단: {reason}')
+
+
+def write_result(path, result):
+    # Publish only a complete JSON document, including on reused output paths.
+    with tempfile.NamedTemporaryFile(
+        mode='w', dir=path.parent, encoding='utf-8', delete=False,
+    ) as stream:
+        temporary = Path(stream.name)
+        try:
+            json.dump(result, stream, indent=2, ensure_ascii=False)
+            stream.close()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def interrupt_run(signum, _frame):
+    raise InterruptedError(f'received signal {signum}')
+
+
+def main():
+    global args, FRAMES_DIR, t_wall_start
+    # Resolve the destination before validating the rest of the CLI so a
+    # rejected command can still invalidate any old result at that destination.
+    output_parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    output_parser.add_argument('--out', default=ap.get_default('out'))
+    result_path = None
+    result = {'verdict': 'RUNNING', 'reason': '', 'run_id': os.environ.get('COOP_RUN_ID')}
+    code = 1
+    try:
+        if os.environ.get('COOP_RUN_OUT'):
+            out = os.environ['COOP_RUN_OUT']
+        else:
+            out = output_parser.parse_known_args()[0].out
+        result_path = Path(out) / 'result.json'
+        result_path.parent.mkdir(parents=True, exist_ok=True)
+        result_path.unlink(missing_ok=True)
+
+        args = ap.parse_args()
+        args.out = out
+        result['args'] = vars(args)
+        for name, value in vars(args).items():
+            values = value if isinstance(value, list) else (value,)
+            if any(isinstance(v, float) and not math.isfinite(v) for v in values):
+                ap.error(f'--{name.replace("_", "-")} requires finite values')
+        if args.timeout <= 0:
+            ap.error('--timeout must be positive')
+
+        signal.signal(signal.SIGTERM, interrupt_run)
+        FRAMES_DIR = os.path.join(args.out, 'frames')
+        os.makedirs(FRAMES_DIR, exist_ok=True)
+        with ExitStack() as resources:
+            initialize_simulation()
+            t_wall_start = time.monotonic()
+            run_demo(result, resources)
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) and exc.code != 0 else 2
+        mark_failure(result, f'argument_processing_exit:{exc.code}')
+    except (Exception, KeyboardInterrupt) as exc:
+        mark_failure(result, f'exception:{type(exc).__name__}:{exc}')
+        traceback.print_exc()
+    finally:
+        if simulation_app is not None:
+            try:
+                simulation_app.close()
+            except (Exception, KeyboardInterrupt, SystemExit) as exc:
+                mark_failure(result, f'kit_close_failed:{exc}')
+                traceback.print_exc()
+
+    if result['verdict'] == 'RUNNING':
+        mark_failure(result, 'missing_verdict')
+    if result_path is not None:
+        try:
+            write_result(result_path, result)
+        except Exception:
+            traceback.print_exc()
+            return 1
+    return 0 if result['verdict'] == 'PASS' else code
+
+
+simulation_app = None
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
