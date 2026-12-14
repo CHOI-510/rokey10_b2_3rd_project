@@ -29,11 +29,15 @@ def main():
     x_centers = [float(item['pose'][0]) for item in layout['items']]
     assert all(abs(got - want) < 0.002 for got, want in zip(
         [b - a for a, b in zip(x_centers, x_centers[1:])],
-        [0.35, 0.45, 0.35, 0.45, 0.35]))
+        [1.70, 2.40, 1.70, 2.40, 1.70]))
     spawn_tool_layout(stage, layout)
     cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
     table_range = cache.ComputeWorldBound(stage.GetPrimAtPath('/World/ToolTable/Top')).ComputeAlignedRange()
     table_min, table_max = table_range.GetMin(), table_range.GetMax()
+    table_width = float(table_max[0] - table_min[0])
+    assert (x_centers[-1] - x_centers[0]) / table_width > 0.80
+    assert abs((x_centers[0] + x_centers[-1]) * 0.5
+               - float((table_min[0] + table_max[0]) * 0.5)) < 0.002
     print('item,x,y,z,grasp_x,grasp_y,grasp_z,bottom_z')
     previous_max_x = None
     for item in layout['items']:
