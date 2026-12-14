@@ -11,6 +11,8 @@ from repair_interfaces.action import CooperativeTransport
 
 from repair_common.names import COOPERATIVE_TRANSPORT
 
+from .isaac_cooperative_report import diagnostic_result
+
 Feedback = CooperativeTransport.Feedback
 PHASES = (Feedback.GATHERING, Feedback.TRANSPORTING, Feedback.SEATING,
           Feedback.RETREATING, Feedback.RETURNING)
@@ -20,6 +22,7 @@ class FakeCooperativeExecutor(Node):
     def __init__(self):
         super().__init__('fake_cooperative_executor')
         self.declare_parameter('phase_sec', 0.5)
+        self.declare_parameter('legacy_isaac_report', False)
         self.declare_parameter('fail_robot', '')
         self.declare_parameter('leader_stop_sec', 0.0)
         self.declare_parameter('follower_stop_sec', 0.0)
@@ -66,6 +69,15 @@ class FakeCooperativeExecutor(Node):
                 break
         else:
             if rclpy.ok() and not handle.is_cancel_requested:
+                if self.get_parameter('legacy_isaac_report').value:
+                    result = diagnostic_result({
+                        'run_id': goal.task_id,
+                        'verdict': 'PASS',
+                        'place_metrics': {'placed_ok': True},
+                        'wheel_zero_targets_sent': {'robot1_leader': True, 'robot2_follower': True},
+                    }, run_id=goal.task_id, exit_code=0)
+                    handle.abort()
+                    return result
                 handle.succeed()
                 return CooperativeTransport.Result(
                     success=True, message='Fake 안착·퇴각·복귀 완료',

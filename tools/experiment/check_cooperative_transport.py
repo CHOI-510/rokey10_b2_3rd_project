@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """ROS Jazzy Fake 검증. 로컬 컨트롤과 이 스크립트가 띄운 실행기만 사용한다."""
+import argparse
 import csv
 import os
 from pathlib import Path
@@ -207,6 +208,20 @@ class Probe:
         self.assert_released(task, TaskState.SUCCESS)
         assert self.control.inventory.items[names.DRIVER]['count'] == 2
 
+    def test_legacy_report_without_stop(self):
+        self.provide_robot('robot1')
+        self.provide_robot('robot2')
+        self.configure(phase_sec=0.15, legacy_isaac_report=True)
+        task = self.start()
+        wait_for(lambda: '종료 결과에서 양쪽 정지 미확인' in task.step, 'terminal result without stop')
+        self.assert_held(task)
+        self.cancel(task)
+        assert not self.request(names.DRIVER, workplace='lift_2', robot_ids=('robot1',)).accepted
+        assert not self.call(Summon, names.SUMMON, robot_id='robot2', location='charge_B').accepted
+        self.assert_held(task)
+        assert self.control.db.unfinished_for_item(names.FRONT_BUMPER) == [task.id]
+        assert self.count() == 0
+
     def test_disconnect(self, executor_process):
         self.restock()
         task = self.start()
@@ -224,6 +239,10 @@ class Probe:
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--missing-stop-only', action='store_true',
+                        help='Run the terminal legacy report case in a fresh control process.')
+    args = parser.parse_args()
     run_dir = Path(os.environ['EXPERIMENT_RUN_DIR'])
     rclpy.init(args=['--ros-args', '-p', f'db_path:={run_dir / "coop.db"}',
                      '-p', 'robots:=robot1,robot2', '-p', 'cooperative_transport:=true',
@@ -243,9 +262,10 @@ def main():
         with (run_dir / 'measurements.csv').open('w', newline='') as stream:
             writer = csv.writer(stream)
             writer.writerow(['series', 'wall_s', 'passed'])
-            for check in (probe.test_admission, probe.test_success, probe.test_failure,
-                          probe.test_cancel_with_delayed_stop, probe.test_estop, probe.test_single_tool,
-                          probe.test_disconnect):
+            checks = (probe.test_legacy_report_without_stop,) if args.missing_stop_only else (
+                probe.test_admission, probe.test_success, probe.test_failure,
+                probe.test_cancel_with_delayed_stop, probe.test_estop, probe.test_single_tool, probe.test_disconnect)
+            for check in checks:
                 started = time.monotonic()
                 passed = False
                 try:
