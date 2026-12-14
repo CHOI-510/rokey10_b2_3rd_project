@@ -1,0 +1,15 @@
+{
+  "run_id": "run_20261215_cpu_fake2",
+  "experiment": "issue_026_rmf_l1l2",
+  "issue": "#26",
+  "host": "jeong",
+  "branch": "feat-26-rmf-l1l2",
+  "commit": "3a2a11e27d29bd6db78be23c501e420acb763dc5",
+  "dirty": "코드는 commit 과 같은 내용 (시험 뒤 커밋, 문서만 추가)",
+  "exit_code": 0,
+  "status": "PASS",
+  "window_local": "2026-12-15 02:04~02:08",
+  "software": "docker repair-rmf:jazzy (9b04c567fa22), adapter bafe4f9, --network none, ROS_DOMAIN_ID 87",
+  "timebase": "wall",
+  "storage": "/tmp/claude-1000/s/833547642036/scratchpad/fake (세션 임시: ROS 로그 · DB · graph, 보존되지 않을 수 있음)"
+}
