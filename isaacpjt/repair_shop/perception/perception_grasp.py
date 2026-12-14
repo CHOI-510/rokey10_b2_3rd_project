@@ -106,6 +106,7 @@ def parse_own():
     ap.add_argument('--obs-rise', action='store_true', help='관찰 전에 홈 위치에서 관찰 높이까지 먼저 수직 상승 (책상 높이 상판 모서리 회피)')
     ap.add_argument('--arm-raise', type=float, default=0.0, help='[세션 · 하드웨어 커스텀] UR 받침대를 이 높이(m)만큼 올림 (팀 USD 미변경)')
     ap.add_argument('--start-home', action='store_true', help='시작 팔 관절을 홈으로 1회 설정 (책상 높이 작업대가 USD 기본 0 자세→홈 스윙과 겹칠 때)')
+    ap.add_argument('--home-pan', type=float, default=0.0, help='홈 자세 어깨 회전각 (deg). 0.80 m 작업대 예: 180')
     ap.add_argument('--side-retreat-back', type=float, default=0.06, help='[base · 옆 잡기] 짧은/비스듬 퇴각 후보의 수평 빼기 거리 m')
     ap.add_argument('--release-drop', type=float, default=0.015, help='놓을 때 물체 바닥이 트레이 위 몇 m 에서 열지')
     ap.add_argument('--pad-overlap', type=float, default=0.012, help='물체 접촉 높이를 패드 최저점 위 몇 m 에 둘지')
@@ -123,7 +124,7 @@ def parse_own():
     ap.add_argument('--pad-model', choices=['usd', 'rubber'], default='usd',
                     help='rubber = 패드 충돌체에 고무 패드 근사(마찰 μs 1.0/μd 0.9 · 비틀림 패치 반경 10 mm/최소 5 mm)를 세션 레이어에서만 적용')
     ap.add_argument('--pad-mu', type=float, default=1.0)
-    ap.add_argument('--pad-cap', choices=['none', 'flat', 'taper'], default='none',
+    ap.add_argument('--pad-cap', choices=['none', 'flat', 'taper'], default=None,
                     help='손가락 패드 안쪽 고무 패드 부착 (flat = 균일 두께 · taper = 위 cap-layer → 손끝 cap-layer+cap-taper 기울기 보정)')
     ap.add_argument('--cap-layer', type=float, default=0.002, help='고무 패드 기본층 두께 m')
     ap.add_argument('--cap-taper', type=float, default=0.003, help='[taper] 손끝 쪽 추가 두께 m (패드 길이 70 mm 기준 0.003 ≈ 2.5°)')
@@ -200,6 +201,11 @@ def parse_own():
     prof['args'] = args_def
     ap.set_defaults(**args_def)                       # 설정표 값 = 기본값 · 명령줄에 준 값이 우선
     own_, rest_ = ap.parse_known_args()
+    # An explicit USD pad selection takes precedence over an inherited rubber cap.
+    if own_.pad_cap is None or (
+        first.pad_cap is None and own_.pad_model == 'usd' and args_def.get('pad_model') == 'rubber'
+    ):
+        own_.pad_cap = 'none'
     own_.profile = prof
     return own_, rest_
 
@@ -1466,7 +1472,8 @@ class SelfCheck:
 
 # ───────────────────────── 시험 진행 ─────────────────────────
 class Run:
-    def __init__(self, world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads):
+    def __init__(self, world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads, home_q):
+        self.home_q = home_q
         self.world, self.m, self.rcfg, self.cfg = world, m, rcfg, cfg
         self.base_path, self.gq0, self.pi, self.monitor, self.pads = base_path, gq0, place_info, monitor, pads
         self.sim_t = 0.0
@@ -1551,19 +1558,6 @@ class Run:
 
     # 단계
     def s_settle(self):
-        if own.start_home and not getattr(self, '_start_home_done', False):
-            # [장면 초기화] USD 기본 팔 자세(관절 0 = 정면 수평 뻗음)에서 홈으로 가는 스윙이 높은 작업대 상판과 겹칠 수 있음.
-            # 실제 운용은 팔을 접은(홈) 상태로 작업대에 도착하므로 시작 관절만 홈으로 1회 초기화(물체 텔레포트 아님 · 이후 전부 물리 구동).
-            self._start_home_done = True
-            import arm_motion as am
-            q = np.array(am._HOME, float)
-            r = self.m.robot
-            r.set_dof_positions(q[None, :], dof_indices=self.m.arm)
-            r.set_dof_velocities(np.zeros((1, len(q))), dof_indices=self.m.arm)
-            r.set_dof_position_targets(q[None, :], dof_indices=self.m.arm)
-            self.m._q_cmd, self.m._interp, self.m._seg = q.copy(), None, None
-            self.metrics['start_pose'] = 'home_runtime_init'
-            log('시작 팔 자세를 홈으로 초기화 (USD 기본 0 자세 대신 · 로봇 관절만)')
         p = self.item_pose()
         if p is None:
             self.end(False, 'item_missing')
@@ -1611,11 +1605,13 @@ class Run:
         return 'done'
 
     def s_home(self):
+        if own.home_pan:
+            return self.goto_joint(self.home_q, 'home')
         return self.m.home()
 
     def s_home_reset(self):
         """관절 공간 홈 복귀 후 국소 IK 시작해(직전 관절각)를 홈으로 초기화 (옆 관찰 자세의 손목 꼬임을 이어받지 않게)."""
-        r = self.m.home()
+        r = self.s_home()
         if r == 'done':
             self.m._ik_prev = None
             self.m._seg = None
@@ -1699,7 +1695,6 @@ class Run:
             # 관찰 자세를 IK 해 + 관절 공간 직선으로 이동 (joint_chain 으로 자기/차체/환경 간섭 사전 검사)
             # 높은 작업대 관찰점에서 데카르트 직선(goto) 이동 시 손목이 접히며 카메라-forearm 간섭이 발생하는 문제를 회피한다.
             if not hasattr(self, '_obs_jq'):
-                import arm_motion as am
                 p, qo = self._obs_p(), self._obs_quat()
                 q0 = self.m._current_cmd().copy()
                 tries, best = [], None
@@ -1713,7 +1708,7 @@ class Run:
                     qv = q_mul(np.array([math.cos(h), d[0] * math.sin(h), d[1] * math.sin(h), d[2] * math.sin(h)]), qo)
                     for dpan in (0, 45, -45, 90):
                         for w1 in (0, 90, -90):
-                            seed = np.array(am._HOME, float)
+                            seed = self.home_q.copy()
                             seed[0] += math.radians(dpan); seed[3] += math.radians(w1)
                             sol, ok = self.ik_sol(p, qv, seed)
                             if not ok or any(np.abs(sol - s0).max() < 1e-3 for s0 in seen):
@@ -2057,8 +2052,7 @@ class Run:
                     chains = [('view', V), ('grasp', G), ('transfer', T)]
                     if own.tray_mount == 'base':
                         # 실제로 실행하는 복귀 경로도 검사: view_back = 관절 직선 → 홈 · view_top = 홈 → 위 촬영 자세 (Cartesian)
-                        import arm_motion as am
-                        qh = np.array(am._HOME, float)
+                        qh = self.home_q
                         if V['ok']:
                             VB = self.joint_chain(V['_q_end'], qh, 'view_home', wrist_margin_deg=0.0)
                             if VB['ok']:
@@ -3003,7 +2997,6 @@ class Run:
         """[계획 · 실행 전] 접근(above/pre/down/lift) → 위로(raise) → 관절 공간 회전(swing) → 내리기(lower) → 퇴각(retreat/up) → 홈(swing_back)
         전 구간을 연속 IK / 관절 직선 샘플로 검사 (구 · 볼록 공구-팔 · 환경 상자: 실제로 붙인 트레이 · 받침 · 바닥 · 차체 + 잡은 물체 점군).
         물체 형상은 인식 점군만 쓴다. 놓는 방향은 물체 긴 축을 트레이 긴 축에 맞추는 yaw 를 먼저 시도."""
-        import arm_motion as am
         t0w = time.monotonic()
         tp, tq = self.tcp()
         q_now = self.q_actual()
@@ -3146,11 +3139,11 @@ class Run:
                         tr['retreat'] = rtry[-1]
                         tr['retreat_tries'] = rtry
                         if Rt['ok']:
-                            H = self.joint_chain(Rt['_q_end'], np.array(am._HOME, float), 'swing_back')
+                            H = self.joint_chain(Rt['_q_end'], self.home_q, 'swing_back')
                             tr['swing_back'] = {k: v for k, v in H.items() if not k.startswith('_')}
                             q_bv = None
                             if not H['ok']:
-                                VH, q_bv = self.via_search(Rt['_q_end'], np.array(am._HOME, float), None, t0w)
+                                VH, q_bv = self.via_search(Rt['_q_end'], self.home_q, None, t0w)
                                 tr['swing_back_via'] = VH
                                 if q_bv is not None:
                                     H = {'ok': True, 'travel_deg': VH['travel_deg'], 'min_clear_m': VH['min_clear_m']}
@@ -3161,7 +3154,7 @@ class Run:
                                 if best is None or cost < best[0]:
                                     best = (cost, dict(dpsi=dpsi, qp=qp, sd=sd, pl=pl, above=above_p, q_above=sol, off=off, q_via=q_via, q_back_via=q_bv, shift=shift,
                                                        retreat_up=rp[-1][0], retreat_path=[np.array(p) for p, _ in rp[1:-1]], retreat_tag=rtag,
-                                                       q_home=np.array(am._HOME, float), raise_p=raise_p, min_sphere_clear_m=score))
+                                                       q_home=self.home_q, raise_p=raise_p, min_sphere_clear_m=score))
                 trials.append(tr)
                 if tr.get('ok_all'):
                     break
@@ -3263,7 +3256,6 @@ class Run:
         return rec, None
 
     def plan_pan_cart(self, q_raise, raise_p, carry_z, rel, side, q, pg, tyaw):
-        import arm_motion as am
         urb = world_pose(self.m.base)
         tc = np.array(self.pi['tray_center_xy'])
         d_now = raise_p[:2] - urb[0][:2]
@@ -3310,14 +3302,14 @@ class Run:
                         rec['retreat'] = rtry[-1]
                         rec['retreat_tries'] = rtry
                         if Rt['ok']:
-                            H = self.joint_chain(Rt['_q_end'], np.array(am._HOME, float), 'swing_back')
+                            H = self.joint_chain(Rt['_q_end'], self.home_q, 'swing_back')
                             rec['swing_back'] = {kk: vv for kk, vv in H.items() if not kk.startswith('_')}
                             if H['ok']:
                                 cost = Sa['travel_deg'] + H['travel_deg']
                                 rec['ok_all'] = True
                                 trials.append(rec)
                                 best = (cost, dict(dpsi=dpsi, qp=rv, sd=sd, pl=pl, above=above_p, q_above=C['_q_end'], off=off, q_via=qv,
-                                                   cart_in=True, retreat_up=rp[-1][0], retreat_path=[np.array(p) for p, _ in rp[1:-1]], retreat_tag=rtag, q_home=np.array(am._HOME, float), raise_p=raise_p,
+                                                   cart_in=True, retreat_up=rp[-1][0], retreat_path=[np.array(p) for p, _ in rp[1:-1]], retreat_tag=rtag, q_home=self.home_q, raise_p=raise_p,
                                                    min_sphere_clear_m=min(Sa['min_clear_m'], C['min_clear_m'], L['min_clear_m'], Rt['min_clear_m'], H['min_clear_m'])))
                                 return {'trials': trials, 'best': best}
                 trials.append(rec)
@@ -4431,13 +4423,30 @@ def main():
             result['collision_coverage'] = pcol.configure_physics(st, rcfg['prim'], ITEM_PATH)
             audit = pcol.CollisionAudit(st, rcfg['prim'], ITEM_PATH)
             floor = pcol.FloorClearance(st, rcfg['prim'], ITEM_PATH) if hasattr(pcol, 'FloorClearance') else None
+        import arm_motion as am
+
+        home_q = am._HOME.copy()
+        home_q[0] = math.radians(own.home_pan)
+        if own.start_home:
+            # World.reset() starts PhysX before the first settle tick.
+            with Usd.EditContext(st, st.GetSessionLayer()):
+                for name, angle in zip(gs.OFFICIAL_ARM_DRIVES, np.rad2deg(home_q), strict=True):
+                    joint = st.GetPrimAtPath(f"{rcfg['prim']}/joints/{name}")
+                    state = PhysxSchema.JointStateAPI.Apply(joint, 'angular')
+                    state.CreatePositionAttr().Set(float(angle))
+                    state.CreateVelocityAttr().Set(0.0)
+                    UsdPhysics.DriveAPI(joint, 'angular').GetTargetPositionAttr().Set(float(angle))
         world = World(physics_dt=1.0 / 240.0, rendering_dt=1.0 / 60.0, stage_units_in_meters=1.0)
         world.reset()
         m = gs.StandaloneArmMotion(world, rcfg, cfg, 'previous', 'smooth', gs.args.cart_speed, gs.args.ang_speed, gs.args.joint_speed)
         if not m._ready():
             raise gs.Abort('arm_init_failed', '')
         m.attach_physics(world)
-        run = Run(world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads)
+        run = Run(world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads, home_q)
+        if own.start_home:
+            run.metrics['start_pose'] = 'home_before_physics'
+            run.metrics['start_arm_deg'] = np.rad2deg(m._positions(m.arm).astype(float)).round(2).tolist()
+            log(f"시작 팔 관절 (deg): {run.metrics['start_arm_deg']}")
         if not own.headless:                      # GUI: 뷰포트를 로봇 · 베이스 트레이 · 픽업 상판이 함께 보이게
             try:
                 from isaacsim.core.utils.viewports import set_camera_view

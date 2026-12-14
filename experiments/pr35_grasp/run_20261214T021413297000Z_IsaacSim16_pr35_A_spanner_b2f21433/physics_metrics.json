@@ -1,0 +1,112 @@
+{
+  "run_id": "run_20261214T021413297000Z_IsaacSim16_pr35_A_spanner_b2f21433",
+  "scenario": "A_spanner",
+  "verdict": "PASS",
+  "reason": "pass",
+  "sim_s": 57.33,
+  "app_wall_s": 248.6,
+  "plate_contact": true,
+  "seat_ok": true,
+  "drift_2s_mm": 0.02,
+  "tilt_deg": 1.77,
+  "unexpected_pairs_by_step": 0,
+  "drill_inner_knuckle": null,
+  "lower_force": {
+    "n_ticks": 112,
+    "Fn_L_median_N": 25.12,
+    "Fn_L_peak_N": 31.21,
+    "Fn_L_last_N": 24.92,
+    "Ft_L_median_N": 0.0,
+    "contact_frac_L": 1.0,
+    "nz_L_median": 0.038,
+    "cz_mean_L_mm_median": 361.84,
+    "sep_min_L_mm": -0.39,
+    "Fn_R_median_N": 25.32,
+    "Fn_R_peak_N": 29.08,
+    "Fn_R_last_N": 25.51,
+    "Ft_R_median_N": 0.0,
+    "contact_frac_R": 1.0,
+    "nz_R_median": 0.036,
+    "cz_mean_R_mm_median": 361.53,
+    "sep_min_R_mm": -0.42,
+    "cmd_target_last_N": 25.0,
+    "item_rel_tcp_shift_max_mm": 11.96,
+    "pad_tilt_max_deg": 1.82,
+    "item_rot_tcp_max_deg": 3.38,
+    "step_shift_mm_max": 3.248,
+    "step_rot_deg_max": 1.591,
+    "step_d_last_mm": [
+      -0.104,
+      0.08,
+      3.244
+    ],
+    "cum_d_last_mm": [
+      0.132,
+      0.117,
+      11.955
+    ],
+    "tcp_acc_p95_mps2": 1.08
+  },
+  "lower_cart_speed_mps": null,
+  "drop_at": null,
+  "drop_item_tcp_distance_m": null,
+  "lower_slip_max_m": 0.0108,
+  "base_place_judge": {
+    "footprint_margin_x_m": 0.1121,
+    "footprint_margin_y_m": 0.0659,
+    "item_lowest_above_tray_floor_mm": -0.5,
+    "item_tray_contacts_verify": {
+      "item-items/place_tray/plate": {
+        "events": 1008,
+        "max_impulse": 0.00424
+      }
+    },
+    "item_other_contacts_verify": {},
+    "hold_2s_move_mm": 0.02,
+    "tilt_vs_rest_deg": 1.77,
+    "tray_world_tilt_deg": 0.001,
+    "n_mesh_pts": 2596,
+    "tray_pose_world": [
+      [
+        -15.4968,
+        -7.9214,
+        0.3042
+      ],
+      [
+        0.7071,
+        -1e-05,
+        -0.0,
+        0.70711
+      ]
+    ],
+    "fails": []
+  },
+  "plate_verify": [
+    {
+      "step": "verify",
+      "category": "tray_support",
+      "colliders": [
+        "/World/items/grasp_test/Mesh_1",
+        "/World/items/place_tray/plate"
+      ],
+      "events": 508,
+      "min_separation_m": -2.039165565292933e-07,
+      "max_impulse_Ns": 0.004241764080744728
+    },
+    {
+      "step": "verify",
+      "category": "tray_support",
+      "colliders": [
+        "/World/items/grasp_test/Mesh_0",
+        "/World/items/place_tray/plate"
+      ],
+      "events": 508,
+      "min_separation_m": -4.0275119772559265e-07,
+      "max_impulse_Ns": 0.0010476964528492966
+    }
+  ],
+  "unexpected_contacts": [],
+  "start_arm_deg": null,
+  "failed_step": null,
+  "lift_rise_min_m": 0.1491
+}

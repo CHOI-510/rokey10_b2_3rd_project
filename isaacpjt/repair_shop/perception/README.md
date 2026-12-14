@@ -52,7 +52,7 @@
 
 ## 3. 파지 파이프라인 요약
 
-1. **관측 (`observe`)**: `--start-home` 으로 팔을 접은 홈 자세에서 시작, `--obs-tilt` · `--obs-joint` 로 작업대 상판을 비스듬히 관측(관절 공간 `joint_chain` 사전 충돌 검사).
+1. **관측 (`observe`)**: `--start-home` 으로 첫 물리 스텝 전에 팔을 접고, 0.80 m 작업대 예에서는 `--home-pan 180`으로 작업대 반대쪽을 시작 및 복귀 자세로 사용한다. `--obs-tilt` · `--obs-joint` 로 작업대 상판을 비스듬히 관측(관절 공간 `joint_chain` 사전 충돌 검사).
 2. **인식 (`capture` · `perceive`)**: 손목 D455 RGB-D + 세그멘테이션 마스크로 공구 3D 점군 및 작업대 평면 높이(`z_bottom_world`) 추출.
    - **위 잡기 (`spanner`, `socket_wrench`)**: PCA 주축 따라 슬라이스 탐색 → `plane_aware` 로 닫힘 호 손끝-상판 여유 확보 + 질량중심(COM) 인접 후보 선택.
    - **옆 잡기 (`drill`)**: 1차 위 촬영으로 위치·긴축·앞뒤 파악 → 2차 측면 촬영(`observe_side`) 세그멘테이션 실루엣에서 몸통과 배터리 사이의 '목(손잡이)' 자동 추출.
@@ -68,11 +68,11 @@ cd isaacpjt/repair_shop/perception
 
 # 공통 옵션 (0.80 m 작업대 · UR 받침대 +0.25 m · 공용 테이퍼 고무패드 · 베이스 트레이)
 COMMON="--tray-mount base --support flat --support-height 0.80 --arm-raise 0.25 \
-  --start-home --obs-tilt 30 --obs-dist 0.42 --obs-joint --mimic-freq 25000 \
+  --start-home --home-pan 180 --obs-tilt 30 --obs-dist 0.42 --obs-joint --mimic-freq 25000 \
   --swing-speed 0.5 --empty-speed 1.5 --place-at tray --timeout 800"
 
-# 1) 스패너 (위 잡기 · 30 N)
-./run_case.sh --item spanner $COMMON --offset -0.03 0.04 --dyaw -40
+# 1) 스패너 (위 잡기 · 30 N, mimic 2500 Hz)
+./run_case.sh --item spanner $COMMON --offset -0.03 0.04 --dyaw -40 --mimic-freq 2500
 
 # 2) 소켓렌치 (위 잡기 · 45 N)
 ./run_case.sh --item socket_wrench $COMMON --offset -0.03 0.04 --dyaw -40
@@ -86,7 +86,11 @@ PG_GUI=1 ./run_case.sh --item socket_wrench $COMMON --offset -0.03 0.04 --dyaw -
 
 ---
 
-## 5. 검증 상태 (2026-12-14 · 단일 하드웨어 세팅)
+## 5. 검증 상태
+
+IsaacSim16에서 180° 홈과 스패너 2500 Hz로 0.80 m 작업대에서 트레이 안착까지 1회 통과했다. 25000 Hz에서는 하강 중 접촉이 끊겨 낙하했고, 하강 속도 0.12 m/s에서도 재현됐다. 소켓렌치와 드릴은 이번 환경에서 미검증이다. [회귀 검증 기록](../../../experiments/pr35_grasp/comparison_report.md)
+
+### 기존 작성자 결과 (2026-12-14)
 
 - **스패너 (0.80 m + 받침대 +0.25 m)**: **PASS (3/3 재현)** — 예상 밖 접촉 0, 들기 150 mm, 안착 기울기 1.3°.
 - **소켓렌치 (0.80 m + 받침대 +0.25 m)**: **PASS (4/4 재현)** — 예상 밖 접촉 0, 손 안 회전 2.2°, 안착 기울기 5.6°.
