@@ -27,3 +27,11 @@
 - B PARTIAL. `observed_pick.py`, `pick_place_server.py`, `arm_link.py`, `sim_config.yaml`. PickPlace.action 유지. 명시적 `observed_pick:=true`에서 로봇 프레임·관측 시각·수치·Quaternion을 검증하고 별도 Isaac 명령으로 전달한다. Isaac은 미완성 이송을 `observed_transfer_unavailable`로 거부한다. 기존 서비스 기본 경로는 그대로 둔다.
 - CPU mock PASS `run_20261214T123328756731Z_jeong_pr43_b_observed_pick_2c4c5ee6` (0.138 s wall). `PYTHONPATH="$PWD/repair_manipulator:$PWD/repair_common" python3 experiments/pr43_b_manipulation/verify_observed_pick.py`. 로컬 raw 로그는 공통 위치의 `pr43_b_observed_pick` 아래에 있다.
 - BLOCKED. 다섯 품목의 실측 grasp offset 및 placement yaw는 null. #35/#40 물리 파지의 공용 World 제어, 트레이 안착·주행 자세 확인, 재파지·배치, 공구 반납과 관제 알림/DriveGate 안전 정지 연동이 남아 있다. B 물리 및 GT 진단은 NOT TESTED. C GPU 재현에 실제 모델 및 품목별 프로필을 공급한 뒤 이송을 단계별로 검증한다.
+
+## D — 협동 운반
+- B Draft [#47](https://github.com/CHOI-510/rokey10_b2_3rd_project/pull/47), HEAD `ef97f8a96caa8fb3c682f1a267de34dff0bbf7ff`.
+- D PARTIAL. `coop/leader_follower_ctrl.py`의 기존 이탈·선회·도킹에 선택 경유점 추가. `coop/coop_bumper_demo.py --corridor-waypoint X_M Y_M YAW_DEG`는 격리 데모에서 검증한 좌표만 반복 입력한다. 기본 3구간 유지.
+- CPU PASS `run_20261214T123456877854Z_jeong_pr43_d_corridor_9d53c7ee` (0.185 s wall), `python3 experiments/pr43_d_cooperative/verify_corridor.py`. 기존 3구간, 경유점 추가 5구간, 연속 위치·방위각, 동일 도킹, 비유한 입력 거부.
+- CPU Mock PASS `run_20261214T123533901501Z_jeong_pr43_d_regression_24590470` (1.207 s wall), `python3 -m pytest -q isaacpjt/repair_shop/coop/test_execution.py` (15 passed). 로컬 로그는 공통 경로의 `pr43_d_corridor`, `pr43_d_regression` 아래.
+- D 운영 연동 BLOCKED. #43 브리지는 직접 MoveTo·장애 시 폴백 및 정지 확인 단축을 포함해 현재 RMF 제어권 계약에 그대로 연결할 수 없다. 다음 단계는 승인 경로에서 쌍 제어권을 원자적으로 인수하고 공용 World에서 각 베이스·팔 물리 정지, 적재물 안정 및 제어권 반환을 확인한 뒤 기존 CooperativeTransport 결과를 채우는 것이다. 기존 관제의 정지 미확인 시 예약 유지 경로를 재사용한다. GPU 협동 운반·취소 NOT TESTED.
+- E 독립 변경 보류. 현재 라이다 해상도는 고정 360빔이며 #43 각도식은 이 조건에서 동일하다. Nav2 주행·안전 설정과 정차 좌표 개정은 맵 대조 결과가 필요하다.

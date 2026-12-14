@@ -340,8 +340,9 @@ class FormationTransportController:
         retreat_m: float = 1.05,
         v_cruise: float = 0.28,
         w_cruise: float = 0.22,
+        corridor_waypoints: Optional[List[Tuple[float, float, Optional[float]]]] = None,
     ) -> List[dict]:
-        """픽업 거치대 후진 이탈 -> 평행 이동 + 대형 회전 -> 수령 거치대 진입 3구간 궤적을 생성한다."""
+        """Plan retreat, optional authorized corridor centers (x, y, heading rad), and docking."""
         c_dest, _, dtheta_dest = self.compute_place_formation_pose(place_xy, place_yaw_rad)
         v_place = np.array([math.cos(place_yaw_rad), math.sin(place_yaw_rad)], dtype=float)
 
@@ -357,32 +358,30 @@ class FormationTransportController:
             t_ang = 1.88 * dang / max(w_cruise, 0.05)
             return round(max(min_s, t_lin, t_ang) + 0.4, 2)
 
-        return [
-            {
-                'name': 'transport_retreat',
-                'c_start': self.c_base0.copy(),
-                'dtheta_start': 0.0,
-                'c_end': c_wp1,
-                'dtheta_end': 0.0,
-                'duration_s': seg_duration(self.c_base0, 0.0, c_wp1, 0.0, min_s=3.6),
-            },
-            {
-                'name': 'transport_maneuver',
-                'c_start': c_wp1,
-                'dtheta_start': 0.0,
-                'c_end': c_wp2,
-                'dtheta_end': dtheta_dest,
-                'duration_s': seg_duration(c_wp1, 0.0, c_wp2, dtheta_dest, min_s=5.5),
-            },
-            {
-                'name': 'transport_dock',
-                'c_start': c_wp2,
-                'dtheta_start': dtheta_dest,
-                'c_end': c_wp3,
-                'dtheta_end': dtheta_dest,
-                'duration_s': seg_duration(c_wp2, dtheta_dest, c_wp3, dtheta_dest, min_s=3.6),
-            },
-        ]
+        def segment(name, start, start_yaw, end, end_yaw, minimum_s):
+            return {
+                'name': name,
+                'c_start': start,
+                'dtheta_start': start_yaw,
+                'c_end': end,
+                'dtheta_end': end_yaw,
+                'duration_s': seg_duration(start, start_yaw, end, end_yaw, min_s=minimum_s),
+            }
+
+        segments = [segment('transport_retreat', self.c_base0.copy(), 0.0, c_wp1, 0.0, 3.6)]
+        center, heading = c_wp1, 0.0
+        for index, (x, y, yaw) in enumerate(corridor_waypoints or [], start=1):
+            if not all(math.isfinite(value) for value in (x, y)) or (yaw is not None and not math.isfinite(yaw)):
+                raise ValueError('corridor waypoint requires finite coordinates')
+            next_center = np.array([x, y], dtype=float)
+            next_heading = heading if yaw is None else wrap_angle(yaw - self.alpha_v_in_pair0 - self.theta_base0)
+            segments.append(segment(f'transport_corridor_{index}', center, heading, next_center, next_heading, 4.2))
+            center, heading = next_center, next_heading
+        segments.extend([
+            segment('transport_maneuver', center, heading, c_wp2, dtheta_dest, 5.5),
+            segment('transport_dock', c_wp2, dtheta_dest, c_wp3, dtheta_dest, 3.6),
+        ])
+        return segments
 
     def leader_target_from_measured_bases(
         self,
