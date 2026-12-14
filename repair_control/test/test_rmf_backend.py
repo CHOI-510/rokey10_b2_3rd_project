@@ -103,14 +103,20 @@ def test_equipment_cannot_lock_route_while_rmf_is_moving():
 def test_unconfirmed_stop_keeps_reservations_and_blocks_next_move():
     node, robot, io = setup(outcome='failed')
     io.active = False
-    orig = io.send
+    orig = io.status
+    stop_attempts = []
 
-    def send(payload):
-        if payload['type'] == 'cancel_task_request':
-            io.active = True                          # 취소 응답 뒤에도 주행 goal 이 살아 있음
-        return orig(payload)
-    io.send = send
+    def status(task_id):
+        outcome = orig(task_id)
+        if outcome == 'failed' and not stop_attempts:
+            io.active = True  # RMF booking은 종결됐지만 MoveTo는 계속 실행 중이다.
+        return outcome
+
+    io.status = status
+    io.cancel_motion = stop_attempts.append
     assert node.mover.go(robot, 'stock') is False
+    assert stop_attempts == ['robot1']
+    assert not any(p['type'] == 'cancel_task_request' for p in io.sent)
     assert node.reservations.snapshot() == {'charge_A': 'robot1', 'stock': 'robot1'}
     assert node.reservations.transit == {'robot1'}
     assert node.mover.go(robot, 'tool_rack') is False and len(io.requests()) == 1
@@ -127,9 +133,18 @@ def test_cancel_stops_and_raises():
     class Cancel(Exception):
         pass
 
+    orig = io.send
+
+    def send(payload):
+        request_id = orig(payload)
+        if payload['type'] == 'cancel_task_request':
+            io.outcome = 'canceled'
+        return request_id
+
+    io.send = send
+
     def check():
         if stop.is_set():
-            io.outcome = 'canceled'
             raise Cancel()
     threading.Timer(0.05, stop.set).start()
     with pytest.raises(Cancel):
