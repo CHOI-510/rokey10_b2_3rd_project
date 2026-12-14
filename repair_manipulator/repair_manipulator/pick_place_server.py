@@ -29,12 +29,16 @@ from std_msgs.msg import String
 
 from repair_common import names
 
+from .observed_pick import observed_pick_command
+
 
 class PickPlaceServer(Node):
     def __init__(self):
         super().__init__('pick_place_server')
         self.declare_parameter('timeout', 90.0)        # 팔 동작 하나 최대 시간 (s)
         self.declare_parameter('stop_timeout', 25.0)   # 취소 후 Isaac 이 접고 응답할 때까지 (Isaac HOME_TIMEOUT 20 s 보다 길게)
+        self.declare_parameter('observed_pick', False)
+        self.declare_parameter('max_pick_observation_age_s', 2.0)
         cb = ReentrantCallbackGroup()
         self._ids = itertools.count(1)
         self._session = f'{(int(time.time()) ^ os.getpid()) & 0xffff:04x}'
@@ -65,9 +69,26 @@ class PickPlaceServer(Node):
         res = PickPlace.Result()
         try:
             if g.mode == PickPlace.Goal.PICK:
-                ok, res.message = self._send(gh, f'pick {g.item}')
-            else:
+                body = f'pick {g.item}'
+                if self.get_parameter('observed_pick').value:
+                    try:
+                        body = observed_pick_command(
+                            g.item, g.pose, self.get_namespace().strip('/'),
+                            self.get_clock().now().nanoseconds,
+                            self.get_parameter('max_pick_observation_age_s').value,
+                        )
+                    except ValueError as exc:
+                        res.message = str(exc)
+                        if gh.is_cancel_requested:
+                            gh.canceled()
+                        else:
+                            gh.abort()
+                        return res
+                ok, res.message = self._send(gh, body)
+            elif g.mode == PickPlace.Goal.PLACE:
                 ok, res.message = self._send(gh, f'place {g.preset or "tray"}')
+            else:
+                ok, res.message = False, 'invalid_mode'
         finally:
             with self._lock:
                 self._busy = False

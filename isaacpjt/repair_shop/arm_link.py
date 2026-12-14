@@ -52,6 +52,11 @@ class ArmLink:
             self._stops.add(parts[0])
             print(f'[arm_link] ← {parts[0]} stop')
             return
+        if len(parts) >= 2 and parts[1] == 'pick_cv':
+            # The observed path stays disabled until the complete tray transfer
+            # and driving interlock can be enforced by this World.
+            self.reply(parts[0], False, 'observed_transfer_unavailable')
+            return
         if len(parts) != 3 or parts[1] not in ('pick', 'place'):
             print(f'[arm_link] 형식 오류 무시: "{msg.data}"')
             return

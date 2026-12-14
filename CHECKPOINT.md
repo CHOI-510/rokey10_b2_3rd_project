@@ -21,3 +21,9 @@
 - OpenUSD PASS `run_20261214T123154494518Z_jeong_pr43_c_wrist_layout_d775751a`. 원본 해시 일치, 광학 정합 오차 0.00 mm/0.00° (출력 자릿수 기준). Raw 로그는 위 공통 로컬 경로의 `pr43_c_detect`, `pr43_c_wrist_layout` 아래 보관했다.
 - GPU 재현 전 `python3 isaacpjt/repair_shop/tools/make_robot_layout_usd.py --src isaacpjt/repair_shop/assets/environment_setting_robot1_nav_05.usd --dst isaacpjt/repair_shop/assets/pr43_trial_wrist.usd --arm-forward 0.0`. 위 A launch 명령에 `--scene-usd isaacpjt/repair_shop/assets/pr43_trial_wrist.usd --wrist-camera` 추가. PC C `ros2 launch repair_bringup pc_c.launch.py weights:=/path/to/model.pt device:=cpu`. 클래스 매핑은 detect_server의 `item_classes` 파라미터. 모델 없는 상태에서 서비스는 실패를 반환한다.
 - 실제 CV/Isaac 렌더 NOT TESTED. Depth-only 및 GT는 이 서버의 성공 경로에 연결하지 않았으며 별도 평가도 NOT TESTED. 최종 모델·자세·렌더 시점 동기화 검증이 병합 조건이다.
+
+## B — 관측 기반 파지 입력
+- C Draft [#46](https://github.com/CHOI-510/rokey10_b2_3rd_project/pull/46), HEAD `183587460ee606d6c8168b956fb6887b8625c278`.
+- B PARTIAL. `observed_pick.py`, `pick_place_server.py`, `arm_link.py`, `sim_config.yaml`. PickPlace.action 유지. 명시적 `observed_pick:=true`에서 로봇 프레임·관측 시각·수치·Quaternion을 검증하고 별도 Isaac 명령으로 전달한다. Isaac은 미완성 이송을 `observed_transfer_unavailable`로 거부한다. 기존 서비스 기본 경로는 그대로 둔다.
+- CPU mock PASS `run_20261214T123328756731Z_jeong_pr43_b_observed_pick_2c4c5ee6` (0.138 s wall). `PYTHONPATH="$PWD/repair_manipulator:$PWD/repair_common" python3 experiments/pr43_b_manipulation/verify_observed_pick.py`. 로컬 raw 로그는 공통 위치의 `pr43_b_observed_pick` 아래에 있다.
+- BLOCKED. 다섯 품목의 실측 grasp offset 및 placement yaw는 null. #35/#40 물리 파지의 공용 World 제어, 트레이 안착·주행 자세 확인, 재파지·배치, 공구 반납과 관제 알림/DriveGate 안전 정지 연동이 남아 있다. B 물리 및 GT 진단은 NOT TESTED. C GPU 재현에 실제 모델 및 품목별 프로필을 공급한 뒤 이송을 단계별로 검증한다.
