@@ -52,7 +52,7 @@ ITEMS = {
 }
 
 
-def parse_own():
+def parse_own(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--headless', action='store_true')
     ap.add_argument('--usd', default=FRONT_ARM)
@@ -207,7 +207,7 @@ def parse_own():
     ap.add_argument('--hold-open', type=float, default=0.0, help='GUI 에서 끝난 뒤 창을 이 시간(초) 더 띄워 둠')
     ap.add_argument('--spanner-080', action='store_true',
                     help='스패너 전용 0.80 m 작업대와 +0.25 m 받침대 설정')
-    first, _ = ap.parse_known_args()
+    first, _ = ap.parse_known_args(argv)
     if first.spanner_080 and first.item != 'spanner':
         ap.error('--spanner-080 옵션은 스패너에만 사용할 수 있습니다')
     import yaml
@@ -225,7 +225,7 @@ def parse_own():
     prof.update(item_prof)
     prof['args'] = args_def
     ap.set_defaults(**args_def)                       # 설정표 값 = 기본값 · 명령줄에 준 값이 우선
-    own_, rest_ = ap.parse_known_args()
+    own_, rest_ = ap.parse_known_args(argv)
     own_.spanner_080 = first.spanner_080
     if own_.spanner_080 and own_.pad_model != 'rubber':
         ap.error('--spanner-080 옵션에는 고무 패드가 필요합니다')
@@ -233,39 +233,41 @@ def parse_own():
     return own_, rest_
 
 
-own, rest_argv = parse_own()
-if own.round_trip:
-    own.tray_mount = 'base'
-    own.pick_from = 'support'
-    own.place_at = 'tray'
-elif own.pick_from == 'tray':
-    own.tray_mount = 'base'
-    if own.place_at == 'tray':
-        own.place_at = 'support'
-if own.tray_mount == 'base':          # 베이스 트레이: 실제 메쉬 계획 검사 · 환경(트레이 포함) 검사를 항상 켠다
-    own.mesh_selfcheck = True
-    own.strict_mesh = True
-    own.strict_env = True
-    own.collision_audit = True        # 첫 구현: 전 구간 실제 PhysX collision audit 필수 (Codex physics_collision)
-if own.profile.get('mass_kg') and own.item in ITEMS and ITEMS[own.item]['mass'] is not None:
-    ITEMS[own.item]['mass'] = float(own.profile['mass_kg'])
-os.makedirs(own.out, exist_ok=True)
-gs_argv = [os.path.join(RS, 'grasp_standalone.py'), '--usd', own.usd, '--grasp-along=-0.02']
-if own.headless:
-    gs_argv.append('--headless')
-if own.spanner_080:
-    gs_argv.extend(('--mimic-freq', '2500'))
-sys.argv = gs_argv + rest_argv
-import grasp_standalone as gs  # noqa: E402  (SimulationApp 생성 · 검증된 기본값: maxForce 12 · margin 0.5 · 공식 팔 게인)
+def configure(argv=None, runtime_app=None):
+    global own, app, omni, Gf, Usd, UsdGeom, UsdPhysics, UsdShade, PhysxSchema
+    own, rest_argv = parse_own(argv)
+    if own.round_trip:
+        own.tray_mount, own.pick_from, own.place_at = 'base', 'support', 'tray'
+    elif own.pick_from == 'tray':
+        own.tray_mount = 'base'
+        if own.place_at == 'tray':
+            own.place_at = 'support'
+    if own.tray_mount == 'base':
+        own.mesh_selfcheck = own.strict_mesh = own.strict_env = own.collision_audit = True
+    if own.profile.get('mass_kg') and own.item in ITEMS and ITEMS[own.item]['mass'] is not None:
+        ITEMS[own.item]['mass'] = float(own.profile['mass_kg'])
+    os.makedirs(own.out, exist_ok=True)
+    gs_argv = ['--usd', own.usd, '--grasp-along=-0.02']
+    if own.headless:
+        gs_argv.append('--headless')
+    if own.spanner_080:
+        gs_argv.extend(('--mimic-freq', '2500'))
+    options, kit_args = gs.parse_args(gs_argv + rest_argv)
+    app = runtime_app if runtime_app is not None else gs.start_app(options, kit_args)
+    gs.configure(options)
+    import omni.usd
+    from pxr import Gf, Usd, UsdGeom, UsdPhysics, UsdShade, PhysxSchema
+
+
+import grasp_standalone as gs  # noqa: E402
+if __name__ == '__main__':
+    configure()
 
 import numpy as np  # noqa: E402
-import omni.usd  # noqa: E402
-from pxr import Gf, Usd, UsdGeom, UsdPhysics, UsdShade, PhysxSchema  # noqa: E402
 
 import grasp_diag  # noqa: E402
 from arm_link import q_inv, q_mul, q_rot, world_pose, yaw_quat, robot_base_path  # noqa: E402
 
-app = gs.simulation_app
 log = gs.log
 
 
@@ -484,7 +486,7 @@ def apply_friction(item):
     if own.friction <= 0:
         return None
     st = stage()
-    mat = UsdShade.Material.Define(st, '/World/items/grasp_test_material')
+    mat = UsdShade.Material.Define(st, ITEM_PATH + '_material')
     pm = UsdPhysics.MaterialAPI.Apply(mat.GetPrim())
     pm.CreateStaticFrictionAttr().Set(own.friction)
     pm.CreateDynamicFrictionAttr().Set(own.friction)
@@ -521,7 +523,7 @@ def support_report(points_base_xy, rects):
             'n_points': int(len(m))}
 
 
-def place_scene(rcfg, base, grasp_quat):
+def place_scene(rcfg, base, grasp_quat, *, carry_only=False):
     """물체 · 받침 · 트레이를 놓는다 (물리 시작 전 한 번 · 이후 물체 포즈는 쓰지 않음)."""
     st = stage()
     spec = dict(ITEMS[own.item])
@@ -617,7 +619,9 @@ def place_scene(rcfg, base, grasp_quat):
         else:
             static_box(f'{FIX_PREFIX}_table', (origin_xy[0], origin_xy[1], top / 2), (0.34, 0.34, top), yaw)
             fixtures.append('table')
-    if own.tray_mount == 'base':
+    if carry_only:
+        tc, tyaw, tw, tl, tt = np.zeros(2), 0., 0., 0., 0.
+    elif own.tray_mount == 'base':
         tc, tyaw, (tw, tl), tt, tinfo = build_base_tray(base, rcfg)
         info['base_tray'] = tinfo
     else:
@@ -1186,7 +1190,7 @@ class Monitor(grasp_diag.ContactMonitor):
                     d['max_impulse'] = round(max(d['max_impulse'], float(jmax)), 5)
                 pad = next((a for a in (a0, a1) if 'inner_finger_pad' in a), None)
                 other = a1 if pad == a0 else a0
-                if pad is None or self.kind(other) != 'item':
+                if pad is None or not pad.startswith('R:') or self.kind(other) != 'item':
                     continue
                 cs = contact_data[h.contact_data_offset:h.contact_data_offset + h.num_contact_data]
                 pts = [(c.position[0], c.position[1], c.position[2]) for c in cs]
@@ -1228,11 +1232,11 @@ class Monitor(grasp_diag.ContactMonitor):
     def kind(path):
         if path.startswith('R:'):
             return 'robot'
-        if path.startswith('items/grasp_test/') or path == 'items/grasp_test':
+        if path == ITEM_PATH.removeprefix('/World/') or path.startswith(ITEM_PATH.removeprefix('/World/') + '/'):
             return 'item'
-        if path.startswith('items/fixture'):
+        if path.startswith(FIX_PREFIX.removeprefix('/World/')):
             return 'fixture'
-        if path.startswith('items/place_tray'):
+        if path.startswith(TRAY_PATH.removeprefix('/World/')):
             return 'tray'
         return 'env'
 
@@ -1546,12 +1550,13 @@ class SelfCheck:
 
 # ───────────────────────── 시험 진행 ─────────────────────────
 class Run:
-    def __init__(self, world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads, home_q=None, audit=None):
+    def __init__(self, world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads, home_q=None, audit=None, carry_only=False):
         import arm_motion as am
         self.home_q = np.array(am._HOME, float) if home_q is None else np.asarray(home_q, float).copy()
         self.world, self.m, self.rcfg, self.cfg = world, m, rcfg, cfg
         self.base_path, self.gq0, self.pi, self.monitor, self.pads = base_path, gq0, place_info, monitor, pads
         self.audit = audit
+        self.carry_only = carry_only
         self.pick_from = own.pick_from
         self.place_target = own.place_at
         self.leg = 1
@@ -1594,7 +1599,9 @@ class Run:
             steps += [(pfx + 'down', self.s_down), (pfx + 'close', self.s_close), (pfx + 'squeeze', self.s_squeeze)]
             if own.grip in ('adaptive', 'force'):
                 steps += [(pfx + 'probe', self.s_probe)]
-            if own.tray_mount == 'base':
+            if self.carry_only:
+                steps += [('lift', self.s_lift), ('hold', self.s_hold)]
+            elif own.tray_mount == 'base':
                 if not ((self.pick_from == 'support' and self.place_target == 'tray') or
                         (self.pick_from == 'tray' and self.place_target == 'support')):
                     raise gs.Abort('bad_args', '--tray-mount base 는 support↔tray 양방향 운반 전용')
@@ -1929,12 +1936,12 @@ class Run:
             xf.AddTransformOp().Set(m)
             c = WristCamera(path, 960)
             for _ in range(8):
-                gs.simulation_app.update()
+                app.update()
             rgb = np.asarray(c.grab()[0])
             if rgb.size:
                 Image.fromarray(rgb[:, :, :3].astype(np.uint8)).save(os.path.join(own.out, f'overview_{name}.png'))
             c.close()
-        links = {n: np.round(world_pose('/World/robot1/' + n)[0], 3).tolist() for n in ('chassis_link', 'ur_base_link', 'ur_forearm_link', 'gripper_center')}
+        links = {n: np.round(world_pose(self.rcfg['prim'] + '/' + n)[0], 3).tolist() for n in ('chassis_link', 'ur_base_link', 'ur_forearm_link', 'gripper_center')}
         log(f'overview 링크 월드 위치(USD/Fabric 조회): {links}')
 
     def rec_setup(self):
@@ -3763,7 +3770,7 @@ class Run:
         return self.goto_joint(self._bt['q_home'], 'swing_back')
 
     def s_above(self):
-        if own.tray_mount == 'base' and not getattr(self, '_bt_done', False):
+        if own.tray_mount == 'base' and not self.carry_only and not getattr(self, '_bt_done', False):
             self._bt_done = True
             if not self.plan_base_transfer():
                 return 'fail'
@@ -4176,7 +4183,7 @@ class Run:
         if self.t_step > 6.0 and not getattr(self, '_lw_dbg', False):
             self._lw_dbg = True
             tp, tq = self.tcp()
-            links = {n: np.round(world_pose('/World/robot1/' + n)[0], 3).tolist() for n in ('ur_forearm_link', 'ur_wrist_1_link', 'ur_wrist_2_link')}
+            links = {n: np.round(world_pose(self.rcfg['prim'] + '/' + n)[0], 3).tolist() for n in ('ur_forearm_link', 'ur_wrist_1_link', 'ur_wrist_2_link')}
             ang = math.degrees(2 * math.acos(min(1.0, abs(float(np.dot(tq, self.quat))))))
             log(f'lower 디버그: tcp={np.round(tp,4)} 목표={np.round(self.place_tcp(),4)} 자세오차={ang:.1f}° 트레이중심={self.pi["tray_center_xy"]} 링크={links}')
         return r
@@ -4296,7 +4303,7 @@ class Run:
         if Pm is None:
             Pm = self._mesh_local = item_mesh_points_local(stage().GetPrimAtPath(ITEM_PATH))
         W = ip[0] + Pm @ rotm(ip[1]).T
-        base = world_pose(self.base_path)
+        base = self.pi.get('support_pose') or world_pose(self.base_path)
         Rb2 = rotm(base[1])[:2, :2]
         is_flat = (own.support == 'flat' or ITEMS[own.item].get('support') == 'flat')
         if is_flat:
@@ -4383,6 +4390,7 @@ class Run:
         pad_touch = bool(self.pads_touch_item(self._cur_step()))
         tilt = math.degrees(math.acos(np.clip(q_rot(ip[1], np.array([0, 0, 1.0]))[2], -1, 1)))
         if self.place_target == 'support':
+            base = self.pi.get('support_pose') or base
             is_flat = (own.support == 'flat' or ITEMS[own.item].get('support') == 'flat')
             Rb2 = rotm(base[1])[:2, :2]
             if is_flat:
@@ -4589,7 +4597,7 @@ class Run:
         bstep = self._base_step(name)
         if bstep in ('close', 'squeeze', 'probe', 'lift', 'hold', 'transport', 'raise', 'swing', 'lower', 'release'):
             self.force_log(name)
-        if own.tray_mount == 'base' and self.frame % 4 == 0:
+        if own.tray_mount == 'base' and not self.carry_only and self.frame % 4 == 0:
             self.tray_track(name)
         if own.record > 0:
             if not hasattr(self, 'rec_cams') and name not in ('settle',):

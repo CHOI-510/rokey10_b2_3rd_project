@@ -161,11 +161,13 @@ class CollisionAudit:
     }
     PLACEMENT = {'lower', 'release', 'retreat', 'retreat_up', 'swing_back', 'verify'}
 
-    def __init__(self, stage, robot_path, item_path, pick_from='support'):
+    def __init__(self, stage, robot_path, item_path, pick_from='support', tray_path=TRAY, fixture_prefix='/World/items/fixture'):
         from omni.physx import get_physx_simulation_interface
 
         self.robot = robot_path
         self.item = item_path
+        self.tray = tray_path
+        self.fixture_prefix = fixture_prefix
         self.pick_from = pick_from
         self.step = 'init'
         self.events = defaultdict(dict)
@@ -195,14 +197,18 @@ class CollisionAudit:
         if _within(a, self.item) or _within(b, self.item):
             other = b if _within(a, self.item) else a
             if self.pick_from == 'tray':
-                if other.startswith(TRAY + '/'):
+                if other.startswith(self.tray + '/'):
                     return 'tray_support' if (push_cycle or step in self.PICKUP) else 'payload_hit_tray'
-                if other.startswith('/World/items/fixture') and step in self.PLACEMENT:
+                if other.startswith(self.fixture_prefix) and step in self.PLACEMENT:
                     return 'pickup_support'
                 return 'item_environment'
-            if other.startswith('/World/items/fixture') and (push_cycle or step in self.PICKUP):
+            if self.pick_from == 'gripper':
+                if other.startswith(self.fixture_prefix) and step in self.PLACEMENT:
+                    return 'pickup_support'
+                return 'item_environment'
+            if other.startswith(self.fixture_prefix) and (push_cycle or step in self.PICKUP):
                 return 'pickup_support'
-            if other.startswith(TRAY + '/'):
+            if other.startswith(self.tray + '/'):
                 return 'tray_support' if step in self.PLACEMENT else 'payload_hit_tray'
             return 'item_environment'
         return None

@@ -1,0 +1,985 @@
+diff --git a/isaacpjt/repair_shop/grasp_standalone.py b/isaacpjt/repair_shop/grasp_standalone.py
+index 7d80a58..09b0795 100644
+--- a/isaacpjt/repair_shop/grasp_standalone.py
++++ b/isaacpjt/repair_shop/grasp_standalone.py
+@@ -71 +71 @@ HANDLE_LOCAL = (0.06, 0.003, 0.009)
+-def parse_args():
++def parse_args(argv=None):
+@@ -146 +146 @@ def parse_args():
+-    return ap.parse_known_args()
++    return ap.parse_known_args(argv)
+@@ -149,6 +149,5 @@ def parse_args():
+-args, kit_args = parse_args()
+-HANDLE_LOCAL = (args.grasp_along, HANDLE_LOCAL[1], HANDLE_LOCAL[2])
+-if args.trace_hang > 0:
+-    import faulthandler
+-    faulthandler.dump_traceback_later(args.trace_hang, repeat=True)
+-print('[grasp] SimulationApp 시작', flush=True)
++def start_app(options, kit_args):
++    if options.trace_hang > 0:
++        import faulthandler
++        faulthandler.dump_traceback_later(options.trace_hang, repeat=True)
++    from isaacsim import SimulationApp
+@@ -156 +155,4 @@ print('[grasp] SimulationApp 시작', flush=True)
+-from isaacsim import SimulationApp  # noqa: E402
++    print('[grasp] SimulationApp 시작', flush=True)
++    app = SimulationApp({'headless': options.headless, 'extra_args': kit_args})
++    print('[grasp] SimulationApp 준비됨', flush=True)
++    return app
+@@ -158 +159,0 @@ from isaacsim import SimulationApp  # noqa: E402
+-simulation_app = SimulationApp({'headless': args.headless, 'extra_args': kit_args})
+@@ -160 +161,13 @@ simulation_app = SimulationApp({'headless': args.headless, 'extra_args': kit_arg
+-print('[grasp] SimulationApp 준비됨', flush=True)
++def configure(options):
++    global args, HANDLE_LOCAL, omni, Gf, Usd, UsdGeom, UsdPhysics
++    import omni.usd
++    from pxr import Gf, Usd, UsdGeom, UsdPhysics
++
++    args = options
++    HANDLE_LOCAL = (args.grasp_along, *HANDLE_LOCAL[1:])
++
++
++if __name__ == '__main__':
++    options, kit_args = parse_args()
++    simulation_app = start_app(options, kit_args)
++    configure(options)
+@@ -163,2 +175,0 @@ import numpy as np  # noqa: E402
+-import omni.usd  # noqa: E402
+-from pxr import Gf, Usd, UsdGeom, UsdPhysics  # noqa: E402
+@@ -253,0 +265,4 @@ class StandaloneArmMotion(ArmMotion):
++    @property
++    def physics_callback_name(self):
++        return f'grasp_arm_{self.robot_cfg["name"]}'
++
+@@ -255 +270 @@ class StandaloneArmMotion(ArmMotion):
+-        world.add_physics_callback('grasp_standalone_arm', self._on_physics)
++        world.add_physics_callback(self.physics_callback_name, self._on_physics)
+diff --git a/isaacpjt/repair_shop/perception/perception_grasp.py b/isaacpjt/repair_shop/perception/perception_grasp.py
+index 99b9ea5..8cbb6b6 100644
+--- a/isaacpjt/repair_shop/perception/perception_grasp.py
++++ b/isaacpjt/repair_shop/perception/perception_grasp.py
+@@ -55 +55 @@ ITEMS = {
+-def parse_own():
++def parse_own(argv=None):
+@@ -210 +210 @@ def parse_own():
+-    first, _ = ap.parse_known_args()
++    first, _ = ap.parse_known_args(argv)
+@@ -228 +228 @@ def parse_own():
+-    own_, rest_ = ap.parse_known_args()
++    own_, rest_ = ap.parse_known_args(argv)
+@@ -236,24 +236,29 @@ def parse_own():
+-own, rest_argv = parse_own()
+-if own.round_trip:
+-    own.tray_mount = 'base'
+-    own.pick_from = 'support'
+-    own.place_at = 'tray'
+-elif own.pick_from == 'tray':
+-    own.tray_mount = 'base'
+-    if own.place_at == 'tray':
+-        own.place_at = 'support'
+-if own.tray_mount == 'base':          # 베이스 트레이: 실제 메쉬 계획 검사 · 환경(트레이 포함) 검사를 항상 켠다
+-    own.mesh_selfcheck = True
+-    own.strict_mesh = True
+-    own.strict_env = True
+-    own.collision_audit = True        # 첫 구현: 전 구간 실제 PhysX collision audit 필수 (Codex physics_collision)
+-if own.profile.get('mass_kg') and own.item in ITEMS and ITEMS[own.item]['mass'] is not None:
+-    ITEMS[own.item]['mass'] = float(own.profile['mass_kg'])
+-os.makedirs(own.out, exist_ok=True)
+-gs_argv = [os.path.join(RS, 'grasp_standalone.py'), '--usd', own.usd, '--grasp-along=-0.02']
+-if own.headless:
+-    gs_argv.append('--headless')
+-if own.spanner_080:
+-    gs_argv.extend(('--mimic-freq', '2500'))
+-sys.argv = gs_argv + rest_argv
+-import grasp_standalone as gs  # noqa: E402  (SimulationApp 생성 · 검증된 기본값: maxForce 12 · margin 0.5 · 공식 팔 게인)
++def configure(argv=None, runtime_app=None):
++    global own, app, omni, Gf, Usd, UsdGeom, UsdPhysics, UsdShade, PhysxSchema
++    own, rest_argv = parse_own(argv)
++    if own.round_trip:
++        own.tray_mount, own.pick_from, own.place_at = 'base', 'support', 'tray'
++    elif own.pick_from == 'tray':
++        own.tray_mount = 'base'
++        if own.place_at == 'tray':
++            own.place_at = 'support'
++    if own.tray_mount == 'base':
++        own.mesh_selfcheck = own.strict_mesh = own.strict_env = own.collision_audit = True
++    if own.profile.get('mass_kg') and own.item in ITEMS and ITEMS[own.item]['mass'] is not None:
++        ITEMS[own.item]['mass'] = float(own.profile['mass_kg'])
++    os.makedirs(own.out, exist_ok=True)
++    gs_argv = ['--usd', own.usd, '--grasp-along=-0.02']
++    if own.headless:
++        gs_argv.append('--headless')
++    if own.spanner_080:
++        gs_argv.extend(('--mimic-freq', '2500'))
++    options, kit_args = gs.parse_args(gs_argv + rest_argv)
++    app = runtime_app if runtime_app is not None else gs.start_app(options, kit_args)
++    gs.configure(options)
++    import omni.usd
++    from pxr import Gf, Usd, UsdGeom, UsdPhysics, UsdShade, PhysxSchema
++
++
++import grasp_standalone as gs  # noqa: E402
++if __name__ == '__main__':
++    configure()
+@@ -262,2 +266,0 @@ import numpy as np  # noqa: E402
+-import omni.usd  # noqa: E402
+-from pxr import Gf, Usd, UsdGeom, UsdPhysics, UsdShade, PhysxSchema  # noqa: E402
+@@ -268 +270,0 @@ from arm_link import q_inv, q_mul, q_rot, world_pose, yaw_quat, robot_base_path
+-app = gs.simulation_app
+@@ -487 +489 @@ def apply_friction(item):
+-    mat = UsdShade.Material.Define(st, '/World/items/grasp_test_material')
++    mat = UsdShade.Material.Define(st, ITEM_PATH + '_material')
+@@ -524 +526 @@ def support_report(points_base_xy, rects):
+-def place_scene(rcfg, base, grasp_quat):
++def place_scene(rcfg, base, grasp_quat, *, carry_only=False):
+@@ -620 +622,3 @@ def place_scene(rcfg, base, grasp_quat):
+-    if own.tray_mount == 'base':
++    if carry_only:
++        tc, tyaw, tw, tl, tt = np.zeros(2), 0., 0., 0., 0.
++    elif own.tray_mount == 'base':
+@@ -1189 +1193 @@ class Monitor(grasp_diag.ContactMonitor):
+-                if pad is None or self.kind(other) != 'item':
++                if pad is None or not pad.startswith('R:') or self.kind(other) != 'item':
+@@ -1231 +1235 @@ class Monitor(grasp_diag.ContactMonitor):
+-        if path.startswith('items/grasp_test/') or path == 'items/grasp_test':
++        if path == ITEM_PATH.removeprefix('/World/') or path.startswith(ITEM_PATH.removeprefix('/World/') + '/'):
+@@ -1233 +1237 @@ class Monitor(grasp_diag.ContactMonitor):
+-        if path.startswith('items/fixture'):
++        if path.startswith(FIX_PREFIX.removeprefix('/World/')):
+@@ -1235 +1239 @@ class Monitor(grasp_diag.ContactMonitor):
+-        if path.startswith('items/place_tray'):
++        if path.startswith(TRAY_PATH.removeprefix('/World/')):
+@@ -1549 +1553 @@ class Run:
+-    def __init__(self, world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads, home_q=None, audit=None):
++    def __init__(self, world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads, home_q=None, audit=None, carry_only=False):
+@@ -1554,0 +1559 @@ class Run:
++        self.carry_only = carry_only
+@@ -1597 +1602,3 @@ class Run:
+-            if own.tray_mount == 'base':
++            if self.carry_only:
++                steps += [('lift', self.s_lift), ('hold', self.s_hold)]
++            elif own.tray_mount == 'base':
+@@ -1932 +1939 @@ class Run:
+-                gs.simulation_app.update()
++                app.update()
+@@ -1937 +1944 @@ class Run:
+-        links = {n: np.round(world_pose('/World/robot1/' + n)[0], 3).tolist() for n in ('chassis_link', 'ur_base_link', 'ur_forearm_link', 'gripper_center')}
++        links = {n: np.round(world_pose(self.rcfg['prim'] + '/' + n)[0], 3).tolist() for n in ('chassis_link', 'ur_base_link', 'ur_forearm_link', 'gripper_center')}
+@@ -3766 +3773 @@ class Run:
+-        if own.tray_mount == 'base' and not getattr(self, '_bt_done', False):
++        if own.tray_mount == 'base' and not self.carry_only and not getattr(self, '_bt_done', False):
+@@ -4179 +4186 @@ class Run:
+-            links = {n: np.round(world_pose('/World/robot1/' + n)[0], 3).tolist() for n in ('ur_forearm_link', 'ur_wrist_1_link', 'ur_wrist_2_link')}
++            links = {n: np.round(world_pose(self.rcfg['prim'] + '/' + n)[0], 3).tolist() for n in ('ur_forearm_link', 'ur_wrist_1_link', 'ur_wrist_2_link')}
+@@ -4299 +4306 @@ class Run:
+-        base = world_pose(self.base_path)
++        base = self.pi.get('support_pose') or world_pose(self.base_path)
+@@ -4385,0 +4393 @@ class Run:
++            base = self.pi.get('support_pose') or base
+@@ -4592 +4600 @@ class Run:
+-        if own.tray_mount == 'base' and self.frame % 4 == 0:
++        if own.tray_mount == 'base' and not self.carry_only and self.frame % 4 == 0:
+diff --git a/isaacpjt/repair_shop/perception/physics_collision.py b/isaacpjt/repair_shop/perception/physics_collision.py
+index ea4c7d0..6db80d5 100644
+--- a/isaacpjt/repair_shop/perception/physics_collision.py
++++ b/isaacpjt/repair_shop/perception/physics_collision.py
+@@ -164 +164 @@ class CollisionAudit:
+-    def __init__(self, stage, robot_path, item_path, pick_from='support'):
++    def __init__(self, stage, robot_path, item_path, pick_from='support', tray_path=TRAY, fixture_prefix='/World/items/fixture'):
+@@ -168,0 +169,2 @@ class CollisionAudit:
++        self.tray = tray_path
++        self.fixture_prefix = fixture_prefix
+@@ -198 +200 @@ class CollisionAudit:
+-                if other.startswith(TRAY + '/'):
++                if other.startswith(self.tray + '/'):
+@@ -200 +202 @@ class CollisionAudit:
+-                if other.startswith('/World/items/fixture') and step in self.PLACEMENT:
++                if other.startswith(self.fixture_prefix) and step in self.PLACEMENT:
+@@ -203 +205,5 @@ class CollisionAudit:
+-            if other.startswith('/World/items/fixture') and (push_cycle or step in self.PICKUP):
++            if self.pick_from == 'gripper':
++                if other.startswith(self.fixture_prefix) and step in self.PLACEMENT:
++                    return 'pickup_support'
++                return 'item_environment'
++            if other.startswith(self.fixture_prefix) and (push_cycle or step in self.PICKUP):
+@@ -205 +211 @@ class CollisionAudit:
+-            if other.startswith(TRAY + '/'):
++            if other.startswith(self.tray + '/'):
+diff --git a/isaacpjt/repair_shop/run_sim.py b/isaacpjt/repair_shop/run_sim.py
+index 2025d71..cbc0984 100644
+--- a/isaacpjt/repair_shop/run_sim.py
++++ b/isaacpjt/repair_shop/run_sim.py
+@@ -13,0 +14 @@ import argparse
++import os
+@@ -15,0 +17 @@ from importlib.util import find_spec
++from pathlib import Path
+@@ -23,0 +26,2 @@ parser.add_argument('--grasp-mode', choices=('attach', 'physics'), help='Select
++parser.add_argument('--pr40-config', type=Path, help='Opt into the #40 validation backend')
++parser.add_argument('--pr40-output', type=Path, help='Directory for #40 per-request diagnostics')
+@@ -53 +57,17 @@ if cfg.get('grasp_mode', 'attach') not in ('attach', 'physics'):
+-if cfg.get('grasp_mode') == 'physics' and len(cfg['robots']) != 1:
++pr40_cases = {}
++if args.pr40_config:
++    from validation.pr40_config import BASE_CONFIG, load_cases, read_yaml
++
++    if args.grasp_mode != 'physics' or args.robots is None or args.pr40_output is None:
++        parser.error('--pr40-config requires --grasp-mode physics, --robots and --pr40-output')
++    try:
++        cases = load_cases(args.pr40_config)
++        pr40_cases = {robot['name']: cases[robot['name']] for robot in cfg['robots']}
++        pr40_locations = read_yaml(BASE_CONFIG / 'locations.yaml')['locations']
++        for case in pr40_cases.values():
++            for key in ('source', 'destination'):
++                pr40_locations[case[key]]
++        cfg['env_usd'] = str(Path(os.environ['COBOT3_FRONT_ARM_USD']).expanduser().resolve(strict=True))
++    except (OSError, KeyError, TypeError, yaml.YAMLError) as exc:
++        parser.error(f'--pr40-config: {exc}')
++elif cfg.get('grasp_mode') == 'physics' and len(cfg['robots']) != 1:
+@@ -122 +142 @@ class RobotArm:
+-    def __init__(self, world, rcfg, cfg):
++    def __init__(self, world, rcfg, cfg, backend=None):
+@@ -124 +144,2 @@ class RobotArm:
+-        self.motion = ArmMotion(world, rcfg, cfg)
++        self.backend = backend
++        self.motion = backend.motion if backend else ArmMotion(world, rcfg, cfg)
+@@ -128 +149 @@ class RobotArm:
+-        if not self.attach:
++        if not self.attach and backend is None:
+@@ -169 +190 @@ class RobotArm:
+-                if self.pending and self.pending[2] == 'stopped':
++                if self.pending and (self.backend or self.pending[2] == 'stopped'):
+@@ -177,0 +199,2 @@ class RobotArm:
++            if self.backend:
++                self.backend.idle()
+@@ -185 +208,9 @@ class RobotArm:
+-                self.task = self.task_type(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held)
++                if self.backend:
++                    try:
++                        self.task = self.backend.start(cid, op, arg)
++                    except Exception as exc:
++                        print(f'[pr40_grasp] {self.rcfg["name"]} {cid}: {exc}', flush=True)
++                        self.pending = (cid, False, 'physics_error')
++                        self._start_home()
++                else:
++                    self.task = self.task_type(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held)
+@@ -189 +220 @@ class RobotArm:
+-            self.task = None
++            self._clear_task()
+@@ -202 +233 @@ class RobotArm:
+-            self.task = None
++            self._clear_task()
+@@ -204 +235 @@ class RobotArm:
+-                # Physical transfer has already folded the arm and verified the resting object.
++                # Physical success already includes the required driving pose or folded arm.
+@@ -211,0 +243,13 @@ class RobotArm:
++    def _clear_task(self):
++        if self.backend:
++            try:
++                self.task.close()
++            except Exception as exc:
++                print(f'[pr40_grasp] {self.rcfg["name"]} cleanup: {exc}', flush=True)
++        self.task = None
++
++    def close(self):
++        if self.task is not None:
++            self._clear_task()
++        self.link.close()
++
+@@ -236 +280,10 @@ def main(resources):
+-    if cfg.get('grasp_mode') == 'physics':
++    backends = {}
++    if pr40_cases:
++        from perception_bridge import PerceptionBackend
++
++        for robot in cfg['robots']:
++            backend = PerceptionBackend(world, robot, cfg, simulation_app, pr40_cases[robot['name']],
++                                        pr40_locations, args.pr40_output)
++            backend.prepare()
++            backends[robot['name']] = backend
++    elif cfg.get('grasp_mode') == 'physics':
+@@ -247,2 +300,6 @@ def main(resources):
+-        arm = RobotArm(world, robot, cfg)
+-        resources.callback(arm.link.close)
++        backend = backends.get(robot['name'])
++        if backend:
++            backend.bind(resources)
++            resources.callback(backend.close)
++        arm = RobotArm(world, robot, cfg, backend)
++        resources.callback(arm.close)
+diff --git a/repair_bringup/launch/robot.launch.py b/repair_bringup/launch/robot.launch.py
+index a4b0fed..e3d2b30 100644
+--- a/repair_bringup/launch/robot.launch.py
++++ b/repair_bringup/launch/robot.launch.py
+@@ -148 +148,3 @@ def _setup(context):
+-        nodes.append(Node(package='repair_manipulator', executable='pick_place_server', output='screen'))
++        settings = load_robots()['robots'].get(ns, {})
++        nodes.append(Node(package='repair_manipulator', executable='pick_place_server', output='screen',
++                          parameters=[{'timeout': float(settings.get('arm_timeout_s', 90.0))}]))
+diff --git a/repair_bringup/test/test_spawn_bringup.py b/repair_bringup/test/test_spawn_bringup.py
+index 6d2c979..03fc338 100644
+--- a/repair_bringup/test/test_spawn_bringup.py
++++ b/repair_bringup/test/test_spawn_bringup.py
+@@ -399,0 +400,210 @@ def test_arm_command_with_isaac_double(monkeypatch, scenario):
++
++
++def test_pr40_inventory_and_routes_are_validation_only(tmp_path):
++    from validation.pr40_config import BASE_CONFIG, load_cases, read_yaml, write_ros_config
++
++    case_file = SIM / 'validation/pr40.yaml'
++    cases = load_cases(case_file)
++    write_ros_config(case_file, tmp_path)
++    locations = read_yaml(tmp_path / 'locations.yaml')
++    inventory = read_yaml(tmp_path / 'inventory.yaml')['inventory']
++    assert [(case['item'], case['source']) for case in cases.values()] == [
++        ('wrench', 'tool_rack'), ('drill', 'stock')]
++    for case in cases.values():
++        item = case['item']
++        assert locations['items'][item]['pick_from'] == inventory[item]['location'] == case['source']
++        assert inventory[item]['count'] == 1
++    assert 'drill' not in read_yaml(BASE_CONFIG / 'inventory.yaml')['inventory']
++
++
++def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
++    import json
++    import os
++    import runpy
++    from types import ModuleType, SimpleNamespace
++    from unittest.mock import Mock
++
++    import numpy as np
++
++    import arm_link
++    import perception_bridge as bridge
++    from validation.pr40_config import BASE_CONFIG, read_yaml
++
++    monkeypatch.setenv('COBOT3_FRONT_ARM_USD', str(tmp_path))
++    monkeypatch.setattr(sys, 'argv', [str(SIM / 'run_sim.py'), '--robots', 'robot1,robot2',
++                                     '--grasp-mode', 'physics', '--pr40-config',
++                                     str(SIM / 'validation/pr40.yaml'), '--pr40-output', str(tmp_path)])
++    kit = Mock()
++    for name, attrs in {
++        'isaacsim': {'SimulationApp': kit},
++        'isaacsim.core.utils.extensions': {'enable_extension': Mock()},
++        'graphs': {'build_robot_graph': Mock()},
++        'physics_collision': {'CollisionAudit': Mock(side_effect=lambda *_a, **_kw:
++            SimpleNamespace(unexpected_event_count=0, callback_errors=0, _subscription=None))},
++    }.items():
++        module = ModuleType(name)
++        vars(module).update(attrs)
++        monkeypatch.setitem(sys.modules, name, module)
++    nodes = {}
++    def make_node(name):
++        nodes[name] = Mock()
++        return nodes[name]
++
++    monkeypatch.setattr(arm_link, 'rclpy', SimpleNamespace(
++        ok=lambda: True, create_node=make_node, spin_once=lambda *_a, **_kw: None))
++    monkeypatch.setattr(arm_link, 'String', SimpleNamespace)
++    runtime = runpy.run_path(sys.argv[0])
++    kit.assert_called_once()
++    world = SimpleNamespace(current_time=0.)
++    poses = {}
++    monkeypatch.setattr(bridge, 'world_pose', poses.get)
++    arms = {}
++    receivers = {}
++    publishers = {}
++    planned = []
++    released = []
++    locations = read_yaml(BASE_CONFIG / 'locations.yaml')['locations']
++
++    class FakeRun:
++        def __init__(self, world, motion, robot, cfg, base_path, q, info, monitor, pads, *, audit, carry_only):
++            assert carry_only
++            self.world, self.robot, self.m, self.audit, self.monitor = world, robot, motion, audit, monitor
++            self.finished = self.passed = False
++            self.reason = ''
++            self.steps = [('physical_pick', self.pick)]
++            self.i, self.t_step = 0, 0.
++            self.home_q = np.zeros(6)
++            self.quat = q
++            self.base_path = base_path
++            self.rel0 = np.array([0., 0., -.04])
++            self.relq0 = np.array([1., 0., 0., 0.])
++            self.cam = None
++            self.pi = {}
++
++        def _cur_step(self):
++            return self.steps[min(self.i, len(self.steps) - 1)][0]
++
++        def pick(self):
++            self.m.grip_hold = .5
++            return 'done'
++
++        def tcp(self):
++            return poses[self.base_path][0] + [0., 0., .8], self.relq0
++
++        def item_pose(self):
++            return self.tcp()[0] + self.rel0, self.relq0
++
++        def q_actual(self):
++            return self.home_q.copy()
++
++        def s_release(self):
++            assert self.m.grip_hold == .5
++            released.append(self.robot['name'])
++            self.m.grip_hold = None
++            return 'done'
++
++        def s_verify(self):
++            self.end(True, 'pass')
++
++        def tick(self):
++            if self.steps[self.i][1]() == 'done':
++                self.i += 1
++
++        def end(self, ok, reason):
++            self.finished, self.passed, self.reason = True, ok, reason
++
++        def goto(self, _target):
++            return 'done'
++
++        def goto_joint(self, *_args):
++            return 'done'
++
++    def carry_home(task):
++        task.rel_mesh = task.tool_points = np.zeros((1, 3))
++        task.run.end(True, 'holding_for_drive')
++
++    def place_plan(task):
++        planned.append(task.backend.robot['name'])
++        task.above = task.release = np.zeros(3)
++        return 'done'
++
++    # Fake Isaac motion and contact checks. Production command routing, task lifecycle,
++    # dock validation and the pick/held/place transitions run unchanged.
++    monkeypatch.setattr(bridge.PerceptionTask, '_carry_home', carry_home)
++    monkeypatch.setattr(bridge.PerceptionTask, '_plan_place', place_plan)
++    first = bridge._isolated_module(SIM / 'perception/perception_grasp.py', 'robot1')
++    second = bridge._isolated_module(SIM / 'perception/perception_grasp.py', 'robot2')
++    first.ITEM_PATH = '/World/robot1/item'
++    assert second.ITEM_PATH == '/World/items/grasp_test'
++    assert first.ENV_BOXES is not second.ENV_BOXES
++    kit.assert_called_once()
++
++    for robot in runtime['cfg']['robots']:
++        ns = robot['name']
++        case = runtime['pr40_cases'][ns]
++        robot.setdefault('prim', f'/World/{ns}')
++        backend = object.__new__(bridge.PerceptionBackend)
++        backend.world, backend.robot, backend.cfg, backend.case = world, robot, runtime['cfg'], case
++        backend.output, backend.base_path = tmp_path / ns, '/' + ns
++        backend.docks = {key: locations[case[key]] for key in ('source', 'destination')}
++        poses[backend.base_path] = backend._dock_pose('source')
++        backend.support, backend.carry, backend.carry_fault = 'source', None, ''
++        backend.body_boxes, backend.placement = [], {}
++        backend.motion = Mock(home=Mock(return_value='done'), grip_hold=None)
++        backend.pg = SimpleNamespace(
++            wrap=lambda a: (a + np.pi) % (2 * np.pi) - np.pi,
++            yaw_of=lambda q: 2 * np.arctan2(q[3], q[0]), own=SimpleNamespace(), PLAN_ONLY_BOXES=[],
++            stage=Mock(), grasp_diag=SimpleNamespace(PadGap=Mock()), Run=FakeRun,
++            Monitor=lambda *_: SimpleNamespace(item_contacts={}, _sub=None, _sub2=None),
++            ITEM_PATH=f'/{ns}/item', TRAY_PATH=f'/{ns}/unused', FIX_PREFIX=f'/{ns}/fixture')
++        arms[ns] = runtime['RobotArm'](world, robot, runtime['cfg'], backend)
++        node = nodes[f'isaac_arm_link_{ns}']
++        assert node.create_publisher.call_args.args[1] == f'/{ns}/arm_result'
++        assert node.create_subscription.call_args.args[1] == f'/{ns}/arm_cmd'
++        receivers[ns] = node.create_subscription.call_args.args[2]
++        publishers[ns] = node.create_publisher.return_value
++
++    def steps(count):
++        for _ in range(count):
++            world.current_time += .1
++            for arm in arms.values():
++                arm.step()
++
++    steps(1)
++    receivers['robot1'](SimpleNamespace(data='wrong pick drill'))
++    steps(6)
++    assert publishers['robot1'].publish.call_args.args[0].data == 'wrong fail wrong_item_for_robot'
++    publishers['robot2'].publish.assert_not_called()
++
++    receivers['robot1'](SimpleNamespace(data='same pick wrench'))
++    receivers['robot2'](SimpleNamespace(data='same pick drill'))
++    steps(6)
++    for pub in publishers.values():
++        assert pub.publish.call_args.args[0].data == 'same ok'
++    for ns, arm in arms.items():
++        assert arm.backend.motion.grip_hold == .5
++        assert arm.backend.carry is not None
++        poses[arm.backend.base_path] = arm.backend._dock_pose('destination')
++    steps(3)  # Fake drive does not open either gripper.
++    assert not released
++    for ns in receivers:
++        receivers[ns](SimpleNamespace(data='same-place place tray'))
++    steps(12)
++    assert planned == released == ['robot1', 'robot2']
++    for ns, arm in arms.items():
++        assert publishers[ns].publish.call_args.args[0].data == 'same-place ok'
++        assert arm.backend.carry is None
++    events = [json.loads(line.split('] ', 1)[1]) for line in capsys.readouterr().out.splitlines()
++              if line.startswith('[pr40_grasp] {')]
++    overlaps = {}
++    for op in ('pick', 'place'):
++        active = [event for event in events if event['op'] == op]
++        overlaps[op] = {}
++        for clock in ('sim_s', 'wall_monotonic_s'):
++            overlap = (min(e[clock] for e in active if e['event'] == 'end')
++                       - max(e[clock] for e in active if e['event'] == 'start'))
++            assert overlap > 0
++            overlaps[op][clock] = overlap
++    if os.environ.get('EXPERIMENT_RUN_DIR'):
++        output = Path(os.environ['EXPERIMENT_RUN_DIR']) / 'fake_arm_timing.json'
++        output.write_text(json.dumps({'events': events, 'overlap_seconds': overlaps}, indent=2) + '\n')
+diff --git a/repair_control/repair_control/clients.py b/repair_control/repair_control/clients.py
+index 8ef2f33..d9e60d5 100644
+--- a/repair_control/repair_control/clients.py
++++ b/repair_control/repair_control/clients.py
+@@ -50,0 +51 @@ class RobotHandle:
++        self.arm_timeout = float(cfg.get('arm_timeout_s', 90.0)) + 30.0
+@@ -108 +109 @@ class RobotHandle:
+-    def pick(self, item: str, pose, timeout: float = 120.0) -> bool:
++    def pick(self, item: str, pose, timeout: float | None = None) -> bool:
+@@ -114 +115 @@ class RobotHandle:
+-        return self._arm(goal, timeout)
++        return self._arm(goal, self.arm_timeout if timeout is None else timeout)
+@@ -116 +117 @@ class RobotHandle:
+-    def place(self, item: str, preset: str, timeout: float = 120.0) -> bool:
++    def place(self, item: str, preset: str, timeout: float | None = None) -> bool:
+@@ -122 +123 @@ class RobotHandle:
+-        return self._arm(goal, timeout)
++        return self._arm(goal, self.arm_timeout if timeout is None else timeout)
+diff --git a/isaacpjt/repair_shop/perception_bridge.py b/isaacpjt/repair_shop/perception_bridge.py
+new file mode 100644
+index 0000000..7c31511
+--- /dev/null
++++ b/isaacpjt/repair_shop/perception_bridge.py
+@@ -0,0 +1,347 @@
++"""Bridge the #40 frame-driven grasp runner to one running Isaac world."""
++import importlib.util
++import json
++import math
++import time
++from pathlib import Path
++
++import numpy as np
++
++from arm_link import q_inv, q_mul, q_rot, robot_base_path, world_pose, yaw_quat
++
++HERE = Path(__file__).resolve().parent
++
++
++def _isolated_module(path, namespace):
++    # The standalone runner and its motion helpers own module-level options.
++    # Each robot needs its own options, paths, and planning geometry.
++    spec = importlib.util.spec_from_file_location(f'{path.stem}_{namespace}', path)
++    module = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(module)
++    return module
++
++
++class PerceptionBackend:
++    def __init__(self, world, robot, cfg, app, case, locations, output):
++        self.world, self.robot, self.cfg, self.case = world, robot, cfg, case
++        self.output = output / robot['name']
++        self.pg = pg = _isolated_module(HERE / 'perception/perception_grasp.py', robot['name'])
++        pg.gs = _isolated_module(HERE / 'grasp_standalone.py', robot['name'])
++        pg.log = lambda message: pg.gs.log(f'[{robot["name"]}] {message}')
++        ns = '/World/PhysicalGrasp/' + robot['name']
++        pg.ITEM_PATH, pg.FIX_PREFIX = f'{ns}/item', f'{ns}/fixture'
++        pg.CAM_PRIM = pg.CAM_PRIM.replace('/World/robot1', robot['prim'], 1)
++        pg.configure([
++            '--item', case['profile'], '--mode', 'perception', '--tray-mount', 'base',
++            '--support', 'flat', '--support-height', '0.80', '--arm-raise', '0.25',
++            '--pad-model', 'rubber', '--pad-cap', 'taper', '--cap-layer', '0.002',
++            '--cap-taper', '0.003', '--mimic-freq', '25000', '--mimic-damping', '0.7',
++            '--obs-joint', '--swing-speed', '0.2', '--transport-speed', '0.1',
++            '--empty-speed', '1.5', '--no-finger-sweep',
++            '--flat-rect', *map(str, case['surface_rect']), '--out', str(self.output),
++            *case['grasp_args'],
++        ], runtime_app=app)
++        # These are fixed docking targets from the exact same YAML used by control.
++        self.docks = {key: locations[case[key]] for key in ('source', 'destination')}
++        self.base_path = robot_base_path(robot)
++        self.carry = None
++        self.support = 'source'
++        self.carry_fault = ''
++
++    def _dock_pose(self, key):
++        d = self.docks[key]
++        a = d['yaw'] / 2
++        return np.array([d['x'], d['y'], 0.]), np.array([math.cos(a), 0., 0., math.sin(a)])
++
++    def prepare(self):
++        from physics_collision import configure_physics
++
++        pg = self.pg
++        st = pg.stage()
++        base = world_pose(self.base_path)
++        if not st.GetPrimAtPath(pg.CAM_PRIM).IsA(pg.UsdGeom.Camera):
++            raise ValueError(f'missing wrist camera for {self.robot["name"]}: {pg.CAM_PRIM}')
++        item_asset = Path(pg.ITEMS[pg.own.item]['usd'])
++        if not item_asset.is_file():
++            raise FileNotFoundError(item_asset)
++        with pg.Usd.EditContext(st, st.GetSessionLayer()):
++            pg.gs.override_arm_gains(self.robot['prim'])
++            pg.raise_arm_mount(st, self.robot['prim'], pg.own.arm_raise)
++            pg.deinstance_link_visuals(st, self.robot['prim'])
++            pg.apply_rubber_pads(st, self.robot['prim'])
++            pg.attach_rubber_caps(st, self.robot['prim'])
++            joints = self.robot['prim'] + '/joints'
++            finger = st.GetPrimAtPath(joints + '/gripper_finger_joint')
++            finger.GetAttribute('drive:angular:physics:stiffness').Set(pg.own.finger_stiffness)
++            finger.GetAttribute('drive:angular:physics:maxForce').Set(pg.own.finger_force_limit)
++            for name in pg.grasp_diag.mimic_report(st, self.robot['prim']):
++                jp = st.GetPrimAtPath(f'{joints}/{name}')
++                jp.GetAttribute(pg.grasp_diag.MIMIC_ATTR).Set(float(pg.gs.args.mimic_freq))
++                jp.GetAttribute('physxMimicJoint:rotX:dampingRatio').Set(pg.own.mimic_damping)
++            src = self._dock_pose('source')
++            q = q_mul(src[1], self.cfg['arm']['grasp_quat'])
++            self.placement, _ = pg.place_scene(self.robot, src, q, carry_only=True)
++            dst = self._dock_pose('destination')
++            f0, f1, l0, l1 = pg.own.flat_rect
++            height = pg.own.support_height
++            center = pg.base_to_world(dst, (f0 + f1) / 2, (l0 + l1) / 2, height / 2)
++            pg.static_box(pg.FIX_PREFIX + '_destination', center, (f1 - f0, l1 - l0, height), pg.yaw_of(dst[1]))
++            configure_physics(st, self.robot['prim'], pg.ITEM_PATH)
++        # Bounds in the moving chassis frame, for payload clearance during arm motion.
++        bbox = pg.UsdGeom.BBoxCache(pg.Usd.TimeCode.Default(), ['default', 'render'])
++        body = st.GetPrimAtPath(self.base_path)
++        self.body_boxes = []
++        for name, links in (('body', (self.base_path, self.robot['prim'] + '/top_link')),
++                            ('pedestal', (self.robot['prim'] + '/mid_mount/arm_pedestal',))):
++            bounds = [bbox.ComputeRelativeBound(st.GetPrimAtPath(link), body).ComputeAlignedRange()
++                      for link in links]
++            lo = np.min([np.array(bound.GetMin()) for bound in bounds], axis=0)
++            hi = np.max([np.array(bound.GetMax()) for bound in bounds], axis=0)
++            self.body_boxes.append((name, (lo + hi) / 2, (hi - lo) / 2))
++
++    def bind(self, resources):
++        pg = self.pg
++        args = pg.gs.args
++        self.motion = pg.gs.StandaloneArmMotion(self.world, self.robot, self.cfg, 'previous',
++                                                'smooth', args.cart_speed, args.ang_speed, args.joint_speed)
++        self.motion.attach_physics(self.world)
++        resources.callback(self.world.remove_physics_callback, self.motion.physics_callback_name)
++
++    def idle(self):
++        if self.carry is None or self.carry_fault:
++            return
++        run = self.carry.run
++        if run.audit.unexpected_event_count or run.audit.callback_errors:
++            self.carry_fault = 'carry_collision'
++        elif not self.carry.retained() or not self.carry.driving_pose():
++            self.carry_fault = 'carry_lost'
++        if self.carry_fault:
++            self.carry.reason = self.carry_fault
++            self.carry._trace('carry_fault')
++
++    def start(self, cid, op, arg):
++        pg = self.pg
++        if self.carry_fault:
++            return Rejected(cid, self.carry_fault)
++        if op == 'pick':
++            if arg != self.case['item'] or self.carry is not None:
++                return Rejected(cid, 'already_holding' if self.carry else 'wrong_item_for_robot')
++            dock = self.support
++        else:
++            if arg not in self.case['presets'] or self.carry is None:
++                return Rejected(cid, 'unknown_preset' if arg not in self.case['presets'] else 'not_holding')
++            dock = self.case['presets'][arg]
++        base = world_pose(self.base_path)
++        nominal = self._dock_pose(dock)
++        if (base is None or np.linalg.norm(base[0][:2] - nominal[0][:2]) > 0.15
++                or abs(pg.wrap(pg.yaw_of(yaw_quat(base[1])) - pg.yaw_of(nominal[1]))) > 0.20):
++            return Rejected(cid, 'not_at_grasp_station')
++        pg.PLAN_ONLY_BOXES[:] = [(name, base[0] + q_rot(base[1], center), half,
++                                  pg.yaw_of(yaw_quat(base[1]))) for name, center, half in self.body_boxes]
++        pg.own.out = str(self.output / cid)
++        Path(pg.own.out).mkdir(parents=True, exist_ok=True)
++        if op == 'place':
++            run = self.carry.run
++            run.base0 = base[0].copy()
++            run._env_boxes = None
++            run.audit.step = 'carry'
++            run.monitor.item_contacts.clear()
++            return PerceptionTask(cid, self, run, op, dock)
++
++        from physics_collision import CollisionAudit
++
++        q = q_mul(yaw_quat(base[1]), self.cfg['arm']['grasp_quat'])
++        st = pg.stage()
++        pads = pg.grasp_diag.PadGap(st, self.robot['prim'])
++        monitor = pg.Monitor(st, self.robot['prim'])
++        audit = CollisionAudit(st, self.robot['prim'], pg.ITEM_PATH,
++                               tray_path=pg.TRAY_PATH, fixture_prefix=pg.FIX_PREFIX)
++        run = pg.Run(self.world, self.motion, self.robot, self.cfg, self.base_path,
++                     q, dict(self.placement), monitor, pads, audit=audit, carry_only=True)
++        self.motion.grip_hold = None
++        self.motion._seg = None
++        self.motion._ik_prev = None
++        return PerceptionTask(cid, self, run, op, dock)
++
++    def close(self):
++        if self.carry is not None:
++            self.carry.dispose()
++            self.carry = None
++
++
++class Rejected:
++    done = True
++    ok = False
++
++    def __init__(self, cid, reason):
++        self.cid, self.reason = cid, reason
++
++    def step(self):
++        pass
++
++    def close(self):
++        pass
++
++
++class PerceptionTask:
++    def __init__(self, cid, backend, run, op, dock):
++        self.cid, self.backend, self.run, self.op, self.dock = cid, backend, run, op, dock
++        self.done, self.ok, self.reason = False, False, ''
++        self.started = time.monotonic()
++        self.pg = backend.pg
++        if op == 'pick':
++            run.steps += [('carry_home', self._carry_home)]
++        else:
++            run.finished = run.passed = False
++            run.i, run.t_step = 0, 0.
++            run.steps = [('place_plan', self._plan_place),
++                         ('place_above', lambda: self._carry_move(self.above)),
++                         ('lower', lambda: self._carry_move(self.release)),
++                         ('release', run.s_release),
++                         ('retreat_up', lambda: run.goto(self.above)),
++                         ('swing_back', lambda: run.goto_joint(run.home_q, 'empty_home')),
++                         ('verify', run.s_verify)]
++            run.place_target = 'support'
++            run.audit.pick_from = 'gripper'
++            self.rel_mesh = backend.carry.rel_mesh
++        self._trace('start')
++
++    def _trace(self, event):
++        print('[pr40_grasp] ' + json.dumps({
++            'event': event, 'robot': self.backend.robot['name'], 'cmd': self.cid,
++            'item': self.backend.case['item'], 'op': self.op,
++            'wall_monotonic_s': time.monotonic(), 'sim_s': float(self.backend.world.current_time),
++            'result': self.reason,
++        }), flush=True)
++
++    def retained(self):
++        obj, tcp = self.run.item_pose(), self.run.tcp()
++        if obj is None or tcp is None:
++            return False
++        offset = q_rot(q_inv(tcp[1]), obj[0] - tcp[0])
++        rotation = q_mul(q_inv(tcp[1]), obj[1])
++        return (np.linalg.norm(offset - self.run.rel0) <= 0.02
++                and abs(float(np.dot(rotation, self.run.relq0))) >= math.cos(math.radians(10) / 2))
++
++    def driving_pose(self):
++        return np.max(np.abs(self.run.q_actual() - self.run.home_q)) < math.radians(2)
++
++    def _carry_home(self):
++        run, pg = self.run, self.pg
++        if not self.retained():
++            run.end(False, 'carry_lost')
++            return 'fail'
++        if not hasattr(self, 'rel_mesh'):
++            tcp, obj = run.tcp(), run.item_pose()
++            points = pg.item_mesh_points_local(pg.stage().GetPrimAtPath(pg.ITEM_PATH))
++            if not len(points):
++                return 'fail'
++            self.rel_mesh = (obj[0] + points @ pg.rotm(obj[1]).T - tcp[0]) @ pg.rotm(tcp[1])
++            run.m.ik.set_robot_base_pose(*world_pose(run.m.base))
++            p, r = run.m.ik.compute_forward_kinematics('tool0', run.q_actual())
++            world_points = tcp[0] + self.rel_mesh @ pg.rotm(tcp[1]).T
++            self.tool_points = (world_points - p) @ r
++            # Bound the cost of the sampled clearance checks. The full mesh is used at the drive gate.
++            indices = np.linspace(0, len(self.tool_points) - 1, min(1500, len(self.tool_points)), dtype=int)
++            plan = run.joint_chain(run.q_actual(), run.home_q, 'loaded_home', carry=self.tool_points[indices])
++            if not plan['ok']:
++                run.end(False, 'loaded_home_' + plan['why'])
++                return 'fail'
++        run.m.gripper(True)
++        if run.goto_joint(run.home_q, 'loaded_home') != 'done':
++            return 'running'
++        tcp = run.tcp()
++        base = world_pose(run.base_path)
++        local = (tcp[0] + self.rel_mesh @ pg.rotm(tcp[1]).T - base[0]) @ pg.rotm(base[1])
++        if not self.driving_pose() or np.any(np.abs(local[:, :2]) > self.backend.case['drive_half_extent_m']):
++            run.end(False, 'loaded_drive_envelope')
++            return 'fail'
++        now = float(self.backend.world.current_time)
++        if not hasattr(self, 'home_since'):
++            self.home_since = now
++        if now - self.home_since < 0.5:
++            return 'running'
++        run.end(True, 'holding_for_drive')
++        return 'done'
++
++    def _plan_place(self):
++        run, pg = self.run, self.pg
++        if not self.retained():
++            run.end(False, 'carry_lost')
++            return 'fail'
++        nominal = self.backend._dock_pose(self.dock)
++        source = self.backend._dock_pose(self.backend.support)
++        quat = q_mul(q_mul(nominal[1], q_inv(source[1])), run.quat)
++        center = pg.base_to_world(nominal, *pg.NOMINAL, pg.own.support_height)
++        offset = self.rel_mesh @ pg.rotm(quat).T
++        self.release = center - (offset.min(axis=0) + offset.max(axis=0)) / 2
++        self.release[2] = center[2] + max(-offset[:, 2].min() + pg.own.release_drop,
++                                          getattr(run, 'pad_low_closed', run.gm.pad_app[1]) + pg.own.pad_clear)
++        self.above = self.release + [0., 0., max(pg.own.approach, 0.16)]
++        tcp = run.tcp()
++        seed = run.q_actual()
++        carry = self.backend.carry.tool_points
++        indices = np.linspace(0, len(carry) - 1, min(1500, len(carry)), dtype=int)
++        ingress = run.strict_chain([tcp, (self.above, quat), (self.release, quat)], seed,
++                                   'held_place', env='all', carry=carry[indices])
++        if not ingress['ok']:
++            run.end(False, 'held_place_' + ingress['why'])
++            return 'fail'
++        retreat = run.strict_chain([(self.release, quat), (self.above, quat)], ingress['_q_end'],
++                                    'empty_retreat', env='all')
++        if not retreat['ok']:
++            run.end(False, 'empty_retreat_' + retreat['why'])
++            return 'fail'
++        home = run.joint_chain(retreat['_q_end'], run.home_q, 'empty_home')
++        if not home['ok']:
++            run.end(False, 'empty_home_' + home['why'])
++            return 'fail'
++        run.quat = quat
++        run.pi['table_place_xy'] = center[:2]
++        run.pi['support_pose'] = nominal
++        run.m._seg = run.m._ik_prev = None
++        return 'done'
++
++    def _carry_move(self, position):
++        if not self.retained():
++            self.run.end(False, 'carry_lost')
++            return 'fail'
++        self.run.m.gripper(True)
++        return self.run.goto(position)
++
++    def step(self):
++        audit = self.run.audit
++        if audit.unexpected_event_count or audit.callback_errors:
++            self.run.end(False, 'collision_audit_failed')
++        elif time.monotonic() - self.started > self.backend.case['timeout_s']:
++            self.run.end(False, 'physics_timeout')
++        else:
++            self.run.tick()
++        audit.step = self.run._cur_step()
++        self.done, self.ok, self.reason = self.run.finished, self.run.passed, self.run.reason
++        if self.ok and self.op == 'pick':
++            audit.step = 'carry'
++            self.backend.carry = self
++        elif self.ok:
++            self.backend.support = self.dock
++            self.backend.carry = None
++
++    def close(self):
++        self.reason = self.reason or 'stopped'
++        self._trace('end')
++        if self.ok and self.op == 'pick':
++            if self.run.cam is not None:
++                self.run.cam.close()
++                self.run.cam = None
++            return
++        if self.op == 'place':
++            self.backend.carry = None
++        if not self.ok and (self.op == 'place' or self.run.m.grip_hold is not None):
++            self.backend.carry_fault = self.reason
++        self.dispose()
++
++    def dispose(self):
++        self.run.monitor._sub = self.run.monitor._sub2 = self.run.audit._subscription = None
++        if self.run.cam is not None:
++            self.run.cam.close()
++            self.run.cam = None
+diff --git a/isaacpjt/repair_shop/validation/pr40.yaml b/isaacpjt/repair_shop/validation/pr40.yaml
+new file mode 100644
+index 0000000..7f15384
+--- /dev/null
++++ b/isaacpjt/repair_shop/validation/pr40.yaml
+@@ -0,0 +1,25 @@
++# Validation only. Locations are keys from repair_common/config/locations.yaml.
++robots:
++  robot1:
++    item: wrench
++    profile: spanner
++    source: tool_rack
++    destination: lift_1_tray
++    presets: {tray: destination, rack: source}
++    surface_rect: [0.53, 0.99, 0.18, 0.72]
++    drive_half_extent_m: [0.52, 0.42]
++    timeout_s: 900
++    grasp_args: [--plane-aware, --grip-fixed-n, '45']
++  robot2:
++    item: drill
++    profile: drill
++    source: stock
++    destination: lift_2_tray
++    presets: {tray: destination}
++    surface_rect: [0.53, 0.99, 0.18, 0.72]
++    drive_half_extent_m: [0.52, 0.42]
++    timeout_s: 1200
++    grasp_args:
++      [--approach, '0.09', --side-strict, --strict-clear, '0.02', --convex-clear, '0.008',
++       --grip-force-init, '35', --grip-force-max, '65', --finger-stiffness, '400',
++       --finger-force-limit, '120', --pad-compliant-k, '40000', --pad-compliant-d, '200']
+diff --git a/isaacpjt/repair_shop/validation/pr40_config.py b/isaacpjt/repair_shop/validation/pr40_config.py
+new file mode 100644
+index 0000000..dbd404d
+--- /dev/null
++++ b/isaacpjt/repair_shop/validation/pr40_config.py
+@@ -0,0 +1,45 @@
++"""Generate the ROS configuration for the #40 validation scene."""
++import argparse
++from pathlib import Path
++
++import yaml
++
++BASE_CONFIG = Path(__file__).resolve().parents[3] / 'repair_common' / 'config'
++
++
++def read_yaml(path):
++    return yaml.safe_load(path.read_text(encoding='utf-8'))
++
++
++def load_cases(path):
++    return read_yaml(path)['robots']
++
++
++def write_ros_config(path, output):
++    cases = load_cases(path)
++    locations = read_yaml(BASE_CONFIG / 'locations.yaml')
++    robots = read_yaml(BASE_CONFIG / 'robots.yaml')
++    inventory = {'inventory': {}}
++    for robot, case in cases.items():
++        item, source = case['item'], case['source']
++        for dock in (source, case['destination']):
++            locations['locations'][dock]  # Reject unknown station IDs.
++        existing = locations['items'].get(item, {'name': '드릴', 'place_preset': 'tray'})
++        if existing.get('pick_from', source) != source:
++            raise ValueError(f'{item}: source conflicts with the control configuration')
++        locations['items'][item] = {**existing, 'pick_from': source}
++        inventory['inventory'][item] = {'location': source, 'count': 1, 'min': 0}
++        robots['robots'][robot]['arm_timeout_s'] = float(case['timeout_s']) + 25.0
++    output.mkdir(parents=True, exist_ok=True)
++    documents = {'locations': locations, 'robots': robots, 'inventory': inventory,
++                 'equipment': read_yaml(BASE_CONFIG / 'equipment.yaml')}
++    for name, doc in documents.items():
++        (output / f'{name}.yaml').write_text(yaml.safe_dump(doc, allow_unicode=True), encoding='utf-8')
++
++
++if __name__ == '__main__':
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('output', type=Path)
++    parser.add_argument('--case', type=Path, default=Path(__file__).with_name('pr40.yaml'))
++    args = parser.parse_args()
++    write_ros_config(args.case, args.output)

@@ -145,7 +145,9 @@ def _setup(context):
     if flag('fake_manip'):
         nodes.append(Node(package='repair_manipulator', executable='fake_pick_place_server', output='screen'))
     else:
-        nodes.append(Node(package='repair_manipulator', executable='pick_place_server', output='screen'))
+        settings = load_robots()['robots'].get(ns, {})
+        nodes.append(Node(package='repair_manipulator', executable='pick_place_server', output='screen',
+                          parameters=[{'timeout': float(settings.get('arm_timeout_s', 90.0))}]))
     return actions + [GroupAction([PushRosNamespace(ns)] + nodes)]
 
 

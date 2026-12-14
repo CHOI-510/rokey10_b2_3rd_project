@@ -11,8 +11,10 @@
 0.5차: 장면(env_usd) 하나 = 우현 맵 장면 + 상엽 팔 동작. 팔은 /<ns>/arm_cmd 를 받으면 ArmTask 로 실행.
 """
 import argparse
+import os
 from contextlib import ExitStack
 from importlib.util import find_spec
+from pathlib import Path
 from uuid import uuid4
 
 import yaml
@@ -21,6 +23,8 @@ from spawn import load_config, select_robots
 
 parser = argparse.ArgumentParser(description='Run the Isaac repair shop scene')
 parser.add_argument('--grasp-mode', choices=('attach', 'physics'), help='Select the arm backend')
+parser.add_argument('--pr40-config', type=Path, help='Opt into the #40 validation backend')
+parser.add_argument('--pr40-output', type=Path, help='Directory for #40 per-request diagnostics')
 parser.add_argument('--headless', action='store_true', help='Run without opening the Isaac GUI')
 parser.add_argument('--robots', help='Comma-separated robot names from sim_config.yaml')
 parser.add_argument('--navigation-robots',
@@ -50,7 +54,23 @@ if args.grasp_mode:
     cfg['grasp_mode'] = args.grasp_mode
 if cfg.get('grasp_mode', 'attach') not in ('attach', 'physics'):
     parser.error('grasp_mode must be attach or physics')
-if cfg.get('grasp_mode') == 'physics' and len(cfg['robots']) != 1:
+pr40_cases = {}
+if args.pr40_config:
+    from validation.pr40_config import BASE_CONFIG, load_cases, read_yaml
+
+    if args.grasp_mode != 'physics' or args.robots is None or args.pr40_output is None:
+        parser.error('--pr40-config requires --grasp-mode physics, --robots and --pr40-output')
+    try:
+        cases = load_cases(args.pr40_config)
+        pr40_cases = {robot['name']: cases[robot['name']] for robot in cfg['robots']}
+        pr40_locations = read_yaml(BASE_CONFIG / 'locations.yaml')['locations']
+        for case in pr40_cases.values():
+            for key in ('source', 'destination'):
+                pr40_locations[case[key]]
+        cfg['env_usd'] = str(Path(os.environ['COBOT3_FRONT_ARM_USD']).expanduser().resolve(strict=True))
+    except (OSError, KeyError, TypeError, yaml.YAMLError) as exc:
+        parser.error(f'--pr40-config: {exc}')
+elif cfg.get('grasp_mode') == 'physics' and len(cfg['robots']) != 1:
     parser.error('physics requires exactly one selected robot (--robots robot1)')
 spawned = {robot['name'] for robot in cfg['robots']}
 navigation_robots = spawned
@@ -119,13 +139,14 @@ class RobotArm:
 
     HOME_TIMEOUT = 20.0                   # pick_place_server 의 stop_timeout(25 s) 보다 짧게 유지
 
-    def __init__(self, world, rcfg, cfg):
+    def __init__(self, world, rcfg, cfg, backend=None):
         self.link = ArmLink(rcfg['name'])
-        self.motion = ArmMotion(world, rcfg, cfg)
+        self.backend = backend
+        self.motion = backend.motion if backend else ArmMotion(world, rcfg, cfg)
         self.rcfg, self.cfg = rcfg, cfg
         self.attach = cfg.get('grasp_mode', 'attach') == 'attach'
         self.task_type = ArmTask
-        if not self.attach:
+        if not self.attach and backend is None:
             from physical_grasp import PhysicalGraspTask
 
             self.task_type = PhysicalGraspTask
@@ -166,7 +187,7 @@ class RobotArm:
                 return
             if r != 'done':
                 print(f'[run_sim] {self.rcfg["name"]} 팔 접기 {r} (timeout 또는 fail)', flush=True)
-                if self.pending and self.pending[2] == 'stopped':
+                if self.pending and (self.backend or self.pending[2] == 'stopped'):
                     # 정지 요청은 '접힌 것까지' 확인돼야 stopped. 못 접었으면 주행하면 안 되므로 따로 알림
                     self.pending = (self.pending[0], False, 'stop_home_failed')
             self.homing = False
@@ -175,6 +196,8 @@ class RobotArm:
                 self.pending = None
             return
         if self.task is None:
+            if self.backend:
+                self.backend.idle()
             self._follow()
             cmd = self.link.take()
             if cmd:
@@ -182,11 +205,19 @@ class RobotArm:
                 if self.link.stop_requested(cid):       # 기다리는 동안 중단됨 → 움직이지 않고 응답
                     self.link.reply(cid, False, 'stopped')
                     return
-                self.task = self.task_type(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held)
+                if self.backend:
+                    try:
+                        self.task = self.backend.start(cid, op, arg)
+                    except Exception as exc:
+                        print(f'[pr40_grasp] {self.rcfg["name"]} {cid}: {exc}', flush=True)
+                        self.pending = (cid, False, 'physics_error')
+                        self._start_home()
+                else:
+                    self.task = self.task_type(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held)
             return
         if self.link.stop_requested(self.task.cid):     # 관제 취소 · 비상정지 → 지금 동작 버리고 접은 뒤 응답
             self.pending = (self.task.cid, False, 'stopped')
-            self.task = None
+            self._clear_task()
             self._start_home()
             return
         if self.attach:
@@ -199,15 +230,28 @@ class RobotArm:
                 self.task.done, self.task.ok, self.task.reason = True, False, 'physics_error'
         if self.task.done:
             self.pending = (self.task.cid, self.task.ok, self.task.reason)
-            self.task = None
+            self._clear_task()
             if not self.attach and self.pending[1]:
-                # Physical transfer has already folded the arm and verified the resting object.
+                # Physical success already includes the required driving pose or folded arm.
                 self.link.reply(*self.pending)
                 self.pending = None
             else:
                 self._start_home()
         else:
             self._busy()
+
+    def _clear_task(self):
+        if self.backend:
+            try:
+                self.task.close()
+            except Exception as exc:
+                print(f'[pr40_grasp] {self.rcfg["name"]} cleanup: {exc}', flush=True)
+        self.task = None
+
+    def close(self):
+        if self.task is not None:
+            self._clear_task()
+        self.link.close()
 
 
 def main(resources):
@@ -233,7 +277,16 @@ def main(resources):
                                  **sensor_configs[robot['name']])
             resources.callback(sensor.close)
             sensors.append(sensor)
-    if cfg.get('grasp_mode') == 'physics':
+    backends = {}
+    if pr40_cases:
+        from perception_bridge import PerceptionBackend
+
+        for robot in cfg['robots']:
+            backend = PerceptionBackend(world, robot, cfg, simulation_app, pr40_cases[robot['name']],
+                                        pr40_locations, args.pr40_output)
+            backend.prepare()
+            backends[robot['name']] = backend
+    elif cfg.get('grasp_mode') == 'physics':
         from isaacsim.core.utils.stage import get_current_stage
         from physical_grasp import setup_scene
 
@@ -244,8 +297,12 @@ def main(resources):
 
     arms = []
     for robot in cfg['robots']:
-        arm = RobotArm(world, robot, cfg)
-        resources.callback(arm.link.close)
+        backend = backends.get(robot['name'])
+        if backend:
+            backend.bind(resources)
+            resources.callback(backend.close)
+        arm = RobotArm(world, robot, cfg, backend)
+        resources.callback(arm.close)
         arms.append(arm)
     from std_msgs.msg import String
 

@@ -1,0 +1,94 @@
+{
+  "events": [
+    {
+      "event": "start",
+      "robot": "robot1",
+      "cmd": "same",
+      "item": "wrench",
+      "op": "pick",
+      "wall_monotonic_s": 16474.857173467,
+      "sim_s": 0.7999999999999999,
+      "result": ""
+    },
+    {
+      "event": "start",
+      "robot": "robot2",
+      "cmd": "same",
+      "item": "drill",
+      "op": "pick",
+      "wall_monotonic_s": 16474.857491638,
+      "sim_s": 0.7999999999999999,
+      "result": ""
+    },
+    {
+      "event": "end",
+      "robot": "robot1",
+      "cmd": "same",
+      "item": "wrench",
+      "op": "pick",
+      "wall_monotonic_s": 16474.857543153,
+      "sim_s": 0.9999999999999999,
+      "result": "holding_for_drive"
+    },
+    {
+      "event": "end",
+      "robot": "robot2",
+      "cmd": "same",
+      "item": "drill",
+      "op": "pick",
+      "wall_monotonic_s": 16474.857695452,
+      "sim_s": 0.9999999999999999,
+      "result": "holding_for_drive"
+    },
+    {
+      "event": "start",
+      "robot": "robot1",
+      "cmd": "same-place",
+      "item": "wrench",
+      "op": "place",
+      "wall_monotonic_s": 16474.858625819,
+      "sim_s": 1.7000000000000004,
+      "result": ""
+    },
+    {
+      "event": "start",
+      "robot": "robot2",
+      "cmd": "same-place",
+      "item": "drill",
+      "op": "place",
+      "wall_monotonic_s": 16474.858786976,
+      "sim_s": 1.7000000000000004,
+      "result": ""
+    },
+    {
+      "event": "end",
+      "robot": "robot1",
+      "cmd": "same-place",
+      "item": "wrench",
+      "op": "place",
+      "wall_monotonic_s": 16474.859249508,
+      "sim_s": 2.400000000000001,
+      "result": "pass"
+    },
+    {
+      "event": "end",
+      "robot": "robot2",
+      "cmd": "same-place",
+      "item": "drill",
+      "op": "place",
+      "wall_monotonic_s": 16474.859300534,
+      "sim_s": 2.400000000000001,
+      "result": "pass"
+    }
+  ],
+  "overlap_seconds": {
+    "pick": {
+      "sim_s": 0.19999999999999996,
+      "wall_monotonic_s": 5.151500226929784e-05
+    },
+    "place": {
+      "sim_s": 0.7000000000000004,
+      "wall_monotonic_s": 0.00046253199980128556
+    }
+  }
+}

@@ -68,7 +68,7 @@ END_POSTS = {'a': ((-0.130, 0.035), (0.040, 0.060)), 'b': ((0.140, 0.002), (0.04
 HANDLE_LOCAL = (0.06, 0.003, 0.009)
 
 
-def parse_args():
+def parse_args(argv=None):
     ap = argparse.ArgumentParser(description='Isaac 마찰 파지 standalone (ROS 없음)',
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--headless', action='store_true', help='GUI 없이 실행')
@@ -143,25 +143,36 @@ def parse_args():
     ap.add_argument('--snapshot', default='', metavar='DIR',
                     help='판정 직후 그리퍼 · 물체 주변을 여러 방향에서 렌더링해 DIR 에 PNG 저장 (정면 낮게 · 닫힘축 옆 · 아래에서 위로 · 위에서)')
     ap.add_argument('--verbose', action='store_true', help='프레임 단위 상태 출력 (초당 1회)')
-    return ap.parse_known_args()
+    return ap.parse_known_args(argv)
 
 
-args, kit_args = parse_args()
-HANDLE_LOCAL = (args.grasp_along, HANDLE_LOCAL[1], HANDLE_LOCAL[2])
-if args.trace_hang > 0:
-    import faulthandler
-    faulthandler.dump_traceback_later(args.trace_hang, repeat=True)
-print('[grasp] SimulationApp 시작', flush=True)
+def start_app(options, kit_args):
+    if options.trace_hang > 0:
+        import faulthandler
+        faulthandler.dump_traceback_later(options.trace_hang, repeat=True)
+    from isaacsim import SimulationApp
 
-from isaacsim import SimulationApp  # noqa: E402
+    print('[grasp] SimulationApp 시작', flush=True)
+    app = SimulationApp({'headless': options.headless, 'extra_args': kit_args})
+    print('[grasp] SimulationApp 준비됨', flush=True)
+    return app
 
-simulation_app = SimulationApp({'headless': args.headless, 'extra_args': kit_args})
 
-print('[grasp] SimulationApp 준비됨', flush=True)
+def configure(options):
+    global args, HANDLE_LOCAL, omni, Gf, Usd, UsdGeom, UsdPhysics
+    import omni.usd
+    from pxr import Gf, Usd, UsdGeom, UsdPhysics
+
+    args = options
+    HANDLE_LOCAL = (args.grasp_along, *HANDLE_LOCAL[1:])
+
+
+if __name__ == '__main__':
+    options, kit_args = parse_args()
+    simulation_app = start_app(options, kit_args)
+    configure(options)
 
 import numpy as np  # noqa: E402
-import omni.usd  # noqa: E402
-from pxr import Gf, Usd, UsdGeom, UsdPhysics  # noqa: E402
 
 from arm_link import q_inv, q_mul, q_rot, world_pose, yaw_quat  # noqa: E402
 import grasp_diag  # noqa: E402
@@ -251,8 +262,12 @@ class StandaloneArmMotion(ArmMotion):
         self._finger_cmd = None
 
     # ── 물리 스텝 콜백 (1/240 s) ──
+    @property
+    def physics_callback_name(self):
+        return f'grasp_arm_{self.robot_cfg["name"]}'
+
     def attach_physics(self, world):
-        world.add_physics_callback('grasp_standalone_arm', self._on_physics)
+        world.add_physics_callback(self.physics_callback_name, self._on_physics)
 
     def _on_physics(self, step):
         self.phys_t += float(step)

@@ -1,0 +1,25 @@
+# Validation only. Locations are keys from repair_common/config/locations.yaml.
+robots:
+  robot1:
+    item: wrench
+    profile: spanner
+    source: tool_rack
+    destination: lift_1_tray
+    presets: {tray: destination, rack: source}
+    surface_rect: [0.53, 0.99, 0.18, 0.72]
+    drive_half_extent_m: [0.52, 0.42]
+    timeout_s: 900
+    grasp_args: [--plane-aware, --grip-fixed-n, '45']
+  robot2:
+    item: drill
+    profile: drill
+    source: stock
+    destination: lift_2_tray
+    presets: {tray: destination}
+    surface_rect: [0.53, 0.99, 0.18, 0.72]
+    drive_half_extent_m: [0.52, 0.42]
+    timeout_s: 1200
+    grasp_args:
+      [--approach, '0.09', --side-strict, --strict-clear, '0.02', --convex-clear, '0.008',
+       --grip-force-init, '35', --grip-force-max, '65', --finger-stiffness, '400',
+       --finger-force-limit, '120', --pad-compliant-k, '40000', --pad-compliant-d, '200']

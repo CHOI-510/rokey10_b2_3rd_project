@@ -48,6 +48,7 @@ class RobotHandle:
         self.home = cfg['home']
         self.battery = float(cfg.get('battery', 100.0))
         self.locs = locs
+        self.arm_timeout = float(cfg.get('arm_timeout_s', 90.0)) + 30.0
 
         self.state = RobotState.CHARGING
         self.task_id = ''
@@ -105,21 +106,21 @@ class RobotHandle:
             self.location = location
         return ok
 
-    def pick(self, item: str, pose, timeout: float = 120.0) -> bool:
+    def pick(self, item: str, pose, timeout: float | None = None) -> bool:
         goal = PickPlace.Goal()
         goal.mode = PickPlace.Goal.PICK
         goal.item = item
         goal.pose = pose
         self.state = RobotState.PICKING
-        return self._arm(goal, timeout)
+        return self._arm(goal, self.arm_timeout if timeout is None else timeout)
 
-    def place(self, item: str, preset: str, timeout: float = 120.0) -> bool:
+    def place(self, item: str, preset: str, timeout: float | None = None) -> bool:
         goal = PickPlace.Goal()
         goal.mode = PickPlace.Goal.PLACE
         goal.item = item
         goal.preset = preset
         self.state = RobotState.PLACING
-        return self._arm(goal, timeout)
+        return self._arm(goal, self.arm_timeout if timeout is None else timeout)
 
     UNSAFE_ARM = ('stop_unconfirmed', 'stop_home_failed', 'timeout', 'no_result')
 
