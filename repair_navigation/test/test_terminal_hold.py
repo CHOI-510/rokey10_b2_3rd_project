@@ -30,7 +30,8 @@ def settle(monkeypatch, sample):
         nonlocal now
         now += seconds
 
-    server.node = SimpleNamespace(get_clock=lambda: SimpleNamespace(now=read))
+    server.node = SimpleNamespace(get_clock=lambda: SimpleNamespace(now=read),
+                                  get_logger=lambda: SimpleNamespace(info=lambda _: None))
     server.estimated_pose = pose
     server.terminal_timeout_sim = 0
     server.publisher = SimpleNamespace(publish=lambda _: None)
