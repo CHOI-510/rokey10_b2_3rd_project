@@ -12,10 +12,13 @@
 """
 import argparse
 import csv
+import ctypes
 import glob
 import json
 import os
 import random
+import shutil
+import tempfile
 from collections import Counter, defaultdict
 
 import cv2
@@ -110,6 +113,46 @@ def main():
     if not frames:
         ap.error(f'원본 데이터셋에 프레임이 없습니다 (meta/*.json): {", ".join(args.raw)}')
 
+    with tempfile.TemporaryDirectory(prefix='seg13-convert-') as staging:
+        if not convert_frames(args, frames, staging):
+            ap.error(f'유효한 폴리곤이 없습니다 (프레임 {len(frames)}개, --min-area {args.min_area}, --eps {args.eps})')
+        publish_dataset(staging, args.out)
+
+
+def publish_dataset(staging, out):
+    out = os.path.abspath(out)
+    parent = os.path.dirname(out)
+    os.makedirs(parent, exist_ok=True)
+    # Keep the candidate on the destination filesystem for the final rename.
+    with tempfile.TemporaryDirectory(prefix='.seg13-publish-', dir=parent) as work:
+        candidate = os.path.join(work, 'dataset')
+        if not os.path.lexists(out):
+            shutil.copytree(staging, candidate)
+            os.rename(candidate, out)
+            return
+
+        if os.path.islink(out) or not os.path.isdir(out):
+            raise ValueError(f'출력 경로가 일반 디렉터리가 아닙니다: {out}')
+        shutil.copytree(out, candidate, symlinks=True)
+        for root, dirs, files in os.walk(staging):
+            target = os.path.join(candidate, os.path.relpath(root, staging))
+            for name in dirs + files:
+                if os.path.islink(os.path.join(target, name)):
+                    raise ValueError(f'생성 파일과 기존 심볼릭 링크가 겹칩니다: {name}')
+        shutil.copytree(staging, candidate, dirs_exist_ok=True)
+
+        # Linux atomically exchanges two non-empty directories. After success
+        # the previous output is under work and is removed with that directory.
+        renameat2 = ctypes.CDLL(None, use_errno=True).renameat2
+        renameat2.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+        renameat2.restype = ctypes.c_int
+        at_fdcwd, rename_exchange = -100, 2
+        if renameat2(at_fdcwd, os.fsencode(candidate), at_fdcwd, os.fsencode(out), rename_exchange) != 0:
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error), out)
+
+
+def convert_frames(args, frames, out):
     scenes = defaultdict(list)
     for f in frames:
         scenes[f['_scene_key']].append(f)
@@ -147,9 +190,9 @@ def main():
         split_of.setdefault(k, 'train')
 
     for s in ('train', 'val', 'test'):
-        os.makedirs(os.path.join(args.out, 'images', s), exist_ok=True)
-        os.makedirs(os.path.join(args.out, 'labels', s), exist_ok=True)
-    os.makedirs(os.path.join(args.out, 'check'), exist_ok=True)
+        os.makedirs(os.path.join(out, 'images', s), exist_ok=True)
+        os.makedirs(os.path.join(out, 'labels', s), exist_ok=True)
+    os.makedirs(os.path.join(out, 'check'), exist_ok=True)
 
     iou_rows = []
     counts = {s: Counter() for s in ('train', 'val', 'test')}
@@ -191,8 +234,10 @@ def main():
             lines.append(f"{CID[inst['class']]} " + ' '.join(f'{v:.5f}' for v in norm.reshape(-1)))
             polys.append((inst['class'], poly, iou))
             counts[s][inst['class']] += 1
-        cv2.imwrite(os.path.join(args.out, 'images', s, name + '.jpg'), rgb, [cv2.IMWRITE_JPEG_QUALITY, 95])
-        with open(os.path.join(args.out, 'labels', s, name + '.txt'), 'w') as fo:
+        image_path = os.path.join(out, 'images', s, name + '.jpg')
+        if not cv2.imwrite(image_path, rgb, [cv2.IMWRITE_JPEG_QUALITY, 95]):
+            raise OSError(f'이미지 저장 실패: {image_path}')
+        with open(os.path.join(out, 'labels', s, name + '.txt'), 'w') as fo:
             fo.write('\n'.join(lines) + ('\n' if lines else ''))
         img_counts[s] += 1
         manifest.append({'image': f'images/{s}/{name}.jpg', 'split': s, 'group': f['group'], 'scene_key': f['_scene_key'],
@@ -213,13 +258,18 @@ def main():
                 cv2.polylines(right, [pts], True, col, 2)
                 cv2.putText(right, CLASSES[int(v[0])], tuple(pts[0]), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
             right = cv2.addWeighted(ov, 0.4, right, 0.6, 0)
-            cv2.imwrite(os.path.join(args.out, 'check', name + '_overlay.jpg'), np.hstack([left, right]), [cv2.IMWRITE_JPEG_QUALITY, 85])
+            overlay_path = os.path.join(out, 'check', name + '_overlay.jpg')
+            if not cv2.imwrite(overlay_path, np.hstack([left, right]), [cv2.IMWRITE_JPEG_QUALITY, 85]):
+                raise OSError(f'오버레이 저장 실패: {overlay_path}')
 
-    with open(os.path.join(args.out, 'data.yaml'), 'w') as fo:
+    if not iou_rows:
+        return False
+
+    with open(os.path.join(out, 'data.yaml'), 'w') as fo:
         fo.write('path: .\ntrain: images/train\nval: images/val\ntest: images/test\nnames:\n')
         for i, c in enumerate(CLASSES):
             fo.write(f'  {i}: {c}\n')
-    with open(os.path.join(args.out, 'check', 'polygon_iou.csv'), 'w', newline='') as fo:
+    with open(os.path.join(out, 'check', 'polygon_iou.csv'), 'w', newline='') as fo:
         wr = csv.DictWriter(fo, fieldnames=list(iou_rows[0].keys()))
         wr.writeheader()
         wr.writerows(iou_rows)
@@ -235,13 +285,14 @@ def main():
                                'min': round(float(ious.min()), 4), 'below_warn': len(low), 'warn_threshold': args.iou_warn, 'per_class_mean': per_cls_iou},
                'groups_per_split': {s: dict(Counter(m['group'] for m in manifest if m['split'] == s)) for s in counts},
                'raw_dirs': args.raw, 'seed': args.seed}
-    json.dump(summary, open(os.path.join(args.out, 'dataset_summary.json'), 'w'), indent=1)
-    json.dump(manifest, open(os.path.join(args.out, 'manifest.json'), 'w'))
-    with open(os.path.join(args.out, 'check', 'low_iou.json'), 'w') as fo:
+    json.dump(summary, open(os.path.join(out, 'dataset_summary.json'), 'w'), indent=1)
+    json.dump(manifest, open(os.path.join(out, 'manifest.json'), 'w'))
+    with open(os.path.join(out, 'check', 'low_iou.json'), 'w') as fo:
         json.dump(sorted(low, key=lambda r: r['iou'])[:200], fo, indent=1)
     print(json.dumps(summary, indent=1))
     if any(missing.values()):
         print('[convert] WARNING: split 에 없는 클래스', missing)
+    return True
 
 
 if __name__ == '__main__':

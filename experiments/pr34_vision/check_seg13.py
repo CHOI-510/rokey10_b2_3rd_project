@@ -1,12 +1,15 @@
 """Jazzy DDS regression with synthetic images and a stand-in YOLO model."""
+import io
 import json
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
 import uuid
+from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -183,10 +186,58 @@ class Seg13Checks(unittest.TestCase):
                 'seed': 0, 'scene': 1, 'view': 0, 'frame': 'frame', 'group': 'test',
                 'instances': [{'class': 'front_bumper', 'id': 1, 'pixels': 144}],
             }))
-            subprocess.run(cmd, check=True, capture_output=True, timeout=10)
+            with self.subTest(output='new', reason='minimum area'):
+                result = subprocess.run(cmd + ['--min-area', '145'], capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn('유효한 폴리곤이 없습니다', result.stderr)
+                self.assertFalse(out.exists())
+
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('  4: front_bumper', (out / 'data.yaml').read_text())
             label = next((out / 'labels').glob('*/*.txt'))
             self.assertEqual(label.read_text().split()[0], '4')
+
+            # The mask still passes the area filter, but approximation removes its polygon.
+            with self.subTest(output='existing', reason='degenerate contour'):
+                before = {path.relative_to(out): path.read_bytes() if path.is_file() else None
+                          for path in out.rglob('*')}
+                result = subprocess.run(cmd + ['--eps', '100'], capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn('유효한 폴리곤이 없습니다', result.stderr)
+                after = {path.relative_to(out): path.read_bytes() if path.is_file() else None
+                         for path in out.rglob('*')}
+                self.assertEqual(after, before)
+
+            # Simulate a copy that writes a file and then runs out of space.
+            copytree = shutil.copytree
+
+            def interrupted_copy(src, dst, *args, **kwargs):
+                if kwargs.get('dirs_exist_ok'):
+                    self.assertTrue((Path(src) / 'manifest.json').exists())
+                    (Path(dst) / 'data.yaml').write_bytes(b'partial copy')
+                    raise OSError('simulated copy failure')
+                return copytree(src, dst, *args, **kwargs)
+
+            with (patch.object(sys, 'argv', cmd[1:]),
+                  patch('shutil.copytree', side_effect=interrupted_copy),
+                  redirect_stdout(io.StringIO())):
+                with self.assertRaisesRegex(OSError, 'simulated copy failure'):
+                    runpy.run_path(str(VISION / 'convert_yolo.py'), run_name='__main__')
+            self.assertEqual(after, {
+                path.relative_to(out): path.read_bytes() if path.is_file() else None
+                for path in out.rglob('*')
+            })
+            self.assertEqual(set(Path(directory).iterdir()), {raw, out})
+
+            extra = out / 'review.txt'
+            extra.write_text('keep')
+            label.write_text('previous label')
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(label.read_text().split()[0], '4')
+            self.assertEqual(extra.read_text(), 'keep')
+            self.assertEqual(set(Path(directory).iterdir()), {raw, out})
 
 
 if __name__ == '__main__':
