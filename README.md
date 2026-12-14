@@ -133,7 +133,7 @@ GUI와 웹은 `/control/status`를 구독하고 `/work/request` 등 관제 서�
 ## Open-RMF
 
 nav graph 와 fleet adapter 는 별도 저장소 [repair_rmf](https://github.com/CHOI-510/repair_rmf) · 연결 계획과 DDS 차이는 [로드맵](docs/ROADMAP.md#관제--open-rmf---확장).
-관제는 `node.mover.go(로봇, 장소)`를 통해 이동한다. 기본은 `fsm`(`reservations`는 별칭)이고 RMF 없이 빌드 · 실행된다.
+관제는 `node.mover.go(로봇, 장소)`를 통해 이동한다. 기본은 `reservations`(`fsm`은 별칭)이며 RMF 없이 실행된다. `move_backend:=rmf`는 Common 정책의 L1 로봇만 지원한다. 협동 운반은 reservations에서 실행한다.
 
 ```bash
 ros2 run repair_control control_node --ros-args -p move_backend:=fsm   # 기본: 관제가 장소 예약 · 직접 MoveTo

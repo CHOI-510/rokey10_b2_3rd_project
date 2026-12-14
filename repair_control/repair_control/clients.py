@@ -171,6 +171,12 @@ class RobotHandle:
         elif self.state == RobotState.ESTOP:
             self.state = self._pre_estop if self._pre_estop is not None else RobotState.CHARGING
 
+    def set_idle_after_transport(self, idle):
+        if self.state == RobotState.ESTOP:
+            self._pre_estop = idle
+        else:
+            self.state = idle
+
     def _run(self, client, name, goal, timeout, accept_timeout: float = 5.0, *, state=None) -> bool:
         log = self.node.events
         arm = client is self._pp

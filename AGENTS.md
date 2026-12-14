@@ -1,5 +1,13 @@
 # Repository instructions
 
+## Agent workflow and pull requests
+
+- 위임된 작업은 [협업 규칙](CONTRIBUTING.md)에 따라 구현·검증하고 담당 브랜치에 커밋,
+  Push한 뒤 상세 PR을 생성하거나 기존 담당 PR을 갱신한다. 개별 작업의 Push·PR 제한을 우선 적용한다.
+- 작업 범위 및 다른 담당자의 작업물을 보호한다. 원격 PR 병합과 보호 브랜치 변경은
+  인간 PM 또는 지정된 관리자에게 맡긴다. 검증 결과와 남은 조건을 보고하고 검토를 요청한다.
+- [PR 템플릿](.github/pull_request_template.md)에 재현 절차, 실제 검증 결과와 증거를 기록한다.
+
 ## Experiment & Validation Documentation
 
 Record tests and experiments for every change in control and FSM, RMF, Nav2,

@@ -271,15 +271,27 @@ class RepairDB:
 
     @_record
     def task_finished(self, task, state_name: str, note: str = ''):
+        self.finish_task(task, state_name, note)
+
+    def finish_task(self, task, state_name: str, note: str, stock=None):
+        """협동 작업은 종료와 확인된 재입고를 함께 기록하고 실패를 호출자에게 알린다."""
+        now = time.time()
         with self.transaction():
             updated = self._exec(
                 'UPDATE tasks SET state=?, finished_at=?, robots=?, note=? WHERE task_id=? AND finished_at IS NULL',
-                (state_name, time.time(), ','.join(task.robot_ids), note, task.id))
+                (state_name, now, ','.join(task.robot_ids), note, task.id))
             if updated.rowcount:
                 self._write_links(task.id, [], task.robot_ids)
+                for item, count in (stock or {}).items():
+                    self._exec('UPDATE inventory SET count=?, updated_at=? WHERE item=?', (count, now, item))
                 return True
             return bool(self._all('SELECT 1 FROM tasks WHERE task_id=? AND state=? AND finished_at IS NOT NULL',
                                   (task.id, state_name)))
+
+    def unfinished_for_item(self, item):
+        return [r['task_id'] for r in self._all(
+            'SELECT t.task_id FROM tasks t JOIN task_items i USING (task_id) '
+            'WHERE t.finished_at IS NULL AND i.item=? ORDER BY t.seq', (item,))]
 
     def abort_unfinished(self, note: str = '관제 재시작으로 중단') -> list:
         """지난 실행에서 끝나지 않은 채 남은 것을 닫는다 → 닫은 task_id 목록. 관제 시작 때 한 번.

@@ -1,0 +1,5 @@
+lift,operation,ok,waypoints,path_length_m,kinematic_sim_time_s,goal_error_m,collision_hits
+lift_1,entry,true,37,33.8932,39.4083,0.00179,0
+lift_1,exit_reverse,true,37,33.8932,39.4083,0.00126,0
+lift_2,entry,true,37,22.8932,27.1917,0.00200,0
+lift_2,exit_reverse,true,37,22.8932,27.1917,0.00155,0

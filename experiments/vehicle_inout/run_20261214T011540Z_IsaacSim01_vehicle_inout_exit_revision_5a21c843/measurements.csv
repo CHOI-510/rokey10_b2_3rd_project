@@ -1,0 +1,7 @@
+measurement,value,unit,method,notes
+lift_raised_target_before,0.20,m,existing constant,configuration value
+lift_raised_target_after,0.15,m,configuration value,NOT TESTED in PhysX
+lift_1_reverse_turn_radius,5.0,m,route geometry from authored coordinates,minimum bicycle radius about 4.96 m from wheelbase 2.84 m and max steer 0.52 rad
+lift_2_reverse_turn_radius,5.0,m,route geometry from authored coordinates,minimum bicycle radius about 4.96 m from wheelbase 2.84 m and max steer 0.52 rad
+lift_1_robot_clearance,,m,NOT MEASURED,requires collision sweep and live PhysX
+lift_2_robot_clearance,,m,NOT MEASURED,requires collision sweep and live PhysX

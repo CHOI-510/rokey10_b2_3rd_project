@@ -25,7 +25,8 @@ def generate_launch_description():
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('web', default_value='false'),
         DeclareLaunchArgument('web_port', default_value='8080'),
-        DeclareLaunchArgument('move_backend', default_value='fsm', description='fsm(=reservations) · rmf'),
+        DeclareLaunchArgument('cooperative_transport', default_value='false'),
+        DeclareLaunchArgument('move_backend', default_value='reservations'),
         DeclareLaunchArgument('rmf_allowed_waypoints', default_value=''),
         DeclareLaunchArgument('rmf_waypoints', default_value='', description='장소:RMF waypoint,... (이름이 다를 때)'),
         DeclareLaunchArgument('db_path', default_value=os.path.expanduser('~/.ros/repair.db')),
@@ -35,6 +36,7 @@ def generate_launch_description():
         DeclareLaunchArgument('rmf_pose_source', default_value='amcl', description='amcl(Fake) · tf(Isaac · 실주행)'),
         Node(package='repair_control', executable='control_node', output='screen',
              parameters=[{'move_backend': LaunchConfiguration('move_backend'),
+                          'cooperative_transport': LaunchConfiguration('cooperative_transport'),
                           'db_path': LaunchConfiguration('db_path'),
                           'rmf_pose_source': LaunchConfiguration('rmf_pose_source'),
                           'rmf_allowed_waypoints': ParameterValue(

@@ -1,0 +1,19 @@
+{
+  "sampling": "Count callbacks and byte-exact overlays for synthetic Image messages on ROS Jazzy",
+  "timebase": "wall time; mock inference",
+  "counts": {
+    "best_effort": {
+      "valid_overlays": 10,
+      "malformed_callbacks": 5,
+      "valid_after_malformed": 5
+    },
+    "reliable": {
+      "valid_overlays": 10,
+      "malformed_callbacks": 5,
+      "valid_after_malformed": 5
+    }
+  },
+  "real_inference_latency_ms": null,
+  "camera_fps": null,
+  "weight_sha256": null
+}

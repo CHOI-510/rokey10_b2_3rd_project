@@ -27,6 +27,10 @@ def load_locations() -> dict:
     return _load('locations.yaml')
 
 
+def load_rmf_policy() -> dict:
+    return _load('rmf_policy.yaml')
+
+
 def load_robots() -> dict:
     """robots / battery"""
     return _load('robots.yaml')

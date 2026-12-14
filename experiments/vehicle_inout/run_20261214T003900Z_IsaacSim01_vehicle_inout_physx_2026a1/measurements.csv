@@ -1,0 +1,9 @@
+measurement,value,unit,method,source
+lift_1_entry_x,-2.004,m,VehicleMotion completion pose,vehicle_entry_lowpads log
+lift_1_entry_y,7.037,m,VehicleMotion completion pose,vehicle_entry_lowpads log
+lift_1_entry_yaw,88.96,deg,VehicleMotion completion pose,vehicle_entry_lowpads log
+lift_1_raise_position,0.1951,m,PhysX prismatic joint settled q,vehicle_entry_lowpads log
+lift_1_raise_target,0.2000,m,configured raise target,vehicle_entry_lowpads log
+lift_1_lower_position,-1.1358,m,PhysX prismatic joint settled q,vehicle_entry_lowpads log
+lift_1_lower_target,-1.1358,m,configured lowered target,vehicle_entry_lowpads log
+lift_1_exit_final_pose,,N/A,not sampled,NOT TESTED
