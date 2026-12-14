@@ -1,0 +1,320 @@
+{
+  "public_destinations": [
+    "charge_A",
+    "charge_B",
+    "charge_C",
+    "charge_D",
+    "lift_1_park_1",
+    "lift_1_park_2",
+    "lift_1_tray",
+    "lift_1_wait",
+    "lift_2_park_1",
+    "lift_2_park_2",
+    "lift_2_tray",
+    "lift_2_wait",
+    "stock",
+    "stock_wait",
+    "tool_rack",
+    "tool_rack_wait",
+    "waste",
+    "waste_wait"
+  ],
+  "provisional_wait_park": [
+    "lift_1_park_1",
+    "lift_1_park_2",
+    "lift_1_wait",
+    "lift_2_park_1",
+    "lift_2_park_2",
+    "lift_2_wait",
+    "stock_wait",
+    "tool_rack_wait",
+    "waste_wait"
+  ],
+  "fixed_heading_only": [
+    "lift_1_tray",
+    "lift_2_tray",
+    "stock",
+    "tool_rack",
+    "tool_rack_wait",
+    "waste"
+  ],
+  "live_allowlist": [
+    "charge_A",
+    "charge_B",
+    "charge_C",
+    "charge_D"
+  ],
+  "robot": "robot1",
+  "circumscribed_radius_m": 0.6884,
+  "costmap_inflation_radius_m": 1.0,
+  "adapter": {
+    "repository": "https://github.com/CHOI-510/repair_rmf.git",
+    "revision": "3a42bcb1bfff41bf010a858bbf95ed783ca17262",
+    "ros_distro": "jazzy"
+  },
+  "lanes": [
+    {
+      "from": "charge_A",
+      "to": "charge_B",
+      "center_clearance_m": 4.3,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "charge_A",
+      "to": "charge_C",
+      "center_clearance_m": 1.7,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "charge_B",
+      "to": "charge_D",
+      "center_clearance_m": 1.7,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "charge_B",
+      "to": "t_west_south",
+      "center_clearance_m": 4.3,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_west_south",
+      "to": "h_west",
+      "center_clearance_m": 3.55,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_west_south",
+      "to": "t_west",
+      "center_clearance_m": 2.889,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_west",
+      "to": "t_west_north",
+      "center_clearance_m": 2.65,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_west_north",
+      "to": "t_stock",
+      "center_clearance_m": 2.65,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_stock",
+      "to": "stock",
+      "center_clearance_m": 0.65,
+      "mode": "fixed_heading_candidate",
+      "live_lane": false
+    },
+    {
+      "from": "t_stock",
+      "to": "stock_wait",
+      "center_clearance_m": 2.65,
+      "mode": "circumscribed",
+      "live_lane": false
+    },
+    {
+      "from": "t_west",
+      "to": "t_central",
+      "center_clearance_m": 1.5,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_central",
+      "to": "h_central",
+      "center_clearance_m": 4.203,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_central",
+      "to": "t_tool",
+      "center_clearance_m": 3.2,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_tool",
+      "to": "t_tool_dock",
+      "center_clearance_m": 1.7,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_tool_dock",
+      "to": "tool_rack",
+      "center_clearance_m": 0.6,
+      "mode": "fixed_heading_candidate",
+      "live_lane": false
+    },
+    {
+      "from": "t_tool",
+      "to": "t_tool_wait_dock",
+      "center_clearance_m": 1.7,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_tool_wait_dock",
+      "to": "tool_rack_wait",
+      "center_clearance_m": 0.6,
+      "mode": "fixed_heading_candidate",
+      "live_lane": false
+    },
+    {
+      "from": "t_central",
+      "to": "t_lift_1",
+      "center_clearance_m": 4.203,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_1",
+      "to": "t_lift_1_entry",
+      "center_clearance_m": 2.864,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_1_entry",
+      "to": "t_lift_1_dock",
+      "center_clearance_m": 1.04,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_1_entry",
+      "to": "lift_1_wait",
+      "center_clearance_m": 2.474,
+      "mode": "circumscribed",
+      "live_lane": false
+    },
+    {
+      "from": "t_lift_1_entry",
+      "to": "lift_1_park_1",
+      "center_clearance_m": 1.6,
+      "mode": "circumscribed",
+      "live_lane": false
+    },
+    {
+      "from": "t_lift_1_entry",
+      "to": "lift_1_park_2",
+      "center_clearance_m": 2.476,
+      "mode": "circumscribed",
+      "live_lane": false
+    },
+    {
+      "from": "t_lift_1_dock",
+      "to": "lift_1_tray",
+      "center_clearance_m": 0.6,
+      "mode": "fixed_heading_candidate",
+      "live_lane": false
+    },
+    {
+      "from": "t_lift_1",
+      "to": "t_lift_2",
+      "center_clearance_m": 4.2,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_2",
+      "to": "t_lift_2_entry",
+      "center_clearance_m": 2.62,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_2_entry",
+      "to": "t_lift_2_dock",
+      "center_clearance_m": 1.04,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_2_entry",
+      "to": "lift_2_wait",
+      "center_clearance_m": 1.709,
+      "mode": "circumscribed",
+      "live_lane": false
+    },
+    {
+      "from": "t_lift_2_entry",
+      "to": "lift_2_park_1",
+      "center_clearance_m": 1.166,
+      "mode": "circumscribed",
+      "live_lane": false
+    },
+    {
+      "from": "t_lift_2_entry",
+      "to": "lift_2_park_2",
+      "center_clearance_m": 2.512,
+      "mode": "circumscribed",
+      "live_lane": false
+    },
+    {
+      "from": "t_lift_2_dock",
+      "to": "lift_2_tray",
+      "center_clearance_m": 0.6,
+      "mode": "fixed_heading_candidate",
+      "live_lane": false
+    },
+    {
+      "from": "t_lift_2",
+      "to": "t_east",
+      "center_clearance_m": 4.65,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_east",
+      "to": "t_waste",
+      "center_clearance_m": 2.3,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_waste",
+      "to": "t_waste_dock",
+      "center_clearance_m": 2.255,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_waste_dock",
+      "to": "waste_wait",
+      "center_clearance_m": 2.264,
+      "mode": "circumscribed",
+      "live_lane": false
+    },
+    {
+      "from": "t_waste_dock",
+      "to": "waste",
+      "center_clearance_m": 0.6,
+      "mode": "fixed_heading_candidate",
+      "live_lane": false
+    }
+  ],
+  "sha256": {
+    "shop.yaml": "b610eb3c8bd6befd530c6c6b52fb0d4c68104bf784bb63c91aee68c89f57ec31",
+    "shop.pgm": "52a8acf4e140d6a6079abf3329fb1073c4da028e54923c1bf14d6864355e2532",
+    "nav2_params.yaml": "2d13b3210243ba2ded0ec67ab97c057511ae9d3e36a3a3fbf96720bea52e2577",
+    "locations.yaml": "d82610d215726b1382933229bf6a9d71ac8b7bd896379d158b6fe3acfef3fe96",
+    "robots.yaml": "ecdc6841c98a7fd05b4c29776b22a08db535e39522f8866518467bae759a4795",
+    "rmf_topology.yaml": "3f2a37db8f139b3019aa8c8a2997a524b28797467d54bbf8346fc61e56bb1dd6",
+    "rmf_policy.yaml": "73917e2aad6086b8c5126670e6e2404c1857d24afc6e99c02dc4289d8ea2fd0f",
+    "rmf_fleet.yaml": "f3f1a4abb1e2f53bf2fbd629ca4f0259cc4e0b2f35cbde61167a56463b72442b",
+    "rmf_dependencies.yaml": "0ed445114e92bbeff1529be7860f1aafd81a0b8d74258761382c866a1dabd8e0"
+  }
+}
