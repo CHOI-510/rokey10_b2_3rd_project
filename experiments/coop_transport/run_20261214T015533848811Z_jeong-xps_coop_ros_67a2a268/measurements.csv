@@ -1,0 +1,8 @@
+series,wall_s,passed
+test_admission,0.130,1
+test_success,2.607,1
+test_failure,1.626,1
+test_cancel_with_delayed_stop,2.339,1
+test_estop,1.450,1
+test_single_tool,0.493,1
+test_disconnect,15.562,0
