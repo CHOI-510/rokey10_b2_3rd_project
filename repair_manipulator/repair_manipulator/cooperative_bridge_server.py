@@ -40,7 +40,7 @@ def _b(token: str) -> bool:
 class CooperativeBridgeServer(Node):
     def __init__(self):
         super().__init__('cooperative_bridge_server')
-        self.declare_parameter('timeout', 320.0)
+        self.declare_parameter('timeout', 600.0)
         self.declare_parameter('stop_timeout', 25.0)
         cb = ReentrantCallbackGroup()
         self._session = f'{(int(time.time()) ^ os.getpid()) & 0xffff:04x}'

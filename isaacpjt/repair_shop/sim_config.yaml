@@ -31,8 +31,8 @@ unified_env:
     cap_taper_m: 0.003
     mimic_freq: 25000.0
     mimic_damping: 0.7
-    pad_mu: 1.80
-    pad_torsion_m: 0.08
+    pad_mu: 3.00
+    pad_torsion_m: 0.14
   tool_table_items:                 # 긴 테이블 공구함(/World/ToolTable, 상판 z=0.80m) 위 3종 물체 배치
     driver:
       prim: /World/items/driver
@@ -47,14 +47,14 @@ unified_env:
       prim: /World/items/wrench
       usd: ../../repair_equipment/asset/spanner_Wrench.usda
       xy: [1.68, -8.81]             # Bay 2 (tool_rack_wrench 정차 시 앞 0.73m · 왼쪽 0.40m)
-      yaw_deg: 0.0
+      yaw_deg: -46.0                # 기본 grasp_quat 손가락 닫힘축과 수직 정렬
       mass_kg: 0.45
       fallback_size: [0.30, 0.06, 0.025]
     socket_wrench:
       prim: /World/items/socket_wrench
       usd: socket_wrench.usda       # COBOT3_SEG13_ASSET 내 에셋
       xy: [5.42, -8.81]             # Bay 3 (tool_rack_socket 정차 시 앞 0.73m · 왼쪽 0.40m)
-      yaw_deg: 0.0
+      yaw_deg: -46.0
       target_max_len: 0.16
       yup_to_zup: true
       mass_kg: 0.25
@@ -92,13 +92,14 @@ items:
     grasp_z_offset: 0.04
   wrench:
     prim: /World/items/wrench
-    grasp_z_offset: 0.008
+    grasp_z_offset: 0.037
+    grasp_local_xy: [-0.02, 0.003]    # PR #35 검증된 스패너 무게중심(SPANNER_REF) 파지점
   socket_wrench:
     prim: /World/items/socket_wrench
-    grasp_z_offset: 0.008
+    grasp_z_offset: 0.035
   part_A:
     prim: /World/items/socket_wrench
-    grasp_z_offset: 0.008
+    grasp_z_offset: 0.035
   waste:
     prim: /World/items/waste
     teleport: true
@@ -114,7 +115,7 @@ arm:
   lift_height: 0.15
   grasp_quat: [0.0, 0.927184, 0.374607, 0.0]
   teleport_drop: 0.03
-  step_timeout: 25.0
+  step_timeout: 35.0
 
 # ── 장비 (equipment_link.py · lift_setup.py) ─────────────────────────────
 equipment:

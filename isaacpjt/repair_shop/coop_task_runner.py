@@ -6,15 +6,6 @@
   발행 /coop_result : "<cid> phase <phase_uint8> <leader_stopped> <follower_stopped>"
                       "<cid> ok 1 1 1 0 <메시지>"
                       "<cid> fail <l_stop> <f_stop> <ret_home> <at_pickup> <메시지>"
-
-단계(CooperativeTransport.Feedback 과 일치):
-  1 = GATHERING    : 충전소 → 중앙 무장애 통로(y=-1.5m) → 빨간 표시 구역 픽업 거치대(-13.2, 9.4) 집결 · D455/ICP 인식 · 양옆 마찰 파지 · 부양
-  2 = TRANSPORTING : 폐쇄사슬(LeaderFollowerCoordinator) + 대형 제어(FormationTransportController)로
-                     y=-1.5m 통로를 경유하여 요청된 리프트 작업자 트레이 옆 수령 거치대(lift_1: 4.3,5.6 / lift_2: 15.3,5.6)까지 운반
-  3 = SEATING      : 수령 거치대 수직 하강 · 그리퍼 개방 · 안착 확인
-  4 = RETREATING   : 양 로봇 직선 후진 퇴각 및 팔 안전 주행 자세(_TRAVEL_Q / _HOME) 접기
-  5 = RETURNING    : 통로를 따라 각자 충전소(leader_home, follower_home) 복귀 및 정지
-  6 = STOPPING     : 취소/비상정지 시 양 베이스·팔 즉시 감속 정지 및 정지 확인 응답
 """
 import math
 import os
@@ -26,6 +17,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+REPO_ROOT = HERE.parents[1]
 COOP_DIR = HERE / 'coop'
 if str(COOP_DIR) not in sys.path:
     sys.path.insert(0, str(COOP_DIR))
@@ -33,9 +25,9 @@ if str(COOP_DIR) not in sys.path:
 from arm_link import q_inv, q_mul, q_rot, world_pose  # noqa: E402
 from dual_grasp_planner import (  # noqa: E402
     compute_adaptive_flank_goals,
+    compute_optimal_dual_grasp,
     compute_optimal_wing_grasp,
     load_cad_bumper_vertices,
-    register_cad_to_seg_points,
     rotm_to_quat_wxyz,
 )
 from leader_follower_ctrl import (  # noqa: E402
@@ -61,7 +53,7 @@ PHASE_STOPPING = 6
 _TRAVEL_Q = np.deg2rad([0.0, -125.0, 125.0, 90.0, 90.0, 0.0])
 _HIGH_OUT_L = np.deg2rad([35.0, -100.0, 50.0, -40.0, -90.0, 0.0])
 _HIGH_OUT_F = np.deg2rad([-35.0, -100.0, 50.0, -40.0, -90.0, 0.0])
-_GRASP_SEED_RAISED_Q = np.deg2rad([0.0, -52.0, 98.0, -135.0, -90.0, 0.0])
+_GRASP_SEED_Q = np.deg2rad([0.0, -70.0, 95.0, -115.0, -90.0, 0.0])
 
 
 def _quat_to_rotm(q) -> np.ndarray:
@@ -138,6 +130,27 @@ class _RuntimeCoopRobot:
         self.tcp_offset = q_rot(q_inv(tool_quat), tcp_pos - tool_pos)
         self.tcp_rotation = q_mul(q_inv(tool_quat), tcp_quat)
 
+        # PR #36 CoopRobotHandle 표준 파지 프레임 캘리브레이션 [close_ax, width_ax, app_ax]
+        R_tcp = _quat_to_rotm(tcp_quat)
+        p_lpad, _ = world_pose(f'{self.prim_path}/gripper_left_inner_finger_pad')
+        p_rpad, _ = world_pose(f'{self.prim_path}/gripper_right_inner_finger_pad')
+        p_gbase, _ = world_pose(f'{self.prim_path}/gripper_robotiq_140_base_link')
+        close_loc = R_tcp.T @ (np.asarray(p_rpad, float) - np.asarray(p_lpad, float))
+        close_loc /= np.linalg.norm(close_loc)
+        app_loc = R_tcp.T @ (np.asarray(tcp_pos, float) - np.asarray(p_gbase, float))
+        app_loc -= np.dot(app_loc, close_loc) * close_loc
+        app_loc /= np.linalg.norm(app_loc)
+        width_loc = np.cross(app_loc, close_loc)
+        width_loc /= np.linalg.norm(width_loc)
+        self.R_canon_in_tcp = np.column_stack([close_loc, width_loc, app_loc])
+
+    def tcp_rot_for_canonical_grasp(self, R_world_from_canon: np.ndarray) -> np.ndarray:
+        return np.asarray(R_world_from_canon, float) @ self.R_canon_in_tcp.T
+
+    def shoulder_world(self) -> np.ndarray:
+        p, _ = world_pose(self.ur_base)
+        return np.asarray(p, dtype=float) + np.array([0.0, 0.0, 0.1807])
+
     def base_xy_yaw(self) -> Tuple[np.ndarray, float]:
         p, q = world_pose(self.base_link)
         return np.asarray(p[:2], dtype=float), _yaw_from_quat(q)
@@ -161,13 +174,13 @@ class _RuntimeCoopRobot:
     def stop_wheels(self):
         self.set_wheel_rates(np.zeros(4, dtype=float))
 
-    def set_arm_q_smooth(self, q_target: np.ndarray, max_speed_rad_s: float = 1.4) -> bool:
+    def set_arm_q_smooth(self, q_target: np.ndarray, max_speed_rad_s: float = 1.6) -> bool:
         dt = float(self.world.get_physics_dt())
         cur = self.art.get_dof_position_targets(dof_indices=self.arm_idx).numpy()[0].astype(float)
         step = np.clip(np.asarray(q_target, float) - cur, -max_speed_rad_s * dt, max_speed_rad_s * dt)
         self.art.set_dof_position_targets(cur + step, dof_indices=self.arm_idx)
         meas = self.get_arm_q()
-        return bool(np.max(np.abs(np.asarray(q_target, float) - meas)) < np.deg2rad(2.2))
+        return bool(np.max(np.abs(np.asarray(q_target, float) - meas)) < np.deg2rad(2.5))
 
     def hold_current_arm(self):
         q = self.get_arm_q()
@@ -213,8 +226,8 @@ class CoopTaskRunner:
         self._stops = set()
         self._active: Optional[dict] = None
         self._handles: Dict[str, _RuntimeCoopRobot] = {}
+        self._cad_local: Optional[np.ndarray] = None
 
-        # locations.yaml 충전소 좌표 매핑 (sim_config robots.spawn 과 동일)
         self._homes = {
             'charge_A': (-15.5, -7.7, math.pi / 2.0),
             'charge_B': (-12.5, -7.7, math.pi / 2.0),
@@ -222,6 +235,12 @@ class CoopTaskRunner:
             'charge_D': (-12.5, -10.3, math.pi / 2.0),
         }
         print(f'[coop_runner] {COOP_CMD} 대기', flush=True)
+
+    def _get_cad_vertices(self) -> np.ndarray:
+        if self._cad_local is None:
+            sonata = REPO_ROOT / 'repair_equipment' / 'asset' / 'Sonata_Maintenance_V5.usda'
+            self._cad_local = load_cad_bumper_vertices(str(sonata))
+        return self._cad_local
 
     def _on_cmd(self, msg):
         parts = msg.data.strip().split()
@@ -249,13 +268,12 @@ class CoopTaskRunner:
         return self._handles[rid]
 
     def _set_omnigraph_wheel_override(self, rcfg: dict, override: bool):
-        """협동 직접 바퀴 구동 중에는 OmniGraph Command->Actuation 연결 충돌을 방지한다."""
         graph = rcfg.get('graph')
         if not graph:
             return
         try:
             import omni.usd
-            from pxr import Sdf, Usd
+            from pxr import Usd
             stage = omni.usd.get_context().get_stage()
             cmd_prim = stage.GetPrimAtPath(f'{graph}/Command')
             if cmd_prim and cmd_prim.IsValid():
@@ -305,21 +323,23 @@ class CoopTaskRunner:
             self._set_omnigraph_wheel_override(F.rcfg, True)
 
             pickup_st, recv_st = self._resolve_stands(recv_loc)
-            px, py = float(pickup_st['xy'][0]), float(pickup_st['xy'][1])
-            st_yaw = math.radians(float(pickup_st.get('station_yaw_deg', 90.0)))
+            bcfg = ((self.cfg.get('unified_env') or {}).get('bumper_transport') or {})
+            bpath = bcfg.get('bumper_rb_prim') or bcfg.get('bumper_prim', '/World/coop_bumper')
+            bp_pose = world_pose(bpath)
+            if bp_pose is not None:
+                bp_xy, bp_yaw = bp_pose[0][:2], _yaw_from_quat(bp_pose[1])
+            else:
+                bp_xy = np.asarray(pickup_st['xy'], float)[:2]
+                bp_yaw = math.radians(float(pickup_st.get('station_yaw_deg', 90.0)) - 180.0)
 
-            # 양옆 파지 정차 목표 계산 (yaw=+90° 기준 Leader 우측 x+1.24, Follower 좌측 x-1.24, y-0.62)
-            v_st = np.array([math.cos(st_yaw), math.sin(st_yaw)], float)
-            u_st = np.array([math.sin(st_yaw), -math.cos(st_yaw)], float)
-            c_st = np.array([px, py], float)
-            flank_L = c_st + 1.24 * u_st - 0.62 * v_st
-            flank_F = c_st - 1.24 * u_st - 0.62 * v_st
+            # PR #36 compute_adaptive_flank_goals: Leader 좌측(-14.44), Follower 우측(-11.96) -> 충전소 A/B와 동선 교차 0!
+            goal_L, goal_F = compute_adaptive_flank_goals(bp_xy, bp_yaw, half_flank_m=1.24, setback_m=0.62)
+            st_yaw = float(goal_L[2])
 
-            # 충전소 -> 중앙 서쪽 통로(-14.4/-12.2, -1.5) -> 픽업 측면 정차
             gather_wps = [
-                ((-12.3, -1.50, math.pi / 2.0), (-14.5, -1.50, math.pi / 2.0)),
-                ((flank_L[0], flank_L[1] - 1.20, st_yaw), (flank_F[0], flank_F[1] - 1.20, st_yaw)),
-                ((flank_L[0], flank_L[1], st_yaw), (flank_F[0], flank_F[1], st_yaw)),
+                ((-14.60, -1.50, math.pi / 2.0), (-12.20, -1.50, math.pi / 2.0)),
+                ((goal_L[0], goal_L[1] - 1.20, st_yaw), (goal_F[0], goal_F[1] - 1.20, st_yaw)),
+                ((goal_L[0], goal_L[1], st_yaw), (goal_F[0], goal_F[1], st_yaw)),
             ]
 
             self._active = {
@@ -327,6 +347,7 @@ class CoopTaskRunner:
                 'task_id': task_id,
                 'L': L,
                 'F': F,
+                'bpath': bpath,
                 'lhome': self._homes.get(lhome, tuple(L.rcfg['spawn'])),
                 'fhome': self._homes.get(fhome, tuple(F.rcfg['spawn'])),
                 'pickup_st': pickup_st,
@@ -335,8 +356,8 @@ class CoopTaskRunner:
                 'stage_name': 'gather_drive',
                 'wp_idx': 0,
                 'gather_wps': gather_wps,
-                'drv_L': MecanumFormationDriver(gather_wps[0][0][:2], gather_wps[0][0][2], v_max=0.45),
-                'drv_F': MecanumFormationDriver(gather_wps[0][1][:2], gather_wps[0][1][2], v_max=0.45),
+                'drv_L': MecanumFormationDriver(gather_wps[0][0][:2], gather_wps[0][0][2], v_max=1.15, w_max=0.90, pos_tol_m=0.06),
+                'drv_F': MecanumFormationDriver(gather_wps[0][1][:2], gather_wps[0][1][2], v_max=1.15, w_max=0.90, pos_tol_m=0.06),
                 'at_pickup': True,
                 't_stage': time.monotonic(),
                 'sim_t0': float(self.world.current_time),
@@ -349,7 +370,6 @@ class CoopTaskRunner:
         L: _RuntimeCoopRobot = ctx['L']
         F: _RuntimeCoopRobot = ctx['F']
 
-        # 취소 / 비상정지 즉시 처리
         if cid in self._stops and ctx['stage_name'] != 'stopping':
             ctx['stage_name'] = 'stopping'
             ctx['t_stage'] = time.monotonic()
@@ -362,6 +382,8 @@ class CoopTaskRunner:
         try:
             self._step_active(ctx)
         except Exception as exc:  # noqa: BLE001
+            import traceback
+            traceback.print_exc()
             L.stop_wheels()
             F.stop_wheels()
             self._cleanup_active(ctx)
@@ -378,6 +400,74 @@ class CoopTaskRunner:
         self.arms_by_name[L.name]._start_home()
         self.arms_by_name[F.name]._start_home()
         self._active = None
+
+    def _plan_wing_grasp(self, ctx: dict):
+        """PR #36 검증 완료된 compute_optimal_wing_grasp 로 후방 개방 날개 양팔 파지 자세를 산출한다."""
+        L: _RuntimeCoopRobot = ctx['L']
+        F: _RuntimeCoopRobot = ctx['F']
+        bp_gt, bq_gt = world_pose(ctx['bpath'])
+        cad_local = self._get_cad_vertices()
+        R_gt = _quat_to_rotm(bq_gt)
+        pts_world = (R_gt @ cad_local.T).T + np.asarray(bp_gt, dtype=float)
+        sh_L = L.shoulder_world()
+        sh_F = F.shoulder_world()
+
+        plan = compute_optimal_wing_grasp(
+            pts_world,
+            leader_shoulder_world=sh_L,
+            follower_shoulder_world=sh_F,
+            known_com_world=np.asarray(bp_gt, dtype=float),
+            gripper_open_m=0.1185,
+            lift_height_m=0.18,
+        )
+        if not plan.ok:
+            plan = compute_optimal_dual_grasp(
+                pts_world,
+                leader_shoulder_world=sh_L,
+                follower_shoulder_world=sh_F,
+                known_com_world=np.asarray(bp_gt, dtype=float),
+                gripper_open_m=0.1185,
+                lift_height_m=0.18,
+            )
+        if not plan.ok:
+            raise RuntimeError(f'범퍼 양팔 파지 계획 실패: {plan.reason}')
+
+        pL = np.asarray(plan.p_leader_world, dtype=float)
+        pF = np.asarray(plan.p_follower_world, dtype=float)
+        RL = L.tcp_rot_for_canonical_grasp(np.asarray(plan.R_leader_world, dtype=float))
+        RF = F.tcp_rot_for_canonical_grasp(np.asarray(plan.R_follower_world, dtype=float))
+        v_front = np.asarray(plan.front_axis_world, dtype=float)
+        stand_h = float(ctx['pickup_st'].get('top_z', 0.25))
+
+        if plan.reason == 'ok_wing':
+            pL_pre = pL + 0.14 * v_front
+            pF_pre = pF + 0.14 * v_front
+            pL_over = pL_pre.copy()
+            pF_over = pF_pre.copy()
+            pL_over[2] = max(pL_pre[2] + 0.22, stand_h + 0.56)
+            pF_over[2] = max(pF_pre[2] + 0.22, stand_h + 0.56)
+        else:
+            pL_pre = pL + np.array([0.0, 0.0, 0.18])
+            pF_pre = pF + np.array([0.0, 0.0, 0.18])
+            pL_over, pF_over = pL_pre.copy(), pF_pre.copy()
+
+        ctx.update({
+            'plan': plan,
+            'pL_grasp': pL,
+            'pF_grasp': pF,
+            'RL_grasp': RL,
+            'RF_grasp': RF,
+            'pL_pre': pL_pre,
+            'pF_pre': pF_pre,
+            'pL_over': pL_over,
+            'pF_over': pF_over,
+            'v_front_ax': v_front,
+        })
+        print(
+            f'[coop_runner] 파지 계획 완료 ({plan.reason}): span={plan.span_m:.3f}m, '
+            f'thick=({plan.thickness_leader_m*1000:.1f},{plan.thickness_follower_m*1000:.1f})mm',
+            flush=True,
+        )
 
     def _step_active(self, ctx: dict):
         cid = ctx['cid']
@@ -414,94 +504,145 @@ class CoopTaskRunner:
             if ok_L and ok_F:
                 ctx['wp_idx'] += 1
                 if ctx['wp_idx'] < len(ctx['gather_wps']):
+                    is_last = ctx['wp_idx'] == len(ctx['gather_wps']) - 1
                     gL, gF = ctx['gather_wps'][ctx['wp_idx']]
-                    ctx['drv_L'] = MecanumFormationDriver(gL[:2], gL[2], v_max=0.40)
-                    ctx['drv_F'] = MecanumFormationDriver(gF[:2], gF[2], v_max=0.40)
+                    tol = 0.030 if is_last else 0.10
+                    spd = 0.42 if is_last else 1.15
+                    ctx['drv_L'] = MecanumFormationDriver(gL[:2], gL[2], v_max=spd, w_max=0.80, pos_tol_m=tol)
+                    ctx['drv_F'] = MecanumFormationDriver(gF[:2], gF[2], v_max=spd, w_max=0.80, pos_tol_m=tol)
                 else:
                     L.stop_wheels()
                     F.stop_wheels()
                     self._plan_wing_grasp(ctx)
-                    ctx['stage_name'] = 'grasp_pre'
+                    ctx['stage_name'] = 'high_transit'
                     ctx['sim_t0'] = sim_now
             return
 
-        if st == 'grasp_pre':
+        if st == 'high_transit':
             L.stop_wheels()
             F.stop_wheels()
-            qL, okL = L.solve_ik_tcp(ctx['p_L_grasp'] + np.array([0.0, 0.0, 0.14]), ctx['R_L_grasp'], _GRASP_SEED_RAISED_Q)
-            qF, okF = F.solve_ik_tcp(ctx['p_F_grasp'] + np.array([0.0, 0.0, 0.14]), ctx['R_F_grasp'], _GRASP_SEED_RAISED_Q)
-            if not (okL and okF):
-                raise RuntimeError('범퍼 상공 접근 자세 IK 해 없음')
-            dL = L.set_arm_q_smooth(qL)
-            dF = F.set_arm_q_smooth(qF)
-            if dL and dF:
-                ctx['stage_name'] = 'grasp_descend'
+            dL = L.set_arm_q_smooth(_HIGH_OUT_L, 1.4)
+            dF = F.set_arm_q_smooth(_HIGH_OUT_F, 1.4)
+            if (dL and dF) or (sim_now - ctx['sim_t0'] > 2.6):
+                qLo, okLo = L.solve_ik_tcp(ctx['pL_over'], ctx['RL_grasp'], warm_start=_HIGH_OUT_L)
+                qFo, okFo = F.solve_ik_tcp(ctx['pF_over'], ctx['RF_grasp'], warm_start=_HIGH_OUT_F)
+                ctx['qL_over'] = qLo if okLo else _HIGH_OUT_L
+                ctx['qF_over'] = qFo if okFo else _HIGH_OUT_F
+                ctx['stage_name'] = 'over_bumper'
                 ctx['sim_t0'] = sim_now
             return
 
-        if st == 'grasp_descend':
-            qL, _ = L.solve_ik_tcp(ctx['p_L_grasp'], ctx['R_L_grasp'])
-            qF, _ = F.solve_ik_tcp(ctx['p_F_grasp'], ctx['R_F_grasp'])
-            dL = L.set_arm_q_smooth(qL, max_speed_rad_s=0.8)
-            dF = F.set_arm_q_smooth(qF, max_speed_rad_s=0.8)
-            if (dL and dF) or (sim_now - ctx['sim_t0'] > 3.5):
+        if st == 'over_bumper':
+            dL = L.set_arm_q_smooth(ctx['qL_over'], 1.2)
+            dF = F.set_arm_q_smooth(ctx['qF_over'], 1.2)
+            if (dL and dF) or (sim_now - ctx['sim_t0'] > 2.8):
+                qLp, okLp = L.solve_ik_tcp(ctx['pL_pre'], ctx['RL_grasp'], warm_start=L.get_arm_q())
+                qFp, okFp = F.solve_ik_tcp(ctx['pF_pre'], ctx['RF_grasp'], warm_start=F.get_arm_q())
+                if not (okLp and okFp):
+                    qLp, okLp = L.solve_ik_tcp(ctx['pL_pre'], ctx['RL_grasp'], warm_start=_GRASP_SEED_Q)
+                    qFp, okFp = F.solve_ik_tcp(ctx['pF_pre'], ctx['RF_grasp'], warm_start=_GRASP_SEED_Q)
+                if not (okLp and okFp):
+                    raise RuntimeError(f'범퍼 pregrasp IK 실패 (L={okLp}, F={okFp})')
+                ctx['qL_pre'] = qLp
+                ctx['qF_pre'] = qFp
+                ctx['stage_name'] = 'pregrasp'
+                ctx['sim_t0'] = sim_now
+            return
+
+        if st == 'pregrasp':
+            dL = L.set_arm_q_smooth(ctx['qL_pre'], 1.1)
+            dF = F.set_arm_q_smooth(ctx['qF_pre'], 1.1)
+            if (dL and dF) or (sim_now - ctx['sim_t0'] > 3.0):
+                ctx['stage_name'] = 'leader_slide'
+                ctx['sim_t0'] = sim_now
+            return
+
+        if st == 'leader_slide':
+            s = min_jerk(min(1.0, (sim_now - ctx['sim_t0']) / 1.4))
+            p_cur = (1.0 - s) * ctx['pL_pre'] + s * ctx['pL_grasp']
+            qL, ok = L.solve_ik_tcp(p_cur, ctx['RL_grasp'])
+            if ok:
+                ctx['qL_hold'] = qL
+            L.set_arm_q_smooth(ctx.get('qL_hold', L.get_arm_q()), 1.0)
+            F.set_arm_q_smooth(ctx['qF_pre'], 0.8)
+            if sim_now - ctx['sim_t0'] >= 1.5:
+                ctx['stage_name'] = 'follower_slide'
+                ctx['sim_t0'] = sim_now
+            return
+
+        if st == 'follower_slide':
+            s = min_jerk(min(1.0, (sim_now - ctx['sim_t0']) / 1.4))
+            p_cur = (1.0 - s) * ctx['pF_pre'] + s * ctx['pF_grasp']
+            qF, ok = F.solve_ik_tcp(p_cur, ctx['RF_grasp'])
+            if ok:
+                ctx['qF_hold'] = qF
+            L.set_arm_q_smooth(ctx.get('qL_hold', L.get_arm_q()), 0.8)
+            F.set_arm_q_smooth(ctx.get('qF_hold', F.get_arm_q()), 1.0)
+            if sim_now - ctx['sim_t0'] >= 1.5:
                 ctx['stage_name'] = 'grasp_close'
                 ctx['sim_t0'] = sim_now
             return
 
         if st == 'grasp_close':
-            # 양 패드 안착 + 정적 탄성 예압(preload 0.032 rad) 마찰 파지
-            L.set_finger_target(L.finger_close_rad)
-            F.set_finger_target(F.finger_close_rad)
-            if sim_now - ctx['sim_t0'] >= 1.4:
-                rL = min(L.finger_close_rad, L.get_finger_rad() + 0.032)
-                rF = min(F.finger_close_rad, F.get_finger_rad() + 0.032)
+            # PR #36 정적 탄성 예압: 0.80s 부드러운 닫힘 램프로 날개 정지각 안착 후 +0.032 rad 예압 잠금
+            dt_c = sim_now - ctx['sim_t0']
+            cap_rad = min(L.finger_close_rad - 0.080, 0.620)
+            L.set_arm_q_smooth(ctx.get('qL_hold', L.get_arm_q()), 0.8)
+            F.set_arm_q_smooth(ctx.get('qF_hold', F.get_arm_q()), 0.8)
+            if dt_c < 1.35:
+                frac_L = min(1.0, dt_c / 0.80)
+                frac_F = min(1.0, max(0.0, (dt_c - 0.12)) / 0.80)
+                L.set_finger_target(L.finger_open_rad + frac_L * (cap_rad - L.finger_open_rad))
+                F.set_finger_target(F.finger_open_rad + frac_F * (cap_rad - F.finger_open_rad))
+            elif not ctx.get('preload_locked', False):
+                rL = min(cap_rad, L.get_finger_rad() + 0.032)
+                rF = min(cap_rad, F.get_finger_rad() + 0.032)
                 L.set_finger_target(rL)
                 F.set_finger_target(rF)
+                ctx['preload_locked'] = True
+                print(f'[coop_runner] 정지각 예압 잠금: L={rL:.4f} rad, F={rF:.4f} rad', flush=True)
+            elif dt_c >= 1.55:
                 pLm, RLm = L.tcp_pose_world()
                 pFm, RFm = F.tcp_pose_world()
-                coord = LeaderFollowerCoordinator(AdmittanceConfig())
-                coord.lock_closed_chain(pLm, RLm, pFm, RFm)
+                coord = LeaderFollowerCoordinator(AdmittanceConfig(kp_xy=0.50, lpf_alpha=0.18, max_comp_xy_m=0.030))
+                coord.lock_grasp_relation(pLm, RLm, pFm, RFm)
                 ctx['coord'] = coord
-                ctx['p_L_pick'] = pLm.copy()
-                ctx['R_L_pick'] = RLm.copy()
                 ctx['stage_name'] = 'coop_lift'
                 ctx['sim_t0'] = sim_now
             return
 
         if st == 'coop_lift':
-            s = min_jerk((sim_now - ctx['sim_t0']) / 2.2)
-            p_des = ctx['p_L_pick'] + np.array([0.0, 0.0, 0.18 * s])
-            R_des = ctx['R_L_pick']
-            qL, _ = L.solve_ik_tcp(p_des, R_des)
-            L.set_arm_q_smooth(qL, max_speed_rad_s=1.0)
+            s = min(1.0, (sim_now - ctx['sim_t0']) / 2.0)
+            p_des, R_des = ctx['coord'].leader_lift_target(s, 0.18)
+            qL, okL = L.solve_ik_tcp(p_des, R_des)
+            if okL:
+                L.set_arm_q_smooth(qL, 1.1)
             pLm, RLm = L.tcp_pose_world()
             pFm, _ = F.tcp_pose_world()
-            pF_des, RF_des, _ = ctx['coord'].compute_follower_target(
-                pLm, RLm, pFm, float(self.world.get_physics_dt()),
-            )
-            qF, _ = F.solve_ik_tcp(pF_des, RF_des)
-            F.set_arm_q_smooth(qF, max_speed_rad_s=1.1)
-            if sim_now - ctx['sim_t0'] >= 2.6:
+            pF_des, RF_des, _ = ctx['coord'].follower_target_from_leader(pLm, RLm, pFm)
+            qF, okF = F.solve_ik_tcp(pF_des, RF_des)
+            if okF:
+                F.set_arm_q_smooth(qF, 1.2)
+            if sim_now - ctx['sim_t0'] >= 2.4:
                 ctx['at_pickup'] = False
                 bL_xy, yaw_L = L.base_xy_yaw()
                 bF_xy, yaw_F = F.base_xy_yaw()
-                ft = FormationTransportController(v_max=0.34, w_max=0.32)
+                ft = FormationTransportController(kp_xy=1.65, kp_rel=0.85, kp_yaw=2.1, v_max=0.45, w_max=0.38)
+                plan = ctx['plan']
                 ft.lock_formation(
                     bL_xy, yaw_L, bF_xy, yaw_F, p_des, R_des,
-                    est_bumper_xy=np.asarray(ctx['pickup_st']['xy'], float),
-                    est_bumper_v_axis=np.array([math.cos(ctx['st_yaw']), math.sin(ctx['st_yaw'])], float),
+                    est_bumper_xy=np.asarray(plan.frame_origin_world[:2], float),
+                    est_bumper_v_axis=np.asarray(plan.front_axis_world[:2], float),
                 )
                 rx, ry = float(ctx['recv_st']['xy'][0]), float(ctx['recv_st']['xy'][1])
                 ryaw = math.radians(float(ctx['recv_st'].get('station_yaw_deg', 90.0)))
-                # TransferStation(-10.8..-9.2, 1.5..3.5) 및 Station1/2 우회 중앙 통로(y=-1.5m) 경유
                 corridor_wps = [
                     (-13.40, -1.50, math.pi / 2.0),
                     (rx, -1.50, ryaw),
                 ]
                 segs = ft.plan_waypoints_to_place(
                     np.array([rx, ry], float), ryaw,
-                    retreat_m=0.95, v_cruise=0.28, w_cruise=0.18,
+                    retreat_m=0.95, v_cruise=0.36, w_cruise=0.22,
                     corridor_waypoints=corridor_wps,
                 )
                 ctx['ft'] = ft
@@ -518,86 +659,129 @@ class CoopTaskRunner:
             tau = min(1.0, (sim_now - ctx['sim_t0']) / max(dur, 0.1))
             bL_xy, yaw_L = L.base_xy_yaw()
             bF_xy, yaw_F = F.base_xy_yaw()
-            wL, wF, pL_des, RL_des, _ = ctx['ft'].step_segment(
+            wL, wF, pL_des, RL_des, fdiag = ctx['ft'].step_segment(
                 tau, dur, seg['c_start'], seg['dtheta_start'], seg['c_end'], seg['dtheta_end'],
                 bL_xy, yaw_L, bF_xy, yaw_F,
             )
             L.set_wheel_rates(wL)
             F.set_wheel_rates(wF)
-            qL, _ = L.solve_ik_tcp(pL_des, RL_des)
-            L.set_arm_q_smooth(qL, max_speed_rad_s=1.3)
             pLm, RLm = L.tcp_pose_world()
             pFm, _ = F.tcp_pose_world()
-            pF_des, RF_des, _ = ctx['coord'].compute_follower_target(
-                pLm, RLm, pFm, float(self.world.get_physics_dt()),
+            pF_des, RF_des, _ = ctx['coord'].follower_target_from_leader(
+                pLm, RLm, pFm, dtheta_override=fdiag['form_dtheta_rad'],
             )
-            qF, _ = F.solve_ik_tcp(pF_des, RF_des)
-            F.set_arm_q_smooth(qF, max_speed_rad_s=1.4)
+            qL, okL = L.solve_ik_tcp(pL_des, RL_des)
+            qF, okF = F.solve_ik_tcp(pF_des, RF_des)
+            if okL:
+                L.set_arm_q_smooth(qL, 2.0)
+            if okF:
+                F.set_arm_q_smooth(qF, 2.0)
             if tau >= 1.0:
                 ctx['seg_idx'] += 1
                 ctx['sim_t0'] = sim_now
                 if ctx['seg_idx'] >= len(ctx['segments']):
-                    L.stop_wheels()
-                    F.stop_wheels()
-                    ctx['p_L_top_dock'], ctx['R_L_top_dock'] = L.tcp_pose_world()
-                    ctx['stage_name'] = 'seating'
-                    self._emit_phase(cid, PHASE_SEATING)
+                    ctx['stage_name'] = 'dock_settle'
+            return
+
+        if st == 'dock_settle':
+            last_seg = ctx['segments'][-1]
+            bL_xy, yaw_L = L.base_xy_yaw()
+            bF_xy, yaw_F = F.base_xy_yaw()
+            wL, wF, pL_des, RL_des, fdiag = ctx['ft'].step_segment(
+                1.0, 1.0, last_seg['c_end'], last_seg['dtheta_end'], last_seg['c_end'], last_seg['dtheta_end'],
+                bL_xy, yaw_L, bF_xy, yaw_F,
+            )
+            L.set_wheel_rates(wL)
+            F.set_wheel_rates(wF)
+            pLm, RLm = L.tcp_pose_world()
+            pFm, _ = F.tcp_pose_world()
+            pF_des, RF_des, _ = ctx['coord'].follower_target_from_leader(
+                pLm, RLm, pFm, dtheta_override=fdiag['form_dtheta_rad'],
+            )
+            qL, okL = L.solve_ik_tcp(pL_des, RL_des)
+            qF, okF = F.solve_ik_tcp(pF_des, RF_des)
+            if okL:
+                L.set_arm_q_smooth(qL, 1.4)
+            if okF:
+                F.set_arm_q_smooth(qF, 1.4)
+            if sim_now - ctx['sim_t0'] >= 1.0:
+                L.stop_wheels()
+                F.stop_wheels()
+                ctx['bL_dock_xy'], _ = L.base_xy_yaw()
+                ctx['bF_dock_xy'], _ = F.base_xy_yaw()
+                ctx['sim_t0'] = sim_now
+                ctx['stage_name'] = 'seating'
+                self._emit_phase(cid, PHASE_SEATING)
             return
 
         if st == 'seating':
             L.stop_wheels()
             F.stop_wheels()
             dt_s = sim_now - ctx['sim_t0']
-            s = min_jerk(min(1.0, dt_s / 2.2))
-            p_des = ctx['p_L_top_dock'] - np.array([0.0, 0.0, 0.175 * s])
-            R_des = ctx['R_L_top_dock']
-            qL, _ = L.solve_ik_tcp(p_des, R_des)
-            L.set_arm_q_smooth(qL, max_speed_rad_s=0.9)
+            s = min_jerk(min(1.0, dt_s / 2.4))
+            p_des, R_des, dtheta_low = ctx['ft'].leader_target_from_measured_bases(
+                ctx['bL_dock_xy'], ctx['bF_dock_xy'], obj_dz=-0.18 * s,
+            )
+            qL, okL = L.solve_ik_tcp(p_des, R_des)
+            if okL:
+                L.set_arm_q_smooth(qL, 1.2)
             pLm, RLm = L.tcp_pose_world()
             pFm, _ = F.tcp_pose_world()
-            pF_des, RF_des, _ = ctx['coord'].compute_follower_target(
-                pLm, RLm, pFm, float(self.world.get_physics_dt()),
+            pF_des, RF_des, _ = ctx['coord'].follower_target_from_leader(
+                pLm, RLm, pFm, dtheta_override=dtheta_low,
             )
-            qF, _ = F.solve_ik_tcp(pF_des, RF_des)
-            F.set_arm_q_smooth(qF, max_speed_rad_s=1.0)
-            if dt_s >= 2.3:
+            qF, okF = F.solve_ik_tcp(pF_des, RF_des)
+            if okF:
+                F.set_arm_q_smooth(qF, 1.2)
+            if dt_s >= 2.5:
                 L.set_finger_target(L.finger_open_rad)
                 F.set_finger_target(F.finger_open_rad)
-            if dt_s >= 3.3:
+            if dt_s >= 3.4:
                 bL_xy, yaw_L = L.base_xy_yaw()
                 bF_xy, yaw_F = F.base_xy_yaw()
                 ryaw = math.radians(float(ctx['recv_st'].get('station_yaw_deg', 90.0)))
                 v_r = np.array([math.cos(ryaw), math.sin(ryaw)], float)
-                ctx['drv_L'] = MecanumFormationDriver(bL_xy - 0.95 * v_r, yaw_L, v_max=0.32)
-                ctx['drv_F'] = MecanumFormationDriver(bF_xy - 0.95 * v_r, yaw_F, v_max=0.32)
+                ctx['drv_L'] = MecanumFormationDriver(bL_xy - 0.95 * v_r, yaw_L, v_max=0.38)
+                ctx['drv_F'] = MecanumFormationDriver(bF_xy - 0.95 * v_r, yaw_F, v_max=0.38)
                 ctx['stage_name'] = 'retreating'
                 ctx['sim_t0'] = sim_now
                 self._emit_phase(cid, PHASE_RETREATING)
             return
 
         if st == 'retreating':
-            d_arm_L = L.set_arm_q_smooth(_TRAVEL_Q, max_speed_rad_s=1.1)
-            d_arm_F = F.set_arm_q_smooth(_TRAVEL_Q, max_speed_rad_s=1.1)
+            # 베이스가 먼저 후진하며 날개에서 손가락을 수평 이탈시킨 뒤 상공을 거쳐 주행 자세로 접는다
+            dt_r = sim_now - ctx['sim_t0']
             xy_L, yaw_L = L.base_xy_yaw()
             xy_F, yaw_F = F.base_xy_yaw()
             wL, okL, _, _ = ctx['drv_L'].compute(xy_L, yaw_L)
             wF, okF, _, _ = ctx['drv_F'].compute(xy_F, yaw_F)
             L.set_wheel_rates(wL)
             F.set_wheel_rates(wF)
+            if dt_r < 1.2:
+                L.hold_current_arm()
+                F.hold_current_arm()
+                d_arm_L = d_arm_F = False
+            elif dt_r < 2.6:
+                L.set_arm_q_smooth(_HIGH_OUT_L, 1.3)
+                F.set_arm_q_smooth(_HIGH_OUT_F, 1.3)
+                d_arm_L = d_arm_F = False
+            else:
+                d_arm_L = L.set_arm_q_smooth(_TRAVEL_Q, 1.4)
+                d_arm_F = F.set_arm_q_smooth(_TRAVEL_Q, 1.4)
             if okL and okF and d_arm_L and d_arm_F:
                 L.stop_wheels()
                 F.stop_wheels()
                 rx = float(ctx['recv_st']['xy'][0])
                 lh, fh = ctx['lhome'], ctx['fhome']
                 ret_wps = [
-                    ((rx + 1.24, -1.50, -math.pi / 2.0), (rx - 1.24, -1.50, -math.pi / 2.0)),
+                    ((rx - 1.24, -1.50, -math.pi / 2.0), (rx + 1.24, -1.50, -math.pi / 2.0)),
                     ((lh[0], -4.20, lh[2]), (fh[0], -4.20, fh[2])),
                     (lh, fh),
                 ]
                 ctx['ret_wps'] = ret_wps
                 ctx['wp_idx'] = 0
-                ctx['drv_L'] = MecanumFormationDriver(ret_wps[0][0][:2], ret_wps[0][0][2], v_max=0.45)
-                ctx['drv_F'] = MecanumFormationDriver(ret_wps[0][1][:2], ret_wps[0][1][2], v_max=0.45)
+                ctx['drv_L'] = MecanumFormationDriver(ret_wps[0][0][:2], ret_wps[0][0][2], v_max=1.15, w_max=0.90, pos_tol_m=0.08)
+                ctx['drv_F'] = MecanumFormationDriver(ret_wps[0][1][:2], ret_wps[0][1][2], v_max=1.15, w_max=0.90, pos_tol_m=0.08)
                 ctx['stage_name'] = 'returning'
                 self._emit_phase(cid, PHASE_RETURNING)
             return
@@ -615,33 +799,11 @@ class CoopTaskRunner:
                 ctx['wp_idx'] += 1
                 if ctx['wp_idx'] < len(ctx['ret_wps']):
                     gL, gF = ctx['ret_wps'][ctx['wp_idx']]
-                    ctx['drv_L'] = MecanumFormationDriver(gL[:2], gL[2], v_max=0.42)
-                    ctx['drv_F'] = MecanumFormationDriver(gF[:2], gF[2], v_max=0.42)
+                    ctx['drv_L'] = MecanumFormationDriver(gL[:2], gL[2], v_max=1.10, w_max=0.90, pos_tol_m=0.06)
+                    ctx['drv_F'] = MecanumFormationDriver(gF[:2], gF[2], v_max=1.10, w_max=0.90, pos_tol_m=0.06)
                 else:
                     self._cleanup_active(ctx)
                     self._emit_done(cid, True, True, True, True, False, '수령 거치대 안착·퇴각·충전소 복귀 완료')
-
-    def _plan_wing_grasp(self, ctx: dict):
-        """범퍼 좌우 후방 날개 파지 목표 자세 산출 (실제 CAD 정합 또는 범퍼 월드 포즈 기반)."""
-        bcfg = ((self.cfg.get('unified_env') or {}).get('bumper_transport') or {})
-        bpath = bcfg.get('bumper_prim', '/World/coop_bumper')
-        bp = world_pose(bpath)
-        px, py = float(ctx['pickup_st']['xy'][0]), float(ctx['pickup_st']['xy'][1])
-        pz = float(ctx['pickup_st'].get('top_z', 0.25)) + 0.16
-        if bp is not None:
-            px, py = float(bp[0][0]), float(bp[0][1])
-            pz = max(pz, float(bp[0][2]) + 0.14)
-        st_yaw = ctx['st_yaw']
-        u_st = np.array([math.sin(st_yaw), -math.cos(st_yaw), 0.0], float)
-        v_st = np.array([math.cos(st_yaw), math.sin(st_yaw), 0.0], float)
-        c_w = np.array([px, py, pz], float)
-
-        # 좌우 후방 개방 날개 파지 스팬(±0.845m) + 수직 하향 접근 자세
-        ctx['p_L_grasp'] = c_w + 0.845 * u_st + 0.05 * v_st
-        ctx['p_F_grasp'] = c_w - 0.845 * u_st + 0.05 * v_st
-        R_down = np.column_stack((u_st, v_st, np.array([0.0, 0.0, -1.0], float)))
-        ctx['R_L_grasp'] = R_down
-        ctx['R_F_grasp'] = R_down
 
     def close(self):
         self.node.destroy_node()

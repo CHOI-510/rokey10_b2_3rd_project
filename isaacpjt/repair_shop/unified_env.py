@@ -116,9 +116,9 @@ def ensure_front_arm_usd(base_usd_path: str, arm_forward: float = 0.25) -> str:
 def configure_robot_drives(
     stage: Usd.Stage,
     robot_prim: str,
-    finger_stiff: float = 1200.0,
+    finger_stiff: float = 1500.0,
     finger_damp: float = 12.0,
-    finger_max_f: float = 65.0,
+    finger_max_f: float = 55.0,
 ):
     """UR10e 공식 팔 게인 및 2F-140 force drive를 세션 레이어에 적용한다."""
     with Usd.EditContext(stage, stage.GetSessionLayer()):
@@ -151,7 +151,7 @@ def build_robot_base_tray(
     gap_z: float = 0.002,
     mass_kg: float = 1.0,
 ) -> dict:
-    """PR #35 사양 그대로 각 로봇 차체 뒤쪽 상판(-0.20, 0.0)에 베이스 트레이를 FixedJoint로 장착한다."""
+    """각 로봇 chassis_link 직속 자식 콜라이더로 차체 뒤쪽 상판(-0.20, 0.0)에 베이스 트레이를 일체형 장착한다."""
     bpath = f'{robot_prim}/chassis_link'
     if not stage.GetPrimAtPath(bpath).IsValid():
         bpath = f'{robot_prim}/base_link'
@@ -160,7 +160,6 @@ def build_robot_base_tray(
         raise RuntimeError(f'{robot_prim}: chassis_link/base_link 를 찾을 수 없습니다')
     base_p, base_q = base_pose
     Rb = quat_to_rotm_wxyz(base_q)
-    byaw = float(math.atan2(Rb[1, 0], Rb[0, 0]))
 
     bbc = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
     top_prim = stage.GetPrimAtPath(f'{robot_prim}/top_link')
@@ -173,24 +172,15 @@ def build_robot_base_tray(
         top_z_base = 0.275
 
     z0_b = top_z_base + float(gap_z)
-    org_w = base_p + Rb @ np.array([float(center_base_xy[0]), float(center_base_xy[1]), z0_b], dtype=float)
+    tray_path = f'{bpath}/place_tray'
+    W, L = float(outer_size_wl[0]), float(outer_size_wl[1])
 
-    UsdGeom.Xform.Define(stage, '/World/items')
-    tray_path = f'/World/items/place_tray_{robot_name}'
-    joint_path = f'{tray_path}/mount_joint'
-
-    with Usd.EditContext(stage, stage.GetSessionLayer()):
+    with Usd.EditContext(stage, stage.GetRootLayer()):
         tray = UsdGeom.Xform.Define(stage, tray_path)
         xf = UsdGeom.Xformable(tray.GetPrim())
         xf.ClearXformOpOrder()
-        xf.AddTranslateOp().Set(Gf.Vec3d(*map(float, org_w)))
-        xf.AddRotateZOp().Set(math.degrees(byaw))
-        UsdPhysics.RigidBodyAPI.Apply(tray.GetPrim())
-        UsdPhysics.MassAPI.Apply(tray.GetPrim()).CreateMassAttr(float(mass_kg))
-        if PhysxSchema is not None:
-            PhysxSchema.PhysxContactReportAPI.Apply(tray.GetPrim()).CreateThresholdAttr(0.0)
+        xf.AddTranslateOp().Set(Gf.Vec3d(float(center_base_xy[0]), float(center_base_xy[1]), float(z0_b)))
 
-        W, L = float(outer_size_wl[0]), float(outer_size_wl[1])
         parts = {
             'plate': ((0.0, 0.0, plate_t / 2.0), (W, L, plate_t)),
             'rim_f': ((W / 2.0 - wall_t / 2.0, 0.0, plate_t + rim_h / 2.0), (wall_t, L, rim_h)),
@@ -205,26 +195,13 @@ def build_robot_base_tray(
             cx = UsdGeom.Xformable(cube.GetPrim())
             cx.ClearXformOpOrder()
             cx.AddTranslateOp().Set(Gf.Vec3d(*map(float, c)))
-            cx.AddScaleOp().Set(Gf.Vec3d(*map(float, sz)))
+            cx.AddScaleOp().Set(Gf.Vec3f(*map(float, sz)))
             UsdPhysics.CollisionAPI.Apply(cube.GetPrim())
 
-        cache = UsdGeom.XformCache(Usd.TimeCode.Default())
-        Tc = cache.GetLocalToWorldTransform(stage.GetPrimAtPath(bpath))
-        Tt = cache.GetLocalToWorldTransform(tray.GetPrim())
-        rel = Tt * Tc.GetInverse()
-        j = UsdPhysics.FixedJoint.Define(stage, joint_path)
-        j.CreateBody0Rel().SetTargets([bpath])
-        j.CreateBody1Rel().SetTargets([tray_path])
-        j.CreateLocalPos0Attr(Gf.Vec3f(*map(float, rel.ExtractTranslation())))
-        rq = rel.ExtractRotationQuat()
-        j.CreateLocalRot0Attr(Gf.Quatf(float(rq.GetReal()), *map(float, rq.GetImaginary())))
-        j.CreateLocalPos1Attr(Gf.Vec3f(0.0, 0.0, 0.0))
-        j.CreateLocalRot1Attr(Gf.Quatf(1.0, 0.0, 0.0, 0.0))
-        j.CreateExcludeFromArticulationAttr(True)
-
+    org_w = base_p + Rb @ np.array([float(center_base_xy[0]), float(center_base_xy[1]), z0_b], dtype=float)
     return {
         'tray_prim': tray_path,
-        'joint_prim': joint_path,
+        'parent_body': bpath,
         'center_base_xy': list(center_base_xy),
         'outer_size_m': [W, L],
         'floor_top_world_z': round(float(org_w[2] + plate_t), 4),
@@ -478,14 +455,20 @@ def spawn_dynamic_item(
         t_op.Set(Gf.Vec3d(float(xy[0]), float(xy[1]), dz))
 
         has_rb = False
+        rb_prim_path = prim_path
         for p in Usd.PrimRange(root):
             if p.HasAPI(UsdPhysics.RigidBodyAPI):
                 has_rb = True
+                rb_prim_path = str(p.GetPath())
                 rb = UsdPhysics.RigidBodyAPI(p)
                 rb.CreateRigidBodyEnabledAttr().Set(True)
                 rb.CreateKinematicEnabledAttr().Set(False)
                 if mass_kg:
                     UsdPhysics.MassAPI.Apply(p).CreateMassAttr(float(mass_kg))
+                if PhysxSchema is not None and resolved.name == 'Front_Bumper.usd':
+                    prb = PhysxSchema.PhysxRigidBodyAPI.Apply(p)
+                    prb.CreateEnableCCDAttr().Set(False)
+                    prb.CreateEnableSpeculativeCCDAttr().Set(True)
             if p.IsA(UsdGeom.Mesh) and not p.HasAPI(UsdPhysics.CollisionAPI):
                 UsdPhysics.CollisionAPI.Apply(p)
                 UsdPhysics.MeshCollisionAPI.Apply(p).CreateApproximationAttr().Set('convexHull')
@@ -511,6 +494,7 @@ def spawn_dynamic_item(
         UsdPhysics.RigidBodyAPI.Apply(root).CreateKinematicEnabledAttr().Set(False)
         UsdPhysics.MassAPI.Apply(root).CreateMassAttr(float(mass_kg))
         source_kind = f'proxy_box({sx:.3f}x{sy:.3f}x{sz:.3f})'
+        rb_prim_path = prim_path
 
     if custom_data:
         for k, v in custom_data.items():
@@ -522,6 +506,7 @@ def spawn_dynamic_item(
     hi_f = np.array(rng_f.GetMax(), dtype=float)
     return {
         'prim': prim_path,
+        'rb_prim': rb_prim_path,
         'source': source_kind,
         'bbox_min': np.round(lo_f, 4).tolist(),
         'bbox_max': np.round(hi_f, 4).tolist(),
@@ -545,8 +530,8 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
     pad_cap = str(hw.get('pad_cap', 'taper'))
     cap_layer = float(hw.get('cap_layer_m', 0.002))
     cap_taper = float(hw.get('cap_taper_m', 0.003))
-    pad_mu = float(hw.get('pad_mu', 1.80))
-    pad_torsion = float(hw.get('pad_torsion_m', 0.08))
+    pad_mu = float(hw.get('pad_mu', 3.00))
+    pad_torsion = float(hw.get('pad_torsion_m', 0.14))
 
     for rcfg in cfg.get('robots', []):
         rname = rcfg['name']
@@ -563,6 +548,11 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
             stage, rprim, lambda p: stage_world_pose(stage, p),
             pad_cap=pad_cap, cap_layer=cap_layer, cap_taper=cap_taper, torsion=pad_torsion,
         )
+        with Usd.EditContext(stage, stage.GetSessionLayer()):
+            src_ad = stage.GetPrimAtPath(f'{rprim}/gripper_ur_to_robotiq_link')
+            tgt_br1 = stage.GetPrimAtPath(f'{rprim}/d455_bracket_link/GraspBracketCollision_1')
+            if src_ad and tgt_br1:
+                UsdPhysics.FilteredPairsAPI.Apply(src_ad).CreateFilteredPairsRel().AddTarget(tgt_br1.GetPath())
         configure_robot_drives(stage, rprim)
         tray_info = build_robot_base_tray(stage, rprim, rname)
         rcfg['base_tray_prim'] = tray_info['tray_prim']
@@ -614,14 +604,18 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
     bcfg = ucfg.get('bumper_transport') or {}
     if bcfg.get('enabled', True):
         p_stand = bcfg['pickup_stand']
+        p_yaw = float(p_stand.get('station_yaw_deg', 90.0))
+        v_p = np.array([math.cos(math.radians(p_yaw)), math.sin(math.radians(p_yaw))], float)
+        p_center = np.asarray(p_stand['xy'], float)[:2] - 0.075 * v_p
         p_info = build_pickup_bumper_stand(
             stage,
             prim_root=p_stand.get('prim', '/World/items/fixture_bumper_stand'),
-            stand_xy=tuple(p_stand['xy']),
+            stand_xy=(float(p_center[0]), float(p_center[1])),
             stand_z=float(p_stand.get('top_z', 0.25)),
-            station_yaw_deg=float(p_stand.get('station_yaw_deg', 90.0)),
+            station_yaw_deg=p_yaw,
         )
-        bumper_yaw = float(p_stand.get('station_yaw_deg', 90.0)) - 180.0
+        p_info['bumper_target_xy'] = [float(p_stand['xy'][0]), float(p_stand['xy'][1])]
+        bumper_yaw = p_yaw - 180.0
         bumper_info = spawn_dynamic_item(
             stage=stage,
             prim_path=bcfg.get('bumper_prim', '/World/coop_bumper'),
@@ -634,15 +628,20 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
             fallback_color=(0.22, 0.26, 0.34),
             custom_data={'coop:required_robots': 2, 'coop:item_class': 'front_bumper'},
         )
+        bcfg['bumper_rb_prim'] = bumper_info['rb_prim']
         recv_infos = {}
         for key, rspec in (bcfg.get('receiving_stands') or {}).items():
+            r_yaw = float(rspec.get('station_yaw_deg', 90.0))
+            v_r = np.array([math.cos(math.radians(r_yaw)), math.sin(math.radians(r_yaw))], float)
+            r_center = np.asarray(rspec['xy'], float)[:2] - 0.075 * v_r
             recv_infos[key] = build_receiving_bumper_stand(
                 stage,
                 prim_root=rspec['prim'],
-                stand_xy=tuple(rspec['xy']),
+                stand_xy=(float(r_center[0]), float(r_center[1])),
                 stand_z=float(rspec.get('top_z', 0.25)),
-                station_yaw_deg=float(rspec.get('station_yaw_deg', 90.0)),
+                station_yaw_deg=r_yaw,
             )
+            recv_infos[key]['bumper_target_xy'] = [float(rspec['xy'][0]), float(rspec['xy'][1])]
         summary['bumper'] = {
             'pickup_stand': p_info,
             'bumper': bumper_info,
@@ -686,7 +685,7 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
             f'{rp}/mid_mount/arm_pedestal/column',
             f'{rp}/gripper_left_inner_finger_pad/collisions/rubber_cap_taper',
             f'{rp}/gripper_right_inner_finger_pad/collisions/rubber_cap_taper',
-            f'/World/items/place_tray_{rn}/plate',
+            f'{rp}/chassis_link/place_tray/plate',
         ):
             if not stage.GetPrimAtPath(req_sub).IsValid():
                 errors.append(f'[{rn}] 필수 하드웨어 prim 누락: {req_sub}')

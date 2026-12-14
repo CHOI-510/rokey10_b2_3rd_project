@@ -33,6 +33,10 @@ parser.add_argument('--physics-lidar-noise-sigma', type=float, default=0.0,
                     help='Gaussian distance noise sigma in meters (PhysX lidar only; default: 0)')
 parser.add_argument('--play-on-start', action='store_true',
                     help='Start the timeline after scene initialization (automated validation)')
+parser.add_argument('--no-render', action='store_true',
+                    help='Skip RTX rendering steps for high-speed headless physics integration tests')
+parser.add_argument('--sim-telemetry-file', default='',
+                    help='Optional JSON path to periodically dump live item/bumper/robot poses for automated checks')
 args, kit_args = parser.parse_known_args()
 if not (0.0 <= args.physics_lidar_noise_sigma < float('inf')):
     parser.error('--physics-lidar-noise-sigma must be finite and non-negative')
@@ -41,6 +45,9 @@ if args.physics_lidar_noise_sigma and not args.physics_lidar:
 if args.physics_lidar:
     kit_args.append('--/app/useFabricSceneDelegate=false')
 cfg = load_config()
+if (cfg.get('unified_env') or {}).get('enabled', False):
+    if '--/app/useFabricSceneDelegate=false' not in kit_args:
+        kit_args.append('--/app/useFabricSceneDelegate=false')
 try:
     select_robots(cfg, args.robots)
 except ValueError as exc:
@@ -88,7 +95,8 @@ try:
     from isaacsim.core.utils.extensions import enable_extension  # noqa: E402
 
     enable_extension('isaacsim.ros2.bridge')
-    enable_extension('isaacsim.sensors.rtx')
+    if not args.no_render:
+        enable_extension('isaacsim.sensors.rtx')
     simulation_app.update()                      # bridge 가 켜진 뒤에 rclpy import (arm_link)
 
     import time  # noqa: E402
@@ -233,9 +241,11 @@ def main(resources):
         from coop_task_runner import CoopTaskRunner
         coop_runner = CoopTaskRunner(world, arms_by_name, cfg)
         resources.callback(coop_runner.close)
+    from geometry_msgs.msg import PoseStamped
     from std_msgs.msg import String
 
     mode_publishers = []
+    gt_pose_publishers = []
     drive_session = uuid4().hex
     active_mode = 'sensor' if args.sensor_odom else 'ground_truth'
     for arm in arms:
@@ -243,6 +253,8 @@ def main(resources):
         publisher = arm.link.node.create_publisher(String, f'/{name}/drive_mode', 1)
         mode = active_mode if name in navigation_robots else 'parked'
         mode_publishers.append((publisher, String(data=f'{mode}:{drive_session}')))
+        gt_pub = arm.link.node.create_publisher(PoseStamped, f'/{name}/sim_gt_pose', 10)
+        gt_pose_publishers.append((arm, gt_pub))
 
     lidars = []
     if args.physics_lidar:
@@ -290,9 +302,66 @@ def main(resources):
         resources.callback(SimulationManager.deregister_callback, callback)
 
     next_heartbeat = 0.0
+    next_gt_pose = 0.0
+    next_telemetry = 0.0
+    step_idx = 0
     while simulation_app.is_running():
-        world.step(render=True)
+        step_idx += 1
+        # --no-render 모드에서는 물리 8스텝당 1회만 가벼운 앱 틱(OmniGraph/ROS 브리지 갱신)을 돌려 고속 검증한다.
+        do_render = (not args.no_render) or (step_idx % 8 == 0)
+        world.step(render=do_render)
         wall = time.monotonic()
+        if wall >= next_gt_pose:
+            next_gt_pose = wall + 0.04
+            from arm_link import robot_base_path
+            for arm_obj, gt_pub in gt_pose_publishers:
+                bp = world_pose(robot_base_path(arm_obj.rcfg))
+                if bp is not None:
+                    ps = PoseStamped()
+                    ps.header.frame_id = 'map'
+                    ps.pose.position.x = float(bp[0][0])
+                    ps.pose.position.y = float(bp[0][1])
+                    ps.pose.position.z = float(bp[0][2])
+                    ps.pose.orientation.w = float(bp[1][0])
+                    ps.pose.orientation.x = float(bp[1][1])
+                    ps.pose.orientation.y = float(bp[1][2])
+                    ps.pose.orientation.z = float(bp[1][3])
+                    gt_pub.publish(ps)
+        if args.sim_telemetry_file and wall >= next_telemetry:
+            next_telemetry = wall + 0.5
+            try:
+                import json
+                from arm_link import robot_base_path
+                snap = {'sim_time': float(world.current_time), 'robots': {}, 'items': {}}
+                for a in arms:
+                    rn = a.rcfg['name']
+                    bp = world_pose(robot_base_path(a.rcfg))
+                    tp = world_pose(a.rcfg.get('base_tray_prim', ''))
+                    snap['robots'][rn] = {
+                        'base_pos': bp[0].round(4).tolist() if bp is not None else None,
+                        'tray_pos': tp[0].round(4).tolist() if tp is not None else None,
+                        'held_in_base_tray': bool(a.held.get('in_base_tray')),
+                        'passthrough_items': sorted(list(a.held.get('worker_tray_passthrough_items') or [])),
+                        'coop_locked': bool(a.coop_locked),
+                    }
+                bumper_rb = (((cfg.get('unified_env') or {}).get('bumper_transport') or {}).get('bumper_rb_prim')
+                             or '/World/coop_bumper')
+                for ikey, ipath in (
+                    ('driver', '/World/items/driver'),
+                    ('wrench', '/World/items/wrench'),
+                    ('socket_wrench', '/World/items/socket_wrench'),
+                    ('coop_bumper', bumper_rb),
+                ):
+                    ip = world_pose(ipath)
+                    if ip is not None:
+                        snap['items'][ikey] = ip[0].round(4).tolist()
+                tmp_p = f'{args.sim_telemetry_file}.tmp'
+                with open(tmp_p, 'w', encoding='utf-8') as tf:
+                    json.dump(snap, tf)
+                import os
+                os.replace(tmp_p, args.sim_telemetry_file)
+            except Exception:  # noqa: BLE001
+                pass
         if wall >= next_heartbeat:
             for publisher, message in mode_publishers:
                 publisher.publish(message)

@@ -4,8 +4,9 @@ import numpy as np
 
 from arm_link import q_inv, q_mul, q_rot, world_pose
 
-# 렌치 파지 연습과 같은 양의 엘보 자세를 IK의 초기값으로 사용한다.
-_GRASP_SEED = np.deg2rad([22, -33, 85, 38, 90, -22])
+# 전방 공구 테이블(0.80m) 및 후방 베이스 트레이(z≈0.31m) 모두 동일한 손목 분기(shoulder_lift+elbow+wrist_1=+90°, wrist_2=+90°)를 유지한다.
+_GRASP_SEED = np.deg2rad([22, -65, 68, 87, 90, -22])
+_REAR_TRAY_SEED = np.deg2rad([160, -65, 95, 60, 90, 0])
 _HOME = np.deg2rad([0, -95, 130, 55, 90, 0])
 
 
@@ -17,6 +18,10 @@ class ArmMotion:
         self.robot = None
         self._close_ticks = 0
         self._stall_ticks = 0
+        self._finger_hist = []
+        self._gripping = False
+        self._ik_prev = None
+        self._ik_key = None
 
     def _initialize(self):
         import omni.usd
@@ -91,9 +96,16 @@ class ArmMotion:
     def _positions(self, indices):
         return self.robot.get_dof_positions(dof_indices=indices).numpy()[0]
 
-    def _command(self, indices, target):
+    def _command(self, indices, target, speed_rad_s: float = 0.0):
         previous = self.robot.get_dof_position_targets(dof_indices=indices).numpy()[0]
-        max_step = 1.5 * self.world.get_physics_dt()
+        if speed_rad_s <= 0.0:
+            if indices is self.finger:
+                speed_rad_s = 1.1
+            elif self._gripping and not self.attach:
+                speed_rad_s = 0.80
+            else:
+                speed_rad_s = 2.2
+        max_step = float(speed_rad_s) * self.world.get_physics_dt()
         command = previous + np.clip(target - previous, -max_step, max_step)
         self.robot.set_dof_position_targets(command, dof_indices=indices)
 
@@ -112,19 +124,38 @@ class ArmMotion:
         if tcp is None or base is None:
             return 'fail'
         angle = 2 * np.arccos(np.clip(abs(np.dot(tcp[1], quat)), 0, 1))
-        if np.linalg.norm(tcp[0] - pos) < 0.01 and angle < np.deg2rad(3):
+        if np.linalg.norm(tcp[0] - pos) < 0.005 and angle < np.deg2rad(3):
             return 'done'
 
         # Lula는 tool0까지 모델링한다. 목표 TCP에서 고정 오프셋을 역으로 적용한다.
         tool_quat = q_mul(quat, q_inv(self.tcp_rotation))
         tool_pos = pos - q_rot(tool_quat, self.tcp_offset)
         self.ik.set_robot_base_pose(*base)
-        target, success = self.ik.compute_inverse_kinematics(
-            'tool0', tool_pos, tool_quat, warm_start=_GRASP_SEED,
-            position_tolerance=0.001, orientation_tolerance=0.01,
-        )
-        if not success or not self._within_limits(self.arm, target):
+        rel_in_base = q_rot(q_inv(base[1]), pos - base[0])
+        branch_seed = _REAR_TRAY_SEED if rel_in_base[0] < -0.05 else _GRASP_SEED
+        current_q = self._positions(self.arm)
+        key = (tuple(np.round(pos, 3)), tuple(np.round(quat, 3)))
+        seeds = []
+        if self._ik_prev is not None and self._ik_key == key:
+            seeds.append(self._ik_prev)
+        seeds.extend([current_q, branch_seed])
+
+        target, ok = None, False
+        for sd in seeds:
+            sol, success = self.ik.compute_inverse_kinematics(
+                'tool0', tool_pos, tool_quat, warm_start=sd,
+                position_tolerance=0.003, orientation_tolerance=0.03,
+            )
+            if success and self._within_limits(self.arm, sol):
+                # wrist_2(+90° 분기) 반전 방지: 가능하면 sin(wrist_2) > 0 해를 우선 선택
+                if float(np.sin(sol[4])) > 0.15 or target is None:
+                    target, ok = np.asarray(sol, dtype=float), True
+                    if float(np.sin(sol[4])) > 0.15:
+                        break
+        if not ok:
             return 'fail'
+        self._ik_prev = target
+        self._ik_key = key
         self._command(self.arm, target)
         return 'running'
 
@@ -141,38 +172,55 @@ class ArmMotion:
             return 'fail'
         current = float(self._positions(self.finger)[0])
         if not close:
+            self._gripping = False
             self._close_ticks = 0
             self._stall_ticks = 0
-            if current - float(target[0]) < np.deg2rad(1.5):
+            self._finger_hist.clear()
+            if abs(current - float(target[0])) < np.deg2rad(2.5):
                 self.robot.set_dof_position_targets(target, dof_indices=self.finger)
                 return 'done'
-            self._command(self.finger, target)
+            self._command(self.finger, target, speed_rad_s=1.6)
             return 'running'
 
+        # 테이퍼 고무패드 장착 시 양 패드 자기접촉(≈0.648 rad) 전인 0.622 rad 를 물리 닫힘 상한으로 제한해 과압착 수박씨 이탈을 방지한다.
+        phys_cap_rad = min(float(self.close_threshold), 0.622) if not self.attach else float(self.close_threshold)
+        cap_ratio = (phys_cap_rad - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
+        capped_target = self.opened + cap_ratio * (self.closed - self.opened)
+
         self._close_ticks += 1
-        remaining = float(self.close_threshold) - current
-        if remaining < np.deg2rad(1.5):
-            self.robot.set_dof_position_targets(target, dof_indices=self.finger)
+        self._finger_hist.append(current)
+        if len(self._finger_hist) > 14:
+            self._finger_hist.pop(0)
+
+        remaining = phys_cap_rad - current
+        if remaining < np.deg2rad(1.2):
+            self.robot.set_dof_position_targets(capped_target, dof_indices=self.finger)
+            self._gripping = True
             self._close_ticks = 0
             self._stall_ticks = 0
+            self._finger_hist.clear()
             return 'done'
 
-        if not self.attach and self._close_ticks > 15 and current > float(self.opened[0]) + 0.04:
-            vel = float(self.robot.get_dof_velocities(dof_indices=self.finger[:1]).numpy()[0][0])
-            if abs(vel) < 0.025:
+        # 14스텝(≈0.06s) 변위 창으로 물체 접촉 정지각(stall)을 검출하고 +0.028 rad 탄성 예압으로 잠근다.
+        if (not self.attach and self._close_ticks > 20 and len(self._finger_hist) == 14
+                and current > float(self.opened[0]) + 0.08):
+            window_delta = abs(current - self._finger_hist[0])
+            if window_delta < 0.0035:
                 self._stall_ticks += 1
             else:
                 self._stall_ticks = 0
-            if self._stall_ticks >= 12:
-                preload = min(float(self.closed[0]), current + 0.045)
+            if self._stall_ticks >= 8:
+                preload = min(phys_cap_rad, current + 0.024)
                 ratio = (preload - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
                 hold = self.opened + ratio * (self.closed - self.opened)
                 self.robot.set_dof_position_targets(hold, dof_indices=self.finger)
+                self._gripping = True
                 self._close_ticks = 0
                 self._stall_ticks = 0
+                self._finger_hist.clear()
                 return 'done'
 
-        self._command(self.finger, target)
+        self._command(self.finger, capped_target, speed_rad_s=1.0)
         return 'running'
 
     def goto_joints(self, target_q) -> str:

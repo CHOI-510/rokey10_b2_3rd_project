@@ -224,7 +224,9 @@ def robot_base_path(rcfg):
     return rcfg['base_prim']
 
 
-_BASE_TRAY_VIA_Q = np.deg2rad([135.0, -85.0, 95.0, -100.0, -90.0, 0.0])
+# 0.80m 공구함 상판 모서리 회피용 고공 경유 자세 및 후방 베이스 트레이 선회 경유 자세 (task-876 실물리 검증 통과 값)
+_TABLE_CLEAR_Q = np.deg2rad([18.0, -100.0, 75.0, 115.0, 90.0, -24.0])
+_BASE_TRAY_VIA_Q = np.deg2rad([160.0, -95.0, 105.0, 80.0, 90.0, 0.0])
 
 
 class ArmTask:
@@ -268,6 +270,7 @@ class ArmTask:
             self.pick_offset = item.get('pick_offset')               # 로봇 기준 [앞, 왼쪽, 높이]
             self.teleport = bool(item.get('teleport', False))
             self.grasp_z_offset = float(item.get('grasp_z_offset', 0.0))
+            self.grasp_local_xy = item.get('grasp_local_xy')
 
             # 작업자 트레이 하역을 패스스루했던 품목을 회수할 때: 물체가 이미 로봇 베이스 트레이에 있으므로 패스스루
             passthrough_set = self.held.get('worker_tray_passthrough_items') or set()
@@ -276,6 +279,7 @@ class ArmTask:
 
             plan = [
                 ('open_pre', lambda: self.m.gripper(False)),
+                ('table_clear', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
                 ('above', lambda: self._goto_item(self.arm['approach_height'])),
                 ('down', lambda: self._goto_item(0.0)),
                 ('close', lambda: self.m.gripper(True)),
@@ -283,14 +287,16 @@ class ArmTask:
                 ('lift', lambda: self._goto_item(self.arm['lift_height'])),
                 ('check', self._check_grasp),
             ]
-            # PR #35 검증 구간: 책상(0.80m ToolTable)에서 물리 파지 후 로봇 베이스 상판 트레이에 안착
+            # PR #35 검증 구간: 책상(0.80m ToolTable)에서 물리 파지 후 고공 선회를 거쳐 로봇 베이스 상판 트레이에 안착
             if not self.attach and self.pick_to_base_tray and self.rcfg.get('base_tray_prim'):
                 plan.extend([
+                    ('lift_clear', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
                     ('tray_via', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
-                    ('base_tray_above', lambda: self._goto_base_tray(0.13)),
+                    ('base_tray_above', lambda: self._goto_base_tray(0.14)),
                     ('base_tray_down', lambda: self._goto_base_tray(0.045)),
                     ('base_tray_open', lambda: self.m.gripper(False)),
-                    ('base_tray_up', lambda: self._goto_base_tray(0.14)),
+                    ('base_tray_up', lambda: self._goto_base_tray(0.15)),
+                    ('tray_return_via', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
                     ('mark_base_tray', self._mark_in_base_tray),
                 ])
             return plan
@@ -372,7 +378,14 @@ class ArmTask:
                     self.reason = 'pick_prim_not_found'
                     return 'fail'
                 self._grab_pos = p[0].copy()
-                self._grab_pos[2] += getattr(self, 'grasp_z_offset', 0.0)
+                if getattr(self, 'grasp_local_xy', None):
+                    lx, ly = float(self.grasp_local_xy[0]), float(self.grasp_local_xy[1])
+                    self._grab_pos += q_rot(yaw_quat(p[1]), np.array([lx, ly, 0.0]))
+                if not self.attach:
+                    # 2F-140 4절 링크 닫힘 호 최저점(f≈0.35 rad)에서 상판(0.80m) 마찰이 없도록 최소 z=0.835m 유지
+                    self._grab_pos[2] = max(0.835, float(p[0][2]) + getattr(self, 'grasp_z_offset', 0.0))
+                else:
+                    self._grab_pos[2] += getattr(self, 'grasp_z_offset', 0.0)
             else:
                 self._grab_pos = self._rel(self.pick_offset)
         return self.m.goto(self._grab_pos + np.array([0.0, 0.0, dz]), self.quat)
@@ -390,7 +403,8 @@ class ArmTask:
             if tz is not None:
                 pos[2] = tz
             self._base_tray_pos = pos
-        return self.m.goto(self._base_tray_pos + np.array([0.0, 0.0, dz]), self.quat)
+        tray_quat = q_mul(self.base_yaw, np.array([0.0, 1.0, 0.0, 0.0], dtype=float))
+        return self.m.goto(self._base_tray_pos + np.array([0.0, 0.0, dz]), tray_quat)
 
     def _mark_in_base_tray(self):
         self.held['in_base_tray'] = True
