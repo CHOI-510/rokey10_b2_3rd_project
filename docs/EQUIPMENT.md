@@ -79,6 +79,8 @@ GUI · 웹 · CLI ──/equipment/command (EquipmentCommand · 서비스)──
   지금은 각 단계를 버튼으로 누른다. 자동으로 이어 붙일지는 2차에서 결정.
 - Isaac 쪽 차량(`VehicleMotion`) · 주차 자리 좌표는 상엽 2차. 그 전까지는 fake (`real:=lift_1,lift_2` 처럼 차량만 빼고).
 
+차량 입출고 실행 절차와 정지 증상별 로그 판독은 [자동차 입출고 트러블슈팅](VEHICLE_INOUT_TROUBLESHOOTING.md)을 참고한다.
+
 ## 실행
 
 ```bash
