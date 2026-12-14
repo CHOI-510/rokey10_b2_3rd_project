@@ -1,0 +1,93 @@
+#usda 1.0
+(
+    defaultPrim = "CordlessDrill"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "CordlessDrill" (
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    bool physics:kinematicEnabled = 0
+    float physics:mass = 0.45
+    bool physics:rigidBodyEnabled = 1
+
+    def Material "BodyMaterial"
+    {
+        token outputs:surface.connect = </CordlessDrill/BodyMaterial/Preview.outputs:surface>
+        def Shader "Preview"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.92, 0.48, 0.08)
+            float inputs:metallic = 0.12
+            float inputs:roughness = 0.38
+            token outputs:surface
+        }
+    }
+    def Material "MetalMaterial"
+    {
+        token outputs:surface.connect = </CordlessDrill/MetalMaterial/Preview.outputs:surface>
+        def Shader "Preview"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.25, 0.28, 0.31)
+            float inputs:metallic = 0.78
+            float inputs:roughness = 0.3
+            token outputs:surface
+        }
+    }
+
+    def Cube "MotorHousing" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        double size = 1
+        rel material:binding = </CordlessDrill/BodyMaterial>
+        float3 xformOp:scale = (0.19, 0.078, 0.105)
+        double3 xformOp:translate = (0.0, 0.0, 0.185)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Grip" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        double size = 1
+        rel material:binding = </CordlessDrill/BodyMaterial>
+        float3 xformOp:scale = (0.066, 0.06, 0.155)
+        double3 xformOp:translate = (-0.018, 0.0, 0.078)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cube "Battery" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        double size = 1
+        rel material:binding = </CordlessDrill/MetalMaterial>
+        float3 xformOp:scale = (0.09, 0.075, 0.05)
+        double3 xformOp:translate = (-0.012, 0.0, 0.05)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cylinder "Chuck" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        token axis = "X"
+        double height = 0.09
+        double radius = 0.028
+        rel material:binding = </CordlessDrill/MetalMaterial>
+        double3 xformOp:translate = (0.137, 0.0, 0.185)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Cylinder "Bit" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        token axis = "X"
+        double height = 0.07
+        double radius = 0.008
+        rel material:binding = </CordlessDrill/MetalMaterial>
+        double3 xformOp:translate = (0.217, 0.0, 0.185)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

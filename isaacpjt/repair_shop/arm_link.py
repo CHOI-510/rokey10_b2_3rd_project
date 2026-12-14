@@ -256,9 +256,12 @@ class ArmTask:
                 return self._fail_plan('unknown_item')
             if self.held.get('item'):
                 return self._fail_plan('already_holding')
-            self.item_path = item['prim']
+            item_prim = item.get('prim_by_robot', {}).get(self.rcfg.get('name'), item['prim'])
+            self.item_path = item_prim
             self.item_usd = item.get('usd', '')
-            self.pick_path = item.get('pick_prim') or ('' if 'pick_offset' in item else item['prim'])
+            pick_prim = item.get('pick_prim_by_robot', {}).get(self.rcfg.get('name'))
+            self.pick_path = pick_prim or item.get('pick_prim') or (
+                '' if 'pick_offset' in item else item_prim)
             self.pick_offset = item.get('pick_offset')               # 로봇 기준 [앞, 왼쪽, 높이]
             self.teleport = bool(item.get('teleport', False))
             return [('above', lambda: self._goto_item(self.arm['approach_height'])),

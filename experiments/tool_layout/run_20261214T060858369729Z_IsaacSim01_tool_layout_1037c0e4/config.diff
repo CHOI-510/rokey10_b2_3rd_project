@@ -1,0 +1,100 @@
+diff --git a/docs/TOOL_TABLE.md b/docs/TOOL_TABLE.md
+index 0e410e3..cdf471a 100644
+--- a/docs/TOOL_TABLE.md
++++ b/docs/TOOL_TABLE.md
+@@ -2,7 +2,9 @@
+
+ Isaac 실행 시 원본 USD를 수정하지 않고 `/World/ToolTable` 위에 도구 6개를
+ 배치한다. 각 도구는 상판의 로봇 접근 쪽 가장자리(`y=-8.93 m`)에 놓고,
+-테이블 긴 방향(+X)으로 다음 순서를 만든다.
++테이블 긴 방향(+X)으로 다음 순서를 만든다. 드릴과 소켓렌치는 기존 방향에서
++180° 돌려 손잡이가 로봇 쪽(+Y)을 향하게 했다. 도구 중심 간격은 같은 종류
++사이 0.35m, 종류 사이 0.45m로 넓혔다.
+
+ **왼쪽 → 오른쪽:** 소켓렌치 2개 → 간격 → 오픈렌치 2개 → 간격 → 전동 드릴 2개.
+
+@@ -13,9 +15,9 @@ Isaac 실행 시 원본 USD를 수정하지 않고 `/World/ToolTable` 위에 도
+
+ | 순서 | robot1 목표 좌표 (m, X/Y/Z) | robot2 목표 좌표 (m, X/Y/Z) |
+ |---|---|---|
+-| 소켓렌치 | `(-2.682, -8.980, 0.815)` | `(-2.442, -8.980, 0.815)` |
+-| 오픈렌치 | `(-2.112, -8.930, 0.809)` | `(-1.872, -8.930, 0.809)` |
+-| 드릴 | `(-1.482, -8.930, 0.985)` | `(-1.242, -8.930, 0.985)` |
++| 소켓렌치 손잡이 | `(-3.017, -8.880, 0.815)` | `(-2.667, -8.880, 0.815)` |
++| 오픈렌치 | `(-2.247, -8.930, 0.809)` | `(-1.897, -8.930, 0.809)` |
++| 드릴 손잡이 | `(-1.417, -8.912, 0.878)` | `(-1.067, -8.912, 0.878)` |
+
+ 검증은 `experiments/tool_layout/validate.sh`로 실행한다. 실제 GUI, 관제 ROS,
+ 로봇 팔의 도달 범위와 grasp 물리 검증은 별도 통합 시험이 필요하다.
+diff --git a/experiments/tool_layout/check_tool_layout.py b/experiments/tool_layout/check_tool_layout.py
+index 921cbde..6f6a77a 100644
+--- a/experiments/tool_layout/check_tool_layout.py
++++ b/experiments/tool_layout/check_tool_layout.py
+@@ -23,11 +23,19 @@ def main():
+     expected_order = ['socket_wrench_robot1', 'socket_wrench_robot2',
+                       'wrench_robot1', 'wrench_robot2', 'drill_robot1', 'drill_robot2']
+     assert [item['name'] for item in layout['items']] == expected_order
++    expected_yaws = [270.0, 270.0, 90.0, 90.0, 270.0, 270.0]
++    actual_yaws = [float(item['pose'][3]) % 360.0 for item in layout['items']]
++    assert actual_yaws == expected_yaws
++    x_centers = [float(item['pose'][0]) for item in layout['items']]
++    assert all(abs(got - want) < 0.002 for got, want in zip(
++        [b - a for a, b in zip(x_centers, x_centers[1:])],
++        [0.35, 0.45, 0.35, 0.45, 0.35]))
+     spawn_tool_layout(stage, layout)
+     cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
+     table_range = cache.ComputeWorldBound(stage.GetPrimAtPath('/World/ToolTable/Top')).ComputeAlignedRange()
+     table_min, table_max = table_range.GetMin(), table_range.GetMax()
+     print('item,x,y,z,grasp_x,grasp_y,grasp_z,bottom_z')
++    previous_max_x = None
+     for item in layout['items']:
+         path = f"{layout['root']}/{item['name']}"
+         prim = stage.GetPrimAtPath(path)
+@@ -44,6 +52,9 @@ def main():
+         assert float(bound.GetMin()[1]) >= float(table_min[1])
+         assert float(bound.GetMax()[1]) <= float(table_max[1])
+         assert abs(float(bound.GetMin()[2]) - float(table_max[2])) < 0.005, (path, bound)
++        if previous_max_x is not None:
++            assert float(bound.GetMin()[0]) - previous_max_x > 0.20
++        previous_max_x = float(bound.GetMax()[0])
+         meshes = [p for p in Usd.PrimRange(prim) if p.IsA(UsdGeom.Mesh) or p.IsA(UsdGeom.Cube)
+                   or p.IsA(UsdGeom.Cylinder)]
+         assert meshes and all(p.HasAPI(UsdPhysics.CollisionAPI) for p in meshes)
+@@ -58,8 +69,10 @@ def main():
+     socket_config = cfg['items']['socket_wrench']
+     assert set(socket_config['prim_by_robot']) == {'robot1', 'robot2'}
+     assert set(socket_config['pick_prim_by_robot']) == {'robot1', 'robot2'}
++    assert cfg['tool_layout']['items'][0]['pick_offset'] == [-0.05, 0.0, 0.015]
++    assert cfg['tool_layout']['items'][-1]['pick_offset'] == [-0.018, 0.0, 0.078]
+     print('PASS six tools rest in requested order on the robot-near table edge; '
+-          'robot-specific coordinate targets resolve.')
++          'orientations, expanded spacing, and robot-specific grasp targets resolve.')
+
+
+ if __name__ == '__main__':
+diff --git a/isaacpjt/repair_shop/sim_config.yaml b/isaacpjt/repair_shop/sim_config.yaml
+index 30354b0..79ffe79 100644
+--- a/isaacpjt/repair_shop/sim_config.yaml
++++ b/isaacpjt/repair_shop/sim_config.yaml
+@@ -29,13 +29,14 @@ tool_layout:                        # 원본 통합 USD는 변경하지 않고
+   root: /World/items
+   hide_prims: [/World/ToolTable/Tool0, /World/ToolTable/Tool1, /World/ToolTable/Tool2]
+   items:
+-    # 한 줄로 좌→우: 소켓렌치 2 · 간격 · 오픈렌치 2 · 간격 · 드릴 2. 테이블 가까운 가장자리(y=-8.93).
+-    - {name: socket_wrench_robot1, usd: ../../repair_equipment/asset/SocketWrench.usda, pose: [-2.682, -8.93, 0.80, 90.0], pick_offset: [-0.05, 0.0, 0.015]}
+-    - {name: socket_wrench_robot2, usd: ../../repair_equipment/asset/SocketWrench.usda, pose: [-2.442, -8.93, 0.80, 90.0], pick_offset: [-0.05, 0.0, 0.015]}
+-    - {name: wrench_robot1, usd: ../../repair_equipment/asset/spanner_Wrench.usda, pose: [-2.082, -8.93, 0.80, 90.0], pick_offset: [0.0, 0.030, 0.009]}
+-    - {name: wrench_robot2, usd: ../../repair_equipment/asset/spanner_Wrench.usda, pose: [-1.842, -8.93, 0.80, 90.0], pick_offset: [0.0, 0.030, 0.009]}
+-    - {name: drill_robot1, usd: ../../repair_equipment/asset/Cordless_Drill.usda, pose: [-1.482, -8.93, 0.80, 90.0], pick_offset: [0.0, 0.0, 0.185]}
+-    - {name: drill_robot2, usd: ../../repair_equipment/asset/Cordless_Drill.usda, pose: [-1.242, -8.93, 0.80, 90.0], pick_offset: [0.0, 0.0, 0.185]}
++    # 좌→우: 소켓렌치 2 · 간격 · 오픈렌치 2 · 간격 · 드릴 2. 손잡이가 로봇 쪽(+Y)을 향함.
++    # 각 도구 중심은 0.35m, 종류 사이 중심 간격은 0.45m로 벌리고 tool_rack 기준 reach 안에 둔다.
++    - {name: socket_wrench_robot1, usd: ../../repair_equipment/asset/SocketWrench.usda, pose: [-3.017, -8.93, 0.80, 270.0], pick_offset: [-0.05, 0.0, 0.015]}
++    - {name: socket_wrench_robot2, usd: ../../repair_equipment/asset/SocketWrench.usda, pose: [-2.667, -8.93, 0.80, 270.0], pick_offset: [-0.05, 0.0, 0.015]}
++    - {name: wrench_robot1, usd: ../../repair_equipment/asset/spanner_Wrench.usda, pose: [-2.217, -8.93, 0.80, 90.0], pick_offset: [0.0, 0.030, 0.009]}
++    - {name: wrench_robot2, usd: ../../repair_equipment/asset/spanner_Wrench.usda, pose: [-1.867, -8.93, 0.80, 90.0], pick_offset: [0.0, 0.030, 0.009]}
++    - {name: drill_robot1, usd: ../../repair_equipment/asset/Cordless_Drill.usda, pose: [-1.417, -8.93, 0.80, 270.0], pick_offset: [-0.018, 0.0, 0.078]}
++    - {name: drill_robot2, usd: ../../repair_equipment/asset/Cordless_Drill.usda, pose: [-1.067, -8.93, 0.80, 270.0], pick_offset: [-0.018, 0.0, 0.078]}
+
+ items:                              # 품목 ID는 repair_common/names.py와 동일; 각 로봇은 별도 인스턴스를 집음
+   driver:

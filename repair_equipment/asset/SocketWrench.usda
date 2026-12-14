@@ -1,0 +1,84 @@
+#usda 1.0
+(
+    defaultPrim = "SocketWrench"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "SocketWrench" (
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    bool physics:kinematicEnabled = 0
+    float physics:mass = 0.28
+    bool physics:rigidBodyEnabled = 1
+
+    def Material "HandleMaterial"
+    {
+        token outputs:surface.connect = </SocketWrench/HandleMaterial/Preview.outputs:surface>
+        def Shader "Preview"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.12, 0.16, 0.20)
+            float inputs:metallic = 0.48
+            float inputs:roughness = 0.34
+            token outputs:surface
+        }
+    }
+    def Material "SocketMaterial"
+    {
+        token outputs:surface.connect = </SocketWrench/SocketMaterial/Preview.outputs:surface>
+        def Shader "Preview"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.55, 0.59, 0.63)
+            float inputs:metallic = 0.88
+            float inputs:roughness = 0.24
+            token outputs:surface
+        }
+    }
+
+    def Cube "RatchetHandle" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        double size = 1
+        rel material:binding = </SocketWrench/HandleMaterial>
+        float3 xformOp:scale = (0.20, 0.018, 0.014)
+        double3 xformOp:translate = (-0.045, 0.0, 0.014)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+    def Cylinder "RatchetHead" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        token axis = "Z"
+        double height = 0.022
+        double radius = 0.032
+        rel material:binding = </SocketWrench/SocketMaterial>
+        double3 xformOp:translate = (0.075, 0.0, 0.011)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Cylinder "Socket" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        token axis = "Z"
+        double height = 0.046
+        double radius = 0.022
+        rel material:binding = </SocketWrench/SocketMaterial>
+        double3 xformOp:translate = (0.075, 0.0, 0.045)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Cylinder "DriveAdapter" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        token axis = "X"
+        double height = 0.035
+        double radius = 0.008
+        rel material:binding = </SocketWrench/SocketMaterial>
+        double3 xformOp:translate = (0.025, 0.0, 0.014)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

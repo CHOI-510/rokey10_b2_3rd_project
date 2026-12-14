@@ -78,6 +78,9 @@ def spawn_world(cfg):
         # The EKF owns odom -> base_link. Disable that one publisher in older
         # copies of the shared scene as well, while keeping odom and laser TF.
         stage = get_current_stage()
+        if cfg.get('tool_layout', {}).get('enabled', False):
+            from tool_setup import spawn_tool_layout
+            spawn_tool_layout(stage, cfg['tool_layout'])
         if cfg.get('physics_lidar'):
             from pxr import Sdf
             with Usd.EditContext(stage, stage.GetSessionLayer()):
