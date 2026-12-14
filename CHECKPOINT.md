@@ -35,3 +35,13 @@
 - CPU Mock PASS `run_20261214T123533901501Z_jeong_pr43_d_regression_24590470` (1.207 s wall), `python3 -m pytest -q isaacpjt/repair_shop/coop/test_execution.py` (15 passed). 로컬 로그는 공통 경로의 `pr43_d_corridor`, `pr43_d_regression` 아래.
 - D 운영 연동 BLOCKED. #43 브리지는 직접 MoveTo·장애 시 폴백 및 정지 확인 단축을 포함해 현재 RMF 제어권 계약에 그대로 연결할 수 없다. 다음 단계는 승인 경로에서 쌍 제어권을 원자적으로 인수하고 공용 World에서 각 베이스·팔 물리 정지, 적재물 안정 및 제어권 반환을 확인한 뒤 기존 CooperativeTransport 결과를 채우는 것이다. 기존 관제의 정지 미확인 시 예약 유지 경로를 재사용한다. GPU 협동 운반·취소 NOT TESTED.
 - E 독립 변경 보류. 현재 라이다 해상도는 고정 360빔이며 #43 각도식은 이 조건에서 동일하다. Nav2 주행·안전 설정과 정차 좌표 개정은 맵 대조 결과가 필요하다.
+
+## F — Headless 및 통합 검증
+- D Draft [#48](https://github.com/CHOI-510/rokey10_b2_3rd_project/pull/48), HEAD `ca4d6ee9377dcbb161ee0aa71218fe01f8bc84d7`.
+- F PASS (아래 범위). `experiments/pr43_f_validation/{run_headless,probe_wrist,compare_map}.py`. 기존 Isaac 런처, GPU 잠금 및 ROS Jazzy 환경을 사용한다. 도메인은 실행자가 지정하고 ROS_HOME·로그를 격리한다. DB 사용과 로봇 이동 명령 없이 소유한 Isaac 세션만 정리한다.
+- GPU 첫 기동 `run_20261214T123424632847Z_jeong_pr43_f_gpu_smoke_15bc79ed` 프로세스 종료 코드 124 (95 s 시간 제한), 별도 수신 `run_20261214T123520155009Z_jeong_pr43_f_wrist_probe_3f03057b` PASS (robot1 640×403, 유효 깊이 257,920 픽셀, 중앙값 0.300 m, 1세트). 이후 종료를 포함한 통합 스모크 `run_20261214T123646873502Z_jeong_pr43_f_two_robot_e2778996` PASS, 21.337 s wall. 640×403 및 동일 stamp RGB/Depth/CameraInfo/TF 각 1세트. robot1 유효 깊이 241,065 픽셀, 중앙값 3.721 m. robot2 유효 깊이 204,305 픽셀, 중앙값 5.630 m. 배경 포함 전체 영상의 유한 양수 픽셀 통계다. 관측 정확도와 물리 파지 측정은 N/A.
+- GPU 재현. C의 손목 USD 생성 뒤 Jazzy와 빌드한 repair_interfaces를 source한다. `PYTHONPATH="$PWD/repair_vision:$PWD/repair_common:${PYTHONPATH:-}" python3 experiments/pr43_f_validation/run_headless.py --isaac-dir "$HOME/isaacsim-5.1.0" --scene isaacpjt/repair_shop/assets/pr43_trial_wrist.usd --robots robot1,robot2 --domain "$PR43_TEST_DOMAIN"`.
+- 맵 정합 PARTIAL `run_20261214T123719087283Z_jeong_pr43_f_map_comparison_2ff76bc0`, `python3 experiments/pr43_f_validation/compare_map.py`. 0.05 m 맵 정차 셀 5/5 free, 가구 지지면 셀 5/5 occupied, 공구세트 수평 이격 0.824–0.829 m, PartsRack 시험 화물은 기존 stock에서 9.252–10.107 m. 선반 정차·도달 불일치로 A 승인 차단. 통과 궤적, footprint, 물리 안정성은 미측정이다.
+- 스택 CPU 회귀 107 PASS `run_20261214T123700968876Z_jeong_pr43_f_stack_regression_f2a71adc` 17.150 s wall, `./test.sh`. 격리 Fake ROS smoke 진행 중이다.
+- 로그와 생성 USD는 호스트 로컬이다. 원본 Run 위치 `/home/eunjeong/rmf_sprint_A/pr43-runs/<실험명>/<Run ID>`, `logs/stdout-stderr.log` 및 Headless `isaac*.log` 열람. 공유 경량 메타데이터는 `experiments/pr43_f_validation/evidence`에 있다.
+- 재개 `cd /home/eunjeong/rmf_sprint_A/pr43-integration && git fetch origin && git switch integration/43-f-validation`. 단계별 수정은 담당 브랜치에서 진행한다. 필요시 F는 재검토 후 Base 변경.
