@@ -308,9 +308,27 @@ class ArmTask:
             return self._fail_plan('not_holding')
         self.target = target
 
-        # 미검증 구간: 로봇 베이스 트레이 -> 작업자 초록 트레이(또는 반납대) 재파지 하역
-        if self.held.get('in_base_tray') and self.unverified_tray_mode == 'ignore':
-            return [('passthrough_tray_unload', self._passthrough_tray_unload)]
+        # PR #40 검증 구간: 로봇 베이스 트레이 -> 0.80m 작업자 초록 책상(또는 공구 테이블) 역방향 물리 파지·안착
+        if self.held.get('in_base_tray'):
+            if self.unverified_tray_mode == 'ignore':
+                return [('passthrough_tray_unload', self._passthrough_tray_unload)]
+            return [
+                ('open_pre', lambda: self.m.gripper(False)),
+                ('tray_pick_via', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
+                ('tray_pick_above', lambda: self._goto_base_tray_item(0.14)),
+                ('tray_pick_down', lambda: self._goto_base_tray_item(0.0)),
+                ('tray_pick_close', lambda: self.m.gripper(True)),
+                ('tray_pick_lift', lambda: self._goto_base_tray_item(0.18)),
+                ('tray_pick_clear', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
+                ('table_clear_fwd', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
+                ('above', lambda: self._goto_place(self.arm['approach_height'])),
+                ('down', lambda: self._goto_place(0.0)),
+                ('open', lambda: self.m.gripper(False)),
+                ('release', self._release),
+                ('up', lambda: self._goto_place(self.arm['approach_height'])),
+                ('table_clear_end', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
+                ('home', self.m.home),
+            ]
 
         return [('above', lambda: self._goto_place(self.arm['approach_height'])),
                 ('down', lambda: self._goto_place(0.0)),
@@ -405,6 +423,27 @@ class ArmTask:
             self._base_tray_pos = pos
         tray_quat = q_mul(self.base_yaw, np.array([0.0, 1.0, 0.0, 0.0], dtype=float))
         return self.m.goto(self._base_tray_pos + np.array([0.0, 0.0, dz]), tray_quat)
+
+    def _goto_base_tray_item(self, dz):
+        """PR #40 역방향 하역: 베이스 트레이 안에 실린 물체의 현재 월드 위치를 읽어 파지 자세로 이동한다."""
+        if not hasattr(self, '_tray_item_pos') or self._tray_item_pos is None:
+            tray_prim = self.rcfg.get('base_tray_prim', '')
+            plate_prim = f'{tray_prim}/plate' if tray_prim else ''
+            tz = top_z(plate_prim) or top_z(tray_prim) or 0.305
+            ip = world_pose(self.held.get('item', ''))
+            if ip is not None:
+                pos = ip[0].copy()
+                pos[2] = max(float(tz) + 0.035, float(pos[2]) + 0.032)
+            else:
+                tp = world_pose(plate_prim) or world_pose(tray_prim)
+                if tp is None:
+                    self.reason = 'base_tray_prim_not_found'
+                    return 'fail'
+                pos = tp[0].copy()
+                pos[2] = float(tz) + 0.035
+            self._tray_item_pos = pos
+        tray_quat = q_mul(self.base_yaw, np.array([0.0, 1.0, 0.0, 0.0], dtype=float))
+        return self.m.goto(self._tray_item_pos + np.array([0.0, 0.0, dz]), tray_quat)
 
     def _mark_in_base_tray(self):
         self.held['in_base_tray'] = True

@@ -83,8 +83,8 @@ unified_env:
 
 # ── 단일 팔 동작 설정 (arm_link.py · arm_motion.py) ───────────────────────
 grasp_mode: physics                 # physics = 실제 마찰 파지 · attach = 소환 부착 (0.5차 호환)
-pick_to_base_tray: true             # 검증 완료 구간: 공구함 테이블(0.80m) pick -> 로봇 베이스 트레이 place
-unverified_tray_transfer: ignore    # ignore = 미검증 구간(로봇 트레이 -> 작업자 초록 트레이 place) 오류/스킵 시 무시하고 시나리오 계속 검증 · strict = 엄격 실패 처리
+pick_to_base_tray: true             # PR #35 검증 구간: 공구함 테이블(0.80m) pick -> 로봇 베이스 트레이 place
+unverified_tray_transfer: physics   # physics = PR #40 검증 완료 역방향 물리 하역(로봇 트레이 -> 작업자 0.80m 책상) · ignore = 하역 패스스루
 
 items:
   driver:
