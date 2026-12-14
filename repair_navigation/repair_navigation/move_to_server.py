@@ -7,9 +7,10 @@ import time
 import rclpy
 from action_msgs.msg import GoalStatus
 from nav2_msgs.action import NavigateToPose
+from rclpy._rclpy_pybind11 import RCLError
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
-from rclpy.executors import MultiThreadedExecutor
+from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
 from repair_common import names
 from repair_interfaces.action import MoveTo
@@ -38,14 +39,23 @@ class MoveToServer(Node):
         self._motion_slot = threading.Lock()
         self._alignment = TerminalAlignment(self)
         group = ReentrantCallbackGroup()
-        self.nav = ActionClient(self, NavigateToPose, names.NAV2_ACTION, callback_group=group)
         self._gate = None
         sensor = self.declare_parameter('sensor_odom', False).value
         if self.declare_parameter('drive_gate', False).value or sensor:
             from .drive_gate import DriveGate
             self._gate = DriveGate(self, self._alignment.buffer, sensor)
+        encounter = self.declare_parameter('encounter_yield', False).value
+        self._l2 = None
+        if self.declare_parameter('l2_fake_execution', False).value:
+            if encounter or self._alignment.refine:
+                raise ValueError('L2 Fake execution excludes encounter replanning and scan refinement')
+            from .l2_execution import L2Execution
+
+            self._l2 = L2Execution(self, group, self._alignment, self._gate)
+            return
+        self.nav = ActionClient(self, NavigateToPose, names.NAV2_ACTION, callback_group=group)
         self._encounter = None
-        if self.declare_parameter('encounter_yield', False).value:
+        if encounter:
             if sensor:
                 raise ValueError('Sensor drive does not support encounter_yield')
             from .encounter_move import EncounterMove
@@ -168,8 +178,11 @@ def main():
     executor.add_node(node)
     try:
         executor.spin()
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
+    except RCLError:
+        if rclpy.ok():
+            raise
     finally:
         executor.shutdown()
         node.destroy_node()

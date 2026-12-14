@@ -27,6 +27,7 @@ class Reservations:
         self.zone_owner = {}       # 구역 → 잠근 장비 id
         self.place_zones = {}      # 장소 → [구역]
         self.transit = set()       # 경로를 관제가 모르는 이동(RMF) 중 · 정지 미확인 로봇
+        self._transit_partitions = {}
         for z, c in self.zones.items():
             for p in c.get('places') or []:
                 self.place_zones.setdefault(p, []).append(z)
@@ -70,12 +71,31 @@ class Reservations:
             return dict(self.owner)
 
     # ── 구역 잠금 (장비)
-    def start_transit(self, robot_id: str) -> bool:
-        """경로를 모르는 이동 시작 등록 · 로봇 동선 구역이 하나라도 잠겨 있으면 False (lock_zones 와 같은 lock)."""
+    def hold_transit(self, robot_id: str):
+        """관제 재시작 뒤 끝났는지 모르는 RMF 이동 · 조건 없이 동선 구역 잠금을 막는다."""
         with self._lock:
+            self.transit.add(robot_id)
+            self._transit_partitions.pop(robot_id, None)
+
+    def end_transit(self, robot_id: str):
+        with self._lock:
+            self.transit.discard(robot_id)
+            self._transit_partitions.pop(robot_id, None)
+
+    def start_transit(self, robot_id: str, partition=None) -> bool:
+        """경로를 모르는 이동 시작 등록 · 로봇 동선 구역이 하나라도 잠겨 있으면 False (lock_zones 와 같은 lock).
+        검증된 분리 구역의 이동만 공존한다. 미확인 이동은 전역 잠금이다."""
+        with self._lock:
+            if robot_id in self.transit:
+                return partition is None and self._transit_partitions.get(robot_id) is None
+            if any(
+                    partition is None or self._transit_partitions.get(other) in (None, partition)
+                    for other in self.transit):
+                return False
             if any(self.zones[z].get('places') or self.zones[z].get('rect') for z in self.zone_owner):
                 return False
             self.transit.add(robot_id)
+            self._transit_partitions[robot_id] = partition
             return True
 
     def _robot_in(self, zone, robot):
@@ -120,6 +140,13 @@ class Reservations:
             for z in zones:
                 self.zone_owner[z] = holder
             return True, ''
+
+    def hold_zones(self, zones, holder: str):
+        """관제 재시작 뒤 장비 정지를 모르는 구역 · 조건 없이 다시 잠근다."""
+        with self._lock:
+            for z in zones:
+                if z in self.zones:
+                    self.zone_owner[z] = holder
 
     def unlock_zones(self, holder: str):
         with self._lock:

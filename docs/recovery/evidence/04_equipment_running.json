@@ -1,0 +1,300 @@
+{
+  "after": {
+    "aborted_task_ids": [
+      "T001"
+    ],
+    "after": {
+      "bookings": [],
+      "fake_pose": {
+        "robot1": [
+          -15.5,
+          -7.7
+        ],
+        "robot2": [
+          -12.5,
+          -7.7
+        ]
+      },
+      "ledger": [],
+      "reported_location": {
+        "robot1": "charge_A",
+        "robot2": "charge_B"
+      },
+      "reservations": {
+        "charge_A": "robot1",
+        "charge_B": "robot2"
+      },
+      "submission_count": 0,
+      "tasks": {
+        "T001": "CANCELED"
+      },
+      "transit": [],
+      "zone_locks": {
+        "forklift_area": "forklift"
+      }
+    },
+    "before": {
+      "bookings": [],
+      "fake_pose": {
+        "robot1": [
+          -15.5,
+          -7.7
+        ],
+        "robot2": [
+          -12.5,
+          -7.7
+        ]
+      },
+      "ledger": [],
+      "reported_location": {
+        "robot1": "charge_A",
+        "robot2": "charge_B"
+      },
+      "reservations": {
+        "charge_A": "robot1",
+        "charge_B": "robot2"
+      },
+      "submission_count": 0,
+      "tasks": {
+        "T001": "WORKING"
+      },
+      "transit": [],
+      "zone_locks": {}
+    },
+    "boundary": "04_equipment_running",
+    "checks": {
+      "active_equipment_reconciled": true,
+      "booking_identity_intact": true,
+      "boundary_status": true,
+      "canceled_booking_matches_stopped_ledger": true,
+      "completed_booking_outcome_preserved": true,
+      "completed_pose_location_restored": true,
+      "equipment_hold_restored_without_resend": true,
+      "fake_actions_terminal": true,
+      "no_restart_resubmit": true,
+      "no_second_execution": true,
+      "outer_task_completion_preserved": true,
+      "request_released_after_confirmation": true,
+      "retired_booking_denied_by_ownership_guard": true,
+      "robot2_state_unchanged": true,
+      "second_restart_keeps_recovery": true
+    },
+    "equipment": {
+      "active_at_fault": true,
+      "cancel_requests": 1,
+      "new_commands": [],
+      "reported_failed": true,
+      "terminal_confirmed": true
+    },
+    "fault_observation": {
+      "bookings": [],
+      "fake_pose": {
+        "robot1": [
+          -15.5,
+          -7.7
+        ],
+        "robot2": [
+          -12.5,
+          -7.7
+        ]
+      },
+      "ledger": [],
+      "reported_location": {
+        "robot1": "charge_A",
+        "robot2": "charge_B"
+      },
+      "reservations": {
+        "charge_A": "robot1",
+        "charge_B": "robot2"
+      },
+      "submission_count": 0,
+      "tasks": {
+        "T001": "WORKING"
+      },
+      "transit": [],
+      "zone_locks": {
+        "forklift_area": "forklift"
+      }
+    },
+    "model": "committed SQLite snapshot + Fake endpoint state",
+    "second_start": {
+      "bookings": [],
+      "fake_pose": {
+        "robot1": [
+          -15.5,
+          -7.7
+        ],
+        "robot2": [
+          -12.5,
+          -7.7
+        ]
+      },
+      "ledger": [],
+      "reported_location": {
+        "robot1": "charge_A",
+        "robot2": "charge_B"
+      },
+      "reservations": {
+        "charge_A": "robot1",
+        "charge_B": "robot2"
+      },
+      "submission_count": 0,
+      "tasks": {
+        "T001": "CANCELED"
+      },
+      "transit": [],
+      "zone_locks": {}
+    },
+    "status": "PASS",
+    "waiting_for_stop": null
+  },
+  "before": {
+    "aborted_task_ids": [
+      "T001"
+    ],
+    "after": {
+      "bookings": [],
+      "fake_pose": {
+        "robot1": [
+          -15.5,
+          -7.7
+        ],
+        "robot2": [
+          -12.5,
+          -7.7
+        ]
+      },
+      "ledger": [],
+      "reported_location": {
+        "robot1": "charge_A",
+        "robot2": "charge_B"
+      },
+      "reservations": {
+        "charge_A": "robot1",
+        "charge_B": "robot2"
+      },
+      "submission_count": 0,
+      "tasks": {
+        "T001": "CANCELED"
+      },
+      "transit": [],
+      "zone_locks": {
+        "forklift_area": "forklift"
+      }
+    },
+    "before": {
+      "bookings": [],
+      "fake_pose": {
+        "robot1": [
+          -15.5,
+          -7.7
+        ],
+        "robot2": [
+          -12.5,
+          -7.7
+        ]
+      },
+      "ledger": [],
+      "reported_location": {
+        "robot1": "charge_A",
+        "robot2": "charge_B"
+      },
+      "reservations": {
+        "charge_A": "robot1",
+        "charge_B": "robot2"
+      },
+      "submission_count": 0,
+      "tasks": {
+        "T001": "WORKING"
+      },
+      "transit": [],
+      "zone_locks": {}
+    },
+    "boundary": "04_equipment_running",
+    "checks": {
+      "active_equipment_reconciled": false,
+      "booking_identity_intact": true,
+      "boundary_status": true,
+      "canceled_booking_matches_stopped_ledger": true,
+      "completed_booking_outcome_preserved": true,
+      "completed_pose_location_restored": true,
+      "equipment_hold_restored_without_resend": true,
+      "fake_actions_terminal": true,
+      "no_restart_resubmit": true,
+      "no_second_execution": true,
+      "outer_task_completion_preserved": true,
+      "request_released_after_confirmation": true,
+      "retired_booking_denied_by_ownership_guard": true,
+      "robot2_state_unchanged": true,
+      "second_restart_keeps_recovery": true
+    },
+    "equipment": {
+      "active_at_fault": true,
+      "recovery_cancel_requested": false,
+      "recovery_commands": [],
+      "reported_failed": true
+    },
+    "fault_observation": {
+      "bookings": [],
+      "fake_pose": {
+        "robot1": [
+          -15.5,
+          -7.7
+        ],
+        "robot2": [
+          -12.5,
+          -7.7
+        ]
+      },
+      "ledger": [],
+      "reported_location": {
+        "robot1": "charge_A",
+        "robot2": "charge_B"
+      },
+      "reservations": {
+        "charge_A": "robot1",
+        "charge_B": "robot2"
+      },
+      "submission_count": 0,
+      "tasks": {
+        "T001": "WORKING"
+      },
+      "transit": [],
+      "zone_locks": {
+        "forklift_area": "forklift"
+      }
+    },
+    "model": "committed SQLite snapshot + Fake endpoint state",
+    "second_start": {
+      "bookings": [],
+      "fake_pose": {
+        "robot1": [
+          -15.5,
+          -7.7
+        ],
+        "robot2": [
+          -12.5,
+          -7.7
+        ]
+      },
+      "ledger": [],
+      "reported_location": {
+        "robot1": "charge_A",
+        "robot2": "charge_B"
+      },
+      "reservations": {
+        "charge_A": "robot1",
+        "charge_B": "robot2"
+      },
+      "submission_count": 0,
+      "tasks": {
+        "T001": "CANCELED"
+      },
+      "transit": [],
+      "zone_locks": {}
+    },
+    "status": "FAIL",
+    "waiting_for_stop": null
+  },
+  "scenario": "04_equipment_running"
+}

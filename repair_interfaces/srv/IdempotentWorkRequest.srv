@@ -1,0 +1,9 @@
+# /work/request_idempotent
+string request_id
+ItemRequest[] items
+string workplace
+string[] robot_ids
+---
+bool accepted
+string task_id
+string message

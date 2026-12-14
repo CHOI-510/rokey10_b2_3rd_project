@@ -1,0 +1,4 @@
+{"case": "default_fsm", "backend": "fsm", "rmf_publishers": ["d10_fake_control"], "task": "SUCCESS"}
+{"case": "before_restart", "task_id": "T002", "state": "ASSISTING", "step_count": 27}
+{"case": "fsm_restart", "observed": "CANCELED", "expected": "no implicit cancellation", "classification": "documented_restart_policy", "task_id": "T002", "note": "관제 재시작으로 중단", "duplicate_steps": 0}
+{"case": "live_switch", "expected": "FSM backend", "observed": "rmf", "declared": "fsm", "classification": "unimplemented_switch"}

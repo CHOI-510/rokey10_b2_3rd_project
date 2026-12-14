@@ -1,0 +1,10 @@
+{
+  "after": {
+    "db_state": "SUCCESS",
+    "finished_at_unchanged": true,
+    "first_note_preserved": true,
+    "status": "PASS"
+  },
+  "before": null,
+  "scenario": "duplicate_completion"
+}

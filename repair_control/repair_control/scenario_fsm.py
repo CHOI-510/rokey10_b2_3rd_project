@@ -128,11 +128,19 @@ class ScenarioRunner:
             th.join()
 
     def _finish(self, state, step):
-        self.task.state, self.task.step = state, step
+        with self.node.lock:
+            if self.task.finished():
+                return
+            if state == TaskState.SUCCESS and self.task.cancel_event.is_set():
+                state, step = TaskState.CANCELED, '취소됨 · 트레이 및 재고 확인 필요'
+            if self.db:
+                recorded = self.db.task_finished(self.task, STATE_NAME[state], step)
+                if recorded is False or (recorded is None and self.node.mover.name == 'rmf'):
+                    self.log.error('작업 종결 DB 반영 실패 · 기존 결과 유지', task_id=self.task.id)
+                    return
+            self.task.state, self.task.step = state, step
         level = 'info' if state == TaskState.SUCCESS else 'warn'
         getattr(self.log, level)(f'작업 {STATE_NAME[state]} · {step}', task_id=self.task.id)
-        if self.db:
-            self.db.task_finished(self.task, STATE_NAME[state], step)
 
     def _allocate(self, n):
         n_ = self.node
@@ -180,7 +188,8 @@ class ScenarioRunner:
             robot.state = RobotState.FAILED
             self.log.error(f'내부 오류: {e}', robot_id=robot.id, task_id=self.task.id)
         finally:
-            if deliver and not picked:
+            if (deliver and not picked and getattr(robot, 'arm_safe', True)
+                    and not getattr(robot, 'arm_payload_unknown', False)):
                 self.node.inventory.put(item)          # 출고 되돌리기
             if not (keep and results.get(robot.id)) or robot.id in self._unparked:
                 robot.task_id = ''
@@ -253,7 +262,7 @@ class ScenarioRunner:
         base = float(getattr(self.node, 'pick_retry_sec', PICK_RETRY_SEC))
         why = ''
         for attempt in range(1 + MAX_PICK_RETRY):
-            if self.node.estop or self.task.cancel_event.is_set():
+            if self.node.estop or self.task.cancel_event.is_set() or not getattr(robot, 'arm_safe', True):
                 return False
             if attempt:
                 delay = base * attempt
@@ -267,6 +276,7 @@ class ScenarioRunner:
             if pose is None:
                 why = '인식 실패'
                 continue
+            self._check()
             if robot.pick(item, pose):
                 return True
             why = '집기 실패'

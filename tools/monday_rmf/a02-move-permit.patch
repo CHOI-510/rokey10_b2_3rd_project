@@ -1,0 +1,65 @@
+--- a/repair_rmf/ownership.py
++++ b/repair_rmf/ownership.py
+@@ -6,0 +7,2 @@
++import json
++import math
+@@ -7,0 +10 @@
++import time
+@@ -28,0 +32,33 @@
++
++
++def consume_move_permit(db_path, task_id, robot_id, started_at, pose, target, partitioned):
++    """Atomically authorize one physical goal for a Direct booking."""
++    try:
++        uri = f'{Path(db_path).resolve().as_uri()}?mode=rw'
++        con = sqlite3.connect(uri, uri=True, timeout=0.5)
++        try:
++            con.execute('PRAGMA synchronous=FULL')
++            with con:
++                con.execute('BEGIN IMMEDIATE')
++                if con.execute(QUERY, (task_id, robot_id, started_at)).fetchone() is None:
++                    return False, 'not_owned_by_control'
++                permit = con.execute(
++                    'SELECT x,y,bounds_json,consumed_at FROM rmf_execution_grants '
++                    'WHERE wire_request_id=?', (task_id,)).fetchone()
++                if permit is None or permit[3] is not None:
++                    return False, 'no_unused_move_permit'
++                if math.dist(permit[:2], target[:2]) > 0.05:
++                    return False, 'unexpected_move_target'
++                if partitioned:
++                    box = json.loads(permit[2])
++                    if (len(box) != 4 or pose is None
++                            or not all(box[0] <= point[0] <= box[2] and box[1] <= point[1] <= box[3]
++                                       for point in (pose, target))):
++                        return False, 'outside_move_partition'
++                con.execute('UPDATE rmf_execution_grants SET consumed_at=? WHERE wire_request_id=?',
++                            (time.time(), task_id))
++                return True, ''
++        finally:
++            con.close()
++    except (sqlite3.Error, OSError, ValueError, TypeError):
++        return False, 'invalid_move_permit'
+--- a/repair_rmf/adapter.py
++++ b/repair_rmf/adapter.py
+@@ -2,0 +3 @@
++import os
+@@ -257,0 +259,8 @@
++        if getattr(self.node, 'require_move_permit', False):
++            allowed, reason = ownership.consume_move_permit(
++                ledger, task_id, self.name, self.node.ownership_started_at, self.pose,
++                target, self.node.allow_concurrent)
++            if not allowed:
++                self.get_logger().warning(f'REFUSED task={task_id} robot={self.name} {reason}')
++                self.cancel_task(task_id, reason)
++                return
+@@ -387,0 +397,3 @@
++        self.require_move_permit = bool(self.declare_parameter('require_move_permit', False).value)
++        if self.require_move_permit and not self.ownership_db:
++            raise ValueError('require_move_permit requires ownership_db')
+@@ -397,0 +410,6 @@
++        if self.require_move_permit and self.allow_concurrent:
++            if self.pose_source != 'amcl' or self.strict_traffic:
++                raise ValueError('partitioned permits require direct Fake AMCL motion')
++            self.permit_status = self.create_publisher(String, '/repair_rmf/move_permit_adapter', 10)
++            self.create_timer(0.5, lambda: self.permit_status.publish(
++                String(data=os.path.realpath(self.ownership_db))))

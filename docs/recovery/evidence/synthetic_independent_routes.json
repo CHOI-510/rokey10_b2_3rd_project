@@ -1,0 +1,53 @@
+{
+  "after": {
+    "lane_centerline_separation_m": 3.0,
+    "robot2_arrived_with_robot1_offline": true,
+    "shared_lane_count": 0,
+    "state": {
+      "bookings": [
+        {
+          "active": false,
+          "executions": 1,
+          "robot": "robot2",
+          "status": "completed"
+        }
+      ],
+      "fake_pose": {
+        "robot1": [
+          -15.5,
+          -7.7
+        ],
+        "robot2": [
+          -12.5,
+          -10.3
+        ]
+      },
+      "ledger": [
+        {
+          "final_status": "completed",
+          "phase": "terminal",
+          "released": 1,
+          "robot_id": "robot2"
+        }
+      ],
+      "reported_location": {
+        "robot1": "charge_A",
+        "robot2": "charge_D"
+      },
+      "reservations": {
+        "charge_A": "robot1",
+        "charge_D": "robot2"
+      },
+      "submission_count": 1,
+      "tasks": {},
+      "transit": [
+        "robot1"
+      ],
+      "zone_locks": {}
+    },
+    "status": "PASS",
+    "unconfirmed_robot1_departure": "SAFE_HOLD"
+  },
+  "before": null,
+  "scenario": "synthetic_independent_routes"
+}

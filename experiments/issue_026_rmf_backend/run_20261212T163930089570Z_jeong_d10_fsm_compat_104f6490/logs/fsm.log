@@ -1,0 +1,23 @@
+[INFO] [1797093646.903914833] [control_node]: 관제 시작 · 로봇 2대(robot1,robot2) · 장비 5대 · 이동 fsm · DB fsm.db
+[INFO] [1797093647.378034796] [control_node]: T001 접수 · part_A→robot1, driver→robot2
+[smoke] T001 접수 · part_A→robot1, driver→robot2
+[smoke] WORKING · A: part_A 인식 · 집기
+[INFO] [1797093648.407930286] [control_node]: lift_1_tray 사용 중 (robot2) → 대기
+[smoke] WORKING · A: lift_1_tray(으)로 이동
+[smoke] WORKING · B: 작업장 옆 대기 (lift_1_park_2)
+[INFO] [1797093649.312141604] [control_node]: 운반 완료 · 정비 시작 · 2대 작업장 대기
+[smoke] ASSISTING · 작업자 정비 중 (로봇 작업장 대기)
+[INFO] [1797093649.527570182] [control_node]: T001 정비 완료 → 회수 시작
+[INFO] [1797093649.527734667] [control_node]: 정비 완료 → 대기 로봇 2대 회수 시작
+[smoke] 정비 완료 전송: T001 정비 완료 → 회수 시작
+[INFO] [1797093649.529365989] [control_node]: lift_1_tray 사용 중 (robot1) → 대기
+[smoke] WORKING · A: waste 인식 · 집기
+[smoke] WORKING · A: waste 놓기 (bin)
+[smoke] WORKING · B: driver 놓기 (rack)
+[INFO] [1797093651.333291839] [control_node]: 작업 SUCCESS · 완료
+[smoke] SUCCESS · 완료
+[smoke] 통과 ✔
+{"case": "default_fsm", "backend": "fsm", "rmf_publishers": ["d10_fake_control"], "task": "SUCCESS"}
+[INFO] [1797093651.735231102] [control_node]: T002 접수 · driver→robot1
+[INFO] [1797093653.144790598] [control_node]: 운반 완료 · 정비 시작 · 1대 작업장 대기
+{"case": "before_restart", "task_id": "T002", "state": "ASSISTING", "step_count": 27}

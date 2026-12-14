@@ -1,0 +1,14 @@
+run_suffix,guard_path,event,unix_wall_s,planned_delay_s
+882e90fb,controller,queued,1797121545.327494866,
+882e90fb,controller,began,1797121546.243328486,
+882e90fb,controller,replay_detected,1797121546.245521708,
+882e90fb,controller,canceled,1797121546.248711692,
+277a7beb,controller,navigate_callback_delay,1797123652.252251650,0.5
+277a7beb,controller,replay_detected,1797123652.256846409,0.5
+277a7beb,controller,canceled,1797123652.261057282,0.5
+14c322f7,controller,navigate_callback_delay,1797123659.663338739,0.5
+14c322f7,controller,replay_detected,1797123659.671537482,0.5
+14c322f7,controller,canceled,1797123659.674731291,0.5
+c700c3c4,adapter,began,1797123661.033244579,0
+c700c3c4,adapter,refused,1797123661.067497136,0
+c700c3c4,adapter,canceled,1797123661.067600940,0

@@ -1,0 +1,11 @@
+{"scenario": "complete", "task_state": "SUCCESS", "task_note": "COMPLETE; booking=compose.dispatch-0; rmf=completed; COMPLETE", "equipment_result": "SUCCESS", "lock_rows": []}
+{"scenario": "failure", "task_state": "FAILED", "task_note": "FAILED; booking=compose.dispatch-1; rmf=canceled; FAKE_FAILED", "equipment_result": "FAILED", "lock_rows": []}
+{"scenario": "delayed", "task_state": "SUCCESS", "task_note": "COMPLETE; booking=compose.dispatch-2; rmf=completed; COMPLETE", "equipment_result": "SUCCESS", "lock_rows": []}
+{"scenario": "offline", "task_state": "FAILED", "task_note": "OFFLINE; booking=compose.dispatch-3; rmf=canceled; \uc9c0\uac8c\ucc28: \uc7a5\ube44 \uc11c\ubc84 \uc5c6\uc74c", "equipment_result": null, "lock_rows": []}
+{"scenario": "missing", "task_state": "FAILED", "task_note": "TIMEOUT; booking=compose.dispatch-4; rmf=canceled; TIMEOUT", "equipment_result": "FAILED", "lock_rows": [["forklift", "forklift_area"]]}
+{"scenario": "redelivery", "task_state": "SUCCESS", "task_note": "COMPLETE; booking=compose.dispatch-5; rmf=completed; COMPLETE", "equipment_result": "SUCCESS", "lock_rows": []}
+{"scenario": "cancel", "task_state": "CANCELED", "task_note": "CANCELED; booking=compose.dispatch-6; rmf=canceled; FAKE_CANCELED", "equipment_result": "STOPPED", "lock_rows": []}
+{"scenario": "identity_robot1", "task_state": "SUCCESS", "task_note": "COMPLETE; booking=compose.dispatch-7; rmf=completed; COMPLETE", "equipment_result": "SUCCESS", "lock_rows": []}
+{"scenario": "identity_robot2", "task_state": "SUCCESS", "task_note": "COMPLETE; booking=compose.dispatch-8; rmf=completed; COMPLETE", "equipment_result": "SUCCESS", "lock_rows": []}
+{"scenario": "duplicate_completion", "task_state": "SUCCESS", "task_note": "COMPLETE; booking=compose.dispatch-9; rmf=completed; COMPLETE", "equipment_result": "SUCCESS", "lock_rows": []}
+{"scenario": "offline_during_run", "task_state": "SUCCESS", "task_note": "COMPLETE; booking=compose.dispatch-10; rmf=completed; COMPLETE", "equipment_result": "SUCCESS", "lock_rows": []}

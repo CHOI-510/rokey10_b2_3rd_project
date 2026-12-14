@@ -1,0 +1,52 @@
+{
+  "baseline_sha": "2c6c5fe8e7dc26b528832b9836157f698d6461da",
+  "run_id": "run_20261212T163930089570Z_jeong_d10_fsm_compat_104f6490",
+  "reproduction": [
+    "run=$(mktemp -d /tmp/d10-compat.XXXXXXXX)",
+    "bash tools/d10_compat/verify.sh \"$run/live\""
+  ],
+  "clock": "wall monotonic for durations; ROS logs are Unix wall time",
+  "cases": [
+    {
+      "case": "fsm_restart",
+      "observed": "CANCELED",
+      "expected": "no implicit cancellation",
+      "classification": "documented_restart_policy",
+      "task_id": "T002",
+      "note": "관제 재시작으로 중단",
+      "duplicate_steps": 0
+    },
+    {
+      "case": "live_switch",
+      "expected": "FSM backend",
+      "observed": "rmf",
+      "declared": "fsm",
+      "classification": "unimplemented_switch"
+    },
+    {
+      "case": "offline_during_run",
+      "booking": "compose.dispatch-8",
+      "executor_ready": false,
+      "observed_route_lock": "held",
+      "classification": "no_inflight_offline_contract"
+    },
+    {
+      "case": "foreign_robot_delivery",
+      "booking": "compose.dispatch-9",
+      "assigned_robot": "robot2",
+      "supplied_robot": "robot1",
+      "expected": "rejected",
+      "accepted": true,
+      "classification": "existing_defect"
+    },
+    {
+      "case": "foreign_robot_terminal",
+      "booking": "compose.dispatch-9",
+      "assigned_robot": "robot2",
+      "sqlite_robot": "robot1",
+      "state": "SUCCESS",
+      "starts": 1,
+      "rmf_status": "completed"
+    }
+  ]
+}

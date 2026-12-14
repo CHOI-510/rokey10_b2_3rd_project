@@ -18,6 +18,8 @@ class ReservationBackend:
         self.node = node
 
     def go(self, robot, loc, check=lambda: None) -> bool:
+        if not getattr(robot, 'arm_safe', True):
+            return False
         return reservation_go(self.node, robot, loc, check)
 
 

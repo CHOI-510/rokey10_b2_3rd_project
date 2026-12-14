@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+env REPAIR_CONFIG_DIR=/home/eunjeong/rmf_sprint_A/worktrees/A01/repair_common/config PYTHONPATH=/home/eunjeong/rmf_sprint_A/worktrees/A01/repair_common:/home/eunjeong/rmf_sprint_A/worktrees/A01/repair_control:/home/eunjeong/rmf_sprint_A/worktrees/A01/repair_database python3 -m pytest -p no:cacheprovider --basetemp=/home/eunjeong/rmf_sprint_A/handoffs/A01-monday.rX028LLd/pytest-focused -q repair_control/test/test_rmf_ledger.py -k 'partition or permit'

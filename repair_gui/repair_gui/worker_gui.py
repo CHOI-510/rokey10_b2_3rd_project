@@ -8,18 +8,25 @@
 ROS 는 백그라운드 스레드에서 spin, 화면은 QTimer 로 300 ms 마다 최신 상태를 그린다.
 관리자용 화면 (PC B). 작업자용 태블릿 화면은 repair_web (웹 + rosbridge).
 """
+import hashlib
+import json
 import signal
+import sqlite3
 import sys
 import threading
 import time
 from collections import deque
+from contextlib import closing
+from pathlib import Path
+from uuid import uuid4
 
 import rclpy
 from PyQt5 import QtCore, QtGui, QtWidgets
 from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.node import Node
 from repair_interfaces.msg import BayState, EquipmentState, ItemRequest, RobotState, SystemStatus, TaskState
-from repair_interfaces.srv import EquipmentCommand, InventoryAdjust, Summon, TaskCancel, WorkDone, WorkRequest
+from repair_interfaces.srv import (EquipmentCommand, IdempotentWorkRequest, InventoryAdjust, Summon,
+                                   TaskCancel, WorkDone, WorkRequest)
 from std_srvs.srv import SetBool
 
 from repair_common import names
@@ -74,15 +81,39 @@ def move_banner(equipment, eq_cfg, routes, zones):
     return out
 
 
+class PendingWork:
+    """Keep the admission key for an unacknowledged form submission."""
+    def __init__(self, path):
+        self.path = Path(path)
+
+    def request(self, req):
+        payload = json.dumps([[(item.item, item.count) for item in req.items],
+                              req.workplace, list(req.robot_ids)], separators=(',', ':'))
+        key = hashlib.sha256(payload.encode()).hexdigest()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute('CREATE TABLE IF NOT EXISTS pending_work (payload TEXT PRIMARY KEY, request_id TEXT)')
+            db.execute('INSERT OR IGNORE INTO pending_work VALUES (?,?)', (key, uuid4().hex))
+            request_id, = db.execute('SELECT request_id FROM pending_work WHERE payload=?', (key,)).fetchone()
+        return key, IdempotentWorkRequest.Request(
+            request_id=request_id, items=req.items, workplace=req.workplace, robot_ids=req.robot_ids)
+
+    def acknowledge(self, key, request_id):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute('DELETE FROM pending_work WHERE payload=? AND request_id=?', (key, request_id))
+
+
 class GuiNode(Node):
     def __init__(self):
         super().__init__('worker_gui')
         self.status = None
+        data = QtCore.QStandardPaths.writableLocation(QtCore.QStandardPaths.GenericDataLocation)
+        self.pending_work = PendingWork(Path(data) / 'repair' / 'pending_work.db')
         self.messages = deque(maxlen=50)          # 서비스 응답 → 화면 스레드로 전달
         self.popups = deque(maxlen=10)            # 거절된 장비 명령 → 팝업 (로봇이 동선에 있음 등)
         self.create_subscription(SystemStatus, names.SYSTEM_STATUS, self._on_status, 10)
         self.cli = {
-            'work': self.create_client(WorkRequest, names.WORK_REQUEST),
+            'work': self.create_client(IdempotentWorkRequest, names.WORK_REQUEST_IDEMPOTENT),
             'done': self.create_client(WorkDone, names.WORK_DONE),
             'cancel': self.create_client(TaskCancel, names.TASK_CANCEL),
             'summon': self.create_client(Summon, names.SUMMON),
@@ -99,8 +130,25 @@ class GuiNode(Node):
         if not cli.service_is_ready():
             self.messages.append('관제 연결 안 됨')
             return
-        fut = cli.call_async(req)
-        fut.add_done_callback(lambda f: self._on_reply(key, f.result()))
+        try:
+            pending_key = None
+            if key == 'work':
+                pending_key, req = self.pending_work.request(req)
+            fut = cli.call_async(req)
+        except Exception as error:
+            self.messages.append(f'요청 전송 오류: {error}')
+            return
+
+        def reply(future):
+            try:
+                res = future.result()
+                if pending_key is not None:
+                    self.pending_work.acknowledge(pending_key, req.request_id)
+                self._on_reply(key, res)
+            except Exception as error:
+                self.messages.append(f'응답 확인 실패: {error}')
+
+        fut.add_done_callback(reply)
 
     def _on_reply(self, key, res):
         msg = getattr(res, 'message', '응답 없음')

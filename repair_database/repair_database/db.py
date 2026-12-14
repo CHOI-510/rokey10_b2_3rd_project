@@ -9,6 +9,8 @@
   waits         장소 예약 대기 (누가 · 어디서 · 누구 때문에 · 몇 초) — 다중 로봇 병목 측정
   events        알림 로그 (재시도 · 대기 · 비상정지 · 실패 …)
   equipment_log 장비 명령 이력 (리프트 · 지게차 · 차량 · 결과 · 소요시간)
+  rmf_requests  move_backend:=rmf 의 요청 원장 (request_ledger.py · 재시작 뒤 격리 근거)
+  equipment_locks 장비가 잠근 동선 구역 (구동 전에 저장 · 정지를 아는 결과에서만 삭제 · 재시작 때 복원)
 
 쓰기 규칙
   - 연결 하나를 RLock 으로 감싼다 (관제는 멀티스레드 · check_same_thread=False · WAL · busy_timeout).
@@ -28,7 +30,8 @@ import sqlite3
 import threading
 import time
 
-SCHEMA_VERSION = 2
+# R2 and A03 used v5 for different admission tables.
+SCHEMA_VERSION = 8
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS inventory (
@@ -54,6 +57,18 @@ CREATE TABLE IF NOT EXISTS task_robots (
 CREATE TABLE IF NOT EXISTS waits (
     id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, robot_id TEXT, location TEXT, holder TEXT,
     started_at REAL, ended_at REAL, outcome TEXT);
+CREATE TABLE IF NOT EXISTS rmf_requests (
+    request_id TEXT PRIMARY KEY, payload_hash TEXT NOT NULL, request_type TEXT NOT NULL, scope TEXT NOT NULL,
+    wire_request_id TEXT NOT NULL UNIQUE, robot_id TEXT NOT NULL, destination TEXT NOT NULL,
+    created_at REAL NOT NULL, submitted_at REAL, updated_at REAL NOT NULL, phase TEXT NOT NULL,
+    booking_id TEXT, final_status TEXT, response_json TEXT, error TEXT, released_at REAL, task_id TEXT);
+CREATE TABLE IF NOT EXISTS rmf_execution_grants (
+    wire_request_id TEXT PRIMARY KEY, x REAL NOT NULL, y REAL NOT NULL,
+    bounds_json TEXT, consumed_at REAL);
+CREATE TABLE IF NOT EXISTS work_requests (
+    request_id TEXT PRIMARY KEY, payload TEXT NOT NULL, task_id TEXT, message TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS equipment_locks (
+    equipment_id TEXT NOT NULL, zone TEXT NOT NULL, locked_at REAL, PRIMARY KEY (equipment_id, zone));
 CREATE INDEX IF NOT EXISTS idx_tasks_seq ON tasks(seq);
 CREATE INDEX IF NOT EXISTS idx_tasks_open ON tasks(finished_at);
 CREATE INDEX IF NOT EXISTS idx_steps_task ON task_steps(task_id);
@@ -102,8 +117,12 @@ class RepairDB:
             self._con.execute(f'PRAGMA busy_timeout={BUSY_TIMEOUT_MS}')
             if path != ':memory:':
                 self._con.execute('PRAGMA journal_mode=WAL')
-                self._con.execute('PRAGMA synchronous=NORMAL')   # WAL 에선 이걸로 충분 (전원 차단 시 마지막 몇 건만 잃음)
+                self._con.execute('PRAGMA synchronous=FULL')     # 작업 접수와 장비 인터락을 전원 차단에도 보존
             self._migrate()
+            # Additive v8 extension. Older v8 readers can still open the database.
+            self._con.execute("""CREATE TABLE IF NOT EXISTS arm_command_holds (
+                robot_id TEXT PRIMARY KEY, command_id TEXT NOT NULL, task_id TEXT NOT NULL,
+                location TEXT NOT NULL)""")
 
     # ── 기본
     def _exec(self, sql, args=()):
@@ -134,10 +153,11 @@ class RepairDB:
             self._con.execute('BEGIN IMMEDIATE')
             try:
                 yield
+                self._con.execute('COMMIT')
             except BaseException:
-                self._con.execute('ROLLBACK')
+                if self._con.in_transaction:
+                    self._con.execute('ROLLBACK')
                 raise
-            self._con.execute('COMMIT')
 
     @property
     def schema_version(self) -> int:
@@ -151,6 +171,10 @@ class RepairDB:
             return
         self._con.executescript(SCHEMA)          # CREATE … IF NOT EXISTS 만 있어서 여러 번 해도 안전
         with self.transaction():
+            if 'task_id' not in [c['name'] for c in self._all('PRAGMA table_info(rmf_requests)')]:   # v3
+                self._con.execute('ALTER TABLE rmf_requests ADD COLUMN task_id TEXT')
+            if 'bounds_json' not in [c['name'] for c in self._all('PRAGMA table_info(rmf_execution_grants)')]:
+                self._con.execute('ALTER TABLE rmf_execution_grants ADD COLUMN bounds_json TEXT')
             for t in self._all('SELECT task_id, items, robots FROM tasks WHERE task_id NOT IN '
                                '(SELECT DISTINCT task_id FROM task_items)'):
                 self._write_links(t['task_id'], _split(t['items']), _split(t['robots']))
@@ -179,6 +203,19 @@ class RepairDB:
                 pass
             self._con.close()
 
+    def arm_holds(self):
+        return self._all('SELECT robot_id, command_id, task_id, location FROM arm_command_holds')
+
+    def claim_arm(self, robot_id, command_id, task_id, location):
+        if self.path == ':memory:':
+            raise ValueError('Arm requires persistent command ownership')
+        self._exec('INSERT INTO arm_command_holds VALUES (?,?,?,?)',
+                   (robot_id, command_id, task_id, location))
+
+    def release_arm(self, robot_id, command_id):
+        return self._exec('DELETE FROM arm_command_holds WHERE robot_id=? AND command_id=?',
+                          (robot_id, command_id)).rowcount == 1
+
     # ── 재고
     def load_inventory(self, yaml_cfg: dict) -> dict:
         """DB 에 재고가 있으면 그걸, 없으면 inventory.yaml 로 채우고 돌려준다. yaml 에 새로 생긴 품목은 추가.
@@ -205,7 +242,15 @@ class RepairDB:
         row = self._all('SELECT MAX(seq) AS m FROM tasks')[0]
         return (row['m'] or 0) + 1
 
-    def task_created(self, task, seq: int, stock: dict = None):
+    def work_request(self, request_id):
+        rows = self._all('SELECT payload, task_id, message FROM work_requests WHERE request_id=?', (request_id,))
+        return rows[0] if rows else None
+
+    def record_work_request(self, request_id, payload, message, task_id=None):
+        self._exec('INSERT INTO work_requests (request_id, payload, task_id, message) VALUES (?,?,?,?)',
+                   (request_id, payload, task_id, message))
+
+    def task_created(self, task, seq: int, stock: dict = None, admission=None):
         """작업 등록. stock={품목: 차감 후 수량} 을 주면 재고 저장까지 같은 트랜잭션.
         기록 쓰기가 아니다: 실패하면 예외 → 관제가 요청을 거절한다 (반쪽 기록 없음).
         같은 task_id 가 이미 있으면 덮어쓰지 않고 IntegrityError."""
@@ -215,19 +260,26 @@ class RepairDB:
                        (task.id, seq, task.workplace, ','.join(task.items), ','.join(task.robot_ids),
                         'WORKING', now, None, None, ''))
             self._write_links(task.id, task.items, task.robot_ids)
+            if admission is not None:
+                self.record_work_request(*admission, task_id=task.id)
             for item, count in (stock or {}).items():
                 self._exec('UPDATE inventory SET count=?, updated_at=? WHERE item=?', (int(count), now, item))
 
     @_record
     def task_assisting(self, task):
-        self._exec('UPDATE tasks SET state=?, assisting_at=? WHERE task_id=?', ('ASSISTING', time.time(), task.id))
+        self._exec('UPDATE tasks SET state=?, assisting_at=? WHERE task_id=? AND finished_at IS NULL', ('ASSISTING', time.time(), task.id))
 
     @_record
     def task_finished(self, task, state_name: str, note: str = ''):
         with self.transaction():
-            self._exec('UPDATE tasks SET state=?, finished_at=?, robots=?, note=? WHERE task_id=?',
-                       (state_name, time.time(), ','.join(task.robot_ids), note, task.id))
-            self._write_links(task.id, [], task.robot_ids)          # 회수 때 새로 배정된 로봇 추가
+            updated = self._exec(
+                'UPDATE tasks SET state=?, finished_at=?, robots=?, note=? WHERE task_id=? AND finished_at IS NULL',
+                (state_name, time.time(), ','.join(task.robot_ids), note, task.id))
+            if updated.rowcount:
+                self._write_links(task.id, [], task.robot_ids)
+                return True
+            return bool(self._all('SELECT 1 FROM tasks WHERE task_id=? AND state=? AND finished_at IS NOT NULL',
+                                  (task.id, state_name)))
 
     def abort_unfinished(self, note: str = '관제 재시작으로 중단') -> list:
         """지난 실행에서 끝나지 않은 채 남은 것을 닫는다 → 닫은 task_id 목록. 관제 시작 때 한 번.
@@ -320,6 +372,20 @@ class RepairDB:
         """result: SUCCESS | FAILED | STOPPED"""
         self._exec('INSERT INTO equipment_log (equipment_id, operation, target, result, message, started_at, ended_at) '
                    'VALUES (?,?,?,?,?,?,?)', (equipment_id, operation, target, result, message, started_at, ended_at))
+
+    def save_equipment_locks(self, equipment_id, zones):
+        """구동 '전' 기록. 실패하면 예외 → 관제가 명령을 거절한다."""
+        with self.transaction():
+            for zone in zones:
+                self._exec('INSERT OR IGNORE INTO equipment_locks VALUES (?,?,?)', (equipment_id, zone, time.time()))
+
+    @_record
+    def clear_equipment_locks(self, equipment_id):
+        self._exec('DELETE FROM equipment_locks WHERE equipment_id=?', (equipment_id,))
+        return True
+
+    def equipment_locks(self) -> list:
+        return self._all('SELECT equipment_id, zone FROM equipment_locks ORDER BY equipment_id, zone')
 
     def equipment_stats(self):
         """장비 · 명령별 횟수 · 성공 · 평균 소요 (성공만)."""

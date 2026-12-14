@@ -1,0 +1,15 @@
+# 두 대 Fake 검증용 합성 graph: 서로 떨어진 직선 2개 (locations.yaml 좌표). 실제 동선이 아니다.
+building_name: repair_fake2
+doors: {}
+levels:
+  L1:
+    vertices:
+      - [-15.5, -7.7, {name: charge_A, is_charger: true}]
+      - [-15.5, -10.3, {name: charge_C}]
+      - [-12.5, -7.7, {name: charge_B, is_charger: true}]
+      - [-12.5, -10.3, {name: charge_D}]
+    lanes:
+      - [0, 1, {}]
+      - [1, 0, {}]
+      - [2, 3, {}]
+      - [3, 2, {}]

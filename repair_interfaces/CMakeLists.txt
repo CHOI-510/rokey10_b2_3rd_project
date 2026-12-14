@@ -18,6 +18,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/BayState.msg"
   "msg/SystemStatus.msg"
   "srv/WorkRequest.srv"
+  "srv/IdempotentWorkRequest.srv"
   "srv/WorkDone.srv"
   "srv/TaskCancel.srv"
   "srv/Summon.srv"

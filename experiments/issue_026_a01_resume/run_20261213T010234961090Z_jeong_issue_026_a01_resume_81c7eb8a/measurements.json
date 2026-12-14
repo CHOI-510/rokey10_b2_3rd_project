@@ -1,0 +1,22 @@
+{
+  "action_status": 5,
+  "pose": [
+    -14.885,
+    -7.7
+  ],
+  "zone_locks": {
+    "seq": 1797123779578798866,
+    "zones": {
+      "forklift_area": "forklift"
+    }
+  },
+  "lane_ack": {
+    "seq": 1797123779578798866,
+    "closed": [
+      1
+    ]
+  },
+  "next_summon_admitted": true,
+  "new_move_to_goals": 0,
+  "rmf_booking_observed_after_restart": false
+}
