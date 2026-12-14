@@ -20,3 +20,5 @@ Run 보고서가 가리키는 logs/ 는 Git 제외라 검증한 PC 에만 있다
 ### 2026-12-14 L1 머지 후보 후속 검증
 
 이전 Fake 기준에 Common 18개 목적지와 런처 격리 검증을 추가했다. 장비 대기 중 E-stop 경합은 수정 전 요청 1건, 수정 후 0건이었다. 이전 GPU 충전소 결과를 보존했으며 배포 후보의 Headless GPU 재검증은 PENDING이다. [비교 근거와 재현](run_20261214_l1_merge_candidate/report.md)
+
+RTX 2060 최종 인수 시험은 충전소 취소·복귀 PASS, 18개 목적지 실제 도착 12/18로 최종 FAIL이다. 공통 DDS 실패 비교와 목적지별 결과를 기록했다. [run_20261214_rtx2060_cS2yil1o](./run_20261214_rtx2060_cS2yil1o/report.md)

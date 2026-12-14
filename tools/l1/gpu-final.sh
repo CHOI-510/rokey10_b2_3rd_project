@@ -4,7 +4,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 usage() {
-  printf 'Usage: bash tools/l1/gpu-final.sh ADAPTER_CLONE DOMAIN OUTPUT_PARENT\n'
+  printf 'Usage: [L1_PROBE=destinations] bash tools/l1/gpu-final.sh ADAPTER_CLONE DOMAIN OUTPUT_PARENT\n'
 }
 if [[ ${1:-} == --help ]]; then
   usage
@@ -16,6 +16,11 @@ if [[ $# != 3 || ! $2 =~ ^[1-9][0-9]{0,2}$ ]] || (( $2 > 232 )); then
 fi
 adapter=$(realpath "$1")
 domain=$2
+probe_mode=${L1_PROBE:-cancel}
+case "$probe_mode" in
+  cancel|destinations) ;;
+  *) usage >&2; exit 2 ;;
+esac
 image=${L1_RMF_IMAGE:-repair-rmf:jazzy}
 ros_prefix=${L1_ROS_PREFIX:-/opt/ros/jazzy}
 pin=3a42bcb1bfff41bf010a858bbf95ed783ca17262
@@ -30,7 +35,7 @@ printf '%s\n' "$out"
 git -C "$repo" rev-parse HEAD > "$out/git-sha"
 git -C "$repo" diff --binary HEAD > "$out/input.patch"
 git -C "$repo" status --porcelain > "$out/git-status"
-cp "$here/live-cancel-probe.py" "$out/probe.py"
+cp "$here/live-$probe_mode-probe.py" "$out/probe.py"
 cfg="$out/fastdds_loopback.xml"
 git -C "$adapter" show "$pin:config/fastdds_loopback.xml" > "$cfg"
 {
@@ -65,7 +70,7 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
-docker run --rm --pull never --name "$name" --cidfile "$out/container.id" --network host --ipc private \
+docker run --rm --pull never --name "$name" --cidfile "$out/container.id" --network host --ipc host \
   --user "$(id -u):$(id -g)" -e HOME=/tmp -e FASTRTPS_DEFAULT_PROFILES_FILE=/dds.xml \
   -v "$cfg:/dds.xml:ro" -v "$repo:/coop:ro" -v "$out:/out" --entrypoint bash "$image" \
   -eo pipefail -c 'source /out/env.sh; exec bash /coop/tools/l1/run.sh --run /out/live --db /out/live.db --domain "$ROS_DOMAIN_ID" --profile live --external-nav' \
@@ -83,15 +88,22 @@ docker exec "$name" bash -eo pipefail -c 'source /out/env.sh
   timeout 12 ros2 topic echo /robot1/scan sensor_msgs/msg/LaserScan --once --field header --qos-reliability best_effort' > "$out/preflight-sensors.log" 2>&1
 grep -q 'True' "$out/preflight-sensors.log"
 rc=0
-docker exec "$name" bash -eo pipefail -c 'source /out/env.sh; python3 /out/probe.py /out/live' \
-  > "$out/probe.jsonl" 2> "$out/probe.stderr" || rc=$?
+if [[ $probe_mode == destinations ]]; then
+  # The host ROS overlay and repair_web provide the same path as the tablet.
+  ROS_DOMAIN_ID="$domain" ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
+    FASTRTPS_DEFAULT_PROFILES_FILE="$cfg" /usr/bin/python3 "$out/probe.py" "$out/live" \
+    > "$out/probe.jsonl" 2> "$out/probe.stderr" || rc=$?
+else
+  docker exec "$name" bash -eo pipefail -c 'source /out/env.sh; python3 /out/probe.py /out/live' \
+    > "$out/probe.jsonl" 2> "$out/probe.stderr" || rc=$?
+fi
 printf '%s\n' "$rc" > "$out/probe.exit"
 docker exec "$name" bash /coop/tools/l1/stop.sh /out/live > "$out/stop.log" 2>&1
 wait "$launcher"
 started=0
 grep -q 'stop_observed=True' "$out/supervisor.log"
 test "$rc" -eq 0
-docker run --rm --pull never --network host --ipc private --user "$(id -u):$(id -g)" \
+docker run --rm --pull never --network host --ipc host --user "$(id -u):$(id -g)" \
   -e HOME=/tmp -e FASTRTPS_DEFAULT_PROFILES_FILE=/dds.xml \
   -v "$cfg:/dds.xml:ro" -v "$out:/out" --entrypoint bash "$image" -eo pipefail -c 'source /out/env.sh
   timeout 12 ros2 action list -t | tee /out/external-actions.log

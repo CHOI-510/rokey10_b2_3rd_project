@@ -1,0 +1,19 @@
+destination,result,channel,position_error_m,yaw_error_rad,endpoint_clearance_m,reason
+stock,BLOCKED,,,,0.65,기존 전 방향 footprint 여유 미달. 고정 방향 접근 보장 없음
+stock_wait,PASS,control_ros_service,0.032189875039840866,0.0003311374969920955,,
+tool_rack,BLOCKED,,,,0.6,기존 전 방향 footprint 여유 미달. 고정 방향 접근 보장 없음
+tool_rack_wait,BLOCKED,,,,0.6,기존 전 방향 footprint 여유 미달. 고정 방향 접근 보장 없음
+waste,BLOCKED,,,,0.6,기존 전 방향 footprint 여유 미달. 고정 방향 접근 보장 없음
+waste_wait,PASS,tablet_rosbridge,0.044775026848366796,0.007608543585661504,,
+lift_1_tray,BLOCKED,,,,0.6,기존 전 방향 footprint 여유 미달. 고정 방향 접근 보장 없음
+lift_1_wait,PASS,control_ros_service,0.04233712498356162,0.00037776506216058436,,
+lift_2_tray,BLOCKED,,,,0.6,기존 전 방향 footprint 여유 미달. 고정 방향 접근 보장 없음
+lift_2_wait,PASS,tablet_rosbridge,0.014241952002920137,0.010027211266805836,,
+lift_1_park_1,PASS,tablet_rosbridge,0.04174485425023483,0.008349702944943305,,
+lift_1_park_2,PASS,tablet_rosbridge,0.012923522181910202,0.010733221909046353,,
+lift_2_park_1,PASS,control_ros_service,0.013447913184628972,0.020986711326979934,,
+lift_2_park_2,PASS,control_ros_service,0.030142500873738248,0.0012054036063646745,,
+charge_A,PASS,control_ros_service,0.05133994456860748,0.03402761939358778,,
+charge_B,PASS,tablet_rosbridge,0.050558758886201136,0.024346960152914043,,
+charge_C,PASS,tablet_rosbridge,0.011199136137378376,0.013365528342846211,,
+charge_D,PASS,control_ros_service,0.04112107106883775,0.005306657086669331,,

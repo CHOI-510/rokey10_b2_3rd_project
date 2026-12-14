@@ -1,0 +1,351 @@
+{
+  "baseline": [
+    {
+      "case": "summon",
+      "wall_s": 6.065066907991422,
+      "pose_m_m_rad": [
+        -15.498549208248354,
+        -7.716469931485906,
+        1.5703510927370847
+      ],
+      "active": false,
+      "place": "charge_B",
+      "accepted": true,
+      "message": "robot1 → charge_B"
+    },
+    {
+      "case": "cancel_stop_release",
+      "wall_s": 10.098361436015693,
+      "pose_m_m_rad": [
+        -15.399891991898173,
+        -7.643266890204506,
+        1.339370884830084
+      ],
+      "active": false,
+      "passed": true
+    },
+    {
+      "case": "no_resume",
+      "wall_s": 14.656279590999475,
+      "pose_m_m_rad": [
+        -15.398965130112025,
+        -7.63892126137829,
+        1.3397894060169437
+      ],
+      "active": false,
+      "drift_m": 0.004443372892956342
+    },
+    {
+      "case": "summon",
+      "wall_s": 14.664881708013127,
+      "pose_m_m_rad": [
+        -15.398926055887467,
+        -7.6389280904866546,
+        1.3396821834500516
+      ],
+      "active": false,
+      "place": "charge_A",
+      "accepted": true,
+      "message": "robot1 → charge_A"
+    },
+    {
+      "case": "arrival",
+      "wall_s": 23.30056246201275,
+      "pose_m_m_rad": [
+        -15.465379051593802,
+        -7.73791015483697,
+        1.5367683806064123
+      ],
+      "active": false,
+      "place": "charge_A",
+      "passed": true,
+      "state": 0,
+      "stationary": true
+    }
+  ],
+  "live_batch": [
+    {
+      "place": "lift_1_tray",
+      "result": "BLOCKED",
+      "wall_s": 5.469579758006148,
+      "pose_m_m_rad": [
+        -15.498084053964384,
+        -7.716982565180102,
+        1.5715972391845832
+      ],
+      "message": "L1 graph에서 승인되지 않은 목적지"
+    },
+    {
+      "place": "lift_2_tray",
+      "result": "BLOCKED",
+      "wall_s": 5.470411724993028,
+      "pose_m_m_rad": [
+        -15.498084053964384,
+        -7.716982565180102,
+        1.5715972391845832
+      ],
+      "message": "L1 graph에서 승인되지 않은 목적지"
+    },
+    {
+      "place": "stock",
+      "result": "BLOCKED",
+      "wall_s": 5.471393857995281,
+      "pose_m_m_rad": [
+        -15.498084053964384,
+        -7.716982565180102,
+        1.5715972391845832
+      ],
+      "message": "L1 graph에서 승인되지 않은 목적지"
+    },
+    {
+      "place": "tool_rack",
+      "result": "BLOCKED",
+      "wall_s": 5.472112826013472,
+      "pose_m_m_rad": [
+        -15.498084053964384,
+        -7.716982565180102,
+        1.5715972391845832
+      ],
+      "message": "L1 graph에서 승인되지 않은 목적지"
+    },
+    {
+      "place": "tool_rack_wait",
+      "result": "BLOCKED",
+      "wall_s": 5.472983943996951,
+      "pose_m_m_rad": [
+        -15.498084053964384,
+        -7.716982565180102,
+        1.5715972391845832
+      ],
+      "message": "L1 graph에서 승인되지 않은 목적지"
+    },
+    {
+      "place": "waste",
+      "result": "BLOCKED",
+      "wall_s": 5.473717285989551,
+      "pose_m_m_rad": [
+        -15.498084053964384,
+        -7.716982565180102,
+        1.5715972391845832
+      ],
+      "message": "L1 graph에서 승인되지 않은 목적지"
+    },
+    {
+      "place": "charge_C",
+      "result": "PASS",
+      "wall_s": 47.525687407003716,
+      "pose_m_m_rad": [
+        -15.505565205236259,
+        -10.290281505214189,
+        1.5574304716571539
+      ],
+      "channel": "tablet_rosbridge",
+      "complete": true,
+      "stationary": true,
+      "robot_location": "charge_C",
+      "robot_state": 5,
+      "error_m": 0.011199136137378376,
+      "error_yaw_rad": 0.013365528342846211,
+      "elapsed_wall_s": 42.05190324599971
+    },
+    {
+      "place": "charge_D",
+      "result": "PASS",
+      "wall_s": 110.50181502199848,
+      "pose_m_m_rad": [
+        -12.540933399010799,
+        -10.2960758018308,
+        1.5654893429133308
+      ],
+      "channel": "control_ros_service",
+      "complete": true,
+      "stationary": true,
+      "robot_location": "charge_D",
+      "robot_state": 5,
+      "error_m": 0.04112107106883775,
+      "error_yaw_rad": 0.005306657086669331,
+      "elapsed_wall_s": 62.97585445200093
+    },
+    {
+      "place": "charge_B",
+      "result": "PASS",
+      "wall_s": 128.99250478300382,
+      "pose_m_m_rad": [
+        -12.456392168052776,
+        -7.67441592110363,
+        1.546449039847086
+      ],
+      "channel": "tablet_rosbridge",
+      "complete": true,
+      "stationary": true,
+      "robot_location": "charge_B",
+      "robot_state": 5,
+      "error_m": 0.050558758886201136,
+      "error_yaw_rad": 0.024346960152914043,
+      "elapsed_wall_s": 18.490614408015972
+    },
+    {
+      "place": "stock_wait",
+      "result": "PASS",
+      "wall_s": 248.5130546099972,
+      "pose_m_m_rad": [
+        -14.471855757233303,
+        5.784376631151707,
+        3.141261516092801
+      ],
+      "channel": "control_ros_service",
+      "complete": true,
+      "stationary": true,
+      "robot_location": "stock_wait",
+      "robot_state": 5,
+      "error_m": 0.032189875039840866,
+      "error_yaw_rad": 0.0003311374969920955,
+      "elapsed_wall_s": 119.52047279302496
+    },
+    {
+      "place": "lift_1_park_1",
+      "result": "PASS",
+      "wall_s": 375.4959579349961,
+      "pose_m_m_rad": [
+        1.4399677830479334,
+        3.612050276951451,
+        1.5516502970550567
+      ],
+      "channel": "tablet_rosbridge",
+      "complete": true,
+      "stationary": true,
+      "robot_location": "lift_1_park_1",
+      "robot_state": 5,
+      "error_m": 0.04174485425023483,
+      "error_yaw_rad": 0.008349702944943305,
+      "elapsed_wall_s": 126.98282584099798
+    },
+    {
+      "place": "lift_1_wait",
+      "result": "PASS",
+      "wall_s": 400.00258107000263,
+      "pose_m_m_rad": [
+        2.7083258592724047,
+        2.7602584217226607,
+        -3.1412152349378393
+      ],
+      "channel": "control_ros_service",
+      "complete": true,
+      "stationary": true,
+      "robot_location": "lift_1_wait",
+      "robot_state": 5,
+      "error_m": 0.04233712498356162,
+      "error_yaw_rad": 0.00037776506216058436,
+      "elapsed_wall_s": 24.506546794989845
+    },
+    {
+      "place": "lift_1_park_2",
+      "result": "PASS",
+      "wall_s": 417.0111024240032,
+      "pose_m_m_rad": [
+        4.003720049631562,
+        3.6123765365238034,
+        1.5492667780909537
+      ],
+      "channel": "tablet_rosbridge",
+      "complete": true,
+      "stationary": true,
+      "robot_location": "lift_1_park_2",
+      "robot_state": 5,
+      "error_m": 0.012923522181910202,
+      "error_yaw_rad": 0.010733221909046353,
+      "elapsed_wall_s": 17.008449747983832
+    },
+    {
+      "place": "lift_2_park_1",
+      "result": "PASS",
+      "wall_s": 528.9872356420092,
+      "pose_m_m_rad": [
+        11.902805772070208,
+        3.6531519584895698,
+        1.59098671132698
+      ],
+      "channel": "control_ros_service",
+      "complete": true,
+      "stationary": true,
+      "robot_location": "lift_2_park_1",
+      "robot_state": 5,
+      "error_m": 0.013447913184628972,
+      "error_yaw_rad": 0.020986711326979934,
+      "elapsed_wall_s": 111.97604192199651
+    },
+    {
+      "place": "lift_2_wait",
+      "result": "PASS",
+      "wall_s": 569.5035190559865,
+      "pose_m_m_rad": [
+        13.684919859750984,
+        3.6533651852543887,
+        -3.13315809591278
+      ],
+      "channel": "tablet_rosbridge",
+      "complete": true,
+      "stationary": true,
+      "robot_location": "lift_2_wait",
+      "robot_state": 5,
+      "error_m": 0.014241952002920137,
+      "error_yaw_rad": 0.010027211266805836,
+      "elapsed_wall_s": 40.51621305302251
+    },
+    {
+      "place": "lift_2_park_2",
+      "result": "PASS",
+      "wall_s": 606.992303150997,
+      "pose_m_m_rad": [
+        15.372530718457366,
+        3.627589966540948,
+        1.5687945963936354
+      ],
+      "channel": "control_ros_service",
+      "complete": true,
+      "stationary": true,
+      "robot_location": "lift_2_park_2",
+      "robot_state": 5,
+      "error_m": 0.030142500873738248,
+      "error_yaw_rad": 0.0012054036063646745,
+      "elapsed_wall_s": 37.488710538018495
+    },
+    {
+      "place": "waste_wait",
+      "result": "PASS",
+      "wall_s": 646.0008049260068,
+      "pose_m_m_rad": [
+        15.39868310504053,
+        7.899244343185049,
+        -0.007608543585661504
+      ],
+      "channel": "tablet_rosbridge",
+      "complete": true,
+      "stationary": true,
+      "robot_location": "waste_wait",
+      "robot_state": 5,
+      "error_m": 0.044775026848366796,
+      "error_yaw_rad": 0.007608543585661504,
+      "elapsed_wall_s": 39.00842063300661
+    }
+  ],
+  "off_fake": [
+    {
+      "op": "service_response",
+      "service": "/robot/summon",
+      "values": {
+        "accepted": true,
+        "message": "robot1 → stock_wait"
+      },
+      "result": true,
+      "id": "off"
+    },
+    {
+      "place": "stock_wait",
+      "backend": "reservations",
+      "physical": false,
+      "result": "PASS",
+      "elapsed_wall_s": 18.31054052201216
+    }
+  ]
+}
