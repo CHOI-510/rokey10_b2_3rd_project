@@ -20,7 +20,7 @@
 - Fake DDS PASS `run_20261214T123134528058Z_jeong_pr43_c_detect_4ff65c7c`, 1.615 s wall. 두 namespace, 1.0 m 합성 depth, 0.25 m 합성 X 이동, 단위 Quaternion 및 미식별/프레임/누락 거부. `python3 experiments/pr43_c_vision/verify_detect.py` (Jazzy와 repair_interfaces 설치, 저장소 repair_vision/repair_common을 PYTHONPATH에 추가, localhost 격리).
 - OpenUSD PASS `run_20261214T123154494518Z_jeong_pr43_c_wrist_layout_d775751a`. 원본 해시 일치, 광학 정합 오차 0.00 mm/0.00° (출력 자릿수 기준). Raw 로그는 위 공통 로컬 경로의 `pr43_c_detect`, `pr43_c_wrist_layout` 아래 보관했다.
 - GPU 재현 전 `python3 isaacpjt/repair_shop/tools/make_robot_layout_usd.py --src isaacpjt/repair_shop/assets/environment_setting_robot1_nav_05.usd --dst isaacpjt/repair_shop/assets/pr43_trial_wrist.usd --arm-forward 0.0`. 위 A launch 명령에 `--scene-usd isaacpjt/repair_shop/assets/pr43_trial_wrist.usd --wrist-camera` 추가. PC C `ros2 launch repair_bringup pc_c.launch.py weights:=/path/to/model.pt device:=cpu`. 클래스 매핑은 detect_server의 `item_classes` 파라미터. 모델 없는 상태에서 서비스는 실패를 반환한다.
-- 실제 CV/Isaac 렌더 NOT TESTED. Depth-only 및 GT는 이 서버의 성공 경로에 연결하지 않았으며 별도 평가도 NOT TESTED. 최종 모델·자세·렌더 시점 동기화 검증이 병합 조건이다.
+- 실제 CV NOT TESTED. Isaac RGB-D 전송은 F의 두 로봇 Headless 시험에서 PASS. Depth-only 및 GT는 이 서버의 성공 경로에 연결하지 않았으며 별도 평가도 NOT TESTED. 최종 모델·자세·렌더 시점 동기화 검증이 병합 조건이다.
 
 ## B — 관측 기반 파지 입력
 - C Draft [#46](https://github.com/CHOI-510/rokey10_b2_3rd_project/pull/46), HEAD `183587460ee606d6c8168b956fb6887b8625c278`.
@@ -34,10 +34,10 @@
 - CPU PASS `run_20261214T123456877854Z_jeong_pr43_d_corridor_9d53c7ee` (0.185 s wall), `python3 experiments/pr43_d_cooperative/verify_corridor.py`. 기존 3구간, 경유점 추가 5구간, 연속 위치·방위각, 동일 도킹, 비유한 입력 거부.
 - CPU Mock PASS `run_20261214T123533901501Z_jeong_pr43_d_regression_24590470` (1.207 s wall), `python3 -m pytest -q isaacpjt/repair_shop/coop/test_execution.py` (15 passed). 로컬 로그는 공통 경로의 `pr43_d_corridor`, `pr43_d_regression` 아래.
 - D 운영 연동 BLOCKED. #43 브리지는 직접 MoveTo·장애 시 폴백 및 정지 확인 단축을 포함해 현재 RMF 제어권 계약에 그대로 연결할 수 없다. 다음 단계는 승인 경로에서 쌍 제어권을 원자적으로 인수하고 공용 World에서 각 베이스·팔 물리 정지, 적재물 안정 및 제어권 반환을 확인한 뒤 기존 CooperativeTransport 결과를 채우는 것이다. 기존 관제의 정지 미확인 시 예약 유지 경로를 재사용한다. GPU 협동 운반·취소 NOT TESTED.
-- E 독립 변경 보류. 현재 라이다 해상도는 고정 360빔이며 #43 각도식은 이 조건에서 동일하다. Nav2 주행·안전 설정과 정차 좌표 개정은 맵 대조 결과가 필요하다.
+- E 독립 변경 보류. 현재 라이다 해상도는 고정 360빔이며 #43 각도식은 이 조건에서 동일하다. Nav2 주행·안전 설정과 정차 좌표 개정은 맵 대조 결과가 필요하다. 기존 DriveGate·라이다 CPU mock 34 PASS. 첫 실행 `run_20261214T123838397201Z_jeong_pr43_f_drivegate_50d49ab6`은 Isaac 모듈 경로 누락으로 수집 FAIL. `PYTHONPATH="$PWD/isaacpjt/repair_shop:${PYTHONPATH:-}" python3 -m pytest -q repair_navigation/test/test_drive_gate.py isaacpjt/repair_shop/test/test_physics_lidar_noise.py` 재실행 `run_20261214T123852481822Z_jeong_pr43_f_drivegate_8e0bce93` PASS, 0.939 s wall (격리 Jazzy).
 
 ## F — Headless 및 통합 검증
-- D Draft [#48](https://github.com/CHOI-510/rokey10_b2_3rd_project/pull/48), HEAD `ca4d6ee9377dcbb161ee0aa71218fe01f8bc84d7`.
+- F Draft [#49](https://github.com/CHOI-510/rokey10_b2_3rd_project/pull/49). D Draft [#48](https://github.com/CHOI-510/rokey10_b2_3rd_project/pull/48), HEAD `ca4d6ee9377dcbb161ee0aa71218fe01f8bc84d7`.
 - F PASS (아래 범위). `experiments/pr43_f_validation/{run_headless,probe_wrist,compare_map}.py`. 기존 Isaac 런처, GPU 잠금 및 ROS Jazzy 환경을 사용한다. 도메인은 실행자가 지정하고 ROS_HOME·로그를 격리한다. DB 사용과 로봇 이동 명령 없이 소유한 Isaac 세션만 정리한다.
 - GPU 첫 기동 `run_20261214T123424632847Z_jeong_pr43_f_gpu_smoke_15bc79ed` 프로세스 종료 코드 124 (95 s 시간 제한), 별도 수신 `run_20261214T123520155009Z_jeong_pr43_f_wrist_probe_3f03057b` PASS (robot1 640×403, 유효 깊이 257,920 픽셀, 중앙값 0.300 m, 1세트). 이후 종료를 포함한 통합 스모크 `run_20261214T123646873502Z_jeong_pr43_f_two_robot_e2778996` PASS, 21.337 s wall. 640×403 및 동일 stamp RGB/Depth/CameraInfo/TF 각 1세트. robot1 유효 깊이 241,065 픽셀, 중앙값 3.721 m. robot2 유효 깊이 204,305 픽셀, 중앙값 5.630 m. 배경 포함 전체 영상의 유한 양수 픽셀 통계다. 관측 정확도와 물리 파지 측정은 N/A.
 - GPU 재현. C의 손목 USD 생성 뒤 Jazzy와 빌드한 repair_interfaces를 source한다. `PYTHONPATH="$PWD/repair_vision:$PWD/repair_common:${PYTHONPATH:-}" python3 experiments/pr43_f_validation/run_headless.py --isaac-dir "$HOME/isaacsim-5.1.0" --scene isaacpjt/repair_shop/assets/pr43_trial_wrist.usd --robots robot1,robot2 --domain "$PR43_TEST_DOMAIN"`.
