@@ -1,0 +1,201 @@
+{
+  "individual_and_long": {
+    "run_id": "run_20261214T121417739612Z_jeong_isaac-standard-rmf-clean_4d11aab4",
+    "host_local_path": "/tmp/l2-standard-clean.QF5ZWZ/runs/isaac-standard-rmf-clean/run_20261214T121417739612Z_jeong_isaac-standard-rmf-clean_4d11aab4",
+    "outcomes": [
+      {
+        "kind": "result",
+        "phase": "T1_robot1",
+        "wall": 178863.531655355,
+        "bookings": [
+          [
+            "robot1",
+            "charge_C",
+            "terminal",
+            "completed",
+            1797250532.837867
+          ]
+        ],
+        "simultaneous_wall_s": 0.0,
+        "notices": 0,
+        "conclusions": 0,
+        "acks": 0
+      },
+      {
+        "kind": "result",
+        "phase": "T1_robot2",
+        "wall": 178905.819294397,
+        "bookings": [
+          [
+            "robot2",
+            "charge_D",
+            "terminal",
+            "completed",
+            1797250575.0643206
+          ]
+        ],
+        "simultaneous_wall_s": 0.0,
+        "notices": 0,
+        "conclusions": 0,
+        "acks": 0
+      },
+      {
+        "kind": "timeout",
+        "phase": "T2",
+        "wall": 179072.965638571,
+        "bookings": [
+          [
+            "robot1",
+            "stock_wait",
+            "accepted",
+            null,
+            null
+          ],
+          [
+            "robot2",
+            "waste_wait",
+            "accepted",
+            null,
+            null
+          ]
+        ],
+        "simultaneous_wall_s": 127.93041324505386
+      }
+    ]
+  },
+  "short_and_cross": {
+    "run_id": "run_20261214T122046869627Z_jeong_isaac-standard-rmf-cross_58856e5c",
+    "host_local_path": "/tmp/l2-standard-cross.dOLjHU/runs/isaac-standard-rmf-cross/run_20261214T122046869627Z_jeong_isaac-standard-rmf-cross_58856e5c",
+    "outcomes": [
+      {
+        "kind": "result",
+        "phase": "T2_short",
+        "wall": 179308.299722469,
+        "bookings": [
+          [
+            "robot1",
+            "charge_C",
+            "terminal",
+            "completed",
+            1797250977.5779238
+          ],
+          [
+            "robot2",
+            "charge_D",
+            "terminal",
+            "completed",
+            1797250922.1864734
+          ]
+        ],
+        "simultaneous_wall_s": 15.937450614059339,
+        "notices": 0,
+        "conclusions": 0,
+        "acks": 0
+      },
+      {
+        "kind": "timeout",
+        "phase": "T3",
+        "wall": 179475.391967659,
+        "bookings": [
+          [
+            "robot1",
+            "charge_B",
+            "accepted",
+            null,
+            null
+          ],
+          [
+            "robot2",
+            "charge_A",
+            "terminal",
+            "completed",
+            1797251041.0130107
+          ]
+        ],
+        "simultaneous_wall_s": 12.03087090501212
+      }
+    ]
+  },
+  "headon": {
+    "run_id": "run_20261214T122549327535Z_jeong_isaac-standard-rmf-headon_f7193a98",
+    "host_local_path": "/tmp/l2-standard-headon.E4XWKR/runs/isaac-standard-rmf-headon/run_20261214T122549327535Z_jeong_isaac-standard-rmf-headon_f7193a98",
+    "outcomes": [
+      {
+        "kind": "negotiation_notice",
+        "phase": "T3_headon",
+        "wall": 179512.099138637,
+        "data": {
+          "conflict_version": 0,
+          "participants": [
+            0,
+            1
+          ]
+        }
+      },
+      {
+        "kind": "negotiation_conclusion",
+        "phase": "T3_headon",
+        "wall": 179512.181582196,
+        "data": {
+          "conflict_version": 0,
+          "resolved": true,
+          "table": [
+            {
+              "participant": 0,
+              "version": 1
+            },
+            {
+              "participant": 1,
+              "version": 1
+            }
+          ]
+        }
+      },
+      {
+        "kind": "negotiation_ack",
+        "phase": "T3_headon",
+        "wall": 179512.181991207,
+        "data": {
+          "conflict_version": 0,
+          "acknowledgments": [
+            {
+              "participant": 0,
+              "updating": true,
+              "itinerary_version": 1
+            },
+            {
+              "participant": 1,
+              "updating": true,
+              "itinerary_version": 1
+            }
+          ]
+        }
+      },
+      {
+        "kind": "result",
+        "phase": "T3_headon",
+        "wall": 179514.084430914,
+        "bookings": [
+          [
+            "robot1",
+            "charge_D",
+            "terminal",
+            "stopped",
+            1797251182.6081388
+          ],
+          [
+            "robot2",
+            "charge_C",
+            "terminal",
+            "stopped",
+            1797251183.3311899
+          ]
+        ],
+        "simultaneous_wall_s": 0.0,
+        "notices": 1,
+        "conclusions": 1,
+        "acks": 1
+      }
+    ]
+  }
+}
