@@ -4,11 +4,13 @@ import time
 
 import pytest
 from fakes import FakeNode, wait_until
+from repair_interfaces.msg import RobotState
 
 from repair_common.config_loader import load_locations, location_xyyaw
 from repair_control import rmf_backend
 from repair_control.move_backend import make_backend
 from repair_control.reservations import Reservations
+from repair_control.scenario_fsm import SummonRunner
 
 
 class Io:
@@ -87,6 +89,59 @@ def test_no_request_while_destination_is_locked_by_equipment():
     node.reservations.unlock_zones('car_1')
     th.join(3)
     assert result['ok']
+
+
+def test_duplicate_move_does_not_reserve_a_second_destination():
+    node, robot, io = setup(outcome='underway')
+    move = threading.Thread(target=lambda: node.mover.go(robot, 'stock'), daemon=True)
+    move.start()
+    assert wait_until(io.requests)
+    try:
+        assert node.mover.go(robot, 'tool_rack') is False
+        assert 'tool_rack' not in node.reservations.snapshot()
+        assert len(io.requests()) == 1
+    finally:
+        io.outcome = 'canceled'
+        move.join(3)
+    assert not move.is_alive()
+
+
+def test_estop_during_claim_does_not_publish(monkeypatch):
+    node, robot, io = setup()
+    claim = node.mover._claim
+
+    def claim_then_stop(*args):
+        result = claim(*args)
+        with node.lock:
+            node.estop = True
+        return result
+
+    monkeypatch.setattr(node.mover, '_claim', claim_then_stop)
+    assert node.mover.go(robot, 'stock') is False
+    assert not io.requests()
+    assert not node.reservations.transit
+    assert node.reservations.snapshot() == {'charge_A': 'robot1', 'stock': 'robot1'}
+
+
+def test_summon_rejects_publish_after_stop_and_release(monkeypatch):
+    node, robot, io = setup()
+    node.estop_generation = 0
+    final_states = []
+    monkeypatch.setattr(robot, 'set_idle_after_transport', final_states.append, raising=False)
+    runner = SummonRunner(node, robot, 'stock')
+    claim = node.mover._claim
+
+    def claim_after_stop_cycle(*args):
+        result = claim(*args)
+        with node.lock:
+            node.estop_generation += 1
+        return result
+
+    monkeypatch.setattr(node.mover, '_claim', claim_after_stop_cycle)
+    runner._run()
+    assert final_states == [RobotState.FAILED]
+    assert not io.requests()
+    assert not node.reservations.transit
 
 
 def test_equipment_cannot_lock_route_while_rmf_is_moving():

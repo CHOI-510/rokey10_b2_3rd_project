@@ -298,18 +298,32 @@ class SummonRunner:
         self.node = node
         self.robot = robot
         self.location = location
+        self.estop_generation = node.estop_generation
 
     def start(self):
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self):
         r = self.robot
+        idle = RobotState.CHARGING if self.location == r.home else RobotState.WAITING
+        if self.node.mover.name == 'rmf':
+            # A canceled RMF summon requires a new operator request after E-stop.
+            def check():
+                if self.node.estop or self.estop_generation != self.node.estop_generation:
+                    raise Cancelled()
+
+            try:
+                arrived = self.node.mover.go(r, self.location, check)
+            except Cancelled:
+                arrived = False
+            with self.node.lock:
+                r.set_idle_after_transport(idle if arrived else RobotState.FAILED)
+            return
         while True:
             wait_estop_clear(self.node)
             if self.node.mover.go(r, self.location):
-                break
-            if self.node.estop:
-                continue
-            r.state = RobotState.FAILED
-            return
-        r.state = RobotState.CHARGING if self.location == r.home else RobotState.WAITING
+                r.state = idle
+                return
+            if not self.node.estop:
+                r.state = RobotState.FAILED
+                return

@@ -22,7 +22,11 @@ def test_graph_keeps_exact_names_and_excludes_unverified_live_approaches(tmp_pat
     connected = {graph['vertices'][i][2]['name'] for a, b, _ in graph['lanes'] for i in (a, b)}
     assert connected.isdisjoint(report['provisional_wait_park'])
     assert connected.isdisjoint(report['fixed_heading_only'])
-    assert set(report['live_allowlist']) == {'charge_A', 'charge_B', 'charge_C', 'charge_D'}
+    assert set(report['live_allowlist']) == {
+        'charge_A', 'charge_B', 'charge_C', 'charge_D', 'stock_wait', 'waste_wait',
+        'lift_1_wait', 'lift_1_park_1', 'lift_1_park_2',
+        'lift_2_wait', 'lift_2_park_1', 'lift_2_park_2',
+    }
 
 
 def test_rejects_shortcut_across_shop_obstacle(tmp_path):

@@ -11,7 +11,7 @@ import yaml
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -57,8 +57,11 @@ def generate_launch_description():
         for rid in selected:
             la = {'ns': rid}
             la.update({a: LaunchConfiguration(a) for a in args})
-            out.append(IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(robot_launch), launch_arguments=la.items()))
+            out.append(GroupAction([
+                IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(robot_launch), launch_arguments=la.items(),
+                ),
+            ]))
         return out
 
     return LaunchDescription([

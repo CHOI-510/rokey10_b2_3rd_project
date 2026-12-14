@@ -64,6 +64,7 @@ class ControlNode(Node):
         self.cb = ReentrantCallbackGroup()
         self.lock = threading.RLock()
         self.estop = False
+        self.estop_generation = 0
 
         self._db_error_told = False
         self.db, db_warning = open_db(self.declare_parameter('db_path', default_path()).value,
@@ -344,8 +345,12 @@ class ControlNode(Node):
             if not r.arm_safe:
                 res.accepted, res.message = False, '팔 정지·접힘과 적재 확인 필요'
                 return res
+            if self.mover.name == 'rmf' and self.estop:
+                res.accepted, res.message = False, '비상정지 중 · 소환 불가'
+                return res
             r.state = RobotState.MOVING
-        SummonRunner(self, r, req.location).start()
+            runner = SummonRunner(self, r, req.location)
+        runner.start()
         res.accepted, res.message = True, f'{r.id} → {req.location}'
         self.events.info(f'소환 {res.message}', robot_id=r.id)
         return res
@@ -376,6 +381,8 @@ class ControlNode(Node):
     def on_estop(self, req, res):
         with self.lock:
             self.estop = bool(req.data)
+            if self.estop:
+                self.estop_generation += 1
             for r in self.robots.values():
                 r.set_estop(self.estop)
             if self.estop:

@@ -233,6 +233,7 @@ class RmfBackend:
         self.ledger, self.scope = None, ''
         self._keys, self._orphans, self._lock_file = {}, set(), None
         self._position_recovery = {}
+        self._move_locks = {rid: Lock() for rid in node.robots}
         self._position_lock = Lock()
         self._orphan_lock = Lock()
         self._replays = {}                 # robot_id → 다시 실행된 booking
@@ -437,6 +438,15 @@ class RmfBackend:
         return self.allowed_waypoints is None or loc in self.allowed_waypoints
 
     def go(self, robot, loc, check=lambda: None) -> bool:
+        move_lock = self._move_locks[robot.id]
+        if not move_lock.acquire(blocking=False):
+            return self._refuse(robot, '이미 처리 중인 이동 요청')
+        try:
+            return self._go(robot, loc, check)
+        finally:
+            move_lock.release()
+
+    def _go(self, robot, loc, check) -> bool:
         if not self.can_go(loc):
             return self._refuse(robot, f'{loc}: L1 graph에서 승인되지 않은 목적지')
         if self.io is None:
@@ -487,17 +497,16 @@ class RmfBackend:
         told = False
         while not res.start_transit(rid, tuple(bounds) if bounds else None):  # 로봇 동선 구역이 잠겨 있으면 RMF 경로를 확인할 수 없으므로 제자리 대기
             check()
-            if self.node.estop:
-                return False
+            with self.node.lock:
+                if self.node.estop:
+                    return False
+                robot.state = RobotState.WAITING
             if bounds and not io.partition_adapter_ready(self.ledger.db.path):
                 return self._refuse(robot, 'Fake 분리 주행 adapter 신호 유실')
             if not told:
                 self.node.events.info(f'잠긴 구역 또는 다른 로봇의 RMF 이동 → {loc} RMF 요청 보류', robot_id=rid, task_id=robot.task_id)
                 told = True
-            robot.state = RobotState.WAITING
             time.sleep(POLL)
-        robot.state = RobotState.MOVING
-        robot.target = loc
         task_id, done, request, final = None, False, None, 'completed'
         try:
             if bounds and not io.partition_adapter_ready(self.ledger.db.path):
@@ -515,15 +524,26 @@ class RmfBackend:
                 return self._refuse(robot, f'요청 원장 기록 실패: {error}')
             # The publish call can raise after DDS has accepted the sample.
             request = wire
-            if request is not None:
-                self._unconfirmed[rid] = Pending(request)
-            try:
-                request = io.send(payload, request) if request is not None else io.send(payload)
-                self._unconfirmed[rid] = Pending(request)
-            except Exception as error:
-                self._record(rid, 'uncertain', 'publish_result_unknown')
-                io.cancel_motion(rid)
-                return self._refuse(robot, f'RMF publish 결과 미확인 · 예약 유지: {error}')
+            with self.node.lock:
+                try:
+                    check()
+                except Exception:
+                    done, final = True, 'not_sent'
+                    raise
+                if self.node.estop:
+                    done, final = True, 'not_sent'
+                    return False
+                robot.state = RobotState.MOVING
+                robot.target = loc
+                if request is not None:
+                    self._unconfirmed[rid] = Pending(request)
+                try:
+                    request = io.send(payload, request) if request is not None else io.send(payload)
+                    self._unconfirmed[rid] = Pending(request)
+                except Exception as error:
+                    self._record(rid, 'uncertain', 'publish_result_unknown')
+                    io.cancel_motion(rid)
+                    return self._refuse(robot, f'RMF publish 결과 미확인 · 예약 유지: {error}')
             reply = self._wait(lambda: io.response(request), RESPONSE_SEC)
             if reply is None:
                 self._record(rid, 'uncertain', 'no_api_response')
@@ -657,6 +677,8 @@ class RmfBackend:
         self._unconfirmed.pop(rid, None)
         self._keys.pop(rid, None)
         self._orphans.discard(rid)
+        if outcome in ('completed', 'stopped'):
+            self.node.events.info('RMF 정지 확인 · 이동 예약 해제', robot_id=rid)
         return True
 
     def _confirm_stop(self, robot, task_id, timeout=None) -> bool:

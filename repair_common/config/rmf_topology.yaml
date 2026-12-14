@@ -1,5 +1,5 @@
 # Shared map-frame coordinates in metres. Each link is explicitly reviewed
-# against shop.pgm by the graph validator. Temporary poses remain in locations.yaml.
+# against shop.pgm by the graph validator. Public poses come from locations.yaml.
 level: L1
 entry: charge_A
 transit:
@@ -23,7 +23,7 @@ transit:
   h_west: [-16.5, -4.5]
   h_central: [-1.7, -1.8]
 holding_candidates: [h_west, h_central]
-temporary: [stock_wait, tool_rack_wait, waste_wait, lift_1_wait, lift_2_wait, lift_1_park_1, lift_1_park_2, lift_2_park_1, lift_2_park_2]
+temporary: [tool_rack_wait]
 # Constrained docking endpoint with a swept fixed-yaw footprint check. L1
 # NavigateToPose does not enforce the sweep, so live use remains blocked.
 fixed_heading: [stock, tool_rack, tool_rack_wait, waste, lift_1_tray, lift_2_tray]

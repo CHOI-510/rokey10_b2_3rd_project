@@ -23,11 +23,16 @@ def infrastructure(context):
     fake = profile == 'fake'
     nav = Path(get_package_share_directory('repair_bringup')) / 'launch' / 'pc_a.launch.py'
     sim = not fake
-    return [
+    external_nav = LaunchConfiguration('external_nav').perform(context) == 'true'
+    if fake and external_nav:
+        raise ValueError('external_nav requires live profile')
+    navigation = [] if external_nav else [
         IncludeLaunchDescription(PythonLaunchDescriptionSource(str(nav)), launch_arguments={
             'robots': policy['robot_id'], 'use_fake': str(fake).lower(),
             'use_sim_time': str(sim).lower(),
         }.items()),
+    ]
+    return navigation + [
         Node(package='rmf_traffic_ros2', executable='rmf_traffic_schedule',
              parameters=[{'use_sim_time': sim}], output='screen'),
         Node(package='repair_rmf', executable='task_state_relay', output='screen',
@@ -44,5 +49,6 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('common'), DeclareLaunchArgument('graph_dir'),
         DeclareLaunchArgument('profile', default_value='fake'),
+        DeclareLaunchArgument('external_nav', default_value='false', choices=['true', 'false']),
         OpaqueFunction(function=infrastructure),
     ])
