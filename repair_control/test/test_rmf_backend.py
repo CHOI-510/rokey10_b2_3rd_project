@@ -1,6 +1,7 @@
 """move_backend:=rmf · PR #19 인터락: 예약 전 요청 없음, 정지 확인 전 예약 해제 없음 (RMF 통신은 가짜)."""
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 from fakes import FakeNode, wait_until
@@ -63,6 +64,20 @@ def setup(outcome='completed'):
     node.reservations.try_acquire('charge_A', 'robot1')
     node.mover = rmf_backend.RmfBackend(node, io=Io(node.locs, outcome))
     return node, node.robots['robot1'], node.mover.io
+
+
+def test_standard_traffic_rejects_duplicate_move_to():
+    counts = {'/rmf_traffic/schedule_startup': 1,
+              '/robot1/move_to/_action/status': 1, '/robot2/move_to/_action/status': 1}
+    io = rmf_backend.RmfIo.__new__(rmf_backend.RmfIo)
+    io._node = SimpleNamespace(count_publishers=counts.__getitem__)
+    io._cancel = {rid: SimpleNamespace(service_is_ready=lambda: True) for rid in ('robot1', 'robot2')}
+    assert io.standard_traffic_ready()
+    counts['/robot1/move_to/_action/status'] = 2
+    assert not io.standard_traffic_ready()
+    counts['/robot1/move_to/_action/status'] = 1
+    counts['/rmf_traffic/schedule_startup'] = 0
+    assert not io.standard_traffic_ready()
 
 
 def test_backend_names():

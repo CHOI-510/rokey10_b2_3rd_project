@@ -129,7 +129,9 @@ class RmfIo:
 
     def standard_traffic_ready(self):
         return (self._node.count_publishers('/rmf_traffic/schedule_startup') == 1
-                and all(client.service_is_ready() for client in self._cancel.values()))
+                and all(client.service_is_ready()
+                        and self._node.count_publishers(names.ns(rid, names.MOVE_TO) + '/_action/status') == 1
+                        for rid, client in self._cancel.items()))
 
     def live_traffic_ready(self):
         now = time.monotonic()
