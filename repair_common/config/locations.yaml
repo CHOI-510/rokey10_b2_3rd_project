@@ -65,3 +65,9 @@ items:
   driver: {name: 드라이버, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
   wrench: {name: 스패너,   pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
   waste:  {name: 폐부품,   pick_from: workplace, return_to: waste, return_preset: bin}
+  # 시험 자산 검증 전 초기 재고 0으로 등록한다.
+  tool_set_a: {name: 공구세트 A, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
+  tool_set_b: {name: 공구세트 B, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
+  bulb_box: {name: 전구박스, pick_from: stock, place_preset: tray}
+  engine_oil: {name: 엔진오일통, pick_from: stock, place_preset: tray}
+  washer_fluid: {name: 워셔액통, pick_from: stock, place_preset: tray}

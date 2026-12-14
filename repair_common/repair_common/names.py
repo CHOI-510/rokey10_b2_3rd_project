@@ -46,6 +46,11 @@ PART_A = 'part_A'
 DRIVER = 'driver'
 WASTE = 'waste'
 FRONT_BUMPER = 'front_bumper'
+TOOL_SET_A = 'tool_set_a'
+TOOL_SET_B = 'tool_set_b'
+BULB_BOX = 'bulb_box'
+ENGINE_OIL = 'engine_oil'
+WASHER_FLUID = 'washer_fluid'
 
 
 def ns(robot_id: str, name: str) -> str:
