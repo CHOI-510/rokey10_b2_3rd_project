@@ -1333,6 +1333,8 @@ def run_demo(result, resources):
                 br, bpitch = roll_pitch_deg(bq)
                 pL, _, _ = leader.tcp_pose_world()
                 pF, _, _ = follower.tcp_pose_world()
+                bL_xy_t, bL_yaw_t, _ = leader.base_pose_xy_yaw()
+                bF_xy_t, bF_yaw_t, _ = follower.base_pose_xy_yaw()
                 row = {
                     'sim_s': round(sim_t, 4),
                     'phase': phase,
@@ -1346,6 +1348,12 @@ def run_demo(result, resources):
                     'gripper_span_m': round(float(np.linalg.norm(pF - pL)), 5),
                     'leader_finger_rad': round(leader.get_finger_rad(), 4),
                     'follower_finger_rad': round(follower.get_finger_rad(), 4),
+                    'leader_base_x_m': round(float(bL_xy_t[0]), 5),
+                    'leader_base_y_m': round(float(bL_xy_t[1]), 5),
+                    'leader_base_yaw_deg': round(math.degrees(float(bL_yaw_t)), 3),
+                    'follower_base_x_m': round(float(bF_xy_t[0]), 5),
+                    'follower_base_y_m': round(float(bF_xy_t[1]), 5),
+                    'follower_base_yaw_deg': round(math.degrees(float(bF_yaw_t)), 3),
                     'leader_base_tilt_deg': round(leader.base_tilt_deg(), 3),
                     'follower_base_tilt_deg': round(follower.base_tilt_deg(), 3),
                     'span_err_mm': round(float((extra_diag or {}).get('span_err_mm', 0.0)), 3),
@@ -1396,15 +1404,57 @@ def run_demo(result, resources):
                 follower.set_wheel_rates(wF)
                 leader.set_arm_q_smooth(_TRAVEL_Q, 1.0)
                 follower.set_arm_q_smooth(_TRAVEL_Q, 1.0)
-                step_sim(phase_name, 1, record_trace=(si % 12 == 0))
+                step_sim(phase_name, 1, record_trace=(si % 12 == 0 or si >= n_max - 2))
                 if si > 0 and si % snap_int == 0:
                     rec.snap(f'{snap_tag}_{si:04d}', warmup=2, only_views=('wide_iso',))
                 if dL and dF:
                     ok_arr = True
                     break
+            l_pre_xy, l_pre_yaw, _ = leader.base_pose_xy_yaw()
+            f_pre_xy, f_pre_yaw, _ = follower.base_pose_xy_yaw()
+            t_pre_zero = sim_t
             leader.set_wheel_rates([0, 0, 0, 0])
             follower.set_wheel_rates([0, 0, 0, 0])
-            step_sim(phase_name + '_settle', int(0.45 / dt), record_trace=True)
+            n_settle = max(1, int(round(0.45 / dt)))
+            settle_samples = []
+            for _ in range(n_settle):
+                step_sim(phase_name + '_settle', 1, record_trace=True)
+                ls_xy, ls_yaw, _ = leader.base_pose_xy_yaw()
+                fs_xy, fs_yaw, _ = follower.base_pose_xy_yaw()
+                settle_samples.append((
+                    sim_t,
+                    np.asarray(ls_xy, dtype=float).copy(),
+                    float(ls_yaw),
+                    np.asarray(fs_xy, dtype=float).copy(),
+                    float(fs_yaw),
+                ))
+            def _stop_stats(pre_xy, pre_yaw, idx_xy, idx_yaw):
+                if not settle_samples:
+                    return {}
+                end_t, end_xy, end_yaw = settle_samples[-1][0], settle_samples[-1][idx_xy], settle_samples[-1][idx_yaw]
+                # 마지막 ~0.10s 창에서 최종 잔여 속도 계산
+                k_tail = max(0, len(settle_samples) - max(2, int(round(0.10 / dt))))
+                tail_t0, tail_xy0, tail_yaw0 = settle_samples[k_tail][0], settle_samples[k_tail][idx_xy], settle_samples[k_tail][idx_yaw]
+                dt_tail = max(1e-6, end_t - tail_t0)
+                final_v = float(np.linalg.norm(end_xy - tail_xy0)) / dt_tail
+                final_w_deg = abs(math.degrees(wrap_angle(end_yaw - tail_yaw0))) / dt_tail
+                disp_mm = float(np.linalg.norm(end_xy - np.asarray(pre_xy, dtype=float))) * 1000.0
+                return {
+                    'pre_zero_xy_m': [round(float(pre_xy[0]), 5), round(float(pre_xy[1]), 5)],
+                    'pre_zero_yaw_deg': round(math.degrees(float(pre_yaw)), 3),
+                    'post_settle_xy_m': [round(float(end_xy[0]), 5), round(float(end_xy[1]), 5)],
+                    'post_settle_yaw_deg': round(math.degrees(float(end_yaw)), 3),
+                    'settle_disp_mm': round(disp_mm, 3),
+                    'tail_speed_m_s': round(final_v, 5),
+                    'tail_yaw_rate_deg_s': round(final_w_deg, 4),
+                    'window_sim_s': round(end_t - t_pre_zero, 4),
+                    'samples': len(settle_samples),
+                }
+            result.setdefault('base_stop_checks', {})[phase_name] = {
+                'arrived': ok_arr,
+                'leader': _stop_stats(l_pre_xy, l_pre_yaw, 1, 2),
+                'follower': _stop_stats(f_pre_xy, f_pre_yaw, 3, 4),
+            }
             return ok_arr
 
         # ── STAGE 1A: 스캔 지점(1.50m 전방)까지 동반 이동 -> 전체 1.76m 범퍼 가림 없는 D455 인식
