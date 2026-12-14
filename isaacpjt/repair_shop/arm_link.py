@@ -545,6 +545,8 @@ class ArmTask:
                 plan.extend([
                     ('lift_clear', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
                     ('tray_via', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
+                    # 공구를 쥔 채 손목 회전은 트레이 위 고공(상판 +0.55m)에서 끝내고, 이후엔 자세 고정 수직 하강만 한다.
+                    ('base_tray_high', lambda: self._goto_base_tray(0.55)),
                     ('base_tray_above', lambda: self._goto_base_tray(0.14)),
                     ('base_tray_down', lambda: self._goto_base_tray(0.045)),
                     ('base_tray_open', lambda: self.m.gripper(False)),
@@ -838,16 +840,29 @@ class ArmTask:
             tz = top_z(plate_prim) or top_z(tray_prim)
             if tz is not None:
                 pos[2] = tz
+            # 평행 그리퍼는 접근축 기준 180° 대칭 → 현재 손목에 가까운 쪽 자세를 골라 공구를 쥔 채 크게 휘두르지 않게 한다.
+            self._base_tray_quat = self._nearest_sym_quat(
+                q_mul(self.base_yaw, np.array([0.0, 1.0, 0.0, 0.0], dtype=float)))
             # 파지점이 물체 중심에서 치우친 만큼 TCP 놓기 위치를 보정해 물체 중심이 트레이 정중앙에 안착하게 한다.
+            # (오프셋은 그리퍼 좌표계에서 재서 '놓을 때 자세'로 돌려 적용 · 손목이 돌아도 보정 방향이 맞게)
             mc_now = _mesh_center_and_z_bounds_world(self.held.get('item', ''))
             tcp_now = world_pose(self.rcfg['tcp_prim'])
             if mc_now is not None and tcp_now is not None:
-                d_xy = np.clip(mc_now[0][:2] - tcp_now[0][:2], -0.07, 0.07)
+                d_loc = q_rot(q_inv(tcp_now[1]), mc_now[0] - tcp_now[0])
+                d_xy = np.clip(q_rot(self._base_tray_quat, d_loc)[:2], -0.07, 0.07)
                 pos[0] -= float(d_xy[0])
                 pos[1] -= float(d_xy[1])
             self._base_tray_pos = pos
-        tray_quat = q_mul(self.base_yaw, np.array([0.0, 1.0, 0.0, 0.0], dtype=float))
-        return self.m.goto(self._base_tray_pos + np.array([0.0, 0.0, dz]), tray_quat)
+        return self.m.goto(self._base_tray_pos + np.array([0.0, 0.0, dz]), self._base_tray_quat)
+
+    def _nearest_sym_quat(self, q):
+        """하향 자세 q 와 월드 Z축 180° 회전본 중 현재 TCP 자세에 더 가까운 쪽을 반환한다 (2F 그리퍼 대칭)."""
+        q = np.asarray(q, dtype=float)
+        tcp = world_pose(self.rcfg['tcp_prim'])
+        if tcp is None:
+            return q
+        q_flip = q_mul(np.array([0.0, 0.0, 0.0, 1.0]), q)
+        return q_flip if abs(float(np.dot(q_flip, tcp[1]))) > abs(float(np.dot(q, tcp[1]))) else q
 
     def _goto_base_tray_item(self, dz):
         """PR #40 일반화 역방향 하역: 베이스 트레이 안 물체가 주행 중 어떤 위치·각도로 놓여 있든 실시간 PCA로 재정렬 파지한다."""
@@ -1180,7 +1195,10 @@ class ArmTask:
 
     # place
     def _goto_place(self, dz):
-        place_q = q_mul(self.base_yaw, np.array([0.0, 1.0, 0.0, 0.0], dtype=float)) if not self.attach else self.quat
+        if getattr(self, '_place_quat', None) is None:
+            self._place_quat = (self._nearest_sym_quat(q_mul(self.base_yaw, np.array([0.0, 1.0, 0.0, 0.0], dtype=float)))
+                                if not self.attach else self.quat)
+        place_q = self._place_quat
         if self._place_pos is None:
             if 'offset' in self.target:                      # 로봇 기준 [앞, 왼쪽, 높이]
                 pos = self._rel(self.target['offset'])

@@ -334,10 +334,10 @@ class SmoothArmMotion(ArmMotion):
         robot_cfg,
         cfg,
         empty_cart_speed: float = 0.56,
-        carry_cart_speed: float = 0.25,
+        carry_cart_speed: float = 0.22,      # 공구 운반 중 관성 미끄럼 방지 (68683c5 이전 검증값 복원)
         ang_speed: float = 1.25,
         empty_joint_speed: float = 1.75,
-        carry_joint_speed: float = 0.55,
+        carry_joint_speed: float = 0.48,     # 공구 운반 중 관성 미끄럼 방지 (68683c5 이전 검증값 복원)
     ):
         super().__init__(world, robot_cfg, cfg)
         self.empty_cart_speed = float(empty_cart_speed)
