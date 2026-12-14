@@ -13,3 +13,11 @@
 - GPU 재현 (GPU가 비어 있고 격리 도메인 예약 후): `export ROS_HOME="$(mktemp -d)"`, `ISAAC_DIR="$HOME/isaacsim-5.1.0" ISAAC_LOG_PATH="$ROS_HOME/isaac.log" ROS_DOMAIN_ID="$PR43_TEST_DOMAIN" isaacpjt/repair_shop/run_isaac.sh --headless --robots robot1 --play-on-start --environment unified`.
 - NOT TESTED. Isaac 물리 안정성, 다중 로봇, Fake ROS smoke, Nav2 맵 정합 및 선반 접근. 공용 라이저·패드는 기존 모듈을 유지하며 통합 런타임 연결은 남아 있다. 위치/재고 계약의 stock은 기존 정차점으로 시험 PartsRack과 별개다. 좌표와 접근성을 GPU에서 검증한 뒤 운영 재고를 활성화한다.
 - 자산 교체 지점 `sim_config.yaml`의 `unified_env.trial_items/trial_tray` 및 `unified_env.py`의 시험 형상 생성. 실측 치수·질량·트레이 여유와 B의 파지/배치 자세를 확정하면 USD 지지·충돌 검사, 적재/재파지, 주행 검증을 반복한다.
+
+## C — 비전
+- A Draft [#45](https://github.com/CHOI-510/rokey10_b2_3rd_project/pull/45), HEAD `5b70e2a8d7a5d540305ce3e57d569babd8b17716`.
+- C PARTIAL. `detect_server.py`, `segmentation.py`, `wrist_cam_bridge.py`, `run_sim.py`, `pc_c.launch.py`, 공통 토픽·패키지 의존성 변경. 동일 로봇/시각의 RGB-D/CameraInfo/TF 및 요청 품목 인스턴스로만 Detect 성공을 반환한다. 관측 Quaternion은 가시 점군 긴 축이며 180° 방향 대칭이 남는다. 센서 시계는 ROS wall clock이므로 PC A/C 시간 동기화가 필요하다. 카메라 요청에 따른 팔 자세 변경은 수행하지 않는다.
+- Fake DDS PASS `run_20261214T123134528058Z_jeong_pr43_c_detect_4ff65c7c`, 1.615 s wall. 두 namespace, 1.0 m 합성 depth, 0.25 m 합성 X 이동, 단위 Quaternion 및 미식별/프레임/누락 거부. `python3 experiments/pr43_c_vision/verify_detect.py` (Jazzy와 repair_interfaces 설치, 저장소 repair_vision/repair_common을 PYTHONPATH에 추가, localhost 격리).
+- OpenUSD PASS `run_20261214T123154494518Z_jeong_pr43_c_wrist_layout_d775751a`. 원본 해시 일치, 광학 정합 오차 0.00 mm/0.00° (출력 자릿수 기준). Raw 로그는 위 공통 로컬 경로의 `pr43_c_detect`, `pr43_c_wrist_layout` 아래 보관했다.
+- GPU 재현 전 `python3 isaacpjt/repair_shop/tools/make_robot_layout_usd.py --src isaacpjt/repair_shop/assets/environment_setting_robot1_nav_05.usd --dst isaacpjt/repair_shop/assets/pr43_trial_wrist.usd --arm-forward 0.0`. 위 A launch 명령에 `--scene-usd isaacpjt/repair_shop/assets/pr43_trial_wrist.usd --wrist-camera` 추가. PC C `ros2 launch repair_bringup pc_c.launch.py weights:=/path/to/model.pt device:=cpu`. 클래스 매핑은 detect_server의 `item_classes` 파라미터. 모델 없는 상태에서 서비스는 실패를 반환한다.
+- 실제 CV/Isaac 렌더 NOT TESTED. Depth-only 및 GT는 이 서버의 성공 경로에 연결하지 않았으며 별도 평가도 NOT TESTED. 최종 모델·자세·렌더 시점 동기화 검증이 병합 조건이다.

@@ -21,6 +21,8 @@ from spawn import load_config, select_robots
 
 parser = argparse.ArgumentParser(description='Run the Isaac repair shop scene')
 parser.add_argument('--headless', action='store_true', help='Run without opening the Isaac GUI')
+parser.add_argument('--wrist-camera', action='store_true', help='Publish RGB-D from a preconfigured wrist D455')
+parser.add_argument('--scene-usd', help='Use a separate, preconfigured scene USD')
 parser.add_argument('--environment', choices=('legacy', 'unified'), default='legacy',
                     help='Opt into the trial payload and tray layout')
 parser.add_argument('--robots', help='Comma-separated robot names from sim_config.yaml')
@@ -43,6 +45,10 @@ if args.physics_lidar_noise_sigma and not args.physics_lidar:
 if args.physics_lidar:
     kit_args.append('--/app/useFabricSceneDelegate=false')
 cfg = load_config()
+if args.scene_usd:
+    from pathlib import Path
+
+    cfg["env_usd"] = str(Path(args.scene_usd).resolve())
 cfg["environment"] = args.environment
 try:
     select_robots(cfg, args.robots)
@@ -215,10 +221,17 @@ def main(resources):
         sensor.reset()
 
     arms = []
+    wrist_cameras = []
+    if args.wrist_camera:
+        from wrist_cam_bridge import WristCamBridge
     for robot in cfg['robots']:
         arm = RobotArm(world, robot, cfg)
         resources.callback(arm.link.close)
         arms.append(arm)
+        if args.wrist_camera:
+            camera = WristCamBridge(arm.link.node, robot, cfg)
+            resources.callback(camera.close)
+            wrist_cameras.append(camera)
     from std_msgs.msg import String
 
     mode_publishers = []
@@ -286,6 +299,8 @@ def main(resources):
         if world.is_playing():
             for a in arms:
                 a.step()
+            for camera in wrist_cameras:
+                camera.step(world.current_time)
             for lidar in lidars:
                 lidar.step(world.current_time)
         sim_time = world.current_time if world.is_playing() else None
