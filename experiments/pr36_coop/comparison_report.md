@@ -61,3 +61,43 @@ IsaacSim16 실패 정지 재현은 기본 배치 명령에
 `reason=final_approach_not_arrived`, `approach.arrived=false`,
 빈 `grasp_plan` 및 `lift_metrics`, 양쪽 `wheel_zero_targets_sent=true`를
 확인한다. 실제 GPU 정상·오프셋·실패 정지와 물리 정지 관측은 NOT TESTED다.
+
+## 후속 검증 — 실제 GPU 물리 검증 (정상 · 오프셋 · 최종 접근 실패 및 이동 중 실제 정지)
+
+에셋(`repair_equipment/asset/Front_Bumper.usd` 자동 탐색, `best.pt`, `seg13` Python)이
+준비된 데스크탑 호스트(`dbwlghks321-MS-7D77`, RTX 4060 Ti 8 GB, Isaac Sim 5.1 headless,
+공유 GPU 락 `/tmp/cobot3-isaac-gpu.lock`, `tools/experiment/record_run.py`)에서
+실제 PhysX 물리 + 손목 D455 RGB-D + CPU `yolo26s-seg`로 전 항목을 검증했다.
+검증 과정에서 발견된 2건의 실제 회귀를 수정하고 동일 최종 커밋(`fb24b89`, `dirty=false`)에서
+정상·오프셋·실패/정지 3개 케이스를 모두 재확인했다.
+
+### 수정 전 실패 비교군 및 원인
+
+| Run ID | Git SHA | 케이스 | 종료 코드 | 판정 · 원인 및 수정 |
+|---|---|---|---|---|
+| `run_20261214T042313395939Z_dbwlghks321-MS-7D77_pr36_default_8f014b8d` | `5d4aab2` | 정상 | `124` | 물리 운반·안착(`45.6 mm / 0.46°`, 충돌 `0/0`)과 `simulation_app.close()`·`result.json` 기록(`wall=222 s`)은 끝났으나, `sys.exit()`의 `Py_Finalize()` 단계에서 Isaac Sim 5.1 잔여 스레드 행으로 `timeout 360` 초과 → `0666250`에서 `perception_grasp.py`와 동일하게 `main()`·flush 직후 실제 Isaac 실행 시 `os._exit(exit_code)` 적용 |
+| `run_20261214T043458381585Z_dbwlghks321-MS-7D77_pr36_offset_7b34af9c` | `0666250` | 오프셋 | `1` | 오프셋 인식 오차 `23.7 mm` 시 날개 35 mm 진입이 얇은 끝단에 걸려 `L_stall=0.6185 rad`가 공용 상한 `0.6200 rad`에 막혀 예압 부족으로 운반 중 이탈 |
+| `run_20261214T044009674965Z_dbwlghks321-MS-7D77_pr36_offset_7aa83a6f` | `bc5787c` | 오프셋 | `1` | 상한만 `0.642 rad`로 상향하자 들기(`+17.9 cm`)는 통과했으나 얇은 끝단 과압착(`0.639 rad`)으로 후퇴 중 이탈 → `fb24b89`에서 `dual_grasp_planner.py` 날개 진입 깊이를 `35 mm → 42 mm`로 깊게 두고 과압착 방지 상한 `0.620 rad` 유지 |
+
+### 최종 커밋 `fb24b89` GPU 물리 검증 결과 (단일 SHA · `dirty=false`)
+
+| 케이스 | Run ID | 종료 코드 | 판정 (`reason`) | Seg+ICP 오차 | 운반 · 안착 (XY / Yaw / 드리프트) | 수령대 지지 · 양쪽 퇴각 · 충돌(L/F) | 양쪽 0 명령 |
+|---|---|---|---|---|---|---|---|
+| **정상 (default)** | `run_20261214T045139792664Z_dbwlghks321-MS-7D77_pr36_default_3e6937aa` | `0` | **PASS** (`ok`) | `10.63 mm / 0.46°` | `5.61 m`, 최대 롤 `0.67°` / **`26.07 mm / 0.66° / 0.0 mm`** | `true` · `true` · **`0 / 0`** | `true / true` |
+| **오프셋 (offset)** | `run_20261214T044532110452Z_dbwlghks321-MS-7D77_pr36_offset_c26e8f6d` | `0` | **PASS** (`ok`) | `12.26 mm / 0.68°` | `5.50 m`, 최대 롤 `0.46°` / **`41.55 mm / 1.05° / 0.0 mm`** | `true` · `true` · **`0 / 0`** | `true / true` |
+| **최종 접근 실패 + 정지** (`--final-approach-seconds 0.1`) | `run_20261214T045010195266Z_dbwlghks321-MS-7D77_pr36_approach_fail_stop_03d9e095` | `1` | **FAIL** (`final_approach_not_arrived`) | `10.93 mm / 0.53°` | `approach.arrived=false`, `grasp_plan={}`, `lift_metrics={}` (파지 완전 차단) | N/A · N/A · **`0 / 0`** | `true / true` |
+
+*(참고: `0666250` 정상 실행 `run_20261214T043012233127Z_dbwlghks321-MS-7D77_pr36_default_491c1518`도 종료 코드 `0` · PASS, 안착 `42.48 mm / 0.41°`, 충돌 `0/0`을 확인했다.)*
+
+### 이동 중 실패 시 양쪽 베이스 실제 정지 실측 (`03d9e095`, `sim_s = 6.9000 ~ 7.4417 s`)
+
+`--final-approach-seconds 0.1` 실패 직전 주행 구간(`6.9000 → 6.9917 s`)과 바퀴 0 명령 직후 `0.45 s` (`54` 스텝, `120 Hz` 물리 스텝) 연속 베이스 위치 실측 결과다. 전체 57행 시계열은 [stop_trace_fb24b89_03d9e095.csv](stop_trace_fb24b89_03d9e095.csv), 3개 최종 런의 요약 JSON은 [gpu_validation_fb24b89_summary.json](gpu_validation_fb24b89_summary.json)에 보존했다.
+
+| 로봇 | 0 명령 직전 실측 주행 속도 (`6.900→6.992 s`) | 0 명령 시점 위치 (`6.992 s`, m) | `0.45 s` 후 위치 (`7.442 s`, m) | 총 제동 밀림 (mm) | 최종 `0.10 s` 잔여 선속도 (m/s) | 최종 `0.10 s` 잔여 각속도 (°/s) |
+|---|---|---|---|---|---|---|
+| **Leader (`robot1`)** | `0.433 m/s` | `(-14.90784, -6.79595)` | `(-14.91314, -6.77693)` | `19.75 mm` | **`0.00663 m/s`** | **`0.131 °/s`** |
+| **Follower (`robot2`)** | `0.378 m/s` | `(-13.52327, -6.81183)` | `(-13.52427, -6.79599)` | `15.88 mm` | **`0.00564 m/s`** | **`0.094 °/s`** |
+
+- **원본 저장 위치 (호스트 로컬, 비공유)**: `dbwlghks321-MS-7D77`의 `/tmp/pr36-validation-5d4aab2/` (`1.7 MiB`), `/tmp/pr36-validation-0666250/` (`3.3 MiB`), `/tmp/pr36-validation-fb24b89/` (`4.3 MiB`)에 각 Run별 `metadata.json`, `logs/stdout-stderr.log`, `resources.csv`, `artifacts/{result.json,trace.csv,stdout.log,stderr.log}`가 보존되어 있다.
+- **CPU 회귀 재확인 (`fb24b89`)**: `test_execution.py` 15/15 PASS, `pytest` 7/7 PASS, `py_compile` / `bash -n` / `git diff --check` 모두 종료 0.
+- **미측정 항목**: ROS 2 Nav2/MoveIt 외부 노드 연동 및 손목 6축 F/T 센서 토픽은 `NOT TESTED`(단독 Isaac Sim 5.1 PhysX + 내부 메카넘/Lula IK 검증 범위).
