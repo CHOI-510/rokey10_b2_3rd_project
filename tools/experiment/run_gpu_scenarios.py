@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""GPU 노트북(IsaacSim01) 고속 무렌더링(--headless --no-render) 시나리오별 통합 검증 러너.
+"""시험 하네스 · 가짜 Detect/직결 주행 · 통합 합격 근거 아님.
+
+GPU 노트북(IsaacSim01) 고속 무렌더링(--headless --no-render) 시나리오별 통합 검증 러너.
 
 상엽님 에셋 작업과의 충돌 방지를 위해 모든 실행에 3중 격리를 강제한다:
   1. 사전 프로세스 점검: 다른 사용자의 isaac-sim / kit 실행이 감지되면 절대 실행하지 않고 종료(코드 75)
@@ -9,7 +11,7 @@
 시나리오(--scenario):
   stage_boot      : 4대 로봇 통일 하드웨어 + 긴 공구함 실물 3종 + 범퍼 픽업/수령 거치대 2개 헤드리스 부팅 및 3D 안착 검증
   tool_pick_place : [기능 1] control_node + pick_place_server + Isaac 실물 물리 파지
-                    (0.80m 공구함 테이블 스패너 물리 파지 -> 로봇 베이스 트레이 적재 -> 작업자 초록 트레이 주행 운반 -> 미검증 하역 무시 패스스루 -> 복귀 SUCCESS)
+                    (0.80m 공구함 테이블 스패너 물리 파지 -> 로봇 베이스 트레이 적재 -> 작업자 초록 트레이 주행 운반 -> 작업자 책상 하역 -> 복귀 SUCCESS)
   coop_bumper     : [기능 2] control_node(협동 FSM) + cooperative_bridge_server + Isaac 2대 폐쇄사슬 협동 운반
                     (빨간 구역 픽업 거치대 Front_Bumper.usd 양옆 마찰 파지 -> 중앙 통로 y=-1.5m 폐쇄사슬 주행 -> 리프트1 작업자 옆 범퍼 수령 거치대 안착 -> 퇴각 · 충전소 복귀 SUCCESS)
 """
@@ -400,7 +402,7 @@ def _start_physx_direct_nav_and_fake_vision(robot_ids):
 
 
 def run_tool_pick_place():
-    """[시나리오 1] 0.80m 공구함 테이블 스패너(wrench) 물리 파지 -> 로봇 베이스 트레이 적재 -> 작업자 트레이 이동(미검증 하역 무시) -> 복귀."""
+    """[시나리오 1] 0.80m 공구함 테이블 스패너(wrench) 물리 파지 -> 로봇 베이스 트레이 적재 -> 작업자 트레이 하역 -> 복귀."""
     check_gpu_not_busy_by_teammate()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     telem = OUT_DIR / 'tool_telemetry.json'
@@ -454,7 +456,7 @@ def run_tool_pick_place():
         st_txt = wait_robots_online(ros_env, ['robot1'], timeout_s=20.0)
         print('[tool_pick_place] 로봇 온라인 확인:\n' + st_txt.strip(), flush=True)
 
-        # 작업 요청: wrench (Bay 2 -> 물리 파지 -> 로봇 베이스 트레이 적재 -> lift_1_tray 이동 -> 미검증 하역 무시 -> ASSISTING)
+        # 작업 요청: wrench (Bay 2 -> 물리 파지 -> 로봇 베이스 트레이 적재 -> lift_1_tray 이동 -> 하역 -> ASSISTING)
         req_out = subprocess.check_output(
             ['ros2', 'run', 'repair_control', 'cli', 'request', 'wrench', '--robots', 'robot1'],
             env=ros_env, text=True, timeout=15.0,
@@ -502,7 +504,7 @@ def run_tool_pick_place():
             if d_assist < 0.35 and wrench_at_workplace[1] > 1.0:
                 carried_near_lift1 = True
 
-        # 정비 완료(work_done) 전송 -> 회수 패스스루 -> 충전소 복귀 -> T001 SUCCESS 확인
+        # 정비 완료(work_done) 전송 -> 회수 -> 충전소 복귀 -> T001 SUCCESS 확인
         done_out = subprocess.check_output(
             ['ros2', 'run', 'repair_control', 'cli', 'done', 'T001'],
             env=ros_env, text=True, timeout=15.0,
@@ -523,12 +525,9 @@ def run_tool_pick_place():
 
         assert success_reached, 'T001 최종 SUCCESS 타임아웃'
         snap_end = json.loads(telem.read_text(encoding='utf-8'))
-        isaac_log_txt = (OUT_DIR / 'tool_isaac.log').read_text(encoding='utf-8', errors='ignore')
-        passthrough_logged = '미검증 구간(로봇 베이스 트레이 -> tray 하역)' in isaac_log_txt
 
         assert in_tray_observed, '스패너 베이스 트레이 적재(in_base_tray) 미확인'
         assert carried_near_lift1, f'스패너가 베이스 트레이에 실려 작업장 쪽(y>1.0m)으로 이동하지 못함: {snap_end["items"]["wrench"]}'
-        assert passthrough_logged, '미검증 작업자 트레이 하역 무시 로그 미확인'
 
         report = {
             'scenario': 'tool_pick_place',
@@ -539,7 +538,6 @@ def run_tool_pick_place():
             'wrench_final_xyz': snap_end['items']['wrench'],
             'loaded_into_robot_base_tray': in_tray_observed,
             'carried_in_base_tray_to_workplace': carried_near_lift1,
-            'unverified_worker_tray_unload_ignored': passthrough_logged,
             'db_task_state': 'T001 SUCCESS',
         }
         (OUT_DIR / 'tool_pick_place_report.json').write_text(json.dumps(report, indent=2, ensure_ascii=False))
@@ -751,7 +749,7 @@ def run_full_cycle_fast(workplace: str = 'lift_1'):
         wait_robots_online(ros_env, ['robot1', 'robot2'], timeout_s=25.0)
         print('[full_cycle] robot1, robot2 온라인 확인 완료', flush=True)
 
-        # ── CYCLE 1: 공구 테이블(0.80m) 스패너 파지 -> 베이스 트레이 -> 작업자 트레이(미검증 하역 무시) -> 복귀
+        # ── CYCLE 1: 공구 테이블(0.80m) 스패너 파지 -> 베이스 트레이 -> 작업자 트레이 하역 -> 복귀
         r1_out = subprocess.check_output(
             ['ros2', 'run', 'repair_control', 'cli', 'request', 'wrench', '--workplace', workplace, '--robots', 'robot1'],
             env=ros_env, text=True, timeout=15.0,

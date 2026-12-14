@@ -12,7 +12,6 @@ REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 WS_DIR="$(cd "$REPO_DIR/../.." && pwd)"
 
 ROBOTS="${ROBOTS:-robot1,robot2}"
-NAV_MODE="${NAV_MODE:-nav2}"     # 기본값: 실제 Nav2 + AMCL + CollisionMonitor (범퍼 집결/복귀 포함)
 DOMAIN_ID="${ROS_DOMAIN_ID:-142}"
 WEB_PORT="${WEB_PORT:-8080}"
 DB_PATH="${DB_PATH:-/tmp/jihwan_gui_demo.db}"
@@ -41,7 +40,7 @@ trap cleanup EXIT INT TERM
 
 echo "================================================================"
 echo "  통합 GUI 단독 테스트 (1대 PC · 실제 Nav2 · 240Hz 무진동 제어 · 도메인 $DOMAIN_ID 격리)"
-echo "  로봇: $ROBOTS | 주행모드: $NAV_MODE | 웹: http://localhost:$WEB_PORT"
+echo "  로봇: $ROBOTS | 웹: http://localhost:$WEB_PORT"
 echo "  - 단팔 공구: 관리자 GUI에서 [전동드릴 / 스패너 / 소켓렌치] 요청 (책상 -> 베이스 트레이 -> 작업대)"
 echo "  - 협동 범퍼: 관리자 GUI에서 [앞 범퍼 (2대 협동)] 요청 (Nav2 집결 -> 양팔 파지·운반 -> Nav2 복귀)"
 echo "================================================================"
@@ -74,51 +73,34 @@ source /opt/ros/jazzy/setup.bash
 source "$WS_DIR/install/local_setup.bash"
 
 # 2. 실제 Nav2 + 매니퓰레이터 브리지 + 협동 운반 브리지 + 비전 서버 실행
-if [ "$NAV_MODE" = "nav2" ]; then
-    ros2 launch repair_bringup pc_a.launch.py \
-        robots:="$ROBOTS" \
-        cooperative_transport:=true \
-        > /tmp/jihwan_gui_pca.log 2>&1 &
-    PIDS+=($!)
+ros2 launch repair_bringup pc_a.launch.py \
+    robots:="$ROBOTS" \
+    cooperative_transport:=true \
+    > /tmp/jihwan_gui_pca.log 2>&1 &
+PIDS+=($!)
 
-    WEIGHTS_CAND="${SEG13_WEIGHTS:-$HOME/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt}"
-    if [ -f "$WEIGHTS_CAND" ]; then
-        export SEG13_WEIGHTS="$WEIGHTS_CAND"
-    fi
-    # detect_server는 seg13 YOLO 가중치가 있으면 YOLO-seg, 없거나 다른 클래스용이면 실제 손목 D455 Depth 테이블탑 세그멘테이션으로 자동 동작
-    VISION_FAKE="${VISION_FAKE:-false}"
-    ros2 launch repair_bringup pc_c.launch.py use_fake:="$VISION_FAKE" \
-        > /tmp/jihwan_gui_pcc.log 2>&1 &
-    PIDS+=($!)
-
-    echo "[2/3] Nav2(AMCL + MPPI + CollisionMonitor) + 협동 브리지 활성화 대기 중..."
-    FIRST_ROBOT="${ROBOTS%%,*}"
-    for i in $(seq 1 35); do
-        ACT_LIST="$(ros2 action list 2>/dev/null || true)"
-        if echo "$ACT_LIST" | grep -q "/${FIRST_ROBOT}/navigate_to_pose" && \
-           echo "$ACT_LIST" | grep -q "/cooperative_transport"; then
-            echo "      → Nav2 및 협동 액션 서버 준비 완료 (${i}초, vision_fake=$VISION_FAKE)"
-            break
-        fi
-        sleep 1
-    done
-    sleep 3
-else
-    python3 "$REPO_DIR/tools/integration/direct_nav_helper.py" --robots "$ROBOTS" \
-        > /tmp/jihwan_gui_nav.log 2>&1 &
-    PIDS+=($!)
-    IFS=',' read -ra R_ARR <<< "$ROBOTS"
-    for rid in "${R_ARR[@]}"; do
-        ros2 run repair_manipulator pick_place_server --ros-args -r "__ns:=/$rid" \
-            > "/tmp/jihwan_gui_pp_${rid}.log" 2>&1 &
-        PIDS+=($!)
-    done
-    ros2 run repair_manipulator cooperative_bridge_server --ros-args -p timeout:=600.0 \
-        > /tmp/jihwan_gui_coop_bridge.log 2>&1 &
-    PIDS+=($!)
-    echo "[2/3] 직결 주행 + pick_place_server + cooperative_bridge_server 시작 완료"
-    sleep 2
+WEIGHTS_CAND="${SEG13_WEIGHTS:-$HOME/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt}"
+if [ -f "$WEIGHTS_CAND" ]; then
+    export SEG13_WEIGHTS="$WEIGHTS_CAND"
 fi
+# detect_server는 seg13 YOLO 가중치가 있으면 YOLO-seg, 없거나 다른 클래스용이면 실제 손목 D455 Depth 테이블탑 세그멘테이션으로 자동 동작
+VISION_FAKE="${VISION_FAKE:-false}"
+ros2 launch repair_bringup pc_c.launch.py use_fake:="$VISION_FAKE" \
+    > /tmp/jihwan_gui_pcc.log 2>&1 &
+PIDS+=($!)
+
+echo "[2/3] Nav2(AMCL + MPPI + CollisionMonitor) + 협동 브리지 활성화 대기 중..."
+FIRST_ROBOT="${ROBOTS%%,*}"
+for i in $(seq 1 35); do
+    ACT_LIST="$(ros2 action list 2>/dev/null || true)"
+    if echo "$ACT_LIST" | grep -q "/${FIRST_ROBOT}/navigate_to_pose" && \
+       echo "$ACT_LIST" | grep -q "/cooperative_transport"; then
+        echo "      → Nav2 및 협동 액션 서버 준비 완료 (${i}초, vision_fake=$VISION_FAKE)"
+        break
+    fi
+    sleep 1
+done
+sleep 3
 
 # 3. 관제 + PyQt 관리자 GUI + 웹 대시보드
 echo "[3/3] 관제 + 관리자 GUI 실행 (종료: Ctrl+C 또는 GUI 창 닫기)"

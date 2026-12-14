@@ -117,8 +117,8 @@ try:
 
     import time  # noqa: E402
 
-    from arm_link import (ArmLink, ArmTask, home_result, q_mul, q_rot, set_world_pose,  # noqa: E402
-                          step_wrist, world_pose)
+    from arm_link import (ArmLink, ArmTask, HomeTimer, home_result, q_mul, q_rot, set_world_pose,  # noqa: E402
+                          world_pose)
     try:
         from arm_motion import SmoothArmMotion as ArmMotion  # noqa: E402
     except ImportError:
@@ -138,13 +138,12 @@ class RobotArm:
     잡은 공구는 동작이 없는 동안(주행 중)에도 매 프레임 그리퍼를 따라간다.
     """
 
-    HOME_TIMEOUT = 20.0                   # pick_place_server 의 stop_timeout(25 s) 보다 짧게 유지
-
     def __init__(self, world, rcfg, cfg):
         self.link = ArmLink(rcfg['name'])
         self.motion = ArmMotion(world, rcfg, cfg)
         if hasattr(self.motion, 'attach_physics'):
             self.motion.attach_physics(world)
+        self.world = world
         self.rcfg, self.cfg = rcfg, cfg
         self.attach = cfg.get('grasp_mode', 'attach') == 'attach'
         self.held = {}
@@ -157,7 +156,7 @@ class RobotArm:
         if hasattr(self.motion, 'reset_interpolation'):
             self.motion.reset_interpolation()
         self.homing = True
-        self.home_deadline = None             # Play 후 첫 프레임부터 셈
+        self.home_timer = None                # Play 후 첫 프레임부터 셈
 
     def _follow(self):
         if not (self.attach and self.held.get('item') and 'offset' in self.held):
@@ -181,16 +180,17 @@ class RobotArm:
             self._busy()
             return
         if self.homing:
-            if self.home_deadline is None:
-                self.home_deadline = time.monotonic() + self.HOME_TIMEOUT
+            if self.home_timer is None:
+                self.home_timer = HomeTimer(self.world.current_time, time.monotonic())
             r = self.motion.home()
             self._follow()
             now = time.monotonic()
+            left = self.home_timer.remaining(self.world.current_time, now)
             if now >= getattr(self, '_home_diag_t', 0.0):           # 진단: 접기 진행 상황 5 s 마다
                 self._home_diag_t = now + 5.0
-                print(f'[run_sim] {self.rcfg["name"]} 팔 접기 {r} · 남은 {self.home_deadline - now:.1f}s '
+                print(f'[run_sim] {self.rcfg["name"]} 팔 접기 {r} · 남은 {left:.1f}s '
                       f'· pending={self.pending}', flush=True)
-            if r == 'running' and now < self.home_deadline:
+            if r == 'running' and left > 0:
                 self._busy()
                 return
             if r != 'done':
@@ -375,7 +375,6 @@ def main(resources):
                         'base_pos': bp[0].round(4).tolist() if bp is not None else None,
                         'tray_pos': tp[0].round(4).tolist() if tp is not None else None,
                         'held_in_base_tray': bool(a.held.get('in_base_tray')),
-                        'passthrough_items': sorted(list(a.held.get('worker_tray_passthrough_items') or [])),
                         'coop_locked': bool(a.coop_locked),
                     }
                 bumper_rb = (((cfg.get('unified_env') or {}).get('bumper_transport') or {}).get('bumper_rb_prim')
@@ -413,7 +412,7 @@ def main(resources):
                     sys.stdout.flush()
                     raise
             for arm_obj, wcam in wrist_cams:
-                step_wrist(arm_obj, wcam, world.current_time)
+                wcam.step(arm_obj, world.current_time)
             for lidar in lidars:
                 lidar.step(world.current_time)
         sim_time = world.current_time if world.is_playing() else None

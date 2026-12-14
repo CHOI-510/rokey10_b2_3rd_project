@@ -113,17 +113,19 @@ def home_result(pending, r):
     return cid, False, 'stop_home_failed' if reason == 'stopped' else 'home_failed'
 
 
-def step_wrist(arm, wcam, sim_time):
-    """손목 카메라 한 틱. 응답 대기(접기) 중에는 건너뛴다.
+class HomeTimer:
+    """접기 시간 제한. sim 20 s 또는 wall 90 s 중 먼저 (GPU 가 느려도 동작이 잘리지 않고, sim 이 멈춰도 끝난다)."""
 
-    wcam.step 은 구독자가 있으면 arm.homing 을 끄고 팔을 관측 자세로 보내며(→ 응답 유실),
-    직전 관측이 남아 있으면 접기 명령과 겹쳐 명령한다(→ 접기 timeout).
-    """
-    if arm.pending is not None:
-        wcam._observing = wcam._obs_via_done = False
-        wcam._no_sub_since = None
-        return
-    wcam.step(arm, sim_time)
+    SIM_TIMEOUT = 20.0
+    WALL_TIMEOUT = 90.0                   # pick_place_server 의 stop_timeout(95 s) 보다 짧게 유지
+
+    def __init__(self, sim_now, wall_now):
+        self.sim0, self.wall0 = sim_now, wall_now
+
+    def remaining(self, sim_now, wall_now):
+        self.sim0 = min(self.sim0, sim_now)          # Stop → Play 로 sim 시간이 되감기면 다시 셈
+        return min(self.SIM_TIMEOUT - (sim_now - self.sim0),
+                   self.WALL_TIMEOUT - (wall_now - self.wall0))
 
 
 # ── 장면 prim 위치 읽기 · 쓰기 ─────────────────────────────────────
@@ -528,7 +530,6 @@ class ArmTask:
         self._place_surface_z = None
         self._released_item = None
         self._base_tray_pos = None
-        self.unverified_tray_mode = str(cfg.get('unverified_tray_transfer', 'ignore'))
         self.pick_to_base_tray = bool(cfg.get('pick_to_base_tray', not self.attach))
         self.steps = self._plan()
         self.i = 0
@@ -553,11 +554,6 @@ class ArmTask:
             self.approach = str(item.get('approach', 'top'))
             self.grasp_z_offset = float(item.get('grasp_z_offset', 0.0))
             self.grasp_local_xy = item.get('grasp_local_xy')
-
-            # 작업자 트레이 하역을 패스스루했던 품목을 회수할 때: 물체가 이미 로봇 베이스 트레이에 있으므로 패스스루
-            passthrough_set = self.held.get('worker_tray_passthrough_items') or set()
-            if self.unverified_tray_mode == 'ignore' and self.arg in passthrough_set:
-                return [('passthrough_return_pick', self._passthrough_return_pick)]
 
             if not self.attach and self.approach == 'side':
                 plan = [
@@ -620,8 +616,6 @@ class ArmTask:
 
         # PR #40 검증 구간: 로봇 베이스 트레이 -> 0.80m 작업자 초록 책상(또는 공구 테이블) 역방향 물리 파지·안착
         if self.held.get('in_base_tray'):
-            if self.unverified_tray_mode == 'ignore':
-                return [('passthrough_tray_unload', self._passthrough_tray_unload)]
             if self.held.get('approach') == 'side':
                 return [
                     ('open_pre', lambda: self.m.gripper(False)),
@@ -702,27 +696,9 @@ class ArmTask:
             if self.i >= len(self.steps):
                 self.done, self.ok = True, True
         elif r == 'fail':
-            if self.op == 'place' and self.arg == 'tray' and self.unverified_tray_mode == 'ignore':
-                print(
-                    f'[arm_link] WARN: [{self.rcfg.get("name")}] 미검증 작업자 트레이 놓기 오류 무시 '
-                    f'(step={name}, reason={self.reason or name}) · 나머지 통합 검증 계속',
-                    flush=True,
-                )
-                self._passthrough_tray_unload()
-                self.done, self.ok, self.reason = True, True, ''
-                return
             self.done, self.ok = True, False
             self.reason = self.reason or name
         elif time.monotonic() - self.t0 > self.arm['step_timeout']:
-            if self.op == 'place' and self.arg == 'tray' and self.unverified_tray_mode == 'ignore':
-                print(
-                    f'[arm_link] WARN: [{self.rcfg.get("name")}] 미검증 작업자 트레이 놓기 타임아웃 무시 '
-                    f'(step={name}) · 나머지 통합 검증 계속',
-                    flush=True,
-                )
-                self._passthrough_tray_unload()
-                self.done, self.ok, self.reason = True, True, ''
-                return
             self.done, self.ok = True, False
             self.reason = f'timeout_{name}'
 
@@ -1163,35 +1139,6 @@ class ArmTask:
             self._place_surface_z = float(surf_z)
         pl, aw_u, sq = self._side_workplace_info
         return self.m.goto(pl + float(d_along) * aw_u + np.array([0.0, 0.0, float(dz)]), sq)
-
-    def _passthrough_tray_unload(self):
-        item_id = self.held.get('item_id', '')
-        print(
-            f'[arm_link] WARN: [{self.rcfg.get("name")}] 미검증 구간(로봇 베이스 트레이 -> {self.arg} 하역) '
-            f'스킵/무시 · 통합 시나리오 검증 계속 진행 (item={item_id})',
-            flush=True,
-        )
-        keep = set(self.held.get('worker_tray_passthrough_items') or set())
-        if item_id:
-            keep.add(item_id)
-        self.held.clear()
-        if keep:
-            self.held['worker_tray_passthrough_items'] = keep
-        return 'done'
-
-    def _passthrough_return_pick(self):
-        keep = set(self.held.get('worker_tray_passthrough_items') or set())
-        keep.discard(self.arg)
-        self.held['worker_tray_passthrough_items'] = keep
-        self.held['item'] = self.item_path
-        self.held['item_id'] = self.arg
-        self.held['in_base_tray'] = True
-        print(
-            f'[arm_link] WARN: [{self.rcfg.get("name")}] 미검증 회수 구간({self.arg} 작업자 트레이 pick) '
-            f'패스스루 · 베이스 트레이 적재 상태로 반납 주행 진행',
-            flush=True,
-        )
-        return 'done'
 
     def _grab_from_tray(self):
         rb_item = self.held.get('item_rb') or resolve_rigid_body_path(self.held.get('item', ''))

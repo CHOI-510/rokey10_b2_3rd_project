@@ -12,6 +12,7 @@
 ```bash
 ros2 launch repair_equipment fake_equipment.launch.py                  # 전부 fake
 ros2 launch repair_equipment fake_equipment.launch.py real:=lift_1,lift_2   # 리프트만 Isaac
+# pc_a.launch.py 는 전부 bridge 로 기본 포함 (equipment:=false 로 끔 · use_fake:=true 면 fake)
 ros2 run repair_control cli equip lift_1 raise
 ```
 

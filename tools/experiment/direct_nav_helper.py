@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""관리자 GUI 단독 테스트용 무드리프트 PhysX 주행(/<rid>/move_to, /<rid>/amcl_pose) + FakeDetect 서버."""
+"""시험 하네스 · 가짜 Detect/직결 주행 · 통합 합격 근거 아님.
+
+관리자 GUI 단독 테스트용 무드리프트 PhysX 주행(/<rid>/move_to, /<rid>/amcl_pose) + FakeDetect 서버."""
 import argparse
 import signal
 import sys

@@ -1,6 +1,6 @@
 # 센서 주행 인수인계
 
-> 이 문서는 통합 이전의 진행·검증 기록이다. 현재 상태는 [PR #51 통합 상태](docs/PR51_BASELINE.md) · [실행 매뉴얼](docs/PR51_RUNBOOK.md)를 참고한다.
+> 이 문서는 통합 이전의 진행·검증 기록이다. 현재 상태는 [PR #51 통합 상태](../PR51_BASELINE.md) · [실행 매뉴얼](../PR51_RUNBOOK.md)를 참고한다.
 
 브랜치 `agent/sensor-input`. 기준 P1 `9c5904950e9daf03b22b53a05ab9508c17cd0e5d`.
 연결 계약 최초 커밋 `3952d8c`, 센서 구현 `abf4584`, 마지막 소스 수정
@@ -16,7 +16,7 @@
 
 ## 연결 및 안전 조건
 
-[연결 계약](docs/SENSOR_INPUT_CONTRACT.md)의 `SensorInput`을 로봇별로 생성한다.
+[연결 계약](../SENSOR_INPUT_CONTRACT.md)의 `SensorInput`을 로봇별로 생성한다.
 Kit의 sensor physics 확장과 ROS 2 Bridge를 켜고 first Play 전 생성,
 physics step 후 `step(world.current_time)`, reset 시 `reset()`, 종료 및
 리스폰 전 `close()`를 호출한다. Codex 2 담당 공개 인자는
@@ -36,7 +36,7 @@ GT 주행 odom 및 TF publisher는 센서 모드에서 중복 발행하지 않�
 - `CPU_TESTED / SYNTHETIC` 최종 회귀 run `addc3560`. 45 passed,
   Python compile 및 diff check 통과.
 - Jazzy Launch 및 합성 EKF 결과와 실패 비교는
-  [실험 비교](experiments/sensor_input/comparison_report.md)에 있다.
+  [실험 비교](../../experiments/sensor_input/comparison_report.md)에 있다.
 - `GPU_VALIDATION_PENDING` 물리 센서, 네 로봇의 생성/리스폰, frame과 gravity
   부호, runtime Articulation DOF, 실제 시간 정렬, 발행률, 지연, covariance,
   effort, slip 및 Nav2/MoveTo 연동은 NOT TESTED이다. 실측 지표는 null이다.
@@ -133,14 +133,14 @@ PYTHONPATH="$PWD/repair_navigation" python3 -m repair_navigation.tools.odom_comp
   --output /tmp/robot1_odom_comparison.csv --plot /tmp/robot1_odom_comparison.png
 ```
 
-Codex 2는 [연결 계약](docs/SENSOR_INPUT_CONTRACT.md)의 readiness와 reset
+Codex 2는 [연결 계약](../SENSOR_INPUT_CONTRACT.md)의 readiness와 reset
 절차를 통합한다. Codex 3은 `experiments/sensor_recovery/`의 실제 Jazzy
 합성 결과를 참조한다. GPU에서 4대 EKF/TF edge와 GT 토픽 분리, AMCL 리셋,
 관제·Nav2 연동을 검증한다. 관련 Launch와 run_sim.py는 변경하지 않았다.
 
 ### 후속 검증 및 커밋
 
-[실험 비교](experiments/sensor_recovery/comparison_report.md)의 최종 Run은
+[실험 비교](../../experiments/sensor_recovery/comparison_report.md)의 최종 Run은
 `run_20261212T171518583776Z_jeong-xps_sensor_recovery_3255194f`다.
 동일 디렉터리의 `commands.sh`로 재현한다. Python 52개, 실제 ROS 4개
 Wheel Odometry namespace, 합성 twist 32건, 이상 샘플 9건 차단이 통과했다.

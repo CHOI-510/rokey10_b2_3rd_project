@@ -1,6 +1,6 @@
 # 주행 독립 검증 인수인계
 
-> 이 문서는 통합 이전의 진행·검증 기록이다. 현재 상태는 [PR #51 통합 상태](docs/PR51_BASELINE.md) · [실행 매뉴얼](docs/PR51_RUNBOOK.md)를 참고한다.
+> 이 문서는 통합 이전의 진행·검증 기록이다. 현재 상태는 [PR #51 통합 상태](../PR51_BASELINE.md) · [실행 매뉴얼](../PR51_RUNBOOK.md)를 참고한다.
 
 ## 기준과 P0/P1 정합성
 
@@ -11,7 +11,7 @@
 
 ## 복구 및 역사적 시험
 
-백업의 issue_022_nav_handoff 자료 167개 파일, 약 5.3 MiB를 검증 워크스페이스의 `validation_artifacts/recovered_issue_022`로 복사했다. 원본과 백업을 읽기 전용으로 조사했다. 각 확보 Run의 식별자, 실행 호스트, Git과 명령은 개인 복사본의 metadata.json/commands.sh와 [기존 비교표](experiments/issue_022_nav_handoff/comparison_report.md)에 있다. CPU/Fake Run의 물리 목적지 오차와 센서 지속 시간은 N/A다.
+백업의 issue_022_nav_handoff 자료 167개 파일, 약 5.3 MiB를 검증 워크스페이스의 `validation_artifacts/recovered_issue_022`로 복사했다. 원본과 백업을 읽기 전용으로 조사했다. 각 확보 Run의 식별자, 실행 호스트, Git과 명령은 개인 복사본의 metadata.json/commands.sh와 [기존 비교표](../../experiments/issue_022_nav_handoff/comparison_report.md)에 있다. CPU/Fake Run의 물리 목적지 오차와 센서 지속 시간은 N/A다.
 
 GPU 원시 `nav.log`, `nav_summary.json`, `measurements.csv`는 로컬 검색에서 확보하지 못했다. 해당 원시는 현 세션에서 NOT RECOVERABLE이고, GPU PC의 기존 `/tmp/repair-issue22.1k1gJY/runs` 접근 여부는 미확인이다. 아래 값은 기존 비교표의 보고값이다.
 
@@ -67,7 +67,7 @@ python3 tools/experiment/record_run.py run --experiment nav_gpu --issue '#30' \
 
 ## 독립 실행 결과 및 재현
 
-[Run 비교표와 manifest](experiments/nav_validation/comparison_report.md). CPU 145개 통과, 독립 colcon 11개 패키지 빌드, wheel_odometry/odom_compare 설치 확인. Fake Run `run_20261212T164833364051Z_jeong-xps_nav_validation_3071919b`에서 네 대의 MoveTo/PickPlace/AMCL 및 SystemStatus 등록을 확인했다. robot1·robot2가 작업을 완료했고 SQLite에서 T001 SUCCESS, 각 성공 단계 11건과 tray 대기 처리 두 건을 확인했다. 기록기 전체 wall 168.489초. Fake 4대 각각 작업 완료, 오류/취소/OFFLINE/재접속 주입, GUI/Web 실행, 진짜 TF 및 센서 EKF/IMU는 NOT TESTED다.
+[Run 비교표와 manifest](../../experiments/nav_validation/comparison_report.md). CPU 145개 통과, 독립 colcon 11개 패키지 빌드, wheel_odometry/odom_compare 설치 확인. Fake Run `run_20261212T164833364051Z_jeong-xps_nav_validation_3071919b`에서 네 대의 MoveTo/PickPlace/AMCL 및 SystemStatus 등록을 확인했다. robot1·robot2가 작업을 완료했고 SQLite에서 T001 SUCCESS, 각 성공 단계 11건과 tray 대기 처리 두 건을 확인했다. 기록기 전체 wall 168.489초. Fake 4대 각각 작업 완료, 오류/취소/OFFLINE/재접속 주입, GUI/Web 실행, 진짜 TF 및 센서 EKF/IMU는 NOT TESTED다.
 
 저장소 루트에서 재현한다. 설치가 없으면 먼저 `(cd ../.. && colcon build --symlink-install --parallel-workers 2)`를 실행한다.
 
@@ -85,7 +85,7 @@ python3 tools/experiment/record_run.py run --experiment nav_validation --issue '
 
 ## 후속 독립 QA
 
-[후속 Run 비교표](experiments/nav_validation_followup/comparison_report.md) · [GPU 정차 및 센서 차단 절차](docs/NAV_GPU_QA.md)
+[후속 Run 비교표](../../experiments/nav_validation_followup/comparison_report.md) · [GPU 정차 및 센서 차단 절차](../NAV_GPU_QA.md)
 
 - **센서 담당, 초기화 회귀 확인** · Jazzy의 빈 리스트는 두 입력 모두 BYTE_ARRAY로 추론된다. YAML/launch_ros 검증은 STRING_ARRAY 및 DOUBLE_ARRAY 명시 선언으로 통과했고, 누락 입력은 ParameterUninitializedException으로 즉시 실패한다. 공분산 기본값은 비어 있지 않은 DOUBLE_ARRAY다. 수정 전 9c59049는 실 노드 생성 실패, 센서 후보 코드 82c539b는 동일 fixture로 성공했다. P1 손실 없이 후보의 EKF YAML 공분산 타입을 유지한다.
 - **Control 담당, 작업장 점유 및 온라인 판정** · RobotHandle.online은 양쪽 Action의 발견 여부로 판단한다. 네 대 등록 + robot3/4 팔만 실행에서 두 로봇은 OFFLINE, 지정 요청 및 자동 배정 모두 제외됐다. 서버가 발견되지만 Isaac 모드 불일치나 DriveGate fault로 goal을 거부하는 경우의 대기/배정 정책은 남아 있다. 관제의 기존 위치 표시에는 timestamp 유효성도 전달되지 않는다. 실제 주행 readiness를 제공하는 방식은 관제·Bringup 담당과 합의가 필요하다.

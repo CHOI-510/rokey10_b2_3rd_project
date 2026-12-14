@@ -105,7 +105,7 @@ timeout 5s ros2 topic echo "/$robot/wheel_states" --once
 
 ## 성능 측정 기록
 
-[HANDOFF_SPAWN.md](../HANDOFF_SPAWN.md)의 `record_run.py` GPU 명령에서 조건 식별자를 바꿔 위 여섯 조합을 별도 Run ID로 기록한다. 모두 같은 GPU 드라이버, 맵, headless, DDS, 워크로드 및 벽시계 측정 구간을 사용한다. 시작 구간과 정상 주행 구간의 표본을 구분한다.
+[HANDOFF_SPAWN.md](archive/HANDOFF_SPAWN.md)의 `record_run.py` GPU 명령에서 조건 식별자를 바꿔 위 여섯 조합을 별도 Run ID로 기록한다. 모두 같은 GPU 드라이버, 맵, headless, DDS, 워크로드 및 벽시계 측정 구간을 사용한다. 시작 구간과 정상 주행 구간의 표본을 구분한다.
 
 ```bash
 nvidia-smi --query-gpu=timestamp,utilization.gpu,memory.used --format=csv -l 1

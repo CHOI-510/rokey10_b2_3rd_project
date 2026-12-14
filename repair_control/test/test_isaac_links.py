@@ -207,23 +207,67 @@ def test_home_failure_never_replies_success(fake_ros):
         assert A.home_result(None, r) is None        # 시작 · 관측 뒤 접기는 응답 없음
 
 
-def test_wrist_camera_cannot_take_over_while_reply_pending(fake_ros):
+def test_home_timer_uses_sim_time_with_wall_cap(fake_ros):
     import arm_link as A
 
-    calls = []
+    t = A.HomeTimer(sim_now=100.0, wall_now=1000.0)
+    assert t.remaining(119.0, 1060.0) > 0          # 느린 GPU: wall 60 s 가 지나도 sim 19 s 면 계속
+    assert t.remaining(120.0, 1060.0) <= 0         # sim 20 s
+    assert t.remaining(101.0, 1090.0) <= 0         # sim 이 거의 안 가면 wall 90 s
+    t = A.HomeTimer(sim_now=100.0, wall_now=1000.0)
+    assert t.remaining(0.5, 1001.0) == 20.0        # Stop → Play 로 sim 시간이 되감김
 
-    class Wrist:                                     # WristCamBridge 가 구독자가 있을 때 하는 일
-        _observing, _obs_via_done, _no_sub_since = True, True, 1.0
 
-        def step(self, arm, t):
-            calls.append(t)
-            arm.homing = False
+@pytest.fixture
+def wrist(fake_ros, monkeypatch):
+    """WristCamBridge 의 관측 이동 판단만 (ROS 발행 · Replicator 는 뺀다)."""
+    monkeypatch.delitem(sys.modules, 'wrist_cam_bridge', raising=False)
+    import wrist_cam_bridge as W
 
-    arm = types.SimpleNamespace(pending=('a-1', True, ''), homing=True)
-    wrist = Wrist()
-    A.step_wrist(arm, wrist, 1.0)
-    assert arm.homing and not calls
-    assert not wrist._observing and wrist._no_sub_since is None
-    arm.pending = None
-    A.step_wrist(arm, wrist, 2.0)
-    assert calls == [2.0]
+    clock = types.SimpleNamespace(now=10.0)
+    monkeypatch.setattr(W, 'time', types.SimpleNamespace(monotonic=lambda: clock.now))
+    w = object.__new__(W.WristCamBridge)
+    w._observe_until, w._observing, w._obs_via_done = 0.0, False, False
+    w._ensure_replicator = lambda: True
+    w._publish_tf_only = lambda t: None
+    w.has_subscribers = lambda: False              # 구독자 유무와 무관하게 이동은 요청이 결정
+    moves = []
+    motion = types.SimpleNamespace(
+        arm=None, _ready=lambda: True, _positions=lambda joints: W._OBSERVE_Q,
+        goto_joints=lambda q: moves.append(q) or 'running')
+    arm = types.SimpleNamespace(task=None, pending=None, coop_locked=False, homing=False,
+                                motion=motion, homes=[])
+    arm._start_home = lambda: arm.homes.append(True)
+    return w, arm, moves, clock, W
+
+
+def test_wrist_camera_never_moves_arm_without_detect_request(wrist):
+    w, arm, moves, _, _ = wrist
+    w.has_subscribers = lambda: True               # rqt 같은 구독자가 있어도
+    for homing in (False, True):                   # 대기 · 주행 중, 접는 중
+        arm.homing = homing
+        assert w.step(arm, 1.0) is False
+        assert arm.homing is homing
+    assert moves == [] and arm.homes == []
+
+
+def test_wrist_camera_observes_only_during_request_then_folds(wrist):
+    w, arm, moves, clock, W = wrist
+    w._on_observe(types.SimpleNamespace(data=True))
+    assert w.step(arm, 1.0) and len(moves) == 1
+    clock.now += W.OBSERVE_TTL                     # 요청 신호가 끊김
+    assert w.step(arm, 2.0) and len(moves) == 2    # 상판 위 경유
+    arm.motion.goto_joints = lambda q: 'done'
+    assert w.step(arm, 3.0) is False and arm.homes == [True]
+    assert w.step(arm, 4.0) is False and arm.homes == [True]
+
+
+@pytest.mark.parametrize('busy', [{'task': object()}, {'pending': ('a-1', True, '')},
+                                  {'coop_locked': True}])
+def test_wrist_camera_yields_to_arm_work(wrist, busy):
+    w, arm, moves, _, _ = wrist
+    w._on_observe(types.SimpleNamespace(data=True))
+    w._observing = w._obs_via_done = True
+    vars(arm).update(busy, homing=True)
+    assert w.step(arm, 1.0) is False
+    assert arm.homing and moves == [] and not w._observing

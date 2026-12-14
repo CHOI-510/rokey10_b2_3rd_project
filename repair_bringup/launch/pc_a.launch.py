@@ -1,7 +1,8 @@
 """PC A (Isaac GPU 노트북) · robots.yaml 의 로봇마다 robot.launch.py 를 한 번씩.
+장비 서버도 함께 뜬다(equipment 기본 true · Isaac bridge · use_fake:=true 면 fake).
 Isaac Sim 자체는 isaacpjt/repair_shop/run_isaac.sh 로 따로 실행한다.
 
-  ros2 launch repair_bringup pc_a.launch.py [use_fake:=true] [fake_nav:=true] [fake_manip:=true]
+  ros2 launch repair_bringup pc_a.launch.py [use_fake:=true] [fake_nav:=true] [fake_manip:=true] [equipment:=false]
   ros2 launch repair_bringup pc_a.launch.py robots:=robot1,robot2     # 1차: 출동하는 2대만 Nav2 · 팔 (3 · 4 는 Isaac 에 spawn 만)
 """
 import os
@@ -12,8 +13,9 @@ import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -22,6 +24,8 @@ from repair_common.config_loader import load_robots
 
 def generate_launch_description():
     robot_launch = os.path.join(get_package_share_directory('repair_bringup'), 'launch', 'robot.launch.py')
+    equipment_launch = os.path.join(get_package_share_directory('repair_equipment'),
+                                    'launch', 'fake_equipment.launch.py')
     args = ('use_fake', 'fake_nav', 'fake_manip', 'encounter_yield',
             'sensor_odom', 'wheel_kinematics_file', 'use_sim_time', 'scan_refine',
             'require_sim_mode', 'sensor_freshness_sec')
@@ -85,5 +89,12 @@ def generate_launch_description():
         DeclareLaunchArgument('robots', default_value='', description='쉼표로 구분 · 비우면 robots.yaml 전체'),
         DeclareLaunchArgument('cooperative_transport', default_value='false',
                               description='두 로봇 범퍼 협동 운반 브리지 서버 실행 여부'),
+        DeclareLaunchArgument('equipment', default_value='true', description='장비 서버(Isaac bridge) 함께 실행'),
         OpaqueFunction(function=robots),
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(equipment_launch),
+            condition=IfCondition(LaunchConfiguration('equipment')),
+            launch_arguments={'real': PythonExpression([
+                "'' if '", LaunchConfiguration('use_fake'),
+                "'.lower() == 'true' else 'lift_1,lift_2,forklift,car_1,car_2'"])}.items()),
     ])

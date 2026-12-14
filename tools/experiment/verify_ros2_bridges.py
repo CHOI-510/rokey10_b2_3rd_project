@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""ROS 2 Jazzy DDS 통합 검증:
+"""시험 하네스 · 가짜 Detect/직결 주행 · 통합 합격 근거 아님.
+
+ROS 2 Jazzy DDS 통합 검증:
 1. DetectServer(/vision/detect): 스냅샷 RGB + Depth + CameraInfo + /robot1/tf 수신 → base_link 3D 좌표 변환 검증
 2. CooperativeBridgeServer(/cooperative_transport): Mock Isaac(/coop_cmd ↔ /coop_result)와 연동해
    lift_1 · lift_2 협동 운반 성공 및 취소 시 양쪽 정지 확인(STOPPING) 프로토콜 검증

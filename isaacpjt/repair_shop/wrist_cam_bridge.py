@@ -1,11 +1,11 @@
 """수요 구동(On-Demand) 손목 D455 카메라 & TF ROS 2 스냅샷 발행기 (PC A · run_sim.py 전용).
 
-detect_server(/vision/detect)가 요청 시점에만 /<ns>/wrist_cam/{rgb,depth,camera_info} 를 구독하므로,
-구독자가 있을 때(get_subscription_count() > 0)만:
-  1. 팔이 유휴(idle) 상태면 0.80m 공구함 테이블 상판을 내려다보는 안전 관측 관절각(_OBSERVE_Q)으로 이동
+detect_server 가 Detect 요청을 처리하는 동안에만 /<ns>/wrist_cam/observe (Bool) 를 반복해서 보낸다.
+그 신호가 살아 있고 팔이 비어 있을 때만:
+  1. 0.80m 공구함 테이블 상판을 내려다보는 안전 관측 관절각(_OBSERVE_Q)으로 이동
   2. Replicator 렌더 프로덕트에서 RGB(rgb8) + Depth(32FC1, m) 캡처
   3. CameraInfo 및 /<ns>/tf (base_link -> d455_camera_optical_frame) 와 함께 동기 발행
-구독자가 없으면 렌더링·직렬화를 건너뛰어 주행 중 GPU 부하를 0으로 유지한다.
+신호가 없으면(대기 · 주행) 구독자가 있어도 팔을 움직이지 않고 렌더링·직렬화도 하지 않는다.
 """
 import math
 import time
@@ -19,6 +19,7 @@ from arm_link import q_inv, q_mul, q_rot, robot_base_path, world_pose
 #   _OBSERVE_Q:     tool0=(+0.88, +0.39, 1.48m) / tip_z=1.26m (상판 위 46cm 고도에서 수직 하향 촬영 · 충돌 0)
 _OBSERVE_VIA_Q = np.deg2rad([18.0, -100.0, 75.0, 115.0, 90.0, -24.0])
 _OBSERVE_Q = np.deg2rad([18.0, -82.0, 56.0, -64.0, -90.0, 18.0])
+OBSERVE_TTL = 2.0      # 마지막 요청 신호 뒤 이만큼(wall s) 지나면 관측 종료 · 팔 접기
 
 
 class WristCamBridge:
@@ -26,6 +27,7 @@ class WristCamBridge:
         from geometry_msgs.msg import TransformStamped
         from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
         from sensor_msgs.msg import CameraInfo, Image
+        from std_msgs.msg import Bool
         from tf2_msgs.msg import TFMessage
 
         self._Image = Image
@@ -67,7 +69,11 @@ class WristCamBridge:
         self._cy = self._height / 2.0
         self._observing = False
         self._obs_via_done = False
-        self._no_sub_since = None
+        self._observe_until = 0.0
+        ros_node.create_subscription(Bool, f'/{self.ns}/wrist_cam/observe', self._on_observe, 1)
+
+    def _on_observe(self, msg):
+        self._observe_until = time.monotonic() + OBSERVE_TTL if msg.data else 0.0
 
     def has_subscribers(self) -> bool:
         return (
@@ -105,48 +111,43 @@ class WristCamBridge:
         return True
 
     def step(self, robot_arm, sim_time_sec: float) -> bool:
-        """구독자가 있을 때 고공 경유 관측 자세 유도 및 스냅샷 발행을 수행한다."""
-        if not self.has_subscribers():
-            if self._observing:
-                if self._no_sub_since is None:
-                    self._no_sub_since = time.monotonic()
-                elif time.monotonic() - self._no_sub_since > 1.2 and robot_arm.task is None and not robot_arm.coop_locked:
-                    if robot_arm.motion._ready() and robot_arm.motion.goto_joints(_OBSERVE_VIA_Q) == 'running':
-                        self._publish_tf_only(sim_time_sec)
-                        return True
-                    self._observing = False
-                    self._obs_via_done = False
-                    self._no_sub_since = None
-                    robot_arm._start_home()
+        """Detect 요청 중에만 고공 경유 관측 자세로 옮겨 스냅샷을 발행한다."""
+        if robot_arm.task is not None or robot_arm.pending is not None or robot_arm.coop_locked:
+            # 팔 동작 · 접기(응답 대기) · 협동 중에는 팔을 넘겨주고 관측 상태를 버린다.
+            self._observing = self._obs_via_done = False
             return False
 
-        self._no_sub_since = None
+        if time.monotonic() >= self._observe_until:
+            if self._observing:                  # 요청이 끝남 → 상판 위를 거쳐 접기
+                if robot_arm.motion._ready() and robot_arm.motion.goto_joints(_OBSERVE_VIA_Q) == 'running':
+                    self._publish_tf_only(sim_time_sec)
+                    return True
+                self._observing = self._obs_via_done = False
+                robot_arm._start_home()
+            return False
+
         # Replicator 렌더 프로덕트는 팔이 이동하는 동안 미리 워밍업해 스냅샷 지연을 제거한다.
         self._ensure_replicator()
-
-        # 팔이 이미 다른 pick/place 작업을 수행 중이면 간섭하지 않고 현재 시점만 발행
-        if robot_arm.task is None and not robot_arm.coop_locked:
-            self._observing = True
-            robot_arm.homing = False
-            if not robot_arm.motion._ready():
-                return True
-            if not self._obs_via_done:
-                cur_q = robot_arm.motion._positions(robot_arm.motion.arm)
-                # 이미 고공 자세(목표와 25° 이내)에 있으면 바로 _OBSERVE_Q 로, 아니면 _OBSERVE_VIA_Q 로 먼저 올려 상판 간섭 회피
-                if np.max(np.abs(_OBSERVE_Q - cur_q)) < np.deg2rad(25.0):
-                    self._obs_via_done = True
-                else:
-                    via_state = robot_arm.motion.goto_joints(_OBSERVE_VIA_Q)
-                    if via_state == 'done':
-                        self._obs_via_done = True
-                    else:
-                        self._publish_tf_only(sim_time_sec)
-                        return True
-            pose_state = robot_arm.motion.goto_joints(_OBSERVE_Q)
-            if pose_state == 'running':
-                # 관측 자세 도달 직후 흔들림 없는 프레임을 보내기 위해 이동 중엔 대기
+        self._observing = True
+        robot_arm.homing = False
+        if not robot_arm.motion._ready():
+            return True
+        if not self._obs_via_done:
+            cur_q = robot_arm.motion._positions(robot_arm.motion.arm)
+            # 이미 고공 자세(목표와 25° 이내)에 있으면 바로 _OBSERVE_Q 로, 아니면 _OBSERVE_VIA_Q 로 먼저 올려 상판 간섭 회피
+            if np.max(np.abs(_OBSERVE_Q - cur_q)) < np.deg2rad(25.0):
+                self._obs_via_done = True
+            elif robot_arm.motion.goto_joints(_OBSERVE_VIA_Q) == 'done':
+                self._obs_via_done = True
+            else:
                 self._publish_tf_only(sim_time_sec)
                 return True
+        if robot_arm.motion.goto_joints(_OBSERVE_Q) == 'running':
+            # 관측 자세 도달 직후 흔들림 없는 프레임을 보내기 위해 이동 중엔 대기
+            self._publish_tf_only(sim_time_sec)
+            return True
+        if not self.has_subscribers():
+            return True
 
         now = time.monotonic()
         if now < self._next_pub:

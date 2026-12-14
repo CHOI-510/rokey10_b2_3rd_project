@@ -1,9 +1,9 @@
 # 주행 최종 통합 인수인계 (agent/nav-integration)
 
-> 이 문서는 통합 이전의 진행·검증 기록이다. 현재 상태는 [PR #51 통합 상태](docs/PR51_BASELINE.md) · [실행 매뉴얼](docs/PR51_RUNBOOK.md)를 참고한다.
+> 이 문서는 통합 이전의 진행·검증 기록이다. 현재 상태는 [PR #51 통합 상태](../PR51_BASELINE.md) · [실행 매뉴얼](../PR51_RUNBOOK.md)를 참고한다.
 
-로컬 브랜치만 존재 (push/PR/main 병합 없음). 상세 결과: [experiments/nav_integration/comparison_report.md](experiments/nav_integration/comparison_report.md),
-GPU 절차: [docs/NAV_INTEGRATION_GPU.md](docs/NAV_INTEGRATION_GPU.md).
+로컬 브랜치만 존재 (push/PR/main 병합 없음). 상세 결과: [experiments/nav_integration/comparison_report.md](../../experiments/nav_integration/comparison_report.md),
+GPU 절차: [docs/NAV_INTEGRATION_GPU.md](../NAV_INTEGRATION_GPU.md).
 
 - 병합: P1(`feat-sensor-odom` 9c59049, P0 4f76a38 포함) 위에 `agent/sensor-input` 8db3177, `agent/four-robot-bringup` 531d734, `agent/nav-validation` 478025f. 충돌 없음, P0/P1 안정화 누락 없음.
 - 신규: DriveGate가 센서 모드에서 `/clock` 역행 시 EKF `<ns>/reset`(Empty) 호출, 미확인 동안 주행 차단.

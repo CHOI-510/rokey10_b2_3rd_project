@@ -14,4 +14,4 @@
 
 완전한 Run ID는 각 디렉터리의 metadata.json에 있다. 로컬 전용 원본은 `ws_validation/validation_artifacts/nav_validation`에 약 2.9 MiB이며, 해당 호스트의 동일 사용자에게 읽기 권한이 필요하다. per-run logs, 리뷰한 설정 스냅샷, resources.csv, PNG/SVG, 격리된 Fake SQLite가 그 경로에 있다. 저장소에는 메타데이터, 명령 및 검토한 DB 요약을 공유한다.
 
-재현은 각 `commands.sh` 및 [독립 인수인계](../../HANDOFF_VALIDATION.md)를 참조한다. Fake의 0개 dynamic TF는 예상 조건이다. GUI/Web, 물리 위치 및 센서 지표는 NOT TESTED다. 실패·취소·OFFLINE·재접속 주입은 이번 4대 E2E 범위에서 실행되지 않았다.
+재현은 각 `commands.sh` 및 [독립 인수인계](../../docs/archive/HANDOFF_VALIDATION.md)를 참조한다. Fake의 0개 dynamic TF는 예상 조건이다. GUI/Web, 물리 위치 및 센서 지표는 NOT TESTED다. 실패·취소·OFFLINE·재접속 주입은 이번 4대 E2E 범위에서 실행되지 않았다.
