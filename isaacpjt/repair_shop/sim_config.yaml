@@ -120,3 +120,10 @@ unified_env:
     gap_m: 0.002
     divider_y_m: -0.08
     target_y_m: {tool: -0.16, cargo: 0.08}
+  # B 계약. null은 미측정이며 파지 실행 권한을 부여하지 않는다.
+  manipulation_profiles:
+    tool_set_a: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: tool}
+    tool_set_b: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: tool}
+    bulb_box: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: cargo}
+    engine_oil: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: cargo}
+    washer_fluid: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: cargo}
