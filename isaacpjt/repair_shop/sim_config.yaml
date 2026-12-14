@@ -16,9 +16,10 @@ robots:                             # locations.yaml charge_A~D 와 일치
     graph: /World/Robot1ROS2
     spawn: [-15.5, -7.7, 1.570796]
     tcp_prim: /World/robot1/gripper_center
-  - {name: robot2, clone_from: robot1, spawn: [-12.5, -7.7, 1.570796]}
-  - {name: robot3, clone_from: robot1, spawn: [-15.5, -10.3, 1.570796]}
-  - {name: robot4, clone_from: robot1, spawn: [-12.5, -10.3, 1.570796]}
+    hardware: gripper               # gripper = 2F-140 투핑거 (공구상자 담당) · suction = 4컵 흡착 (박스 담당)
+  - {name: robot2, clone_from: robot1, spawn: [-12.5, -7.7, 1.570796], hardware: gripper}
+  - {name: robot3, clone_from: robot1, spawn: [-15.5, -10.3, 1.570796], hardware: suction}
+  - {name: robot4, clone_from: robot1, spawn: [-12.5, -10.3, 1.570796], hardware: suction}
 
 # ── 통일 하드웨어 & 소품 · 거치대 환경 (unified_env.py) ───────────────────
 unified_env:
@@ -26,6 +27,7 @@ unified_env:
   arm_forward_m: 0.25               # 차체 전방(+0.25m) 장착 + 손목 WristD455 사본 자동 준비
   robot_hardware:                   # PR #35 · PR #36 100% 동일 공용 하드웨어 (4대 로봇 전부 적용)
     arm_raise_m: 0.25               # UR10e 받침대 라이저 (+0.25 m)
+    pedestal: tray                  # tray = 차체 폭 일체형 블록 + 트레이 홈 (robots[].hardware 별 홈 배치) · column = 기존 기둥 라이저
     pad_cap: taper                  # 2F-140 공용 테이퍼 고무패드 (상단 2mm -> 손끝 5mm)
     cap_layer_m: 0.002
     cap_taper_m: 0.003
@@ -35,32 +37,21 @@ unified_env:
     pad_torsion_m: 0.14
   remove_prims:                     # 세션 레이어에서만 비활성화 (원본 USD 불변) · 범퍼 협동 운반 회전 경로 확보
     - /World/TransferStation        # 부품 이송대(초록 책상, (-10.0, 2.5) 1.6x2.0m)
-  tool_table_items:                 # 긴 테이블 공구함(/World/ToolTable, 상판 z=0.80m) 위 3종 물체 배치
-    driver:
-      prim: /World/items/driver
-      usd: drill.usda               # COBOT3_SEG13_ASSET 내 에셋 (미설치 시 물리 대역 상자 자동 생성)
-      xy: [-1.64, -8.78]            # Bay 1 (상판 앞모서리 -8.668 안쪽 11.2cm · 안전 정차 y=-7.84 기준 전방 0.94m)
-      yaw_deg: 90.0                 # 측면 수평 파지(side grasp) 시 손잡이 목 창이 로봇 정면을 향하도록 배치
-      target_max_len: 0.24
-      yup_to_zup: true
-      mass_kg: 1.30
-      fallback_size: [0.07, 0.16, 0.22]
-    wrench:
-      prim: /World/items/wrench
-      usd: ../../repair_equipment/asset/spanner_Wrench.usda
-      xy: [1.68, -8.81]             # Bay 2 (tool_rack_wrench y=-7.84 정차 시 앞 0.97m · 왼쪽 0.40m)
-      yaw_deg: -46.0                # 기본 grasp_quat 손가락 닫힘축과 수직 정렬
-      mass_kg: 0.45
-      fallback_size: [0.30, 0.06, 0.025]
-    socket_wrench:
-      prim: /World/items/socket_wrench
-      usd: socket_wrench.usda       # COBOT3_SEG13_ASSET 내 에셋
-      xy: [5.42, -8.81]             # Bay 3 (tool_rack_socket y=-7.84 정차 시 앞 0.97m · 왼쪽 0.40m)
-      yaw_deg: 44.0                 # yup_to_zup 회전 후 얇은 손잡이 폭(2.5cm)이 손가락 닫힘축과 수직 정렬
-      target_max_len: 0.16
-      yup_to_zup: true
-      mass_kg: 0.25
-      fallback_size: [0.16, 0.035, 0.025]
+  tool_table_items:                 # 긴 테이블 공구함(/World/ToolTable, 상판 z=0.80m) 위 공구상자 2종 (기존 공구 3종 대체)
+    toolbox_A:
+      prim: /World/items/toolbox_A
+      usd: assets/toolbox/Toolbox_A_Gripper.usda   # 0.32 x 0.145 x 0.25 m · 0.8 kg · 손잡이 바 = 상단 x 축
+      xy: [-1.64, -8.78]            # 기존 driver Bay 1 자리
+      yaw_deg: 0.0                  # 손잡이 바가 테이블 긴 변(x)과 나란히 → 위에서 내려 손가락이 y 로 닫힘
+      mass_kg: 0.8
+      fallback_size: [0.32, 0.145, 0.25]
+    toolbox_B:
+      prim: /World/items/toolbox_B
+      usd: assets/toolbox/Toolbox_B_Gripper.usda
+      xy: [1.68, -8.81]             # 기존 wrench Bay 2 자리
+      yaw_deg: 0.0
+      mass_kg: 0.8
+      fallback_size: [0.32, 0.145, 0.25]
   bumper_transport:
     enabled: true
     bumper_prim: /World/coop_bumper

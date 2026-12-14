@@ -604,15 +604,22 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
         if not stage.GetPrimAtPath(rprim).IsValid():
             continue
         deinst = robot_hardware.deinstance_link_visuals(stage, rprim)
-        ped = robot_hardware.raise_arm_mount(stage, rprim, arm_raise)
-        mimic_n = robot_hardware.configure_mimic_joints(stage, rprim, freq=mimic_freq, damping=mimic_damp)
-        robot_hardware.apply_rubber_pads(
-            stage, rprim, mu=pad_mu, torsion=pad_torsion, compliant_k=0.0, compliant_d=0.0,
-        )
-        caps = robot_hardware.attach_rubber_caps(
-            stage, rprim, lambda p: stage_world_pose(stage, p),
-            pad_cap=pad_cap, cap_layer=cap_layer, cap_taper=cap_taper, torsion=pad_torsion,
-        )
+        kind = str(rcfg.get('hardware', 'gripper'))      # gripper = 2F-140 투핑거 · suction = 4컵 흡착
+        pedestal = str(hw.get('pedestal', 'column'))      # column = 기존 기둥 라이저 · tray = 일체형 블록 + 홈
+        ped = robot_hardware.raise_arm_mount(stage, rprim, arm_raise, pedestal=kind if pedestal == 'tray' else 'column')
+        mimic_n, caps, suction = 0, None, None
+        if kind == 'suction':
+            suction = robot_hardware.install_suction_tool(stage, rprim)
+            rcfg['tcp_prim'] = suction['tcp']
+        else:
+            mimic_n = robot_hardware.configure_mimic_joints(stage, rprim, freq=mimic_freq, damping=mimic_damp)
+            robot_hardware.apply_rubber_pads(
+                stage, rprim, mu=pad_mu, torsion=pad_torsion, compliant_k=0.0, compliant_d=0.0,
+            )
+            caps = robot_hardware.attach_rubber_caps(
+                stage, rprim, lambda p: stage_world_pose(stage, p),
+                pad_cap=pad_cap, cap_layer=cap_layer, cap_taper=cap_taper, torsion=pad_torsion,
+            )
         with Usd.EditContext(stage, stage.GetSessionLayer()):
             src_ad = stage.GetPrimAtPath(f'{rprim}/gripper_ur_to_robotiq_link')
             tgt_br1 = stage.GetPrimAtPath(f'{rprim}/d455_bracket_link/GraspBracketCollision_1')
@@ -623,7 +630,12 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
                     if body.HasAPI(UsdPhysics.RigidBodyAPI) and body.GetName().startswith(('ur_', 'gripper_', 'd455_')):
                         PhysxSchema.PhysxRigidBodyAPI.Apply(body).CreateEnableSpeculativeCCDAttr().Set(True)
         configure_robot_drives(stage, rprim)
-        tray_info = build_robot_base_tray(stage, rprim, rname)
+        if ped and (ped.get('pedestal') or {}).get('slots'):                   # 일체형 트레이: 첫 홈을 기본 놓는 곳으로
+            slots = ped['pedestal']['slots']
+            tray_info = {'tray_prim': next(iter(slots.values()))['prim'], 'slots': slots}
+            rcfg['base_tray_slots'] = {k: v['prim'] for k, v in slots.items()}
+        else:
+            tray_info = build_robot_base_tray(stage, rprim, rname)
         rcfg['base_tray_prim'] = tray_info['tray_prim']
         summary['robots'][rname] = {
             'deinstanced_visuals': deinst,
@@ -631,6 +643,8 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
             'mimic_joints': mimic_n,
             'rubber_caps': caps,
             'base_tray': tray_info,
+            'hardware': kind,
+            'suction_tool': suction,
         }
 
     # 2. 긴 공구함 테이블(/World/ToolTable, 상판 z=0.80m) 더미 비활성화 + 3종 물체 배치
@@ -760,13 +774,18 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
     # 1) 로봇 하드웨어 검증
     for rcfg in cfg.get('robots', []):
         rn, rp = rcfg['name'], rcfg['prim']
-        for req_sub in (
-            f'{rp}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color',
-            f'{rp}/mid_mount/arm_pedestal/column',
-            f'{rp}/gripper_left_inner_finger_pad/collisions/rubber_cap_taper',
-            f'{rp}/gripper_right_inner_finger_pad/collisions/rubber_cap_taper',
-            f'{rp}/chassis_link/place_tray/plate',
-        ):
+        tray_ped = str(((cfg.get('unified_env') or {}).get('robot_hardware') or {}).get('pedestal', 'column')) == 'tray'
+        reqs = [f'{rp}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color']
+        if tray_ped:
+            reqs.append(f'{rp}/mid_mount/arm_pedestal/block')
+        else:
+            reqs += [f'{rp}/mid_mount/arm_pedestal/column', f'{rp}/chassis_link/place_tray/plate']
+        if rcfg.get('hardware', 'gripper') == 'suction':
+            reqs.append(f'{rp}/ur_tool0/SuctionTool')
+        else:
+            reqs += [f'{rp}/gripper_left_inner_finger_pad/collisions/rubber_cap_taper',
+                     f'{rp}/gripper_right_inner_finger_pad/collisions/rubber_cap_taper']
+        for req_sub in reqs:
             if not stage.GetPrimAtPath(req_sub).IsValid():
                 errors.append(f'[{rn}] 필수 하드웨어 prim 누락: {req_sub}')
         ub_pose = stage_world_pose(stage, f'{rp}/ur_base_link')
