@@ -357,6 +357,21 @@ def _mesh_center_and_z_bounds_world(prim_path: str):
     return med, float(lo[2]), float(hi[2])
 
 
+def _live_world_aabb(prim_path: str):
+    """실시간 PhysX 포즈 기준 메쉬 정점 AABB (lo, hi). 정점을 못 읽으면 USD 경계상자, 둘 다 없으면 None."""
+    pts = _live_mesh_points_world(prim_path)
+    if pts is not None and len(pts):
+        return np.percentile(pts, 1.0, axis=0), np.percentile(pts, 99.0, axis=0)
+    from pxr import Usd, UsdGeom
+    prim = _stage().GetPrimAtPath(prim_path)
+    if not prim or not prim.IsValid():
+        return None
+    rng = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_]).ComputeWorldBound(prim).ComputeAlignedRange()
+    if rng.IsEmpty():
+        return None
+    return np.array(rng.GetMin(), dtype=float), np.array(rng.GetMax(), dtype=float)
+
+
 def _quat_to_rotm(q):
     w, x, y, z = (float(v) for v in q)
     return np.array([
@@ -488,6 +503,8 @@ class ArmTask:
         self.done, self.ok, self.reason = False, False, ''
         self._grab_pos = None
         self._place_pos = None
+        self._place_surface_z = None
+        self._released_item = None
         self._base_tray_pos = None
         self.unverified_tray_mode = str(cfg.get('unverified_tray_transfer', 'ignore'))
         self.pick_to_base_tray = bool(cfg.get('pick_to_base_tray', not self.attach))
@@ -601,6 +618,7 @@ class ArmTask:
                     ('release', self._release),
                     ('place_side_back', lambda: self._goto_side_place(-0.14, 0.015)),
                     ('place_side_up', lambda: self._goto_side_place(-0.14, 0.15)),
+                    ('verify_place', self._verify_place),
                     ('table_side_end', lambda: self.m.goto_joints(_SIDE_FRONT_VIA_Q)),
                     ('home', self.m.home),
                 ]
@@ -619,6 +637,7 @@ class ArmTask:
                 ('open', lambda: self.m.gripper(False)),
                 ('release', self._release),
                 ('up', lambda: self._goto_place(self.arm['approach_height'])),
+                ('verify_place', self._verify_place),
                 ('table_clear_end', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
                 ('home', self.m.home),
             ]
@@ -628,6 +647,7 @@ class ArmTask:
                 ('open', lambda: self.m.gripper(False)),
                 ('release', self._release),
                 ('up', lambda: self._goto_place(self.arm['approach_height'])),
+                ('verify_place', self._verify_place),
                 ('home', self.m.home)]
 
     def _rel(self, offset):
@@ -907,6 +927,26 @@ class ArmTask:
         return self.m.goto(self._tray_item_pos + np.array([0.0, 0.0, dz]), getattr(self, '_tray_item_quat', tray_quat))
 
     def _mark_in_base_tray(self):
+        # 그리퍼를 연 뒤 실제로 트레이 안에 안착했는지 확인하고서만 적재 완료로 기록한다 (떨어지면 실패)
+        tray_prim = self.rcfg.get('base_tray_prim', '')
+        item = self.held.get('item', '')
+        box = _live_world_aabb(tray_prim) if tray_prim else None
+        mc = _mesh_center_and_z_bounds_world(item) if item else None
+        if box is None or mc is None:
+            self.reason = 'tray_settle_unverifiable'
+            self.held.clear()
+            return 'fail'
+        (lo, hi), (c, z_lo, _z_hi) = box, mc
+        m = float(self.arm.get('tray_settle_margin_xy', 0.02))
+        inside_xy = (lo[0] - m <= c[0] <= hi[0] + m) and (lo[1] - m <= c[1] <= hi[1] + m)
+        on_tray = (lo[2] - 0.03) <= z_lo <= (hi[2] + float(self.arm.get('tray_settle_max_rise', 0.08)))
+        if not (inside_xy and on_tray):
+            print(f'[arm_link] [{self.rcfg.get("name")}] {self.arg} 트레이 안착 실패: '
+                  f'item c=({c[0]:.3f},{c[1]:.3f}) z_lo={z_lo:.3f} tray x[{lo[0]:.3f},{hi[0]:.3f}] '
+                  f'y[{lo[1]:.3f},{hi[1]:.3f}] z[{lo[2]:.3f},{hi[2]:.3f}]', flush=True)
+            self.reason = 'tray_settle_failed'
+            self.held.clear()
+            return 'fail'
         self.held['in_base_tray'] = True
         self.held['item_id'] = self.arg
         self.held['approach'] = getattr(self, 'approach', 'top')
@@ -1097,6 +1137,8 @@ class ArmTask:
             ref = np.array([float(pos[0]), float(pos[1]), surf_z + neck_h])
             pl, aw_u, sq = self._side_quat_for_dir(aw, ref)
             self._side_workplace_info = (pl, aw_u, sq)
+            self._place_pos = np.array([float(pos[0]), float(pos[1]), surf_z], dtype=float)   # _verify_place 기준
+            self._place_surface_z = float(surf_z)
         pl, aw_u, sq = self._side_workplace_info
         return self.m.goto(pl + float(d_along) * aw_u + np.array([0.0, 0.0, float(dz)]), sq)
 
@@ -1226,14 +1268,36 @@ class ArmTask:
                 pos = p[0].copy()
                 top = top_z(self.target['prim'])             # 모양 있으면 윗면, 빈 Xform 이면 그 높이
                 pos[2] = (top if top is not None else pos[2])
+            self._place_surface_z = float(pos[2])
             pos[2] += self.target.get('above', 0.03)
             if 'offset' in self.held:        # 물체가 그리퍼보다 아래로 매달린 만큼 그리퍼를 올림
                 pos[2] -= q_rot(self.quat, self.held['offset'][0])[2]
             self._place_pos = pos
         return self.m.goto(self._place_pos + np.array([0.0, 0.0, dz]), place_q)
 
+    def _verify_place(self):
+        """하역 후(그리퍼를 연 뒤 팔을 들어 올린 시점) 물체가 목표 표면 위에 남아 있는지 확인한다."""
+        if self.attach:
+            return 'done'
+        path = getattr(self, '_released_item', None)
+        surf = getattr(self, '_place_surface_z', None)
+        mc = _mesh_center_and_z_bounds_world(path) if path else None
+        if mc is None or surf is None or self._place_pos is None:
+            self.reason = 'place_settle_unverifiable'
+            return 'fail'
+        c, z_lo, _ = mc
+        dxy = float(np.hypot(c[0] - self._place_pos[0], c[1] - self._place_pos[1]))
+        tol_xy = float(self.arm.get('place_settle_tol_xy', 0.15))
+        if dxy > tol_xy or not (surf - 0.05 <= z_lo <= surf + 0.10):
+            print(f'[arm_link] [{self.rcfg.get("name")}] {self.arg} 하역 안착 실패: dxy={dxy:.3f} m '
+                  f'z_lo={z_lo:.3f} surface={surf:.3f}', flush=True)
+            self.reason = 'place_settle_failed'
+            return 'fail'
+        return 'done'
+
     def _release(self):
         path = self.held.get('item')
+        self._released_item = path
         self.held.clear()
         if path and self.attach:
             set_kinematic(path, False)       # 물리 다시 켜면 그 자리에 내려앉음

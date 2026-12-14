@@ -117,8 +117,13 @@ class CooperativeBridgeServer(Node):
         goal_L: Tuple[float, float, float],
         goal_F: Tuple[float, float, float],
         nav_timeout: float = 240.0,
-    ) -> Tuple[bool, str]:
-        """두 로봇에 병렬로 Nav2 MoveTo 액션을 보내고 완료/취소/실패를 동기 감시한다."""
+    ) -> Tuple[bool, str, bool, bool]:
+        """두 로봇에 병렬로 Nav2 MoveTo 액션을 보내고 완료/취소/실패를 동기 감시한다.
+
+        반환: (성공, 메시지, leader_stopped, follower_stopped).
+        stopped 는 그 로봇의 MoveTo 가 종결 결과를 돌려줬거나(서버가 정지 후 결과 반환) goal 이 수락되지 않아
+        움직인 적이 없을 때만 True. 결과를 못 받은 채 시간이 끝나면 False 로 돌려 관제가 격리하게 한다.
+        """
         cli_L = self._get_move_client(leader_id)
         cli_F = self._get_move_client(follower_id)
 
@@ -136,12 +141,17 @@ class CooperativeBridgeServer(Node):
         hL = sub_L.result() if sub_L.done() else None
         hF = sub_F.result() if sub_F.done() else None
         if hL is None or hF is None or not hL.accepted or not hF.accepted:
-            for h in (hL, hF):
+            stopped = []
+            for h, sub in ((hL, sub_L), (hF, sub_F)):
                 if h is not None and h.accepted:
                     h.cancel_goal_async()
-            if gh.is_cancel_requested:
-                return False, 'canceled'
-            return False, f'Nav2 MoveTo goal 거절 ({leader_id}={bool(hL and hL.accepted)}, {follower_id}={bool(hF and hF.accepted)})'
+                    stopped.append(self._wait_terminal(h, 10.0))
+                else:
+                    # 응답 없음(sub 미완료)은 수락됐을 수도 있으므로 정지로 보지 않는다
+                    stopped.append(sub.done())
+            msg = 'canceled' if gh.is_cancel_requested else (
+                f'Nav2 MoveTo goal 거절 ({leader_id}={bool(hL and hL.accepted)}, {follower_id}={bool(hF and hF.accepted)})')
+            return False, msg, stopped[0], stopped[1]
 
         res_L = hL.get_result_async()
         res_F = hF.get_result_async()
@@ -175,17 +185,25 @@ class CooperativeBridgeServer(Node):
                     cancel_sent = True
                     deadline = now + 5.0
                     continue
-                return False, 'Nav2 MoveTo 시간 초과'
+                return False, 'Nav2 MoveTo 시간 초과 · 정지 결과 미수신', res_L.done(), res_F.done()
             time.sleep(0.05)
 
         if gh.is_cancel_requested:
-            return False, 'canceled'
+            return False, 'canceled', True, True
         rL, rF = res_L.result(), res_F.result()
         ok_L = (rL.status == GoalStatus.STATUS_SUCCEEDED and bool(rL.result.success))
         ok_F = (rF.status == GoalStatus.STATUS_SUCCEEDED and bool(rF.result.success))
         if ok_L and ok_F:
-            return True, 'ok'
-        return False, f'Nav2 MoveTo 실패 ({leader_id}={ok_L}, {follower_id}={ok_F})'
+            return True, 'ok', True, True
+        return False, f'Nav2 MoveTo 실패 ({leader_id}={ok_L}, {follower_id}={ok_F})', True, True
+
+    @staticmethod
+    def _wait_terminal(handle, timeout_s: float) -> bool:
+        fut = handle.get_result_async()
+        end = time.monotonic() + timeout_s
+        while not fut.done() and time.monotonic() < end:
+            time.sleep(0.05)
+        return fut.done()
 
     def _wait_isaac_phase(self, cid: str, gh, ev: threading.Event, timeout: float, stop_timeout: float):
         deadline = time.monotonic() + timeout
@@ -256,7 +274,7 @@ class CooperativeBridgeServer(Node):
             self.get_logger().info(
                 f'Nav2 협동 집결 시작: {g.leader_id}->{BUMPER_STAGE_LEADER[:2]}, {g.follower_id}->{BUMPER_STAGE_FOLLOWER[:2]}'
             )
-            ok_gather, msg_gather = self._drive_pair_nav2(
+            ok_gather, msg_gather, st_L, st_F = self._drive_pair_nav2(
                 gh, g.leader_id, g.follower_id, BUMPER_STAGE_LEADER, BUMPER_STAGE_FOLLOWER, nav_timeout=240.0
             )
             if not ok_gather:
@@ -264,12 +282,12 @@ class CooperativeBridgeServer(Node):
                     gh.canceled()
                     return CooperativeTransport.Result(
                         success=False, message='Nav2 집결 중 취소 확인',
-                        leader_stopped=True, follower_stopped=True, returned_home=False, stock_at_pickup=True,
+                        leader_stopped=st_L, follower_stopped=st_F, returned_home=False, stock_at_pickup=True,
                     )
                 gh.abort()
                 return CooperativeTransport.Result(
                     success=False, message=msg_gather,
-                    leader_stopped=True, follower_stopped=True, returned_home=False, stock_at_pickup=True,
+                    leader_stopped=st_L, follower_stopped=st_F, returned_home=False, stock_at_pickup=True,
                 )
 
         # 2~4단계: Isaac 240Hz 폐쇄 사슬 파지·운반·안착
@@ -306,20 +324,20 @@ class CooperativeBridgeServer(Node):
             self.get_logger().info(
                 f'Nav2 협동 충전소 복귀 시작: {g.leader_id}->{g.leader_home}, {g.follower_id}->{g.follower_home}'
             )
-            ok_ret, msg_ret = self._drive_pair_nav2(
+            ok_ret, msg_ret, st_L, st_F = self._drive_pair_nav2(
                 gh, g.leader_id, g.follower_id, l_pose, f_pose, nav_timeout=240.0
             )
             if gh.is_cancel_requested or msg_ret == 'canceled':
                 gh.canceled()
                 return CooperativeTransport.Result(
                     success=False, message='Nav2 충전소 복귀 중 취소 확인',
-                    leader_stopped=True, follower_stopped=True, returned_home=False, stock_at_pickup=False,
+                    leader_stopped=st_L, follower_stopped=st_F, returned_home=False, stock_at_pickup=False,
                 )
             if not ok_ret:
                 gh.abort()
                 return CooperativeTransport.Result(
                     success=False, message=msg_ret,
-                    leader_stopped=True, follower_stopped=True, returned_home=False, stock_at_pickup=False,
+                    leader_stopped=st_L, follower_stopped=st_F, returned_home=False, stock_at_pickup=False,
                 )
             gh.succeed()
             return CooperativeTransport.Result(

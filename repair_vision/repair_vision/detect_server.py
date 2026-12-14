@@ -202,6 +202,9 @@ class DetectServer(Node):
         self.declare_parameter('snapshot_timeout', 28.0)
         self.declare_parameter('min_mask_pixels', 25)
         self.declare_parameter('preload_model', False)
+        # Depth 테이블탑 폴백: all = #43 동작(모델 없음 + YOLO 미검출 둘 다) · model_missing = 모델 없을 때만 · off = 품목 식별 필수
+        # 폴백은 위치만 찾고 품목 식별은 보장하지 않는다. 학습 모델 검증 뒤 model_missing/off 로 내린다.
+        self.declare_parameter('depth_fallback', 'all')
 
         self._predict_fn = predict_fn
         self._tf_lock = threading.Lock()
@@ -358,6 +361,7 @@ class DetectServer(Node):
             imgsz = int(self.get_parameter('imgsz').value)
             device = str(self.get_parameter('device').value)
             min_px = int(self.get_parameter('min_mask_pixels').value)
+            fallback = str(self.get_parameter('depth_fallback').value).strip().lower()
 
             det_mode = 'yolo-seg'
             mask = None
@@ -369,6 +373,9 @@ class DetectServer(Node):
                 )
                 mask = np.asarray(mask_pred, dtype=bool)
             except (ValueError, FileNotFoundError, ModuleNotFoundError, ImportError) as y_exc:
+                if fallback == 'off':
+                    self.get_logger().warn(f'[{robot_id}] YOLO({seg_cls}) 사용 불가({y_exc}) · depth_fallback=off → 미검출')
+                    return res
                 # seg13 가중치 미설치 또는 다른 프로젝트용 모델일 때 실제 손목 D455 Depth 테이블탑 세그멘테이션으로 자동 전환
                 self.get_logger().warn(f'[{robot_id}] YOLO({seg_cls}) 사용 불가({y_exc}) → Depth 테이블탑 3D 인식 폴백')
                 det_mode = 'depth-tabletop'
@@ -376,13 +383,14 @@ class DetectServer(Node):
                 conf = 0.85 if mask is not None else 0.0
 
             if mask is None or int(mask.sum()) < min_px:
-                if det_mode == 'yolo-seg':
+                if det_mode == 'yolo-seg' and fallback == 'all':
                     # YOLO가 0px를 반환한 경우(저조도 등)에도 테이블탑 Depth 상에 물체가 있으면 1회 보완 탐지
                     depth_mask = self._depth_tabletop_mask(depth, info_msg, tf_msg, min_px)
                     if depth_mask is not None and int(depth_mask.sum()) >= min_px:
                         mask = depth_mask
                         det_mode = 'depth-tabletop-fallback'
                         conf = 0.80
+                        self.get_logger().warn(f'[{robot_id}] {item}: YOLO 미검출 → Depth 폴백(품목 식별 미보장)')
                 if mask is None or int(mask.sum()) < min_px:
                     px_cnt = 0 if mask is None else int(mask.sum())
                     self.get_logger().warn(
