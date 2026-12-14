@@ -16,6 +16,7 @@ ROS_DOMAIN_ID=138 isaacpjt/repair_shop/run_isaac.sh   # 단독 테스트 · Isaa
 | 파일 | 역할 | 담당 |
 |---|---|---|
 | `sim_config.yaml` | 장면 파일 · 로봇 prim · 품목 prim · 놓을 곳 prim · 팔 설정 | 우현(env · robots) · 상엽(items · place_targets prim) · 지환(grasp_mode · arm) |
+| `tool_setup.py` | 원본 USD를 바꾸지 않고 ToolTable에 도구 prim 생성 | 네 도구 좌표와 로봇별 매핑은 [공구정리대 배치](../../docs/TOOL_TABLE.md) |
 | `spawn.py` · `clone_spawn.py` | `env_usd` 장면 열기 · robot1 을 robot2~4 로 복제 (`<원본>_spawn.usda` · git 제외) | 상엽 |
 | `graphs.py` | 로봇별 ROS2 그래프 생성 (`build_graphs: true` 일 때만 · 0.5차는 장면에 저장된 그래프 사용) | 우현 |
 | `arm_link.py` | `/robotN/arm_cmd` 받기 → pick/place 단계 진행 → `arm_result` 보내기 · attach 처리 | 지환 |

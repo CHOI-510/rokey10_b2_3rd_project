@@ -24,20 +24,25 @@ robots:                             # 1차: 4대 띄우고 2대 출동 · spawn 
 # ── 팔 (arm_link.py · arm_motion.py) ─────────────────────────────
 grasp_mode: attach                  # attach = 잡는 순간 공구를 그리퍼에 붙임 (0.5차) · physics = 실제 마찰 파지 (나중 · 지환)
 
-items:                              # 품목 ID 는 repair_common/names.py 와 동일
-  # ★ 0.5차 기본 = 소환 방식: 팔은 로봇 기준 고정 위치로 내려가고, 그리퍼를 닫는 순간 공구가 그리퍼 안으로 들어온다.
-  #   prim 이 장면에 없으면 usd 로 만들고, usd 도 없으면 작은 상자로 대신한다 → 장면을 꾸미지 않아도 된다.
+tool_layout:                        # 원본 통합 USD는 변경하지 않고 실행 시 session layer에 도구를 배치
+  enabled: true
+  root: /World/items
+  hide_prims: [/World/ToolTable/Tool0, /World/ToolTable/Tool1, /World/ToolTable/Tool2]
+  items:
+    - {name: drill_robot1, usd: ../../repair_equipment/asset/Cordless_Drill.usda, pose: [-2.34, -8.99, 0.80, 0.0], pick_offset: [0.0, 0.0, 0.185]}
+    - {name: drill_robot2, usd: ../../repair_equipment/asset/Cordless_Drill.usda, pose: [-1.74, -8.99, 0.80, 0.0], pick_offset: [0.0, 0.0, 0.185]}
+    - {name: wrench_robot1, usd: ../../repair_equipment/asset/spanner_Wrench.usda, pose: [-2.34, -9.44, 0.80, 90.0], pick_offset: [0.0, 0.030, 0.009]}
+    - {name: wrench_robot2, usd: ../../repair_equipment/asset/spanner_Wrench.usda, pose: [-1.74, -9.44, 0.80, 90.0], pick_offset: [0.0, 0.030, 0.009]}
+
+items:                              # 품목 ID는 repair_common/names.py와 동일; 각 로봇은 별도 인스턴스를 집음
   driver:
-    prim: /World/items/driver
-    usd: ../../repair_equipment/asset/spanner_Wrench.usda
-    teleport: true
-    pick_offset: [0.63, 0.44, 0.12]  # 로봇 기준 [앞 m, 왼쪽 m, 바닥에서 높이 m] · 상엽 연습 자세에 맞게
+    prim: /World/items/drill_robot1
+    prim_by_robot: {robot1: /World/items/drill_robot1, robot2: /World/items/drill_robot2}
+    pick_prim_by_robot: {robot1: /World/items/drill_robot1/PickTarget, robot2: /World/items/drill_robot2/PickTarget}
   wrench:
-    prim: /World/items/wrench
-    usd: ../../repair_equipment/asset/spanner_Wrench.usda
-    teleport: true
-    pick_offset: [0.63, 0.44, 0.12]
-  # 나중 (실제 위치에서 집기): driver: {prim: /World/items/driver}   ← 팔이 장면 속 공구 위치를 읽어 감
+    prim: /World/items/wrench_robot1
+    prim_by_robot: {robot1: /World/items/wrench_robot1, robot2: /World/items/wrench_robot2}
+    pick_prim_by_robot: {robot1: /World/items/wrench_robot1/PickTarget, robot2: /World/items/wrench_robot2/PickTarget}
 
 place_targets:                      # 놓을 곳 · 로봇 기준 offset [앞, 왼쪽, 높이] 또는 장면 prim
   tray: {offset: [0.63, 0.44, 0.06], above: 0.03}       # 작업장 정차 후 로봇 앞
