@@ -29,6 +29,8 @@ def generate_launch_description():
         DeclareLaunchArgument('move_backend', default_value='reservations'),
         DeclareLaunchArgument('rmf_allowed_waypoints', default_value='', description='rmf 전용 · 보통 rmf.launch.py 가 채운다'),
         DeclareLaunchArgument('rmf_pose_source', default_value='amcl', description='amcl(Fake) · tf(Isaac · 실주행)'),
+        DeclareLaunchArgument('rmf_zone_lanes', default_value='false',
+                              description='L3-A · rmf.launch.py zone_lanes:=true 가 채운다 (adapter 가 lane 을 닫을 수 있을 때만)'),
         DeclareLaunchArgument('db_path', default_value=os.path.expanduser('~/.ros/repair.db')),
         DeclareLaunchArgument('robots', default_value='', description='가동 로봇 (쉼표) · 비우면 robots.yaml 전부'),
         Node(package='repair_control', executable='control_node', output='screen',
@@ -36,6 +38,7 @@ def generate_launch_description():
                           'cooperative_transport': LaunchConfiguration('cooperative_transport'),
                           'db_path': LaunchConfiguration('db_path'),
                           'rmf_pose_source': LaunchConfiguration('rmf_pose_source'),
+                          'rmf_zone_lanes': ParameterValue(LaunchConfiguration('rmf_zone_lanes'), value_type=bool),
                           'rmf_allowed_waypoints': ParameterValue(
                               LaunchConfiguration('rmf_allowed_waypoints'), value_type=str),
                           'robots': LaunchConfiguration('robots')}]),

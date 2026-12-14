@@ -94,8 +94,8 @@ class ControlNode(Node):
         # 가동 로봇: PC A 에서 실제로 띄운 로봇만 (pc_a robots:= 와 같은 값) · 비우면 robots.yaml 전부
         active = [s.strip() for s in str(self.declare_parameter('robots', '').value).split(',') if s.strip()]
         move_backend = self.declare_parameter('move_backend', 'reservations').value
-        if move_backend == 'rmf' and (len(active) != 2 or set(active) != {'robot1', 'robot2'}):
-            raise RuntimeError('move_backend:=rmf 는 robots:=robot1,robot2 가 필요')
+        if move_backend == 'rmf' and not active:
+            raise RuntimeError('move_backend:=rmf 는 robots:= 로 RMF fleet 로봇을 지정해야 함 (rmf.launch.py 와 같게)')
         unknown = [r for r in active if r not in robots_cfg['robots']]
         if unknown:
             raise RuntimeError(f'robots.yaml 에 없는 로봇: {unknown}')

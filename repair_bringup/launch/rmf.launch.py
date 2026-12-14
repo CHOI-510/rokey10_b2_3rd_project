@@ -2,6 +2,7 @@
 
   ros2 launch repair_bringup rmf.launch.py                                      # 실주행 · Isaac (TF 위치 · live graph)
   ros2 launch repair_bringup rmf.launch.py profile:=fake db_path:=/tmp/rmf.db    # Fake 주행 (amcl 위치 · 전체 graph)
+  ros2 launch repair_bringup rmf.launch.py robots:=robot1,robot2,robot3,robot4   # 대수 지정 (PC A 의 robots 와 같게)
 
 띄우는 것: nav graph 생성 → RMF traffic schedule · task_state_relay · fleet adapter(repair_rmf) → 관제(pc_b).
 주행(Nav2 · move_to_server)은 PC A 의 pc_a.launch.py robots:=robot1,robot2 가 그대로 맡는다.
@@ -22,13 +23,16 @@ from launch_ros.actions import Node
 from repair_common.config_loader import _config_dir
 from repair_common.rmf_graph import generate, load
 
-ROBOTS = ['robot1', 'robot2']
+DEFAULT_ROBOTS = 'robot1,robot2'
 
 
 def setup(context):
     def arg(name):
         return LaunchConfiguration(name).perform(context)
 
+    robots = [r.strip() for r in arg('robots').split(',') if r.strip()]
+    if not robots or len(set(robots)) != len(robots):
+        raise ValueError(f'robots 는 중복 없는 쉼표 목록: {arg("robots")}')
     profile = arg('profile')
     if profile not in ('live', 'fake'):
         raise ValueError('profile 은 live 또는 fake')
@@ -38,8 +42,15 @@ def setup(context):
     graph_dir = Path(arg('graph_dir')).expanduser()
     db_path = os.path.abspath(os.path.expanduser(arg('db_path')))
     manifest = generate(common, navigation / 'maps/shop.yaml', navigation / 'params/nav2_params.yaml',
-                        graph_dir, robot_ids=ROBOTS)
+                        graph_dir, robot_ids=robots)
     allowed = manifest['public_destinations' if fake else 'live_allowlist']
+    zone_lanes_file = ''
+    if arg('zone_lanes').lower() in ('true', '1'):
+        candidate = graph_dir / f'{"fake" if fake else "live"}.zone_lanes.yaml'
+        if candidate.exists():
+            zone_lanes_file = str(candidate)
+        else:
+            print(f'[rmf.launch] 경고: zone_lanes:=true 인데 {candidate.name} 없음 → lane closure 끔')
     policy = load(common / 'rmf_policy.yaml')
     sim = not fake
     pose_source = 'amcl' if fake else 'tf'
@@ -54,12 +65,14 @@ def setup(context):
         Node(package='repair_rmf', executable='adapter', output='screen', parameters=[{
             'graph_file': str(graph_dir / f'{"fake" if fake else "live"}.graph.yaml'),
             'fleet_file': str(graph_dir / 'fleet.yaml'), 'server_uri': policy['server_uri'],
-            'robots': ','.join(ROBOTS), 'allow_concurrent_motion': True, 'ownership_db': db_path,
-            'pose_source': pose_source, 'use_sim_time': sim, 'goal_timeout_sec': 180.0}]),
+            'robots': ','.join(robots), 'allow_concurrent_motion': True, 'ownership_db': db_path,
+            'pose_source': pose_source, 'use_sim_time': sim, 'goal_timeout_sec': 180.0,
+            'zone_lanes_file': zone_lanes_file}]),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(pc_b)),
-            launch_arguments={'move_backend': 'rmf', 'robots': ','.join(ROBOTS), 'db_path': db_path,
+            launch_arguments={'move_backend': 'rmf', 'robots': ','.join(robots), 'db_path': db_path,
                               'rmf_pose_source': pose_source, 'rmf_allowed_waypoints': ','.join(allowed),
+                              'rmf_zone_lanes': 'true' if zone_lanes_file else 'false',
                               'gui': arg('gui'), 'web': arg('web')}.items(),
             condition=IfCondition(LaunchConfiguration('control'))),
     ]
@@ -68,10 +81,14 @@ def setup(context):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('profile', default_value='live', description='live(Isaac · 실주행) · fake'),
+        DeclareLaunchArgument('robots', default_value=DEFAULT_ROBOTS,
+                              description='RMF fleet 로봇 (쉼표 구분) · PC A 의 robots 와 같게 · 충전소가 서로 달라야 함'),
         DeclareLaunchArgument('discovery_range', default_value='',
                               description='ROS_AUTOMATIC_DISCOVERY_RANGE · 비우면 터미널 환경 그대로'),
         DeclareLaunchArgument('db_path', default_value=os.path.expanduser('~/.ros/repair.db')),
         DeclareLaunchArgument('graph_dir', default_value=os.path.expanduser('~/.ros/rmf_graph')),
+        DeclareLaunchArgument('zone_lanes', default_value='false',
+                              description='L3-A: 장비 구역 잠금 → RMF lane closure (adapter 매핑 파일 + 관제 발행 · 기본 꺼짐)'),
         DeclareLaunchArgument('control', default_value='true'),
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('web', default_value='false'),

@@ -31,6 +31,9 @@ ros2 launch repair_bringup rmf.launch.py                      # 실주행: TF �
 | `db_path` | `~/.ros/repair.db` | 관제와 adapter 가 같은 파일을 씁니다 |
 | `gui` · `web` · `control` | true · false · true | `control:=false` 면 RMF 만 |
 
+| `robots` | `robot1,robot2` | RMF fleet 로봇. PC A 의 `robots:=` 와 같게. 충전소가 서로 달라야 함 (`robot1,robot2,robot3,robot4` 가능) |
+| `zone_lanes` | `false` | L3-A. 장비(차량 · 지게차)가 동선 구역을 잠그면 그 구역의 RMF lane 을 닫는다 (아래) |
+
 `reservations` 로 돌아가려면 위 launch 를 끄고 `pc_b.launch.py robots:=robot1,robot2` 를 실행합니다.
 전환 전에는 로봇이 정지해 있어야 합니다.
 
@@ -53,3 +56,17 @@ sqlite3 ~/.ros/repair.db "SELECT step, ok, ROUND(ended_at-started_at,1) AS sec F
 - 비상정지로 끊긴 소환은 다시 보내지 않습니다. 해제 후 다시 소환합니다.
 - 응답 유실 · 정지 미확인이면 예약을 유지하고 그 로봇과 다른 로봇의 새 이동을 막습니다. 로봇이 멈춘 것을 확인하고 RMF · 관제를 다시 시작합니다.
 - `tool_rack` 일대의 대기 자리 간격(약 1.6~1.7 m)은 RMF vicinity 두 배(1.78 m)보다 좁아, 두 대가 함께 서면 RMF 가 대기시킬 수 있습니다(미검증).
+
+## L3-A · 장비 구역 잠금 → RMF lane closure (`zone_lanes:=true`)
+
+```bash
+ros2 launch repair_bringup rmf.launch.py zone_lanes:=true
+```
+
+- graph 를 만들 때 `locations.yaml` 의 `zones`(rect · places)에 걸리는 lane 을 `<graph_dir>/{live,fake}.zone_lanes.yaml` 로 만든다. 걸리는 lane 이 없는 구역은 빠진다. `manifest.json` 의 `zone_lanes` 에 lane 이름이 남는다.
+- 관제는 구역 잠금 · 해제 때마다 `/repair_rmf/zone_locks` 로 전체 스냅샷을 보내고, adapter 가 lane 을 닫은 뒤 `/repair_rmf/lane_ack` 로 응답한다.
+- 장비 명령은 **ack 를 받은 뒤에만** 보낸다 (최대 5 초, 넘으면 잠금을 풀고 명령 거절).
+- ack 가 확인된 동안 다른 로봇의 RMF 이동은 막지 않는다 (RMF 가 닫힌 lane 을 피해 계획). 끄면(#55) 구역 하나만 잠겨도 모든 RMF 이동을 보류했다.
+- 구역 안에 있거나 구역 장소로 가는 로봇, 구역 rect 를 1.5 m 넓힌 범위 안에서 RMF 이동 중인 로봇, 정지 미확인 이동이 있으면 잠금을 거절한다.
+- lane closure 는 RMF 경로 계획 제약이다. 물리 충돌 방지는 Nav2 · Collision Monitor 가 맡는다.
+- `vehicle_entrance` 는 rect 가 없어 아직 lane 에 매핑되지 않는다 (차량 경로 좌표 확인 후 추가).
