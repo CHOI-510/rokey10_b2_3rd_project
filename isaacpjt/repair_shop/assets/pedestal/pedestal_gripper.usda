@@ -45,8 +45,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.155, 0.229995, 0.04)
-        double3 xformOp:translate = (-0.5975, -0.2799975019693375, 0.187)
+        float3 xformOp:scale = (0.33, 0.074995, 0.04)
+        double3 xformOp:translate = (-0.51, -0.3574975019693375, 0.187)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -56,8 +56,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.155, 0.229995, 0.04)
-        double3 xformOp:translate = (-0.5975, 0.2799975019693375, 0.187)
+        float3 xformOp:scale = (0.33, 0.02, 0.04)
+        double3 xformOp:translate = (-0.51, -0.155, 0.187)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -67,8 +67,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.03, 0.78999, 0.04)
-        double3 xformOp:translate = (-0.505, 0, 0.187)
+        float3 xformOp:scale = (0.33, 0.384995, 0.04)
+        double3 xformOp:translate = (-0.51, 0.20249750196933747, 0.187)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -78,30 +78,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.155, 0.229995, 0.04)
-        double3 xformOp:translate = (-0.4125, -0.2799975019693375, 0.187)
-        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-    }
-
-    def Cube "layer0_5" (
-        prepend apiSchemas = ["PhysicsCollisionAPI"]
-    )
-    {
-        color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
-        double size = 1
-        float3 xformOp:scale = (0.155, 0.229995, 0.04)
-        double3 xformOp:translate = (-0.4125, 0.2799975019693375, 0.187)
-        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-    }
-
-    def Cube "layer0_6" (
-        prepend apiSchemas = ["PhysicsCollisionAPI"]
-    )
-    {
-        color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
-        double size = 1
-        float3 xformOp:scale = (0.55080724, 0.78999, 0.04)
-        double3 xformOp:translate = (-0.05959638535976411, 0, 0.187)
+        float3 xformOp:scale = (0.5608072, 0.78999, 0.04)
+        double3 xformOp:translate = (-0.06459638535976409, 0, 0.187)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -122,8 +100,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.155, 0.229995, 0.04)
-        double3 xformOp:translate = (-0.5975, -0.2799975019693375, 0.22699999999999998)
+        float3 xformOp:scale = (0.33, 0.074995, 0.04)
+        double3 xformOp:translate = (-0.51, -0.3574975019693375, 0.22699999999999998)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -133,8 +111,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.155, 0.229995, 0.04)
-        double3 xformOp:translate = (-0.5975, 0.2799975019693375, 0.22699999999999998)
+        float3 xformOp:scale = (0.33, 0.02, 0.04)
+        double3 xformOp:translate = (-0.51, -0.155, 0.22699999999999998)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -144,8 +122,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.03, 0.78999, 0.04)
-        double3 xformOp:translate = (-0.505, 0, 0.22699999999999998)
+        float3 xformOp:scale = (0.33, 0.02, 0.04)
+        double3 xformOp:translate = (-0.51, 0.02, 0.22699999999999998)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -155,8 +133,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.155, 0.229995, 0.04)
-        double3 xformOp:translate = (-0.4125, -0.2799975019693375, 0.22699999999999998)
+        float3 xformOp:scale = (0.33, 0.034995005, 0.04)
+        double3 xformOp:translate = (-0.51, 0.37749750196933746, 0.22699999999999998)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -166,52 +144,8 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
         double size = 1
-        float3 xformOp:scale = (0.155, 0.229995, 0.04)
-        double3 xformOp:translate = (-0.4125, 0.2799975019693375, 0.22699999999999998)
-        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-    }
-
-    def Cube "layer1_6" (
-        prepend apiSchemas = ["PhysicsCollisionAPI"]
-    )
-    {
-        color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
-        double size = 1
-        float3 xformOp:scale = (0.03, 0.78999, 0.04)
-        double3 xformOp:translate = (-0.32, 0, 0.22699999999999998)
-        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-    }
-
-    def Cube "layer1_7" (
-        prepend apiSchemas = ["PhysicsCollisionAPI"]
-    )
-    {
-        color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
-        double size = 1
-        float3 xformOp:scale = (0.17, 0.09499501, 0.04)
-        double3 xformOp:translate = (-0.22, -0.3474975019693375, 0.22699999999999998)
-        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-    }
-
-    def Cube "layer1_8" (
-        prepend apiSchemas = ["PhysicsCollisionAPI"]
-    )
-    {
-        color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
-        double size = 1
-        float3 xformOp:scale = (0.17, 0.09499501, 0.04)
-        double3 xformOp:translate = (-0.22, 0.3474975019693375, 0.22699999999999998)
-        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-    }
-
-    def Cube "layer1_9" (
-        prepend apiSchemas = ["PhysicsCollisionAPI"]
-    )
-    {
-        color3f[] primvars:displayColor = [(0.2, 0.22, 0.25)]
-        double size = 1
-        float3 xformOp:scale = (0.35080722, 0.78999, 0.04)
-        double3 xformOp:translate = (0.040403614640235896, 0, 0.22699999999999998)
+        float3 xformOp:scale = (0.5608072, 0.78999, 0.04)
+        double3 xformOp:translate = (-0.06459638535976409, 0, 0.22699999999999998)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
@@ -219,20 +153,20 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.09, 0.09, 0.1)]
         double size = 1
-        float3 xformOp:scale = (0.155, 0.33, 0.001)
-        double3 xformOp:translate = (-0.5975, 0, 0.16749999999999998)
+        float3 xformOp:scale = (0.33, 0.155, 0.001)
+        double3 xformOp:translate = (-0.51, -0.2425, 0.16749999999999998)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
     def Xform "slot_toolbox_A" (
         customData = {
             dictionary tray = {
-                double3 size_m = (0.15500000000000003, 0.33, 0.08)
+                double3 size_m = (0.33000000000000007, 0.155, 0.08)
             }
         }
     )
     {
-        double3 xformOp:translate = (-0.5975, 0, 0.16699999999999998)
+        double3 xformOp:translate = (-0.51, -0.2425, 0.16699999999999998)
         uniform token[] xformOpOrder = ["xformOp:translate"]
     }
 
@@ -240,20 +174,20 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.09, 0.09, 0.1)]
         double size = 1
-        float3 xformOp:scale = (0.155, 0.33, 0.001)
-        double3 xformOp:translate = (-0.4125, 0, 0.16749999999999998)
+        float3 xformOp:scale = (0.33, 0.155, 0.001)
+        double3 xformOp:translate = (-0.51, -0.06749999999999999, 0.16749999999999998)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
     def Xform "slot_toolbox_B" (
         customData = {
             dictionary tray = {
-                double3 size_m = (0.15499999999999997, 0.33, 0.08)
+                double3 size_m = (0.33000000000000007, 0.155, 0.08)
             }
         }
     )
     {
-        double3 xformOp:translate = (-0.4125, 0, 0.16699999999999998)
+        double3 xformOp:translate = (-0.51, -0.06749999999999999, 0.16699999999999998)
         uniform token[] xformOpOrder = ["xformOp:translate"]
     }
 
@@ -261,20 +195,20 @@ def Xform "PedestalTray" (
     {
         color3f[] primvars:displayColor = [(0.09, 0.09, 0.1)]
         double size = 1
-        float3 xformOp:scale = (0.17, 0.6, 0.001)
-        double3 xformOp:translate = (-0.22, 0, 0.2075)
+        float3 xformOp:scale = (0.33, 0.33, 0.001)
+        double3 xformOp:translate = (-0.51, 0.195, 0.2075)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
     }
 
     def Xform "slot_spare" (
         customData = {
             dictionary tray = {
-                double3 size_m = (0.16999999999999998, 0.6, 0.04)
+                double3 size_m = (0.33000000000000007, 0.32999999999999996, 0.04)
             }
         }
     )
     {
-        double3 xformOp:translate = (-0.22, 0, 0.207)
+        double3 xformOp:translate = (-0.51, 0.195, 0.207)
         uniform token[] xformOpOrder = ["xformOp:translate"]
     }
 

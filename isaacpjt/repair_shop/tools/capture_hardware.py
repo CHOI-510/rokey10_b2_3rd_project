@@ -95,9 +95,9 @@ if args.with_items:
     for name in SHOW:
         slots = robots[name].get('base_tray_slots') or {}
         if 'toolbox_A' in slots:
-            # 공구상자 긴 변(로컬 x 0.32)을 홈 긴 변(차체 y)에 맞춤 → 슬롯 yaw + 90°
-            placed[f'{name}_toolbox_A'] = add_dynamic(f'/World/items/{name}_tray_toolbox_A', slots['toolbox_A'], 'toolbox_A', 90.0)
-            placed[f'{name}_toolbox_B'] = add_dynamic(f'/World/items/{name}_tray_toolbox_B', slots['toolbox_B'], 'toolbox_B', 90.0)
+            # 공구상자 긴 변(로컬 x 0.32)이 홈 긴 변(차체 앞뒤 x)과 같음 → 슬롯 yaw 그대로
+            placed[f'{name}_toolbox_A'] = add_dynamic(f'/World/items/{name}_tray_toolbox_A', slots['toolbox_A'], 'toolbox_A', 0.0)
+            placed[f'{name}_toolbox_B'] = add_dynamic(f'/World/items/{name}_tray_toolbox_B', slots['toolbox_B'], 'toolbox_B', 0.0)
         if 'boxes' in slots:
             sp, sm = wpose(slots['boxes'])
             fy = np.array(sm.TransformDir(Gf.Vec3d(0, 1, 0)), float)
