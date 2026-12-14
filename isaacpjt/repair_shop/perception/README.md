@@ -57,3 +57,37 @@ cd isaacpjt/repair_shop/perception
 ```
 
 같은 공식 게인·전방 장착 USD 복사본을 `COBOT3_FRONT_ARM_USD`로 지정해 두 명령을 비교한다. 스패너 0.80 m 실행은 고무 패드가 필요하다. 기존 `--pad-model usd`는 일반 실행에서 사용할 수 있다.
+
+## 역방향 파지: 베이스 트레이 → 0.80 m 작업대 (`--pick-from tray --place-at support`)
+
+로봇 베이스 위 트레이에 실린 공구를 손목 D455로 다시 인식하고, 실제 물리 파지로 집어 0.80 m 작업대(책상) 위에 안착·퇴각·홈 복귀까지 수행한다. 기존 기본 명령과 `grasp_profiles.yaml` 기본값, `--spanner-080` 동작은 변경하지 않으며, 모든 역방향·0.80 m 옵션은 명시적 CLI 인자로 활성화한다.
+
+- **핵심 옵션**:
+  - `--pick-from tray --place-at support`: 베이스 트레이에서 집어 작업대 상판에 안착 (`--round-trip` 은 `작업대→트레이→작업대` 연속 왕복 모드)
+  - `--arm-raise 0.25 --pad-cap taper --cap-layer 0.002 --cap-taper 0.003 --mimic-damping 0.7`: UR 받침대(+0.25 m) 및 공용 테이퍼 고무패드(2→5 mm) 세션 적용
+  - `--swing-speed 0.2 --transport-speed 0.1 --empty-speed 1.5`: 50 cm 수직 상승(`raise`) 및 회전 운반(`swing`) 중 원심력/가속도 미끄러짐 방지, 빈손 이동은 고속 유지
+- **판정 기준(`support_place_judge` + `CollisionAudit`)**:
+  - 물체 3D footprint 전체가 작업대 상판 안쪽, 상판과 실제 물리 접촉(관통 `< -2 mm` 없음), 2초 정지 변위 `≤ 5 mm`, 정지 대비 기울기 `≤ 10°`, 전 구간 예상 밖 접촉 `0건`.
+
+```bash
+cd isaacpjt/repair_shop/perception
+
+# 공통 옵션 (베이스 트레이 → 0.80 m 작업대 · UR 받침대 +0.25 m · 공용 테이퍼 고무패드)
+COMMON_REV="--pick-from tray --place-at support --tray-mount base \
+  --support flat --support-height 0.80 --arm-raise 0.25 --start-home \
+  --pad-model rubber --pad-cap taper --cap-layer 0.002 --cap-taper 0.003 \
+  --mimic-freq 25000 --mimic-damping 0.7 --obs-joint \
+  --swing-speed 0.2 --transport-speed 0.1 --empty-speed 1.5 --timeout 900"
+
+# 1) 소켓렌치 (위 잡기 · 45 N · PASS 확인: 예상 밖 접촉 0 · 기울기 0.3°)
+./run_case.sh --item socket_wrench $COMMON_REV --plane-aware --grip-fixed-n 45
+
+# 2) 스패너 (위 잡기 · 45 N · PASS 확인: 예상 밖 접촉 0 · 기울기 0.19°)
+./run_case.sh --item spanner $COMMON_REV --plane-aware --grip-fixed-n 45
+
+# 3) 드릴 (옆 잡기 · 35~65 N 유연 접촉 · PASS 확인: 예상 밖 접촉 0 · 기울기 0.0°)
+./run_case.sh --item drill $COMMON_REV --tray-item-offset 0.0 0.05 --approach 0.09 \
+  --side-strict --strict-clear 0.02 --convex-clear 0.008 \
+  --grip-force-init 35 --grip-force-max 65 --finger-stiffness 400 --finger-force-limit 120 \
+  --pad-compliant-k 40000 --pad-compliant-d 200 --timeout 1200
+```
