@@ -186,22 +186,28 @@ class RmfBackend:
         told = False
         while not res.start_transit(rid):  # 로봇 동선 구역이 잠겨 있으면 RMF 경로를 확인할 수 없으므로 제자리 대기
             check()
-            if self.node.estop:
-                return False
+            with self.node.lock:
+                if self.node.estop:
+                    return False
+                robot.state = RobotState.WAITING
             if not told:
                 self.node.events.info(f'잠긴 구역 있음 → {loc} RMF 요청 보류', robot_id=rid, task_id=robot.task_id)
                 told = True
-            robot.state = RobotState.WAITING
             time.sleep(POLL)
-        robot.state = RobotState.MOVING
-        robot.target = loc
         task_id, done = None, False
         try:
-            request = io.send({
+            payload = {
                 'type': 'robot_task_request', 'fleet': self.fleet, 'robot': rid,
                 'request': {'category': 'compose', 'description': {
                     'category': 'go_to_place', 'phases': [{'activity': {
-                        'category': 'go_to_place', 'description': {'one_of': [{'waypoint': waypoint, 'orientation': yaw}]}}}]}}})
+                        'category': 'go_to_place', 'description': {'one_of': [{'waypoint': waypoint, 'orientation': yaw}]}}}]}}}
+            with self.node.lock:
+                if self.node.estop:
+                    done = True  # 요청 미발행: 현재 이동 인터락만 정리
+                    return False
+                robot.state = RobotState.MOVING
+                robot.target = loc
+                request = io.send(payload)
             reply = self._wait(lambda: io.response(request), RESPONSE_SEC)
             if reply is None:              # 수락 여부를 모름 → 격리
                 self._unconfirmed[rid] = Pending(request)    # 늦은 응답이 오면 다음 이동 때 회수
@@ -275,6 +281,7 @@ class RmfBackend:
     def _release(self, rid):
         self.node.reservations.transit.discard(rid)
         self._unconfirmed.pop(rid, None)
+        self.node.events.info('RMF 정지 확인 · 이동 예약 해제', robot_id=rid)
 
     def _confirm_stop(self, robot, task_id) -> bool:
         """RMF 작업 종결 + move_to 종결 + pose 정지. task_id 를 모르면 (응답 유실) 확인 불가."""

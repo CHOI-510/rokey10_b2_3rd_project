@@ -1,0 +1,340 @@
+{
+  "cpu_fake": [
+    {
+      "case": "arrived",
+      "place": "charge_B",
+      "elapsed_wall_s": 2.469317767998291,
+      "pose_m_m_rad": [
+        -12.5,
+        -7.7,
+        1.5707959999999999
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "stock",
+      "elapsed_wall_s": 3.000233112001297,
+      "pose_m_m_rad": [
+        -16.5,
+        5.800000000000001,
+        3.1415926535897927
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "stock_wait",
+      "elapsed_wall_s": 2.498740965002071,
+      "pose_m_m_rad": [
+        -14.5,
+        5.8,
+        3.141592653589793
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "tool_rack",
+      "elapsed_wall_s": 4.999851212000067,
+      "pose_m_m_rad": [
+        -2.04234,
+        -8.082120000000002,
+        -1.5707963267948963
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "tool_rack_wait",
+      "elapsed_wall_s": 3.499863335000555,
+      "pose_m_m_rad": [
+        -0.3,
+        -8.08,
+        -1.5707963267948963
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "waste",
+      "elapsed_wall_s": 4.499943884999084,
+      "pose_m_m_rad": [
+        17.203999999999997,
+        7.944,
+        0.0
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "waste_wait",
+      "elapsed_wall_s": 2.9995232650035177,
+      "pose_m_m_rad": [
+        15.4,
+        7.944,
+        0.0
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "lift_1_tray",
+      "elapsed_wall_s": 4.500340642000083,
+      "pose_m_m_rad": [
+        2.6937300000000004,
+        5.56887,
+        3.141592307179587
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "lift_1_wait",
+      "elapsed_wall_s": 2.4996070339984726,
+      "pose_m_m_rad": [
+        2.69373,
+        2.8,
+        3.141592307179587
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "lift_2_tray",
+      "elapsed_wall_s": 3.4996879440004705,
+      "pose_m_m_rad": [
+        13.68,
+        5.64,
+        3.14
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "lift_2_wait",
+      "elapsed_wall_s": 2.5001672969992796,
+      "pose_m_m_rad": [
+        13.68,
+        3.64,
+        3.14
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "lift_1_park_1",
+      "elapsed_wall_s": 3.4995681830005196,
+      "pose_m_m_rad": [
+        1.4,
+        3.6,
+        1.5599999999999998
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "lift_1_park_2",
+      "elapsed_wall_s": 2.4998994620000303,
+      "pose_m_m_rad": [
+        4.0,
+        3.6,
+        1.5599999999999998
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "lift_2_park_1",
+      "elapsed_wall_s": 3.9997281250034575,
+      "pose_m_m_rad": [
+        11.9,
+        3.64,
+        1.57
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "lift_2_park_2",
+      "elapsed_wall_s": 3.0000698889998603,
+      "pose_m_m_rad": [
+        15.4,
+        3.64,
+        1.57
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "charge_C",
+      "elapsed_wall_s": 5.500417781997385,
+      "pose_m_m_rad": [
+        -15.5,
+        -10.3,
+        1.5707963267948963
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "charge_D",
+      "elapsed_wall_s": 2.500237227002799,
+      "pose_m_m_rad": [
+        -12.5,
+        -10.3,
+        1.5707963267948963
+      ]
+    },
+    {
+      "case": "arrived",
+      "place": "charge_A",
+      "elapsed_wall_s": 2.9994028479995904,
+      "pose_m_m_rad": [
+        -15.5,
+        -7.7,
+        1.5707959999999999
+      ]
+    },
+    {
+      "case": "estop_resume",
+      "stop_observation_wall_s": 1.5,
+      "drift_m": 0.0
+    }
+  ],
+  "prior_isaac_rmf_off": {
+    "robot1": {
+      "location": "charge_B",
+      "x_m": -12.5,
+      "y_m": -7.7,
+      "yaw_rad": 1.570796,
+      "sent_wall_s": 2.754633,
+      "status": 4,
+      "success": true,
+      "uuid_hex": "2018661e501746d29d3f554d24c8ec1b",
+      "accepted_wall_s": 2.769591,
+      "result_wall_s": 17.825673
+    }
+  },
+  "prior_isaac_rmf_on_arrivals": [
+    {
+      "case": "arrival",
+      "wall_s": 20.633536921000996,
+      "pose_m_m_rad": [
+        -15.49108262520088,
+        -7.7205103375083795,
+        1.5539477400534323
+      ],
+      "active": false,
+      "place": "charge_A",
+      "passed": true,
+      "state": 0,
+      "stationary": true
+    },
+    {
+      "case": "arrival",
+      "wall_s": 56.6445046179997,
+      "pose_m_m_rad": [
+        -15.494547835858024,
+        -7.683646043605096,
+        1.5731243448805614
+      ],
+      "active": false,
+      "place": "charge_A",
+      "passed": true,
+      "state": 0,
+      "stationary": true
+    },
+    {
+      "case": "arrival",
+      "wall_s": 77.6412613320008,
+      "pose_m_m_rad": [
+        -12.498232405599316,
+        -7.66249907196805,
+        1.5470943732641915
+      ],
+      "active": false,
+      "place": "charge_B",
+      "passed": true,
+      "state": 5,
+      "stationary": true
+    },
+    {
+      "case": "arrival",
+      "wall_s": 107.14282624000043,
+      "pose_m_m_rad": [
+        -15.537258662141225,
+        -10.298843859970825,
+        1.6027856699289091
+      ],
+      "active": false,
+      "place": "charge_C",
+      "passed": true,
+      "state": 5,
+      "stationary": true
+    },
+    {
+      "case": "arrival",
+      "wall_s": 238.65157965700018,
+      "pose_m_m_rad": [
+        -12.462841294787285,
+        -10.314051969258287,
+        1.5865496924442166
+      ],
+      "active": false,
+      "place": "charge_D",
+      "passed": true,
+      "state": 5,
+      "stationary": true
+    }
+  ],
+  "prior_isaac_cancel_return": [
+    {
+      "case": "summon",
+      "wall_s": 6.121767966000334,
+      "pose_m_m_rad": [
+        -12.461447775633633,
+        -10.32700671538053,
+        1.5814617948702936
+      ],
+      "active": false,
+      "place": "charge_B",
+      "accepted": true,
+      "message": "robot1 \u2192 charge_B"
+    },
+    {
+      "case": "cancel_stop_release",
+      "wall_s": 10.298054987999421,
+      "pose_m_m_rad": [
+        -12.410667030661937,
+        -10.200302460367878,
+        1.3534436378277364
+      ],
+      "active": false,
+      "passed": true
+    },
+    {
+      "case": "no_resume",
+      "wall_s": 14.816199333999975,
+      "pose_m_m_rad": [
+        -12.410556655969387,
+        -10.200330332343938,
+        1.3540116165155123
+      ],
+      "active": false,
+      "drift_m": 0.00011383944749099918
+    },
+    {
+      "case": "summon",
+      "wall_s": 14.818213025999285,
+      "pose_m_m_rad": [
+        -12.410556655969387,
+        -10.200330332343938,
+        1.3540116165155123
+      ],
+      "active": false,
+      "place": "charge_A",
+      "accepted": true,
+      "message": "robot1 \u2192 charge_A"
+    },
+    {
+      "case": "arrival",
+      "wall_s": 36.056354341999395,
+      "pose_m_m_rad": [
+        -15.465303547932436,
+        -7.713131266193434,
+        1.569964983137968
+      ],
+      "active": false,
+      "place": "charge_A",
+      "passed": true,
+      "state": 0,
+      "stationary": true
+    }
+  ],
+  "final_isaac": null
+}

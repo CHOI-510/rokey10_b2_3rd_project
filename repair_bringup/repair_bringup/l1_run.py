@@ -93,14 +93,20 @@ def launch(args, common, nav, policy):
         while time.monotonic() < until:
             alive()
             rclpy.spin_once(node, timeout_sec=0.1)
-            if any(checks.counts().values()) or checks.summon.service_is_ready():
-                raise RuntimeError(f'DDS domain already has an L1 participant: {checks.counts()}')
+            counts = checks.counts()
+            existing = counts.copy()
+            if args.external_nav and existing['move_to'] == 1:
+                existing['move_to'] = 0
+            if any(existing.values()) or checks.summon.service_is_ready():
+                raise RuntimeError(f'DDS domain already has an L1 participant: {counts}')
         uri = urlparse(policy['server_uri'])
         if uri.hostname != '127.0.0.1' or uri.port is None:
             raise RuntimeError('L1 relay must use a dedicated loopback URL')
         with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             probe.bind((uri.hostname, uri.port))
-        start(log, 'l1_rmf.launch.py', common=snapshot, graph_dir=graph, profile=args.profile)
+        start(log, 'l1_rmf.launch.py', common=snapshot, graph_dir=graph, profile=args.profile,
+              external_nav=str(args.external_nav).lower())
         checks.wait(False, log, alive)
         start(args.run / 'control.log', 'pc_b.launch.py', robots=policy['robot_id'], move_backend='rmf',
               rmf_pose_source='amcl' if args.profile == 'fake' else 'tf',
@@ -145,7 +151,11 @@ def main():
     parser.add_argument('--profile', choices=['fake', 'live'], default='fake')
     parser.add_argument('--gui', action='store_true')
     parser.add_argument('--web', action='store_true')
-    supervise(parser.parse_args())
+    parser.add_argument('--external-nav', action='store_true', help='Reuse the live Nav2 and MoveTo servers')
+    args = parser.parse_args()
+    if args.external_nav and args.profile != 'live':
+        parser.error('--external-nav requires --profile live')
+    supervise(args)
 
 
 if __name__ == '__main__':

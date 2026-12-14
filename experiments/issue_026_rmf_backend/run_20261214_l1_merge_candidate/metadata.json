@@ -1,0 +1,56 @@
+{
+  "run_id": "run_20261214_l1_merge_candidate",
+  "issue": "#26",
+  "pull_request": "#28",
+  "coop_code_sha": "2023e6877379b4ff572a3ab6b2c4bfcedbf3b257",
+  "branch": "validation/rmf-l1-final",
+  "dirty": true,
+  "host": "IsaacSim16",
+  "adapter_code_sha": "3a42bcb1bfff41bf010a858bbf95ed783ca17262",
+  "cpu_image_id": "sha256:6d981b0fe0307764e6082d066114b1aabfb346112d58c31a36e8af51667c736d",
+  "environment": "Jazzy/Fast DDS, Docker --network none, private IPC, CPU/Fake and mock",
+  "records": [
+    {
+      "run_id": "cpu-2023e68.WlPoMuiE",
+      "command": "inside.sh: graph, allowlist, RMF, Fake, ports",
+      "exit_code": 0,
+      "time_window_utc": [
+        "2026-12-14T05:36:45,170375002+00:00",
+        "2026-12-14T05:38:16,565994746+00:00"
+      ],
+      "logs_local_to_IsaacSim16": "experiments/rmf_l1_validation/log/cpu-2023e68.WlPoMuiE/stdout-stderr.log"
+    },
+    {
+      "run_id": "estop.8AosyBub",
+      "command": "commands.sh estop",
+      "exit_code": 1,
+      "time_window_utc": [
+        "2026-12-14T05:46:34,161761948+00:00",
+        null
+      ],
+      "logs_local_to_IsaacSim16": "experiments/rmf_l1_validation/log/merge-gate-2023e68.8lDtLI0j/estop.8AosyBub/stdout-stderr.log"
+    },
+    {
+      "run_id": "rmf.69ilq1x5",
+      "command": "commands.sh rmf",
+      "exit_code": 0,
+      "time_window_utc": [
+        "2026-12-14T05:47:11,575645109+00:00",
+        "2026-12-14T05:47:13,890394476+00:00"
+      ],
+      "logs_local_to_IsaacSim16": "experiments/rmf_l1_validation/log/merge-gate-2023e68.8lDtLI0j/rmf.69ilq1x5/stdout-stderr.log"
+    },
+    {
+      "run_id": "smoke.MXaoy5Yg",
+      "command": "commands.sh smoke",
+      "exit_code": 0,
+      "time_window_utc": [
+        "2026-12-14T05:46:34,155595796+00:00",
+        "2026-12-14T05:49:06,248051580+00:00"
+      ],
+      "logs_local_to_IsaacSim16": "experiments/rmf_l1_validation/log/merge-gate-2023e68.8lDtLI0j/smoke.MXaoy5Yg/stdout-stderr.log"
+    }
+  ],
+  "final_gpu": "PENDING",
+  "final_gpu_exit_code": null
+}
