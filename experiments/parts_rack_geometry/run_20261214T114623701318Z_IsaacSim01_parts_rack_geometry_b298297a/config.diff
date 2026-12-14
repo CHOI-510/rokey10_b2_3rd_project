@@ -1,0 +1,18 @@
+Reviewed source USD changes (binary crate; operation and final bounds validated by the saved-stage validator):
+
+/World/PartsRack/Shelf0..Shelf3
+- depth (local/world Y): 1.20 m
++ depth (local/world Y): 0.42 m
+
+/World/PartsRack/End_0 and End_2
+- depth (Y): 1.20 m
++ depth (Y): 0.42 m
+
+/World/PartsRack/Box_i_j (i=0..3, j=0..7)
+- dimensions: 0.70 x 0.90 x 0.60 m
++ dimensions: 0.14 x 0.14 x 0.14 m
++ placed on each shelf's front edge, with box front faces flush to the approach-side shelf edge.
+
+Added Box_i_j_Depth2 and Box_i_j_Depth3 at each original box location, one box-size apart behind the front row. Total boxes: 96.
+All boxes keep collision enabled and the existing display color. No forklift prim was created.
+Original scene backup (local only): /tmp/parts-rack-before-20261214.usd (15,445,612 bytes).

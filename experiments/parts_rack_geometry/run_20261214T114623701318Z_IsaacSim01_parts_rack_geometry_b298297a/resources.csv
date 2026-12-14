@@ -1,0 +1,2 @@
+timestamp,wall_s,cpu_pct,ram_total_mib,ram_used_mib,gpu_index,gpu_name,gpu_pct,vram_total_mib,vram_used_mib
+2026-12-14T11:46:23.777643+00:00,0.031,0.0,63706.171875,7634.9609375,0,NVIDIA GeForce RTX 5080 Laptop GPU,8.0,16303.0,584.0
