@@ -27,15 +27,28 @@ import traceback
 from contextlib import ExitStack
 from pathlib import Path
 
+COOP_DIR = Path(__file__).resolve().parent
+REPAIR_SHOP_DIR = COOP_DIR.parent
+PERC_DIR = REPAIR_SHOP_DIR / 'perception'
+REPO_ROOT = REPAIR_SHOP_DIR.parents[1]
+_REPO_ASSETS_DIR = REPO_ROOT / 'repair_equipment' / 'asset'
+
+
+def _default_assets_dir() -> str:
+    env_dir = os.environ.get('COBOT3_SEG13_ASSET')
+    if env_dir:
+        return os.path.expanduser(env_dir)
+    if (_REPO_ASSETS_DIR / 'Front_Bumper.usd').is_file():
+        return str(_REPO_ASSETS_DIR)
+    return os.path.expanduser('~/3rd_project_ws/data/seg13/src/asset')
+
+
 ap = argparse.ArgumentParser(allow_abbrev=False, description='Dual-robot cooperative bumper approach, Seg, grasp, transport, and place')
 ap.add_argument('--usd', default=os.environ.get(
     'COBOT3_FRONT_ARM_USD',
     os.path.expanduser('~/rokey_moveit_ws/src/front_arm_isaac/usd/environment_setting_robot1_nav_05_front_arm.usd'),
 ))
-ap.add_argument('--assets', default=os.environ.get(
-    'COBOT3_SEG13_ASSET',
-    os.path.expanduser('~/3rd_project_ws/data/seg13/src/asset'),
-))
+ap.add_argument('--assets', default=_default_assets_dir())
 ap.add_argument('--out', default='/tmp/coop_bumper_run')
 ap.add_argument('--headless', action='store_true')
 ap.add_argument('--mode', choices=['pick_transport_place', 'pick_lift'], default='pick_transport_place',
@@ -88,12 +101,10 @@ ap.add_argument('--bumper-offset-yaw-deg', type=float, default=0.0, help='거치
 ap.add_argument('--gui-hold-seconds', type=float, default=0.0,
                 help='GUI 모드(PG_GUI=1) 완료 후 화면 확인 대기 시간(s)')
 ap.add_argument('--record', action='store_true', help='외부 다각도 PNG/GIF 녹화 활성화 (기본 OFF = 고속 물리 검증)')
+ap.add_argument('--final-approach-seconds', type=float, default=16.0,
+                help='최종 파지 슬롯 접근의 시뮬레이션 제한(s, 0은 실패 경로 확인용)')
 ap.add_argument('--timeout', type=float, default=320.0, help='최대 시뮬레이션 wall-clock 제한(s)')
 
-COOP_DIR = Path(__file__).resolve().parent
-REPAIR_SHOP_DIR = COOP_DIR.parent
-PERC_DIR = REPAIR_SHOP_DIR / 'perception'
-REPO_ROOT = REPAIR_SHOP_DIR.parents[1]
 for p in (str(COOP_DIR), str(REPAIR_SHOP_DIR), str(PERC_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
@@ -1322,6 +1333,8 @@ def run_demo(result, resources):
                 br, bpitch = roll_pitch_deg(bq)
                 pL, _, _ = leader.tcp_pose_world()
                 pF, _, _ = follower.tcp_pose_world()
+                bL_xy_t, bL_yaw_t, _ = leader.base_pose_xy_yaw()
+                bF_xy_t, bF_yaw_t, _ = follower.base_pose_xy_yaw()
                 row = {
                     'sim_s': round(sim_t, 4),
                     'phase': phase,
@@ -1335,6 +1348,12 @@ def run_demo(result, resources):
                     'gripper_span_m': round(float(np.linalg.norm(pF - pL)), 5),
                     'leader_finger_rad': round(leader.get_finger_rad(), 4),
                     'follower_finger_rad': round(follower.get_finger_rad(), 4),
+                    'leader_base_x_m': round(float(bL_xy_t[0]), 5),
+                    'leader_base_y_m': round(float(bL_xy_t[1]), 5),
+                    'leader_base_yaw_deg': round(math.degrees(float(bL_yaw_t)), 3),
+                    'follower_base_x_m': round(float(bF_xy_t[0]), 5),
+                    'follower_base_y_m': round(float(bF_xy_t[1]), 5),
+                    'follower_base_yaw_deg': round(math.degrees(float(bF_yaw_t)), 3),
                     'leader_base_tilt_deg': round(leader.base_tilt_deg(), 3),
                     'follower_base_tilt_deg': round(follower.base_tilt_deg(), 3),
                     'span_err_mm': round(float((extra_diag or {}).get('span_err_mm', 0.0)), 3),
@@ -1385,15 +1404,57 @@ def run_demo(result, resources):
                 follower.set_wheel_rates(wF)
                 leader.set_arm_q_smooth(_TRAVEL_Q, 1.0)
                 follower.set_arm_q_smooth(_TRAVEL_Q, 1.0)
-                step_sim(phase_name, 1, record_trace=(si % 12 == 0))
+                step_sim(phase_name, 1, record_trace=(si % 12 == 0 or si >= n_max - 2))
                 if si > 0 and si % snap_int == 0:
                     rec.snap(f'{snap_tag}_{si:04d}', warmup=2, only_views=('wide_iso',))
                 if dL and dF:
                     ok_arr = True
                     break
+            l_pre_xy, l_pre_yaw, _ = leader.base_pose_xy_yaw()
+            f_pre_xy, f_pre_yaw, _ = follower.base_pose_xy_yaw()
+            t_pre_zero = sim_t
             leader.set_wheel_rates([0, 0, 0, 0])
             follower.set_wheel_rates([0, 0, 0, 0])
-            step_sim(phase_name + '_settle', int(0.45 / dt), record_trace=True)
+            n_settle = max(1, int(round(0.45 / dt)))
+            settle_samples = []
+            for _ in range(n_settle):
+                step_sim(phase_name + '_settle', 1, record_trace=True)
+                ls_xy, ls_yaw, _ = leader.base_pose_xy_yaw()
+                fs_xy, fs_yaw, _ = follower.base_pose_xy_yaw()
+                settle_samples.append((
+                    sim_t,
+                    np.asarray(ls_xy, dtype=float).copy(),
+                    float(ls_yaw),
+                    np.asarray(fs_xy, dtype=float).copy(),
+                    float(fs_yaw),
+                ))
+            def _stop_stats(pre_xy, pre_yaw, idx_xy, idx_yaw):
+                if not settle_samples:
+                    return {}
+                end_t, end_xy, end_yaw = settle_samples[-1][0], settle_samples[-1][idx_xy], settle_samples[-1][idx_yaw]
+                # 마지막 ~0.10s 창에서 최종 잔여 속도 계산
+                k_tail = max(0, len(settle_samples) - max(2, int(round(0.10 / dt))))
+                tail_t0, tail_xy0, tail_yaw0 = settle_samples[k_tail][0], settle_samples[k_tail][idx_xy], settle_samples[k_tail][idx_yaw]
+                dt_tail = max(1e-6, end_t - tail_t0)
+                final_v = float(np.linalg.norm(end_xy - tail_xy0)) / dt_tail
+                final_w_deg = abs(math.degrees(wrap_angle(end_yaw - tail_yaw0))) / dt_tail
+                disp_mm = float(np.linalg.norm(end_xy - np.asarray(pre_xy, dtype=float))) * 1000.0
+                return {
+                    'pre_zero_xy_m': [round(float(pre_xy[0]), 5), round(float(pre_xy[1]), 5)],
+                    'pre_zero_yaw_deg': round(math.degrees(float(pre_yaw)), 3),
+                    'post_settle_xy_m': [round(float(end_xy[0]), 5), round(float(end_xy[1]), 5)],
+                    'post_settle_yaw_deg': round(math.degrees(float(end_yaw)), 3),
+                    'settle_disp_mm': round(disp_mm, 3),
+                    'tail_speed_m_s': round(final_v, 5),
+                    'tail_yaw_rate_deg_s': round(final_w_deg, 4),
+                    'window_sim_s': round(end_t - t_pre_zero, 4),
+                    'samples': len(settle_samples),
+                }
+            result.setdefault('base_stop_checks', {})[phase_name] = {
+                'arrived': ok_arr,
+                'leader': _stop_stats(l_pre_xy, l_pre_yaw, 1, 2),
+                'follower': _stop_stats(f_pre_xy, f_pre_yaw, 3, 4),
+            }
             return ok_arr
 
         # ── STAGE 1A: 스캔 지점(1.50m 전방)까지 동반 이동 -> 전체 1.76m 범퍼 가림 없는 D455 인식
@@ -1505,7 +1566,10 @@ def run_demo(result, resources):
             f'Follower->{np.round(follower_goal[:2], 3).tolist()} yaw={math.degrees(follower_goal[2]):.1f}deg)'
         )
         move_arms_to_q(_TRAVEL_Q, _TRAVEL_Q, 'fold_for_final_approach', max_s=2.5, speed=1.4)
-        arrived = drive_pair_to(leader_goal, follower_goal, 'approach_final', '04a_final_approach', max_s=16.0, pos_tol=0.048)
+        arrived = drive_pair_to(
+            leader_goal, follower_goal, 'approach_final', '04a_final_approach',
+            max_s=args.final_approach_seconds, pos_tol=0.048,
+        )
         l_park_xy, l_park_yaw, _ = leader.base_pose_xy_yaw()
         f_park_xy, f_park_yaw, _ = follower.base_pose_xy_yaw()
         base_spacing = float(np.linalg.norm(f_park_xy - l_park_xy))
@@ -1525,6 +1589,9 @@ def run_demo(result, resources):
         }
         log(f'Stage 1B 완료: arrived={arrived}, L_err={result["approach"]["leader_pos_err_m"]*1000:.1f}mm, '
             f'F_err={result["approach"]["follower_pos_err_m"]*1000:.1f}mm, 차체간격={result["approach"]["chassis_gap_m"]*100:.1f}cm')
+        if not arrived:
+            mark_failure(result, 'final_approach_not_arrived')
+            return
         rec.snap('04b_parked_ready_to_grasp')
 
         # ── STAGE 3: 논문 기반 양팔 최적 파지 축 계산
@@ -1655,9 +1722,8 @@ def run_demo(result, resources):
             step_sim('follower_descend', 1, record_trace=(i % 6 == 0))
 
         # 양쪽 그리퍼 하드스톱 정지각 안착 후 정적 포텐셜 예압 잠금:
-        #   - 닫힘 탐색 상한 0.620rad (< 빈손 패드 자기접촉 0.648rad)로 self 충돌 0건을 원천 보장하면서
-        #     21~25mm 두께 날개 벽(정지각 ~0.568~0.590rad)에서도 최소 +0.030rad(~45 N·m)의 균일한 정적 예압을 확보
-        #   - 정적 상한(<=0.620rad, 최소 개구 ~10mm < 날개 두께 21mm) 잠금으로 주행·회전 중 과압착 수박씨 이탈을 동시에 차단
+        #   - 닫힘 상한 0.620rad (< 빈손 패드 자기접촉 0.648rad)로 self 충돌 0건과 과압착 수박씨 이탈을 동시에 차단하고,
+        #   - 42mm 진입 평탄 수직벽(stall ~0.58~0.60rad)에서 최소 +0.020~0.032rad의 균일한 정적 예압을 확보한다.
         preload_rad = float(args.grip_preload_rad)
         max_hold_cap = min(leader.finger_close_rad - 0.080, 0.620)
         n_close = int(1.55 / dt)
@@ -2311,6 +2377,8 @@ def main():
             values = value if isinstance(value, list) else (value,)
             if any(isinstance(v, float) and not math.isfinite(v) for v in values):
                 ap.error(f'--{name.replace("_", "-")} requires finite values')
+        if args.final_approach_seconds < 0:
+            ap.error('--final-approach-seconds must be nonnegative')
         if args.timeout <= 0:
             ap.error('--timeout must be positive')
 
@@ -2349,4 +2417,9 @@ def main():
 simulation_app = None
 
 if __name__ == '__main__':
-    sys.exit(main())
+    exit_code = main()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    if simulation_app is not None:
+        os._exit(exit_code)
+    sys.exit(exit_code)
