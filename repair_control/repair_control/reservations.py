@@ -59,6 +59,40 @@ class Reservations:
                 return True
             return False
 
+    def acquire_transport(self, holder, pickup, receiving, pair, robots):
+        """작업 장소, 관련 장비 구역, 두 복귀 지점을 한 번에 예약한다."""
+        with self._lock:
+            endpoints = {pickup, receiving}
+            places = endpoints | {r.home for r in pair}
+            members = {r.id for r in pair}
+            zones = {z for p in places for z in self.place_zones.get(p, [])}
+            if any(z in self.zone_owner for z in zones):
+                return False
+            protected = places | {p for z in zones for p in (self.zones[z].get('places') or [])}
+            if any(self.owner.get(p) not in ({None} if p in endpoints else members | {None})
+                   for p in protected):
+                return False
+            if any(self._robot_in(z, r) for z in zones for r in robots if r.id not in members):
+                return False
+            for p in places:
+                self.owner.setdefault(p, holder)
+            for z in zones:
+                self.zone_owner[z] = holder
+            return True
+
+    def release_transport(self, holder, pair, returned_home=False):
+        with self._lock:
+            members = {r.id for r in pair}
+            for loc, owner in list(self.owner.items()):
+                if owner == holder or (returned_home and owner in members):
+                    del self.owner[loc]
+            for zone, owner in list(self.zone_owner.items()):
+                if owner == holder:
+                    del self.zone_owner[zone]
+            if returned_home:
+                for r in pair:
+                    self.owner[r.home] = r.id
+
     def release_all(self, robot_id: str, keep: str = None):
         with self._lock:
             for loc in [k for k, v in self.owner.items() if v == robot_id and k != keep]:

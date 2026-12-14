@@ -1,7 +1,7 @@
 # worker_gui → control_node · /work/request
 ItemRequest[] items
 string workplace      # "" = 기본 작업장 (locations.yaml workplaces 첫 번째)
-string[] robot_ids    # items 와 같은 순서 · "" 또는 빈 배열 = 자동 배정
+string[] robot_ids    # 일반: items 순서 · front_bumper 1개: Leader, Follower 순서 · 빈 값은 자동
 ---
 bool accepted
 string task_id

@@ -27,6 +27,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "action/MoveTo.action"
   "action/PickPlace.action"
   "action/EquipmentTask.action"
+  "action/CooperativeTransport.action"
   DEPENDENCIES builtin_interfaces geometry_msgs action_msgs
 )
 

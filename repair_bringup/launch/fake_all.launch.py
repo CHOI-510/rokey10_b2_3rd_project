@@ -16,6 +16,7 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, Opaq
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
 
 
 FAKE_DB = '/tmp/repair_fake.db'
@@ -45,13 +46,16 @@ def generate_launch_description():
         DeclareLaunchArgument('web_port', default_value='8080'),
         DeclareLaunchArgument('reset_db', default_value='true'),
         DeclareLaunchArgument('db_path', default_value=FAKE_DB),
+        DeclareLaunchArgument('cooperative_transport', default_value='false'),
         DeclareLaunchArgument('equipment', default_value='false'),
         OpaqueFunction(function=_reset_db),
         inc('pc_a.launch.py', use_fake='true'),
         inc('pc_c.launch.py', use_fake='true'),
         inc('fake_equipment.launch.py', IfCondition(LaunchConfiguration('equipment')),
             os.path.join(get_package_share_directory('repair_equipment'), 'launch')),
-        inc('pc_b.launch.py', gui=LaunchConfiguration('gui'), web=LaunchConfiguration('web'),
+        Node(package='repair_control', executable='fake_cooperative_executor', output='screen',
+             condition=IfCondition(LaunchConfiguration('cooperative_transport'))),
+        inc('pc_b.launch.py', cooperative_transport=LaunchConfiguration('cooperative_transport'), gui=LaunchConfiguration('gui'), web=LaunchConfiguration('web'),
             web_port=LaunchConfiguration('web_port'),
             db_path=LaunchConfiguration('db_path')),                   # fake 기록이 실제 DB 에 섞이지 않게
     ])

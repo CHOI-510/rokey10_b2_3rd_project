@@ -1,0 +1,37 @@
+[
+  {
+    "series": "test_admission",
+    "wall_s": "0.156",
+    "passed": "1"
+  },
+  {
+    "series": "test_success",
+    "wall_s": "2.612",
+    "passed": "1"
+  },
+  {
+    "series": "test_failure",
+    "wall_s": "1.620",
+    "passed": "1"
+  },
+  {
+    "series": "test_cancel_with_delayed_stop",
+    "wall_s": "2.339",
+    "passed": "1"
+  },
+  {
+    "series": "test_estop",
+    "wall_s": "1.442",
+    "passed": "1"
+  },
+  {
+    "series": "test_single_tool",
+    "wall_s": "0.496",
+    "passed": "1"
+  },
+  {
+    "series": "test_disconnect",
+    "wall_s": "20.564",
+    "passed": "1"
+  }
+]

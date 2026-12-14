@@ -48,10 +48,15 @@ class Inventory:
                 self.items[item]['count'] = c
             return counts
 
-    def put(self, item, n=1):
+    def put(self, item, n=1, persist=None):
         with self._lock:
             if item in self.items:
-                self._set(item, self.items[item]['count'] + n)
+                count = self.items[item]['count'] + n
+                if persist is None:
+                    self._set(item, count)
+                else:
+                    persist({item: count})
+                    self.items[item]['count'] = count
 
     def adjust(self, item, delta):
         with self._lock:
