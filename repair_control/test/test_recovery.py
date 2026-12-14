@@ -72,7 +72,8 @@ def test_low_start_robot_is_not_announced():
     assert m.update([r], 0.5) == []
 
 
-@pytest.mark.parametrize('message', ['timeout', 'stop_unconfirmed', 'home_failed', 'stop_home_failed', 'no_result'])
+@pytest.mark.parametrize('message', ['timeout', 'stop_unconfirmed', 'home_failed', 'stop_home_failed', 'no_result',
+                                     'timeout_side_lift_clear', 'place_settle_unverifiable'])
 @pytest.mark.parametrize('estop', [False, True])
 def test_unsafe_arm_fails_without_retry(message, estop):
     n = FakeNode()
@@ -81,7 +82,7 @@ def test_unsafe_arm_fails_without_retry(message, estop):
 
     def uncertain(item, pose):
         pick(item, pose)
-        robot.arm_safe = message not in RobotHandle.UNSAFE_ARM     # RobotHandle._arm 과 같은 판정
+        robot.arm_safe = not RobotHandle.arm_uncertain(message)    # RobotHandle._arm 과 같은 판정
         n.estop = estop
         return False
 

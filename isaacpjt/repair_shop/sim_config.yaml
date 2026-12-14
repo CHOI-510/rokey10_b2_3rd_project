@@ -142,7 +142,7 @@ arm:
   lift_height: 0.15
   grasp_quat: [0.0, 0.927184, 0.374607, 0.0]
   teleport_drop: 0.03
-  step_timeout: 35.0
+  step_timeout: 35.0          # 팔 단계별 sim 초 (wall 90 s 상한)
 
 # ── 차량 경로 · 장비 (equipment_link.py · lift_setup.py) ──────────
 # 키 = repair_common/config/equipment.yaml 의 장비 이름. ROS 쪽: ros2 launch repair_equipment fake_equipment.launch.py real:=lift_1,lift_2

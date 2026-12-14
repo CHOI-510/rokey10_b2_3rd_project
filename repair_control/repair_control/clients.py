@@ -123,9 +123,15 @@ class RobotHandle:
 
     UNSAFE_ARM = ('stop_unconfirmed', 'stop_home_failed', 'home_failed', 'timeout', 'no_result')
 
+    @classmethod
+    def arm_uncertain(cls, message: str) -> bool:
+        """실패 이유로 보아 팔 · 물체 상태를 알 수 없는지 (Isaac 의 timeout_<단계> · <...>_unverifiable 포함)."""
+        return (message in cls.UNSAFE_ARM or message.startswith('timeout_')
+                or message.endswith('_unverifiable'))
+
     def _arm(self, goal, timeout) -> bool:
         ok = self._run(self._pp, self._pp_name, goal, timeout)
-        self.arm_safe = ok or self.last_message not in self.UNSAFE_ARM
+        self.arm_safe = ok or not self.arm_uncertain(self.last_message)
         if not self.arm_safe:
             self.node.events.error(f'팔 상태 확인 필요 ({self.last_message}) · 주행 안 함', robot_id=self.id)
         return ok
@@ -203,8 +209,10 @@ class DetectClient:
         self.node = node
         self.cli = node.create_client(Detect, names.DETECT, callback_group=cb)
 
-    def detect(self, robot_id: str, item: str, timeout: float = 10.0):
-        """성공하면 PoseStamped (robotN/base_link 기준), 실패하면 None."""
+    def detect(self, robot_id: str, item: str, timeout: float = 40.0):
+        """성공하면 PoseStamped (robotN/base_link 기준), 실패하면 None.
+
+        timeout 은 detect_server 의 snapshot_timeout(28 s) + 관측 자세 이동보다 길어야 한다."""
         if not self.cli.wait_for_service(timeout_sec=3.0):
             self.node.events.error(f'{names.DETECT} 서버 없음', robot_id=robot_id)
             return None
