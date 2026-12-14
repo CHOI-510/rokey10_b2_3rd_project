@@ -82,10 +82,13 @@ if [ "$NAV_MODE" = "nav2" ]; then
     PIDS+=($!)
 
     WEIGHTS_CAND="${SEG13_WEIGHTS:-$HOME/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt}"
-    if [ -f "$WEIGHTS_CAND" ]; then
+    if [ -f "$WEIGHTS_CAND" ] && python3 -c "import ultralytics" 2>/dev/null; then
         export SEG13_WEIGHTS="$WEIGHTS_CAND"
         VISION_FAKE="false"
     else
+        if [ -f "$WEIGHTS_CAND" ]; then
+            echo "[gui_demo] 참고: best.pt는 존재하지만 시스템 python3에 ultralytics가 미설치되어 fake_detect_server로 실행합니다."
+        fi
         VISION_FAKE="true"
     fi
     ros2 launch repair_bringup pc_c.launch.py use_fake:="$VISION_FAKE" \
