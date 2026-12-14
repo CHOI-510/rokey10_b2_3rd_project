@@ -196,8 +196,6 @@ class RobotArm:
                 self.pending = None
             return
         if self.task is None:
-            if self.backend:
-                self.backend.idle()
             self._follow()
             cmd = self.link.take()
             if cmd:
@@ -300,7 +298,6 @@ def main(resources):
         backend = backends.get(robot['name'])
         if backend:
             backend.bind(resources)
-            resources.callback(backend.close)
         arm = RobotArm(world, robot, cfg, backend)
         resources.callback(arm.close)
         arms.append(arm)

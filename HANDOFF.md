@@ -1,3 +1,30 @@
+# #40 최종 차체 트레이 운반
+
+robot1은 공구정리대 스패너 `wrench`, robot2는 부품창고 `drill`이다. 물리 PICK → 자기 트레이 안착 확인 → 주행 → 트레이 재파지 → 목적지 물리 PLACE → 관제 완료 순서로 확인한다. `COBOT3_FRONT_ARM_USD`와 `COBOT3_SEG13_ASSET`을 설정하고 각 시험에 새 출력 디렉터리와 DB를 사용한다.
+
+    RUN=$(mktemp -d /tmp/pr40-tray.XXXXXX)
+    python3 isaacpjt/repair_shop/validation/pr40_config.py "$RUN/ros-config"
+    export REPAIR_CONFIG_DIR="$RUN/ros-config"
+    SPAWN=robot1,robot2
+    ROBOTS=robot1,robot2
+    isaacpjt/repair_shop/run_isaac.sh --robots "$SPAWN" --navigation-robots "$ROBOTS" --grasp-mode physics \
+      --pr40-config isaacpjt/repair_shop/validation/pr40.yaml --pr40-output "$RUN/grasp" \
+      --physics-lidar --play-on-start
+
+같은 `RUN`, `ROBOTS`, DDS 환경을 사용한 별도 ROS 터미널에서 실행한다.
+
+    ros2 launch repair_bringup pc_a.launch.py robots:="$ROBOTS" fake_manip:=false
+    ros2 launch repair_bringup pc_b.launch.py robots:="$ROBOTS" move_backend:=reservations db_path:="$RUN/control.db"
+    ros2 launch repair_bringup pc_c.launch.py use_fake:=true
+    ros2 run repair_control cli request wrench --workplace lift_1 --robots robot1
+    ros2 run repair_control cli request drill --workplace lift_2 --robots robot2
+
+GPU는 **스패너 단독 → 드릴 단독 → 두 대 동시** 순서로 진행한다. 첫 시험은 `SPAWN=robot1`과 `ROBOTS=robot1`, 두 번째는 `SPAWN=robot1,robot2`와 `ROBOTS=robot2`를 사용한다. 두 대 시험에서 로봇별 결과와 `[pr40_grasp]` 실행 구간 중첩을 기록한다. PhysX 파지·차체 트레이 주행·재파지는 GPU 미검증이다. [시험 절차](isaacpjt/repair_shop/validation/README.md)
+
+CPU/Fake 133개 통과. [실험 기록](experiments/issue_040_dual_tray/run_20261214T045829554689Z_jeong-xps_issue_040_dual_tray_056cecb2/report.md).
+
+---
+
 # #35 단일 로봇 스패너 물리 파지
 
 `--grasp-mode physics`로 같은 Isaac 장면·팔을 사용한다. 기본값은 `attach`이고 standalone 실행은 그대로다. 물리 PICK은 `wrench`를 차체 트레이에 싣고, PLACE는 이동 후 같은 prim을 다시 집어 `tray` 또는 `rack`에 놓는다. 장면 초기 배치는 `isaacpjt/repair_shop/sim_config.yaml`의 `physical_grasp`에서 조정한다.

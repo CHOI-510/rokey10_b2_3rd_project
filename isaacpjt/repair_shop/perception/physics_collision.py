@@ -202,10 +202,6 @@ class CollisionAudit:
                 if other.startswith(self.fixture_prefix) and step in self.PLACEMENT:
                     return 'pickup_support'
                 return 'item_environment'
-            if self.pick_from == 'gripper':
-                if other.startswith(self.fixture_prefix) and step in self.PLACEMENT:
-                    return 'pickup_support'
-                return 'item_environment'
             if other.startswith(self.fixture_prefix) and (push_cycle or step in self.PICKUP):
                 return 'pickup_support'
             if other.startswith(self.tray + '/'):

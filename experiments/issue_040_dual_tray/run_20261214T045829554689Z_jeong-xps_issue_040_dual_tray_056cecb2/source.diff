@@ -1,0 +1,566 @@
+diff --git a/isaacpjt/repair_shop/perception/perception_grasp.py b/isaacpjt/repair_shop/perception/perception_grasp.py
+index 8cbb6b6..c7a680a 100644
+--- a/isaacpjt/repair_shop/perception/perception_grasp.py
++++ b/isaacpjt/repair_shop/perception/perception_grasp.py
+@@ -526 +526 @@ def support_report(points_base_xy, rects):
+-def place_scene(rcfg, base, grasp_quat, *, carry_only=False):
++def place_scene(rcfg, base, grasp_quat, *, tray_base=None):
+@@ -622,4 +622,2 @@ def place_scene(rcfg, base, grasp_quat, *, carry_only=False):
+-    if carry_only:
+-        tc, tyaw, tw, tl, tt = np.zeros(2), 0., 0., 0., 0.
+-    elif own.tray_mount == 'base':
+-        tc, tyaw, (tw, tl), tt, tinfo = build_base_tray(base, rcfg)
++    if own.tray_mount == 'base':
++        tc, tyaw, (tw, tl), tt, tinfo = build_base_tray(base if tray_base is None else tray_base, rcfg)
+@@ -1553 +1551 @@ class Run:
+-    def __init__(self, world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads, home_q=None, audit=None, carry_only=False):
++    def __init__(self, world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads, home_q=None, audit=None):
+@@ -1559 +1556,0 @@ class Run:
+-        self.carry_only = carry_only
+@@ -1602,3 +1599 @@ class Run:
+-            if self.carry_only:
+-                steps += [('lift', self.s_lift), ('hold', self.s_hold)]
+-            elif own.tray_mount == 'base':
++            if own.tray_mount == 'base':
+@@ -3773 +3768 @@ class Run:
+-        if own.tray_mount == 'base' and not self.carry_only and not getattr(self, '_bt_done', False):
++        if own.tray_mount == 'base' and not getattr(self, '_bt_done', False):
+@@ -4600 +4595 @@ class Run:
+-        if own.tray_mount == 'base' and not self.carry_only and self.frame % 4 == 0:
++        if own.tray_mount == 'base' and self.frame % 4 == 0:
+diff --git a/isaacpjt/repair_shop/perception/physics_collision.py b/isaacpjt/repair_shop/perception/physics_collision.py
+index 6db80d5..13f3f8d 100644
+--- a/isaacpjt/repair_shop/perception/physics_collision.py
++++ b/isaacpjt/repair_shop/perception/physics_collision.py
+@@ -205,4 +204,0 @@ class CollisionAudit:
+-            if self.pick_from == 'gripper':
+-                if other.startswith(self.fixture_prefix) and step in self.PLACEMENT:
+-                    return 'pickup_support'
+-                return 'item_environment'
+diff --git a/isaacpjt/repair_shop/perception_bridge.py b/isaacpjt/repair_shop/perception_bridge.py
+index 7c31511..03e06a6 100644
+--- a/isaacpjt/repair_shop/perception_bridge.py
++++ b/isaacpjt/repair_shop/perception_bridge.py
+@@ -6,0 +7 @@ from pathlib import Path
++from uuid import uuid4
+@@ -32,0 +34 @@ class PerceptionBackend:
++        pg.TRAY_PATH, pg.TRAY_JOINT = f'{ns}/place_tray', f'{ns}/place_tray_mount'
+@@ -47 +49 @@ class PerceptionBackend:
+-        self.carry = None
++        self.onboard = False
+@@ -49 +50,0 @@ class PerceptionBackend:
+-        self.carry_fault = ''
+@@ -83 +84 @@ class PerceptionBackend:
+-            self.placement, _ = pg.place_scene(self.robot, src, q, carry_only=True)
++            self.placement, _ = pg.place_scene(self.robot, src, q, tray_base=base)
+@@ -90,11 +91,5 @@ class PerceptionBackend:
+-        # Bounds in the moving chassis frame, for payload clearance during arm motion.
+-        bbox = pg.UsdGeom.BBoxCache(pg.Usd.TimeCode.Default(), ['default', 'render'])
+-        body = st.GetPrimAtPath(self.base_path)
+-        self.body_boxes = []
+-        for name, links in (('body', (self.base_path, self.robot['prim'] + '/top_link')),
+-                            ('pedestal', (self.robot['prim'] + '/mid_mount/arm_pedestal',))):
+-            bounds = [bbox.ComputeRelativeBound(st.GetPrimAtPath(link), body).ComputeAlignedRange()
+-                      for link in links]
+-            lo = np.min([np.array(bound.GetMin()) for bound in bounds], axis=0)
+-            hi = np.max([np.array(bound.GetMax()) for bound in bounds], axis=0)
+-            self.body_boxes.append((name, (lo + hi) / 2, (hi - lo) / 2))
++        # The #40 tray and chassis planning volumes are authored at the spawn pose.
++        self.initial_base = base
++        self.initial_tray = world_pose(pg.TRAY_PATH)
++        self.initial_env = list(pg.ENV_BOXES)
++        self.initial_body = list(pg.PLAN_ONLY_BOXES)
+@@ -110,11 +105,30 @@ class PerceptionBackend:
+-    def idle(self):
+-        if self.carry is None or self.carry_fault:
+-            return
+-        run = self.carry.run
+-        if run.audit.unexpected_event_count or run.audit.callback_errors:
+-            self.carry_fault = 'carry_collision'
+-        elif not self.carry.retained() or not self.carry.driving_pose():
+-            self.carry_fault = 'carry_lost'
+-        if self.carry_fault:
+-            self.carry.reason = self.carry_fault
+-            self.carry._trace('carry_fault')
++    def _refresh_geometry(self, base, tray):
++        pg = self.pg
++
++        def transform(box, before, after):
++            name, center, size, angle = box
++            rotation = q_mul(after[1], q_inv(before[1]))
++            center = after[0] + q_rot(rotation, np.asarray(center) - before[0])
++            return name, center, size, angle + pg.yaw_of(yaw_quat(rotation))
++
++        pg.ENV_BOXES[:] = [
++            transform(box, self.initial_tray, tray) if box[0].startswith(pg.TRAY_PATH + '/') else box
++            for box in self.initial_env
++        ]
++        pg.PLAN_ONLY_BOXES[:] = [transform(box, self.initial_base, base) for box in self.initial_body]
++        pg.own.tray_top = float((tray[0] + q_rot(tray[1], [0., 0., pg.own.base_tray_plate]))[2])
++
++    def item_on_tray(self, tray=None):
++        pg = self.pg
++        if tray is None:
++            tray = world_pose(pg.TRAY_PATH)
++        item = world_pose(pg.ITEM_PATH)
++        if tray is None or item is None:
++            return False
++        mesh = pg.item_mesh_points_local(pg.stage().GetPrimAtPath(pg.ITEM_PATH))
++        if not len(mesh):
++            return False
++        local = (item[0] + mesh @ pg.rotm(item[1]).T - tray[0]) @ pg.rotm(tray[1])
++        half = np.asarray(self.placement['base_tray']['inner_size_m']) / 2
++        bottom_gap = float(local[:, 2].min()) - pg.own.base_tray_plate
++        return bool(np.all(np.abs(local[:, :2]) <= half) and -0.002 <= bottom_gap <= 0.025)
+@@ -124,2 +137,0 @@ class PerceptionBackend:
+-        if self.carry_fault:
+-            return Rejected(cid, self.carry_fault)
+@@ -127,2 +139,4 @@ class PerceptionBackend:
+-            if arg != self.case['item'] or self.carry is not None:
+-                return Rejected(cid, 'already_holding' if self.carry else 'wrong_item_for_robot')
++            if arg != self.case['item']:
++                return Rejected(cid, 'wrong_item_for_robot')
++            if self.onboard:
++                return Rejected(cid, 'already_loaded')
+@@ -131,2 +145,4 @@ class PerceptionBackend:
+-            if arg not in self.case['presets'] or self.carry is None:
+-                return Rejected(cid, 'unknown_preset' if arg not in self.case['presets'] else 'not_holding')
++            if arg not in self.case['presets']:
++                return Rejected(cid, 'unknown_preset')
++            if not self.onboard:
++                return Rejected(cid, 'not_loaded')
+@@ -139,12 +155,13 @@ class PerceptionBackend:
+-        pg.PLAN_ONLY_BOXES[:] = [(name, base[0] + q_rot(base[1], center), half,
+-                                  pg.yaw_of(yaw_quat(base[1]))) for name, center, half in self.body_boxes]
+-        pg.own.out = str(self.output / cid)
+-        Path(pg.own.out).mkdir(parents=True, exist_ok=True)
+-        if op == 'place':
+-            run = self.carry.run
+-            run.base0 = base[0].copy()
+-            run._env_boxes = None
+-            run.audit.step = 'carry'
+-            run.monitor.item_contacts.clear()
+-            return PerceptionTask(cid, self, run, op, dock)
+-
++        tray = world_pose(pg.TRAY_PATH)
++        if tray is None:
++            return Rejected(cid, 'tray_pose_missing')
++        if op == 'place' and not self.item_on_tray(tray):
++            return Rejected(cid, 'item_missing_from_own_tray')
++        self._refresh_geometry(base, tray)
++        pg.own.out = str(self.output / uuid4().hex)
++        Path(pg.own.out).mkdir(parents=True)
++        pg.own.pick_from, pg.own.place_at = ('support', 'tray') if op == 'pick' else ('tray', 'support')
++        center = pg.base_to_world(nominal, *pg.NOMINAL, pg.own.support_height)
++        info = dict(self.placement, tray_center_xy=tray[0][:2].tolist(),
++                    tray_yaw_deg=math.degrees(pg.yaw_of(tray[1])), tray_top=pg.own.tray_top,
++                    table_place_xy=center[:2], support_pose=nominal)
+@@ -157 +174 @@ class PerceptionBackend:
+-        audit = CollisionAudit(st, self.robot['prim'], pg.ITEM_PATH,
++        audit = CollisionAudit(st, self.robot['prim'], pg.ITEM_PATH, pg.own.pick_from,
+@@ -160 +177 @@ class PerceptionBackend:
+-                     q, dict(self.placement), monitor, pads, audit=audit, carry_only=True)
++                     q, info, monitor, pads, audit=audit)
+@@ -166,5 +182,0 @@ class PerceptionBackend:
+-    def close(self):
+-        if self.carry is not None:
+-            self.carry.dispose()
+-            self.carry = None
+-
+@@ -191,16 +202,0 @@ class PerceptionTask:
+-        self.pg = backend.pg
+-        if op == 'pick':
+-            run.steps += [('carry_home', self._carry_home)]
+-        else:
+-            run.finished = run.passed = False
+-            run.i, run.t_step = 0, 0.
+-            run.steps = [('place_plan', self._plan_place),
+-                         ('place_above', lambda: self._carry_move(self.above)),
+-                         ('lower', lambda: self._carry_move(self.release)),
+-                         ('release', run.s_release),
+-                         ('retreat_up', lambda: run.goto(self.above)),
+-                         ('swing_back', lambda: run.goto_joint(run.home_q, 'empty_home')),
+-                         ('verify', run.s_verify)]
+-            run.place_target = 'support'
+-            run.audit.pick_from = 'gripper'
+-            self.rel_mesh = backend.carry.rel_mesh
+@@ -212,0 +209 @@ class PerceptionTask:
++            'pick_from': self.run.pick_from, 'place_at': self.run.place_target,
+@@ -217,95 +213,0 @@ class PerceptionTask:
+-    def retained(self):
+-        obj, tcp = self.run.item_pose(), self.run.tcp()
+-        if obj is None or tcp is None:
+-            return False
+-        offset = q_rot(q_inv(tcp[1]), obj[0] - tcp[0])
+-        rotation = q_mul(q_inv(tcp[1]), obj[1])
+-        return (np.linalg.norm(offset - self.run.rel0) <= 0.02
+-                and abs(float(np.dot(rotation, self.run.relq0))) >= math.cos(math.radians(10) / 2))
+-
+-    def driving_pose(self):
+-        return np.max(np.abs(self.run.q_actual() - self.run.home_q)) < math.radians(2)
+-
+-    def _carry_home(self):
+-        run, pg = self.run, self.pg
+-        if not self.retained():
+-            run.end(False, 'carry_lost')
+-            return 'fail'
+-        if not hasattr(self, 'rel_mesh'):
+-            tcp, obj = run.tcp(), run.item_pose()
+-            points = pg.item_mesh_points_local(pg.stage().GetPrimAtPath(pg.ITEM_PATH))
+-            if not len(points):
+-                return 'fail'
+-            self.rel_mesh = (obj[0] + points @ pg.rotm(obj[1]).T - tcp[0]) @ pg.rotm(tcp[1])
+-            run.m.ik.set_robot_base_pose(*world_pose(run.m.base))
+-            p, r = run.m.ik.compute_forward_kinematics('tool0', run.q_actual())
+-            world_points = tcp[0] + self.rel_mesh @ pg.rotm(tcp[1]).T
+-            self.tool_points = (world_points - p) @ r
+-            # Bound the cost of the sampled clearance checks. The full mesh is used at the drive gate.
+-            indices = np.linspace(0, len(self.tool_points) - 1, min(1500, len(self.tool_points)), dtype=int)
+-            plan = run.joint_chain(run.q_actual(), run.home_q, 'loaded_home', carry=self.tool_points[indices])
+-            if not plan['ok']:
+-                run.end(False, 'loaded_home_' + plan['why'])
+-                return 'fail'
+-        run.m.gripper(True)
+-        if run.goto_joint(run.home_q, 'loaded_home') != 'done':
+-            return 'running'
+-        tcp = run.tcp()
+-        base = world_pose(run.base_path)
+-        local = (tcp[0] + self.rel_mesh @ pg.rotm(tcp[1]).T - base[0]) @ pg.rotm(base[1])
+-        if not self.driving_pose() or np.any(np.abs(local[:, :2]) > self.backend.case['drive_half_extent_m']):
+-            run.end(False, 'loaded_drive_envelope')
+-            return 'fail'
+-        now = float(self.backend.world.current_time)
+-        if not hasattr(self, 'home_since'):
+-            self.home_since = now
+-        if now - self.home_since < 0.5:
+-            return 'running'
+-        run.end(True, 'holding_for_drive')
+-        return 'done'
+-
+-    def _plan_place(self):
+-        run, pg = self.run, self.pg
+-        if not self.retained():
+-            run.end(False, 'carry_lost')
+-            return 'fail'
+-        nominal = self.backend._dock_pose(self.dock)
+-        source = self.backend._dock_pose(self.backend.support)
+-        quat = q_mul(q_mul(nominal[1], q_inv(source[1])), run.quat)
+-        center = pg.base_to_world(nominal, *pg.NOMINAL, pg.own.support_height)
+-        offset = self.rel_mesh @ pg.rotm(quat).T
+-        self.release = center - (offset.min(axis=0) + offset.max(axis=0)) / 2
+-        self.release[2] = center[2] + max(-offset[:, 2].min() + pg.own.release_drop,
+-                                          getattr(run, 'pad_low_closed', run.gm.pad_app[1]) + pg.own.pad_clear)
+-        self.above = self.release + [0., 0., max(pg.own.approach, 0.16)]
+-        tcp = run.tcp()
+-        seed = run.q_actual()
+-        carry = self.backend.carry.tool_points
+-        indices = np.linspace(0, len(carry) - 1, min(1500, len(carry)), dtype=int)
+-        ingress = run.strict_chain([tcp, (self.above, quat), (self.release, quat)], seed,
+-                                   'held_place', env='all', carry=carry[indices])
+-        if not ingress['ok']:
+-            run.end(False, 'held_place_' + ingress['why'])
+-            return 'fail'
+-        retreat = run.strict_chain([(self.release, quat), (self.above, quat)], ingress['_q_end'],
+-                                    'empty_retreat', env='all')
+-        if not retreat['ok']:
+-            run.end(False, 'empty_retreat_' + retreat['why'])
+-            return 'fail'
+-        home = run.joint_chain(retreat['_q_end'], run.home_q, 'empty_home')
+-        if not home['ok']:
+-            run.end(False, 'empty_home_' + home['why'])
+-            return 'fail'
+-        run.quat = quat
+-        run.pi['table_place_xy'] = center[:2]
+-        run.pi['support_pose'] = nominal
+-        run.m._seg = run.m._ik_prev = None
+-        return 'done'
+-
+-    def _carry_move(self, position):
+-        if not self.retained():
+-            self.run.end(False, 'carry_lost')
+-            return 'fail'
+-        self.run.m.gripper(True)
+-        return self.run.goto(position)
+-
+@@ -323,2 +225,6 @@ class PerceptionTask:
+-            audit.step = 'carry'
+-            self.backend.carry = self
++            # #40 has verified contact and stability on its configured tray.
++            # Check the object's live footprint on this robot's tray before acknowledging.
++            self.ok = self.backend.item_on_tray()
++            if not self.ok:
++                self.reason = 'item_missing_from_own_tray'
++            self.backend.onboard = self.ok
+@@ -325,0 +232 @@ class PerceptionTask:
++            self.backend.onboard = False
+@@ -327 +233,0 @@ class PerceptionTask:
+-            self.backend.carry = None
+@@ -332,12 +237,0 @@ class PerceptionTask:
+-        if self.ok and self.op == 'pick':
+-            if self.run.cam is not None:
+-                self.run.cam.close()
+-                self.run.cam = None
+-            return
+-        if self.op == 'place':
+-            self.backend.carry = None
+-        if not self.ok and (self.op == 'place' or self.run.m.grip_hold is not None):
+-            self.backend.carry_fault = self.reason
+-        self.dispose()
+-
+-    def dispose(self):
+@@ -347 +240,0 @@ class PerceptionTask:
+-            self.run.cam = None
+diff --git a/isaacpjt/repair_shop/run_sim.py b/isaacpjt/repair_shop/run_sim.py
+index cbc0984..3ce9249 100644
+--- a/isaacpjt/repair_shop/run_sim.py
++++ b/isaacpjt/repair_shop/run_sim.py
+@@ -199,2 +198,0 @@ class RobotArm:
+-            if self.backend:
+-                self.backend.idle()
+@@ -303 +300,0 @@ def main(resources):
+-            resources.callback(backend.close)
+diff --git a/isaacpjt/repair_shop/validation/README.md b/isaacpjt/repair_shop/validation/README.md
+index f61090b..dd12da3 100644
+--- a/isaacpjt/repair_shop/validation/README.md
++++ b/isaacpjt/repair_shop/validation/README.md
+@@ -1 +1 @@
+-# #40 그리퍼 운반 검증
++# #40 차체 트레이 운반 검증
+@@ -3 +3 @@
+-robot1은 공구정리대 `tool_rack`의 스패너 `wrench`, robot2는 부품창고 `stock`의 `drill`을 가져온다. 시험 장면과 관제 초기 재고에 각각 한 개를 배치한다. PICK은 #40 인식·파지·들기·유지를 실행한다. 물체를 쥔 채 접힘 자세와 Nav2 footprint를 확인한 뒤 성공을 반환한다. PLACE는 목적지에서 같은 물체를 내려놓고 팔 접힘과 안착을 확인한다.
++robot1은 공구정리대 `tool_rack`의 스패너 `wrench`, robot2는 부품창고 `stock`의 `drill`을 가져온다. 시험 장면과 관제 초기 재고에 각각 한 개를 배치한다. PICK은 #40으로 실제 집어 각 로봇의 차체 트레이에 놓고, 팔 복귀와 트레이 안착을 검증한 뒤 성공을 보낸다. 주행 후 PLACE는 동일 물체를 자기 트레이에서 다시 인식·파지해 목적지 작업대에 놓고 안착을 확인한다.
+@@ -30,5 +30 @@ PC C의 Fake Detect는 관제 요청 접수용이다. 파지 위치는 각 로
+-각 시험에서 PICK 성공 직전 그리퍼와 팔 자세를 확인하고 주행 중 같은 물체가 유지되는지, PLACE 후 실제로 안착하는지 확인한다. 주행 중 파지·팔 자세 이상은 `carry_fault`로 기록되어 PLACE를 실패 처리한다. 주행 중 자동 정지는 연결되어 있지 않다.
+-
+-CPU/Fake 결과는 실험 보고서에 기록한다. 실제 그립, 팔과 공구의 충돌 여유, 주행 중 유지, 두 대 물리 실행의 시간 중첩은 GPU 미검증이다.
+-
+-CPU/Fake 133개 통과. [최종 실험 기록](../../../experiments/issue_040_held_grasp/run_20261214T045322122982Z_jeong-xps_issue_040_held_grasp_5191f2e7/report.md).
++각 시험에서 PICK 성공 시 스패너 또는 드릴이 해당 로봇의 트레이에 안착하고 팔이 접혀 있는지 확인한다. 주행 후 PLACE가 트레이 관측·재파지를 실행하고 목적지에 실제로 안착했는지 확인한다. CPU/Fake는 요청·결과 분리, 자기 트레이 확인 및 #40 역방향 단계 선택을 검증한다. 실제 마찰 파지, 양방향 충돌 여유, 주행 중 트레이 위 유지, 두 대 물리 실행의 시간 중첩은 GPU 미검증이다.
+diff --git a/isaacpjt/repair_shop/validation/pr40.yaml b/isaacpjt/repair_shop/validation/pr40.yaml
+index 7f15384..cdd6021 100644
+--- a/isaacpjt/repair_shop/validation/pr40.yaml
++++ b/isaacpjt/repair_shop/validation/pr40.yaml
+@@ -10 +9,0 @@ robots:
+-    drive_half_extent_m: [0.52, 0.42]
+@@ -20 +18,0 @@ robots:
+-    drive_half_extent_m: [0.52, 0.42]
+diff --git a/repair_bringup/test/test_spawn_bringup.py b/repair_bringup/test/test_spawn_bringup.py
+index 03fc338..2403967 100644
+--- a/repair_bringup/test/test_spawn_bringup.py
++++ b/repair_bringup/test/test_spawn_bringup.py
+@@ -419 +419 @@ def test_pr40_inventory_and_routes_are_validation_only(tmp_path):
+-def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
++def test_pr40_fake_dual_tray_pick_and_place(tmp_path, monkeypatch, capsys):
+@@ -447,0 +448 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
++
+@@ -456 +456,0 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
+-    kit.assert_called_once()
+@@ -460,5 +460,3 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
+-    arms = {}
+-    receivers = {}
+-    publishers = {}
+-    planned = []
+-    released = []
++    arms, receivers, publishers = {}, {}, {}
++    legs = []
++    wrong_tray = {'robot1'}
+@@ -466,74 +464,2 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
+-
+-    class FakeRun:
+-        def __init__(self, world, motion, robot, cfg, base_path, q, info, monitor, pads, *, audit, carry_only):
+-            assert carry_only
+-            self.world, self.robot, self.m, self.audit, self.monitor = world, robot, motion, audit, monitor
+-            self.finished = self.passed = False
+-            self.reason = ''
+-            self.steps = [('physical_pick', self.pick)]
+-            self.i, self.t_step = 0, 0.
+-            self.home_q = np.zeros(6)
+-            self.quat = q
+-            self.base_path = base_path
+-            self.rel0 = np.array([0., 0., -.04])
+-            self.relq0 = np.array([1., 0., 0., 0.])
+-            self.cam = None
+-            self.pi = {}
+-
+-        def _cur_step(self):
+-            return self.steps[min(self.i, len(self.steps) - 1)][0]
+-
+-        def pick(self):
+-            self.m.grip_hold = .5
+-            return 'done'
+-
+-        def tcp(self):
+-            return poses[self.base_path][0] + [0., 0., .8], self.relq0
+-
+-        def item_pose(self):
+-            return self.tcp()[0] + self.rel0, self.relq0
+-
+-        def q_actual(self):
+-            return self.home_q.copy()
+-
+-        def s_release(self):
+-            assert self.m.grip_hold == .5
+-            released.append(self.robot['name'])
+-            self.m.grip_hold = None
+-            return 'done'
+-
+-        def s_verify(self):
+-            self.end(True, 'pass')
+-
+-        def tick(self):
+-            if self.steps[self.i][1]() == 'done':
+-                self.i += 1
+-
+-        def end(self, ok, reason):
+-            self.finished, self.passed, self.reason = True, ok, reason
+-
+-        def goto(self, _target):
+-            return 'done'
+-
+-        def goto_joint(self, *_args):
+-            return 'done'
+-
+-    def carry_home(task):
+-        task.rel_mesh = task.tool_points = np.zeros((1, 3))
+-        task.run.end(True, 'holding_for_drive')
+-
+-    def place_plan(task):
+-        planned.append(task.backend.robot['name'])
+-        task.above = task.release = np.zeros(3)
+-        return 'done'
+-
+-    # Fake Isaac motion and contact checks. Production command routing, task lifecycle,
+-    # dock validation and the pick/held/place transitions run unchanged.
+-    monkeypatch.setattr(bridge.PerceptionTask, '_carry_home', carry_home)
+-    monkeypatch.setattr(bridge.PerceptionTask, '_plan_place', place_plan)
+-    first = bridge._isolated_module(SIM / 'perception/perception_grasp.py', 'robot1')
+-    second = bridge._isolated_module(SIM / 'perception/perception_grasp.py', 'robot2')
+-    first.ITEM_PATH = '/World/robot1/item'
+-    assert second.ITEM_PATH == '/World/items/grasp_test'
+-    assert first.ENV_BOXES is not second.ENV_BOXES
+-    kit.assert_called_once()
++    ident = np.array([1., 0., 0., 0.])
++    mesh = np.array([[-.08, -.03, 0.], [.08, .03, .06]])
+@@ -544,0 +471,33 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
++        pg = bridge._isolated_module(SIM / 'perception/perception_grasp.py', ns)
++        pg.own, _ = pg.parse_own(['--item', case['profile'], '--mode', 'perception',
++                                  '--tray-mount', 'base', '--out', str(tmp_path)])
++        pg.own.no_finger_sweep = True
++        pg.own.base_tray_plate = .008
++        pg.ITEM_PATH, pg.TRAY_PATH, pg.FIX_PREFIX = f'/{ns}/item', f'/{ns}/tray', f'/{ns}/fixture'
++        pg.stage = lambda: SimpleNamespace(GetPrimAtPath=lambda path: path)
++        pg.item_mesh_points_local = lambda _: mesh
++        pg.grasp_diag = SimpleNamespace(PadGap=Mock(), quat_matrix=pg.grasp_diag.quat_matrix)
++        pg.Monitor = lambda *_: SimpleNamespace(_sub=None, _sub2=None)
++        original_run = pg.Run
++
++        def fake_run(*args, audit, pg=pg, original_run=original_run, ns=ns):
++            run = original_run(*args, audit=audit)
++            legs.append((ns, run.pick_from, run.place_target))
++            assert {'capture', 'close', 'lift', 'release', 'swing_back', 'verify'} <= set(dict(run.steps))
++            assert audit is run.audit
++
++            def tick():
++                if run._cur_step() == 'release' and run.place_target == 'tray':
++                    tray = pg.TRAY_PATH if ns not in wrong_tray else '/robot2/tray'
++                    poses[pg.ITEM_PATH] = (poses[tray][0] + [0., 0., .008], ident)
++                if run._cur_step() == 'verify':
++                    run.end(True, 'pass')
++                else:
++                    run.i += 1
++
++            # Keep the real #40 leg builder and its direction. Fake the Isaac ticks
++            # and deliberately let the runner report success even on a wrong tray.
++            run.tick = tick
++            return run
++
++        pg.Run = fake_run
+@@ -546,0 +506 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
++        backend.pg = pg
+@@ -549,3 +509,5 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
+-        poses[backend.base_path] = backend._dock_pose('source')
+-        backend.support, backend.carry, backend.carry_fault = 'source', None, ''
+-        backend.body_boxes, backend.placement = [], {}
++        poses[backend.base_path] = backend.initial_base = backend._dock_pose('source')
++        poses[pg.TRAY_PATH] = backend.initial_tray = (poses[backend.base_path][0] + [0., 0., .4], ident)
++        backend.support, backend.onboard = 'source', False
++        backend.initial_env, backend.initial_body = [], []
++        backend.placement = {'base_tray': {'inner_size_m': [.38, .50]}}
+@@ -553,6 +514,0 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
+-        backend.pg = SimpleNamespace(
+-            wrap=lambda a: (a + np.pi) % (2 * np.pi) - np.pi,
+-            yaw_of=lambda q: 2 * np.arctan2(q[3], q[0]), own=SimpleNamespace(), PLAN_ONLY_BOXES=[],
+-            stage=Mock(), grasp_diag=SimpleNamespace(PadGap=Mock()), Run=FakeRun,
+-            Monitor=lambda *_: SimpleNamespace(item_contacts={}, _sub=None, _sub2=None),
+-            ITEM_PATH=f'/{ns}/item', TRAY_PATH=f'/{ns}/unused', FIX_PREFIX=f'/{ns}/fixture')
+@@ -564,0 +521 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
++    kit.assert_called_once()
+@@ -566 +523 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
+-    def steps(count):
++    def steps(count=40):
+@@ -571,0 +529,3 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
++    def reply(ns):
++        return publishers[ns].publish.call_args.args[0].data
++
+@@ -573,3 +533,3 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
+-    receivers['robot1'](SimpleNamespace(data='wrong pick drill'))
+-    steps(6)
+-    assert publishers['robot1'].publish.call_args.args[0].data == 'wrong fail wrong_item_for_robot'
++    receivers['robot1'](SimpleNamespace(data='bad pick wrench'))
++    steps()
++    assert reply('robot1') == 'bad fail item_missing_from_own_tray'
+@@ -576,0 +537,2 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
++    assert not arms['robot1'].backend.onboard
++    wrong_tray.clear()
+@@ -580,3 +542 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
+-    steps(6)
+-    for pub in publishers.values():
+-        assert pub.publish.call_args.args[0].data == 'same ok'
++    steps()
+@@ -584,5 +544,18 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
+-        assert arm.backend.motion.grip_hold == .5
+-        assert arm.backend.carry is not None
+-        poses[arm.backend.base_path] = arm.backend._dock_pose('destination')
+-    steps(3)  # Fake drive does not open either gripper.
+-    assert not released
++        backend = arm.backend
++        assert reply(ns) == 'same ok' and backend.onboard
++        pg = backend.pg
++        base = backend._dock_pose('destination')
++        displacement = base[0] - poses[backend.base_path][0]
++        poses[backend.base_path] = base
++        for path in (pg.ITEM_PATH, pg.TRAY_PATH):
++            poses[path] = (poses[path][0] + displacement, ident)
++
++    item = arms['robot1'].backend.pg.ITEM_PATH
++    saved = poses[item]
++    poses[item] = poses['/robot2/tray']
++    receivers['robot1'](SimpleNamespace(data='lost place tray'))
++    steps()
++    assert reply('robot1') == 'lost fail item_missing_from_own_tray'
++    assert not any(pick_from == 'tray' for _, pick_from, _ in legs)
++    poses[item] = saved
++
+@@ -591,2 +564,2 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
+-    steps(12)
+-    assert planned == released == ['robot1', 'robot2']
++    steps()
++    assert legs[-2:] == [('robot1', 'tray', 'support'), ('robot2', 'tray', 'support')]
+@@ -594,2 +567,2 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
+-        assert publishers[ns].publish.call_args.args[0].data == 'same-place ok'
+-        assert arm.backend.carry is None
++        assert reply(ns) == 'same-place ok' and not arm.backend.onboard
++
+@@ -599,3 +572,3 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
+-    for op in ('pick', 'place'):
+-        active = [event for event in events if event['op'] == op]
+-        overlaps[op] = {}
++    for cid in ('same', 'same-place'):
++        active = [event for event in events if event['cmd'] == cid]
++        overlaps[cid] = {}
+@@ -606 +579 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
+-            overlaps[op][clock] = overlap
++            overlaps[cid][clock] = overlap
+@@ -608 +581 @@ def test_pr40_fake_dual_pick_hold_and_place(tmp_path, monkeypatch, capsys):
+-        output = Path(os.environ['EXPERIMENT_RUN_DIR']) / 'fake_arm_timing.json'
++        output = Path(os.environ['EXPERIMENT_RUN_DIR']) / 'fake_tray_timing.json'

@@ -523,7 +523,7 @@ def support_report(points_base_xy, rects):
             'n_points': int(len(m))}
 
 
-def place_scene(rcfg, base, grasp_quat, *, carry_only=False):
+def place_scene(rcfg, base, grasp_quat, *, tray_base=None):
     """물체 · 받침 · 트레이를 놓는다 (물리 시작 전 한 번 · 이후 물체 포즈는 쓰지 않음)."""
     st = stage()
     spec = dict(ITEMS[own.item])
@@ -619,10 +619,8 @@ def place_scene(rcfg, base, grasp_quat, *, carry_only=False):
         else:
             static_box(f'{FIX_PREFIX}_table', (origin_xy[0], origin_xy[1], top / 2), (0.34, 0.34, top), yaw)
             fixtures.append('table')
-    if carry_only:
-        tc, tyaw, tw, tl, tt = np.zeros(2), 0., 0., 0., 0.
-    elif own.tray_mount == 'base':
-        tc, tyaw, (tw, tl), tt, tinfo = build_base_tray(base, rcfg)
+    if own.tray_mount == 'base':
+        tc, tyaw, (tw, tl), tt, tinfo = build_base_tray(base if tray_base is None else tray_base, rcfg)
         info['base_tray'] = tinfo
     else:
         # 트레이 (고정 · 바닥판 + 테두리 4개)
@@ -1550,13 +1548,12 @@ class SelfCheck:
 
 # ───────────────────────── 시험 진행 ─────────────────────────
 class Run:
-    def __init__(self, world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads, home_q=None, audit=None, carry_only=False):
+    def __init__(self, world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads, home_q=None, audit=None):
         import arm_motion as am
         self.home_q = np.array(am._HOME, float) if home_q is None else np.asarray(home_q, float).copy()
         self.world, self.m, self.rcfg, self.cfg = world, m, rcfg, cfg
         self.base_path, self.gq0, self.pi, self.monitor, self.pads = base_path, gq0, place_info, monitor, pads
         self.audit = audit
-        self.carry_only = carry_only
         self.pick_from = own.pick_from
         self.place_target = own.place_at
         self.leg = 1
@@ -1599,9 +1596,7 @@ class Run:
             steps += [(pfx + 'down', self.s_down), (pfx + 'close', self.s_close), (pfx + 'squeeze', self.s_squeeze)]
             if own.grip in ('adaptive', 'force'):
                 steps += [(pfx + 'probe', self.s_probe)]
-            if self.carry_only:
-                steps += [('lift', self.s_lift), ('hold', self.s_hold)]
-            elif own.tray_mount == 'base':
+            if own.tray_mount == 'base':
                 if not ((self.pick_from == 'support' and self.place_target == 'tray') or
                         (self.pick_from == 'tray' and self.place_target == 'support')):
                     raise gs.Abort('bad_args', '--tray-mount base 는 support↔tray 양방향 운반 전용')
@@ -3770,7 +3765,7 @@ class Run:
         return self.goto_joint(self._bt['q_home'], 'swing_back')
 
     def s_above(self):
-        if own.tray_mount == 'base' and not self.carry_only and not getattr(self, '_bt_done', False):
+        if own.tray_mount == 'base' and not getattr(self, '_bt_done', False):
             self._bt_done = True
             if not self.plan_base_transfer():
                 return 'fail'
@@ -4597,7 +4592,7 @@ class Run:
         bstep = self._base_step(name)
         if bstep in ('close', 'squeeze', 'probe', 'lift', 'hold', 'transport', 'raise', 'swing', 'lower', 'release'):
             self.force_log(name)
-        if own.tray_mount == 'base' and not self.carry_only and self.frame % 4 == 0:
+        if own.tray_mount == 'base' and self.frame % 4 == 0:
             self.tray_track(name)
         if own.record > 0:
             if not hasattr(self, 'rec_cams') and name not in ('settle',):

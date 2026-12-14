@@ -7,7 +7,6 @@ robots:
     destination: lift_1_tray
     presets: {tray: destination, rack: source}
     surface_rect: [0.53, 0.99, 0.18, 0.72]
-    drive_half_extent_m: [0.52, 0.42]
     timeout_s: 900
     grasp_args: [--plane-aware, --grip-fixed-n, '45']
   robot2:
@@ -17,7 +16,6 @@ robots:
     destination: lift_2_tray
     presets: {tray: destination}
     surface_rect: [0.53, 0.99, 0.18, 0.72]
-    drive_half_extent_m: [0.52, 0.42]
     timeout_s: 1200
     grasp_args:
       [--approach, '0.09', --side-strict, --strict-clear, '0.02', --convex-clear, '0.008',

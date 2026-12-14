@@ -1,0 +1,134 @@
+{
+  "events": [
+    {
+      "event": "start",
+      "robot": "robot1",
+      "cmd": "bad",
+      "item": "wrench",
+      "op": "pick",
+      "pick_from": "support",
+      "place_at": "tray",
+      "wall_monotonic_s": 16782.265358511,
+      "sim_s": 0.2,
+      "result": ""
+    },
+    {
+      "event": "end",
+      "robot": "robot1",
+      "cmd": "bad",
+      "item": "wrench",
+      "op": "pick",
+      "pick_from": "support",
+      "place_at": "tray",
+      "wall_monotonic_s": 16782.265992111,
+      "sim_s": 2.2000000000000006,
+      "result": "item_missing_from_own_tray"
+    },
+    {
+      "event": "start",
+      "robot": "robot1",
+      "cmd": "same",
+      "item": "wrench",
+      "op": "pick",
+      "pick_from": "support",
+      "place_at": "tray",
+      "wall_monotonic_s": 16782.266768467,
+      "sim_s": 4.200000000000001,
+      "result": ""
+    },
+    {
+      "event": "start",
+      "robot": "robot2",
+      "cmd": "same",
+      "item": "drill",
+      "op": "pick",
+      "pick_from": "support",
+      "place_at": "tray",
+      "wall_monotonic_s": 16782.267298629,
+      "sim_s": 4.200000000000001,
+      "result": ""
+    },
+    {
+      "event": "end",
+      "robot": "robot1",
+      "cmd": "same",
+      "item": "wrench",
+      "op": "pick",
+      "pick_from": "support",
+      "place_at": "tray",
+      "wall_monotonic_s": 16782.26792948,
+      "sim_s": 6.199999999999994,
+      "result": "pass"
+    },
+    {
+      "event": "end",
+      "robot": "robot2",
+      "cmd": "same",
+      "item": "drill",
+      "op": "pick",
+      "pick_from": "support",
+      "place_at": "tray",
+      "wall_monotonic_s": 16782.268095436,
+      "sim_s": 6.699999999999992,
+      "result": "pass"
+    },
+    {
+      "event": "start",
+      "robot": "robot1",
+      "cmd": "same-place",
+      "item": "wrench",
+      "op": "place",
+      "pick_from": "tray",
+      "place_at": "support",
+      "wall_monotonic_s": 16782.27087314,
+      "sim_s": 12.199999999999973,
+      "result": ""
+    },
+    {
+      "event": "start",
+      "robot": "robot2",
+      "cmd": "same-place",
+      "item": "drill",
+      "op": "place",
+      "pick_from": "tray",
+      "place_at": "support",
+      "wall_monotonic_s": 16782.27239641,
+      "sim_s": 12.199999999999973,
+      "result": ""
+    },
+    {
+      "event": "end",
+      "robot": "robot1",
+      "cmd": "same-place",
+      "item": "wrench",
+      "op": "place",
+      "pick_from": "tray",
+      "place_at": "support",
+      "wall_monotonic_s": 16782.272629156,
+      "sim_s": 14.199999999999966,
+      "result": "pass"
+    },
+    {
+      "event": "end",
+      "robot": "robot2",
+      "cmd": "same-place",
+      "item": "drill",
+      "op": "place",
+      "pick_from": "tray",
+      "place_at": "support",
+      "wall_monotonic_s": 16782.27285985,
+      "sim_s": 14.699999999999964,
+      "result": "pass"
+    }
+  ],
+  "overlap_seconds": {
+    "same": {
+      "sim_s": 1.999999999999993,
+      "wall_monotonic_s": 0.0006308509982773103
+    },
+    "same-place": {
+      "sim_s": 1.999999999999993,
+      "wall_monotonic_s": 0.00023274599880096503
+    }
+  }
+}
