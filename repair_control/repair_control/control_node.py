@@ -96,9 +96,9 @@ class ControlNode(Node):
         active = [s.strip() for s in str(self.declare_parameter('robots', '').value).split(',') if s.strip()]
         move_backend = self.declare_parameter('move_backend', 'reservations').value
         transit_mode = self.declare_parameter('rmf_transit_mode', 'single').value
-        if move_backend == 'rmf' and transit_mode == 'negotiated':
+        if move_backend == 'rmf' and transit_mode in ('standard', 'negotiated'):
             if len(active) != 2 or set(active) != {'robot1', 'robot2'}:
-                raise RuntimeError('RMF negotiated requires robots:=robot1,robot2')
+                raise RuntimeError('RMF concurrent motion requires robots:=robot1,robot2')
         elif move_backend == 'rmf' and transit_mode == 'single':
             l1_robot = load_rmf_policy()['robot_id']
             if any(r != l1_robot for r in active):

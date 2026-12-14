@@ -127,6 +127,10 @@ class RmfIo:
         else:
             self._live_ready.pop(rid, None)
 
+    def standard_traffic_ready(self):
+        return (self._node.count_publishers('/rmf_traffic/schedule_startup') == 1
+                and all(client.service_is_ready() for client in self._cancel.values()))
+
     def live_traffic_ready(self):
         now = time.monotonic()
         return all(
@@ -260,6 +264,7 @@ class RmfBackend:
         source, use_ledger, mode = 'amcl', True, 'single'
         self.partitions = {}
         self.negotiated = False
+        self.standard = False
         self.allowed_waypoints = None
         try:
             declare = getattr(node, 'declare_parameter', None)
@@ -284,10 +289,11 @@ class RmfBackend:
                     if source != 'amcl' or not use_ledger:
                         raise ValueError('partitioned_fake requires Fake AMCL and a persistent ledger')
                     self.partitions = _partitions(raw_partitions, node.robots)
-                elif mode == 'negotiated':
+                elif mode in ('standard', 'negotiated'):
                     if source != 'tf' or not use_ledger or len(node.robots) != 2 or not self.allowed_waypoints:
-                        raise ValueError('negotiated requires two TF robots, Live Graph allowlist, and persistent ledger')
-                    self.negotiated = True
+                        raise ValueError('concurrent RMF requires two TF robots, Live Graph allowlist, and persistent ledger')
+                    self.negotiated = mode == 'negotiated'
+                    self.standard = mode == 'standard'
                 elif mode != 'single':
                     raise ValueError('invalid rmf_transit_mode')
             if source not in ('amcl', 'tf'):
@@ -307,7 +313,7 @@ class RmfBackend:
                 self.io.on_replay = self._on_replay
                 if (self._position_recovery or self._orphans) and hasattr(node, 'create_timer'):
                     node.create_timer(1.0, self.recover_startup)
-            if (self.partitions or self.negotiated) and self.ledger is None:
+            if (self.partitions or self.negotiated or self.standard) and self.ledger is None:
                 raise ValueError('concurrent RMF requires a persistent ledger')
         except Exception as error:         # RMF 메시지 없음 등 → 이동은 전부 거절 (fail-closed)
             self.io = None
@@ -520,9 +526,11 @@ class RmfBackend:
             return self._refuse(robot, 'Fake 분리 주행 adapter의 permit 신호 없음')
         if bounds and not (_inside(bounds, pose) and _inside(bounds, location_xyyaw(self.node.locs, loc))):
             return self._refuse(robot, '현재 위치 또는 목적지가 할당된 Fake 구역 밖')
+        if self.standard and not io.standard_traffic_ready():
+            return self._refuse(robot, 'RMF Schedule 또는 MoveTo 취소 서비스 확인 불가')
         if self.negotiated and not io.live_traffic_ready():
             return self._refuse(robot, '두 로봇의 Schedule 승인 실행 경로를 확인할 수 없음')
-        transit = RMF_SCHEDULE if self.negotiated else tuple(bounds) if bounds else None
+        transit = RMF_SCHEDULE if self.negotiated or self.standard else tuple(bounds) if bounds else None
         waypoint = self.waypoints.get(loc, loc)
         yaw = location_xyyaw(self.node.locs, loc)[2]
         told = False
@@ -561,7 +569,9 @@ class RmfBackend:
                 except Exception:
                     done, final = True, 'not_sent'
                     raise
-                if self.node.estop or (self.negotiated and not io.live_traffic_ready()):
+                if (self.node.estop
+                        or (self.negotiated and not io.live_traffic_ready())
+                        or (self.standard and not io.standard_traffic_ready())):
                     done, final = True, 'not_sent'
                     return False
                 robot.state = RobotState.MOVING
@@ -596,6 +606,8 @@ class RmfBackend:
             end = time.monotonic() + self.timeout
             while time.monotonic() < end and not self.node.estop:
                 check()                    # 작업 취소면 예외 → finally 에서 정지
+                if self.standard and not io.standard_traffic_ready():
+                    break
                 status = io.status(task_id)
                 if status in TERMINAL:
                     if status == 'completed' and self._arrived(robot, loc):
