@@ -15,6 +15,8 @@ class ArmMotion:
         self.robot_cfg = robot_cfg
         self.attach = cfg.get('grasp_mode', 'attach') == 'attach'
         self.robot = None
+        self._close_ticks = 0
+        self._stall_ticks = 0
 
     def _initialize(self):
         import omni.usd
@@ -131,19 +133,58 @@ class ArmMotion:
         return np.all(target >= limits[:, 0]) and np.all(target <= limits[:, 1])
 
     def gripper(self, close: bool) -> str:
-        """2F-140의 주 구동 관절을 열거나 닫는다."""
+        """2F-140의 주 구동 관절을 열거나 닫는다. physics 모드에서는 물체 접촉 정지(stall) + 탄성 예압을 감지한다."""
         if not self._ready():
             return 'fail'
         target = self.closed if close else self.opened
         if not self._within_limits(self.finger, target):
             return 'fail'
-        current = self._positions(self.finger)[0]
-        remaining = self.close_threshold - current if close else current - target[0]
+        current = float(self._positions(self.finger)[0])
+        if not close:
+            self._close_ticks = 0
+            self._stall_ticks = 0
+            if current - float(target[0]) < np.deg2rad(1.5):
+                self.robot.set_dof_position_targets(target, dof_indices=self.finger)
+                return 'done'
+            self._command(self.finger, target)
+            return 'running'
+
+        self._close_ticks += 1
+        remaining = float(self.close_threshold) - current
         if remaining < np.deg2rad(1.5):
             self.robot.set_dof_position_targets(target, dof_indices=self.finger)
+            self._close_ticks = 0
+            self._stall_ticks = 0
             return 'done'
+
+        if not self.attach and self._close_ticks > 15 and current > float(self.opened[0]) + 0.04:
+            vel = float(self.robot.get_dof_velocities(dof_indices=self.finger[:1]).numpy()[0][0])
+            if abs(vel) < 0.025:
+                self._stall_ticks += 1
+            else:
+                self._stall_ticks = 0
+            if self._stall_ticks >= 12:
+                preload = min(float(self.closed[0]), current + 0.045)
+                ratio = (preload - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
+                hold = self.opened + ratio * (self.closed - self.opened)
+                self.robot.set_dof_position_targets(hold, dof_indices=self.finger)
+                self._close_ticks = 0
+                self._stall_ticks = 0
+                return 'done'
+
         self._command(self.finger, target)
         return 'running'
+
+    def goto_joints(self, target_q) -> str:
+        """관절 공간 목표 각도(6축 rad)로 부드럽게 이동한다."""
+        if not self._ready():
+            return 'fail'
+        q = np.asarray(target_q, dtype=float)
+        if q.shape != (6,) or not self._within_limits(self.arm, q):
+            return 'fail'
+        current = self._positions(self.arm)
+        self._command(self.arm, q)
+        return 'done' if np.max(np.abs(q - current)) < np.deg2rad(2.0) else 'running'
 
     def home(self) -> str:
         """팔의 여섯 관절을 주행용 접은 자세로 복귀시킨다."""

@@ -23,6 +23,7 @@ setup(
         'console_scripts': [
             'pick_place_server = repair_manipulator.pick_place_server:main',
             'fake_pick_place_server = repair_manipulator.fake_pick_place_server:main',
+            'cooperative_bridge_server = repair_manipulator.cooperative_bridge_server:main',
         ],
     },
 )

@@ -70,6 +70,10 @@ def spawn_world(cfg):
     if env:
         if not os.path.isfile(path):
             raise FileNotFoundError(f'공유 장면 USD가 없습니다: {path}')
+        ucfg = cfg.get('unified_env') or {}
+        if ucfg.get('enabled', False):
+            from unified_env import ensure_front_arm_usd
+            path = ensure_front_arm_usd(path, arm_forward=float(ucfg.get('arm_forward_m', 0.25)))
         if cfg.get('spawn_from_config', False):
             from clone_spawn import build_spawn_scene
             path = build_spawn_scene(path, cfg)      # robot1 → robot2~N 복제 (장면 열기 전에 파일로)
@@ -101,6 +105,9 @@ def spawn_world(cfg):
         if missing:
             raise RuntimeError(f'[spawn] 요청한 로봇의 Prim 또는 그래프를 열 수 없습니다: {missing}')
     cfg['robots'] = active
+    if (cfg.get('unified_env') or {}).get('enabled', False):
+        from unified_env import setup_unified_scene
+        setup_unified_scene(get_current_stage(), cfg)
     world = World(
         physics_dt=1.0 / 240.0, rendering_dt=1.0 / 60.0, stage_units_in_meters=1.0,
     )

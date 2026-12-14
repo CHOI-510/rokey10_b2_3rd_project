@@ -120,6 +120,7 @@ class RobotArm:
         self.held = {}
         self.task = None
         self.pending = None
+        self.coop_locked = False
         self._start_home()
 
     def _start_home(self):
@@ -142,6 +143,9 @@ class RobotArm:
 
     def step(self):
         self.link.spin()
+        if self.coop_locked:
+            self._busy()
+            return
         if self.homing:
             if self.home_deadline is None:
                 self.home_deadline = time.monotonic() + self.HOME_TIMEOUT
@@ -212,10 +216,23 @@ def main(resources):
         sensor.reset()
 
     arms = []
+    arms_by_name = {}
+    wrist_cams = []
+    from wrist_cam_bridge import WristCamBridge
     for robot in cfg['robots']:
         arm = RobotArm(world, robot, cfg)
         resources.callback(arm.link.close)
         arms.append(arm)
+        arms_by_name[robot['name']] = arm
+        wcam = WristCamBridge(arm.link.node, robot, cfg)
+        resources.callback(wcam.close)
+        wrist_cams.append((arm, wcam))
+
+    coop_runner = None
+    if ((cfg.get('unified_env') or {}).get('bumper_transport') or {}).get('enabled', False):
+        from coop_task_runner import CoopTaskRunner
+        coop_runner = CoopTaskRunner(world, arms_by_name, cfg)
+        resources.callback(coop_runner.close)
     from std_msgs.msg import String
 
     mode_publishers = []
@@ -281,8 +298,12 @@ def main(resources):
                 publisher.publish(message)
             next_heartbeat = wall + 0.2
         if world.is_playing():
+            if coop_runner is not None:
+                coop_runner.step()
             for a in arms:
                 a.step()
+            for arm_obj, wcam in wrist_cams:
+                wcam.step(arm_obj, world.current_time)
             for lidar in lidars:
                 lidar.step(world.current_time)
         sim_time = world.current_time if world.is_playing() else None

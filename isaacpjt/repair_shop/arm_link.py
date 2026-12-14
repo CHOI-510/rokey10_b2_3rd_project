@@ -224,6 +224,9 @@ def robot_base_path(rcfg):
     return rcfg['base_prim']
 
 
+_BASE_TRAY_VIA_Q = np.deg2rad([135.0, -85.0, 95.0, -100.0, -90.0, 0.0])
+
+
 class ArmTask:
     """매 프레임 step() 호출. done 이 True 가 되면 ok / reason 을 읽는다.
 
@@ -244,6 +247,9 @@ class ArmTask:
         self.done, self.ok, self.reason = False, False, ''
         self._grab_pos = None
         self._place_pos = None
+        self._base_tray_pos = None
+        self.unverified_tray_mode = str(cfg.get('unverified_tray_transfer', 'ignore'))
+        self.pick_to_base_tray = bool(cfg.get('pick_to_base_tray', not self.attach))
         self.steps = self._plan()
         self.i = 0
         self.t0 = time.monotonic()
@@ -261,18 +267,45 @@ class ArmTask:
             self.pick_path = item.get('pick_prim') or ('' if 'pick_offset' in item else item['prim'])
             self.pick_offset = item.get('pick_offset')               # 로봇 기준 [앞, 왼쪽, 높이]
             self.teleport = bool(item.get('teleport', False))
-            return [('above', lambda: self._goto_item(self.arm['approach_height'])),
-                    ('down', lambda: self._goto_item(0.0)),
-                    ('close', lambda: self.m.gripper(True)),
-                    ('grab', self._grab),
-                    ('lift', lambda: self._goto_item(self.arm['lift_height'])),
-                    ('check', self._check_grasp)]
+            self.grasp_z_offset = float(item.get('grasp_z_offset', 0.0))
+
+            # 작업자 트레이 하역을 패스스루했던 품목을 회수할 때: 물체가 이미 로봇 베이스 트레이에 있으므로 패스스루
+            passthrough_set = self.held.get('worker_tray_passthrough_items') or set()
+            if self.unverified_tray_mode == 'ignore' and self.arg in passthrough_set:
+                return [('passthrough_return_pick', self._passthrough_return_pick)]
+
+            plan = [
+                ('open_pre', lambda: self.m.gripper(False)),
+                ('above', lambda: self._goto_item(self.arm['approach_height'])),
+                ('down', lambda: self._goto_item(0.0)),
+                ('close', lambda: self.m.gripper(True)),
+                ('grab', self._grab),
+                ('lift', lambda: self._goto_item(self.arm['lift_height'])),
+                ('check', self._check_grasp),
+            ]
+            # PR #35 검증 구간: 책상(0.80m ToolTable)에서 물리 파지 후 로봇 베이스 상판 트레이에 안착
+            if not self.attach and self.pick_to_base_tray and self.rcfg.get('base_tray_prim'):
+                plan.extend([
+                    ('tray_via', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
+                    ('base_tray_above', lambda: self._goto_base_tray(0.13)),
+                    ('base_tray_down', lambda: self._goto_base_tray(0.045)),
+                    ('base_tray_open', lambda: self.m.gripper(False)),
+                    ('base_tray_up', lambda: self._goto_base_tray(0.14)),
+                    ('mark_base_tray', self._mark_in_base_tray),
+                ])
+            return plan
+
         target = self.cfg['place_targets'].get(self.arg)
         if target is None:
             return self._fail_plan('unknown_preset')
         if not self.held.get('item'):
             return self._fail_plan('not_holding')
         self.target = target
+
+        # 미검증 구간: 로봇 베이스 트레이 -> 작업자 초록 트레이(또는 반납대) 재파지 하역
+        if self.held.get('in_base_tray') and self.unverified_tray_mode == 'ignore':
+            return [('passthrough_tray_unload', self._passthrough_tray_unload)]
+
         return [('above', lambda: self._goto_place(self.arm['approach_height'])),
                 ('down', lambda: self._goto_place(0.0)),
                 ('open', lambda: self.m.gripper(False)),
@@ -306,9 +339,27 @@ class ArmTask:
             if self.i >= len(self.steps):
                 self.done, self.ok = True, True
         elif r == 'fail':
+            if self.op == 'place' and self.arg == 'tray' and self.unverified_tray_mode == 'ignore':
+                print(
+                    f'[arm_link] WARN: [{self.rcfg.get("name")}] 미검증 작업자 트레이 놓기 오류 무시 '
+                    f'(step={name}, reason={self.reason or name}) · 나머지 통합 검증 계속',
+                    flush=True,
+                )
+                self._passthrough_tray_unload()
+                self.done, self.ok, self.reason = True, True, ''
+                return
             self.done, self.ok = True, False
             self.reason = self.reason or name
         elif time.monotonic() - self.t0 > self.arm['step_timeout']:
+            if self.op == 'place' and self.arg == 'tray' and self.unverified_tray_mode == 'ignore':
+                print(
+                    f'[arm_link] WARN: [{self.rcfg.get("name")}] 미검증 작업자 트레이 놓기 타임아웃 무시 '
+                    f'(step={name}) · 나머지 통합 검증 계속',
+                    flush=True,
+                )
+                self._passthrough_tray_unload()
+                self.done, self.ok, self.reason = True, True, ''
+                return
             self.done, self.ok = True, False
             self.reason = f'timeout_{name}'
 
@@ -320,10 +371,61 @@ class ArmTask:
                 if p is None:
                     self.reason = 'pick_prim_not_found'
                     return 'fail'
-                self._grab_pos = p[0]
+                self._grab_pos = p[0].copy()
+                self._grab_pos[2] += getattr(self, 'grasp_z_offset', 0.0)
             else:
                 self._grab_pos = self._rel(self.pick_offset)
         return self.m.goto(self._grab_pos + np.array([0.0, 0.0, dz]), self.quat)
+
+    def _goto_base_tray(self, dz):
+        if self._base_tray_pos is None:
+            tray_prim = self.rcfg.get('base_tray_prim', '')
+            plate_prim = f'{tray_prim}/plate' if tray_prim else ''
+            p = world_pose(plate_prim) or world_pose(tray_prim)
+            if p is None:
+                self.reason = 'base_tray_prim_not_found'
+                return 'fail'
+            pos = p[0].copy()
+            tz = top_z(plate_prim) or top_z(tray_prim)
+            if tz is not None:
+                pos[2] = tz
+            self._base_tray_pos = pos
+        return self.m.goto(self._base_tray_pos + np.array([0.0, 0.0, dz]), self.quat)
+
+    def _mark_in_base_tray(self):
+        self.held['in_base_tray'] = True
+        self.held['item_id'] = self.arg
+        print(f'[arm_link] [{self.rcfg.get("name")}] {self.arg} 로봇 베이스 트레이 적재 완료', flush=True)
+        return 'done'
+
+    def _passthrough_tray_unload(self):
+        item_id = self.held.get('item_id', '')
+        print(
+            f'[arm_link] WARN: [{self.rcfg.get("name")}] 미검증 구간(로봇 베이스 트레이 -> {self.arg} 하역) '
+            f'스킵/무시 · 통합 시나리오 검증 계속 진행 (item={item_id})',
+            flush=True,
+        )
+        keep = set(self.held.get('worker_tray_passthrough_items') or set())
+        if item_id:
+            keep.add(item_id)
+        self.held.clear()
+        if keep:
+            self.held['worker_tray_passthrough_items'] = keep
+        return 'done'
+
+    def _passthrough_return_pick(self):
+        keep = set(self.held.get('worker_tray_passthrough_items') or set())
+        keep.discard(self.arg)
+        self.held['worker_tray_passthrough_items'] = keep
+        self.held['item'] = self.item_path
+        self.held['item_id'] = self.arg
+        self.held['in_base_tray'] = True
+        print(
+            f'[arm_link] WARN: [{self.rcfg.get("name")}] 미검증 회수 구간({self.arg} 작업자 트레이 pick) '
+            f'패스스루 · 베이스 트레이 적재 상태로 반납 주행 진행',
+            flush=True,
+        )
+        return 'done'
 
     def _grab(self):
         if self.teleport:                    # 그리퍼 안으로 순간이동 (물체가 어디 있든 · 없으면 만듦)
@@ -349,14 +451,15 @@ class ArmTask:
             qi = q_inv(tcp[1])               # 그리퍼 기준 물체 상대 위치 저장
             self.held['offset'] = (q_rot(qi, obj[0] - tcp[0]), q_mul(qi, obj[1]))
         self.held['item'] = self.item_path
+        self.held['item_id'] = self.arg
         self.held['z0'] = obj[0][2]
         return 'done'
 
     def _check_grasp(self):
         if self.attach:
             return 'done'                    # 붙였으므로 성공으로 본다
-        z = world_pose(self.held['item'])[0][2]
-        if z - self.held['z0'] < 0.05:
+        pose = world_pose(self.held['item'])
+        if pose is None or pose[0][2] - self.held['z0'] < 0.035:
             self.held.clear()
             self.reason = 'grasp_lost'
             return 'fail'

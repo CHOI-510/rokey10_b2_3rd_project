@@ -340,14 +340,21 @@ class FormationTransportController:
         retreat_m: float = 1.05,
         v_cruise: float = 0.28,
         w_cruise: float = 0.22,
+        corridor_waypoints: Optional[List[Tuple[float, float, Optional[float]]]] = None,
     ) -> List[dict]:
-        """픽업 거치대 후진 이탈 -> 평행 이동 + 대형 회전 -> 수령 거치대 진입 3구간 궤적을 생성한다."""
+        """픽업 거치대 후진 이탈 -> (선택: 무장애 통로 경유점) -> 수령 거치대 진입 다구간 궤적을 생성한다.
+
+        corridor_waypoints: [(x, y, heading_rad_or_None), ...]
+          - 정비소 본 장면처럼 픽업 구역(-13.2, 9.4)과 수령 구역(4.3, 5.6 / 15.3, 5.6) 사이에
+            TransferStation · Station1(리프트) 등이 있을 때 중앙 무장애 통로(y=-1.5m)를 경유한다.
+          - None 이면 기존 PR #36 3구간 직선 궤적과 100% 동일하게 동작한다.
+        """
         c_dest, _, dtheta_dest = self.compute_place_formation_pose(place_xy, place_yaw_rad)
         v_place = np.array([math.cos(place_yaw_rad), math.sin(place_yaw_rad)], dtype=float)
 
         c_wp1 = self.c_base0 - float(retreat_m) * self.v_fwd0
-        c_wp2 = c_dest - float(retreat_m) * v_place
-        c_wp3 = c_dest
+        c_wp_predock = c_dest - float(retreat_m) * v_place
+        c_wp_dock = c_dest
 
         def seg_duration(ca, da, cb, db, min_s=3.6):
             dist = float(np.linalg.norm(cb - ca))
@@ -357,7 +364,7 @@ class FormationTransportController:
             t_ang = 1.88 * dang / max(w_cruise, 0.05)
             return round(max(min_s, t_lin, t_ang) + 0.4, 2)
 
-        return [
+        segments = [
             {
                 'name': 'transport_retreat',
                 'c_start': self.c_base0.copy(),
@@ -366,23 +373,47 @@ class FormationTransportController:
                 'dtheta_end': 0.0,
                 'duration_s': seg_duration(self.c_base0, 0.0, c_wp1, 0.0, min_s=3.6),
             },
-            {
-                'name': 'transport_maneuver',
-                'c_start': c_wp1,
-                'dtheta_start': 0.0,
-                'c_end': c_wp2,
-                'dtheta_end': dtheta_dest,
-                'duration_s': seg_duration(c_wp1, 0.0, c_wp2, dtheta_dest, min_s=5.5),
-            },
-            {
-                'name': 'transport_dock',
-                'c_start': c_wp2,
-                'dtheta_start': dtheta_dest,
-                'c_end': c_wp3,
-                'dtheta_end': dtheta_dest,
-                'duration_s': seg_duration(c_wp2, dtheta_dest, c_wp3, dtheta_dest, min_s=3.6),
-            },
         ]
+
+        prev_c = c_wp1
+        prev_dtheta = 0.0
+        if corridor_waypoints:
+            for idx, wp in enumerate(corridor_waypoints):
+                wx, wy = float(wp[0]), float(wp[1])
+                c_next = np.array([wx, wy], dtype=float)
+                if len(wp) >= 3 and wp[2] is not None:
+                    theta_wp = wrap_angle(float(wp[2]) - self.alpha_v_in_pair0)
+                    dtheta_next = wrap_angle(theta_wp - self.theta_base0)
+                else:
+                    dtheta_next = prev_dtheta
+                segments.append({
+                    'name': f'transport_corridor_{idx + 1}',
+                    'c_start': prev_c,
+                    'dtheta_start': prev_dtheta,
+                    'c_end': c_next,
+                    'dtheta_end': dtheta_next,
+                    'duration_s': seg_duration(prev_c, prev_dtheta, c_next, dtheta_next, min_s=4.2),
+                })
+                prev_c = c_next
+                prev_dtheta = dtheta_next
+
+        segments.append({
+            'name': 'transport_maneuver',
+            'c_start': prev_c,
+            'dtheta_start': prev_dtheta,
+            'c_end': c_wp_predock,
+            'dtheta_end': dtheta_dest,
+            'duration_s': seg_duration(prev_c, prev_dtheta, c_wp_predock, dtheta_dest, min_s=5.5),
+        })
+        segments.append({
+            'name': 'transport_dock',
+            'c_start': c_wp_predock,
+            'dtheta_start': dtheta_dest,
+            'c_end': c_wp_dock,
+            'dtheta_end': dtheta_dest,
+            'duration_s': seg_duration(c_wp_predock, dtheta_dest, c_wp_dock, dtheta_dest, min_s=3.6),
+        })
+        return segments
 
     def leader_target_from_measured_bases(
         self,

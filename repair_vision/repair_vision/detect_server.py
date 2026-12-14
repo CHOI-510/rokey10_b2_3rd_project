@@ -1,44 +1,374 @@
-"""실제 비전 서버 (PC C · 지환) → /vision/detect · 로봇 4대 공용 1개
+"""실제 비전 서버 (PC C · 지환) → /vision/detect · 로봇 4대 공용 1개.
 
 스냅샷 방식: 요청이 올 때만 해당 로봇 손목 카메라에서 RGB · depth · camera_info 한 세트를 받는다.
-  1. /robotN/wrist_cam/{rgb, depth, camera_info} 를 message_filters 로 묶어 1세트 수신
-  2. YOLO 로 req.item 검출 → bbox 중심 픽셀
-  3. depth + 내부 파라미터 → 카메라 좌표 3D 점
-  4. TF 로 robotN/base_link 기준 변환 → PoseStamped 반환
-
-TODO(지환)
-- models/best.pt 로드 (YOLO 모델은 한 번만 올린다)
-- 스냅샷 구독 · 해제 방식 (요청 시 구독 → 1세트 받으면 해제)
-- TF 규칙 확정 후 tf 구독 방식 맞추기 (/robotN/tf remap vs frame prefix)
+  1. /<robot_id>/wrist_cam/{rgb, depth, camera_info} 를 스냅샷 구독으로 1세트 수신 후 즉시 해제
+  2. PR #34 seg13_predict_api.predict(rgb, seg_cls) 로 세그멘테이션 마스크 추론
+  3. 마스크 침식(1px) 영역의 유효 depth 중앙값 + 내부 파라미터(K) → 카메라 광학계 3D 점
+  4. /<robot_id>/tf + /<robot_id>/tf_static 로 base_link 기준 변환 → PoseStamped(robotN/base_link) 반환
 """
+import math
+import os
+import threading
+import time
+
+import numpy as np
 import rclpy
+from geometry_msgs.msg import PoseStamped
 from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.duration import Duration
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.time import Time
 from repair_interfaces.srv import Detect
+from sensor_msgs.msg import CameraInfo, Image
+from tf2_msgs.msg import TFMessage
+import tf2_ros
 
 from repair_common import names
 
+# 관제 품목 ID(locations.yaml / inventory.yaml) ↔ PR #34 seg13 학습 클래스명 매핑
+ITEM_TO_SEG13 = {
+    'driver': 'drill',
+    'wrench': 'spanner',
+    'part_A': 'socket_wrench',
+    'socket_wrench': 'socket_wrench',
+    'spanner': 'spanner',
+    'drill': 'drill',
+    'bulb': 'bulb',
+    'front_bumper': 'front_bumper',
+    'rear_bumper': 'rear_bumper',
+}
+
+DEFAULT_WEIGHTS = os.environ.get(
+    'SEG13_WEIGHTS',
+    os.path.expanduser(
+        '~/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt'
+    ),
+)
+
+SENSOR_QOS = QoSProfile(
+    reliability=ReliabilityPolicy.BEST_EFFORT,
+    durability=DurabilityPolicy.VOLATILE,
+    history=HistoryPolicy.KEEP_LAST,
+    depth=5,
+)
+TF_QOS = QoSProfile(
+    reliability=ReliabilityPolicy.RELIABLE,
+    durability=DurabilityPolicy.VOLATILE,
+    history=HistoryPolicy.KEEP_LAST,
+    depth=100,
+)
+TF_STATIC_QOS = QoSProfile(
+    reliability=ReliabilityPolicy.RELIABLE,
+    durability=DurabilityPolicy.TRANSIENT_LOCAL,
+    history=HistoryPolicy.KEEP_LAST,
+    depth=100,
+)
+
+
+def decode_rgb_image(msg: Image) -> np.ndarray:
+    """sensor_msgs/Image → HxWx3 uint8 RGB (행 패딩 msg.step 및 rgb8/bgr8/rgba8/bgra8 처리)."""
+    h, w = int(msg.height), int(msg.width)
+    enc = (msg.encoding or 'rgb8').lower()
+    if h <= 0 or w <= 0:
+        raise ValueError(f'유효하지 않은 이미지 크기: {w}x{h}')
+    if enc in ('rgb8', 'bgr8'):
+        ch = 3
+    elif enc in ('rgba8', 'bgra8'):
+        ch = 4
+    else:
+        raise ValueError(f'지원하지 않는 RGB 인코딩: {msg.encoding}')
+    step = int(msg.step) if int(msg.step) >= w * ch else w * ch
+    buf = np.frombuffer(msg.data, dtype=np.uint8)
+    if buf.size < h * step:
+        raise ValueError(f'RGB 버퍼 크기 부족: {buf.size} < {h * step}')
+    arr = buf[: h * step].reshape(h, step)[:, : w * ch].reshape(h, w, ch)
+    if enc == 'rgb8':
+        return np.ascontiguousarray(arr)
+    if enc == 'bgr8':
+        return np.ascontiguousarray(arr[..., ::-1])
+    if enc == 'rgba8':
+        return np.ascontiguousarray(arr[..., :3])
+    return np.ascontiguousarray(arr[..., 2::-1])
+
+
+def decode_depth_image(msg: Image) -> np.ndarray:
+    """sensor_msgs/Image → HxW float32 (단위: m, 32FC1 및 16UC1 mm 지원)."""
+    h, w = int(msg.height), int(msg.width)
+    enc = (msg.encoding or '32fc1').lower()
+    if h <= 0 or w <= 0:
+        raise ValueError(f'유효하지 않은 depth 크기: {w}x{h}')
+    buf = np.frombuffer(msg.data, dtype=np.uint8)
+    if enc in ('32fc1', 'float32'):
+        row_bytes = int(msg.step) if int(msg.step) >= w * 4 else w * 4
+        if buf.size < h * row_bytes:
+            raise ValueError(f'Depth(32FC1) 버퍼 크기 부족: {buf.size} < {h * row_bytes}')
+        raw = buf[: h * row_bytes].reshape(h, row_bytes)[:, : w * 4]
+        return np.frombuffer(np.ascontiguousarray(raw).tobytes(), dtype=np.float32).reshape(h, w)
+    if enc in ('16uc1', 'mono16'):
+        row_bytes = int(msg.step) if int(msg.step) >= w * 2 else w * 2
+        if buf.size < h * row_bytes:
+            raise ValueError(f'Depth(16UC1) 버퍼 크기 부족: {buf.size} < {h * row_bytes}')
+        raw = buf[: h * row_bytes].reshape(h, row_bytes)[:, : w * 2]
+        mm = np.frombuffer(np.ascontiguousarray(raw).tobytes(), dtype=np.uint16).reshape(h, w)
+        return mm.astype(np.float32) * 0.001
+    raise ValueError(f'지원하지 않는 depth 인코딩: {msg.encoding}')
+
+
+def erode_mask(mask: np.ndarray, iterations: int = 1) -> np.ndarray:
+    """마스크 외곽 배경 깊이 혼입 방지를 위한 1px 이진 침식."""
+    out = np.asarray(mask, dtype=bool).copy()
+    for _ in range(iterations):
+        nxt = out.copy()
+        nxt[1:, :] &= out[:-1, :]
+        nxt[:-1, :] &= out[1:, :]
+        nxt[:, 1:] &= out[:, :-1]
+        nxt[:, :-1] &= out[:, 1:]
+        if nxt.any():
+            out = nxt
+    return out
+
+
+def quat_rotate_xyzw(q_xyzw, v):
+    """쿼터니언 (x, y, z, w) 로 3D 벡터 v 회전."""
+    x, y, z, w = (float(c) for c in q_xyzw)
+    vx, vy, vz = (float(c) for c in v)
+    tx = 2.0 * (y * vz - z * vy)
+    ty = 2.0 * (z * vx - x * vz)
+    tz = 2.0 * (x * vy - y * vx)
+    return np.array([
+        vx + w * tx + (y * tz - z * ty),
+        vy + w * ty + (z * tx - x * tz),
+        vz + w * tz + (x * ty - y * tx),
+    ], dtype=float)
+
+
+class _RobotTFChannel:
+    """로봇별 namespace(/robotN/tf, /robotN/tf_static) 전용 TF 버퍼."""
+
+    def __init__(self, node: Node, robot_id: str, cb_group):
+        self.robot_id = robot_id
+        self.buffer = tf2_ros.Buffer(cache_time=Duration(seconds=15.0))
+        self._sub_tf = node.create_subscription(
+            TFMessage, names.ns(robot_id, 'tf'), self._on_tf, TF_QOS, callback_group=cb_group,
+        )
+        self._sub_static = node.create_subscription(
+            TFMessage, names.ns(robot_id, 'tf_static'), self._on_tf_static, TF_STATIC_QOS, callback_group=cb_group,
+        )
+
+    def _normalize(self, frame_id: str) -> str:
+        f = frame_id.strip('/')
+        prefix = f'{self.robot_id}/'
+        return f[len(prefix):] if f.startswith(prefix) else f
+
+    def _ingest(self, msg: TFMessage, is_static: bool):
+        for t in msg.transforms:
+            t.header.frame_id = self._normalize(t.header.frame_id)
+            t.child_frame_id = self._normalize(t.child_frame_id)
+            if is_static:
+                self.buffer.set_transform_static(t, 'detect_server')
+            else:
+                self.buffer.set_transform(t, 'detect_server')
+
+    def _on_tf(self, msg: TFMessage):
+        self._ingest(msg, is_static=False)
+
+    def _on_tf_static(self, msg: TFMessage):
+        self._ingest(msg, is_static=True)
+
+    def lookup(self, target_frame: str, source_frame: str, timeout_sec: float = 1.5):
+        tgt = self._normalize(target_frame)
+        src = self._normalize(source_frame)
+        deadline = time.monotonic() + max(0.05, timeout_sec)
+        last_err = None
+        while time.monotonic() < deadline:
+            try:
+                return self.buffer.lookup_transform(tgt, src, Time())
+            except Exception as exc:  # noqa: BLE001
+                last_err = exc
+                time.sleep(0.03)
+        raise LookupError(f'TF 조회 실패 ({self.robot_id}: {tgt} <- {src}): {last_err}')
+
 
 class DetectServer(Node):
-    def __init__(self):
+    def __init__(self, predict_fn=None):
         super().__init__('detect_server')
-        self.create_service(Detect, names.DETECT, self._on_detect, callback_group=ReentrantCallbackGroup())
+        self.cb = ReentrantCallbackGroup()
+        self.declare_parameter('weights', DEFAULT_WEIGHTS)
+        self.declare_parameter('device', os.environ.get('SEG13_DEVICE', 'cpu'))
+        self.declare_parameter('conf', 0.15)
+        self.declare_parameter('imgsz', 640)
+        self.declare_parameter('snapshot_timeout', 8.0)
+        self.declare_parameter('min_mask_pixels', 25)
+        self.declare_parameter('preload_model', False)
+
+        self._predict_fn = predict_fn
+        self._tf_lock = threading.Lock()
+        self._tf_channels = {}
+
+        if self.get_parameter('preload_model').value and self._predict_fn is None:
+            self._ensure_predictor(preload=True)
+
+        self.create_service(Detect, names.DETECT, self._on_detect, callback_group=self.cb)
+        self.get_logger().info(
+            f'DetectServer 대기 ({names.DETECT}) · weights={self.get_parameter("weights").value} '
+            f'· device={self.get_parameter("device").value}'
+        )
+
+    def _ensure_predictor(self, preload: bool = False):
+        if self._predict_fn is not None:
+            return self._predict_fn
+        from synthetic import seg13_predict_api
+
+        weights = str(self.get_parameter('weights').value)
+        device = str(self.get_parameter('device').value)
+        if preload and os.path.isfile(weights):
+            seg13_predict_api._get(weights, device)
+        self._predict_fn = seg13_predict_api.predict
+        return self._predict_fn
+
+    def _get_tf_channel(self, robot_id: str) -> _RobotTFChannel:
+        with self._tf_lock:
+            ch = self._tf_channels.get(robot_id)
+            if ch is None:
+                ch = _RobotTFChannel(self, robot_id, self.cb)
+                self._tf_channels[robot_id] = ch
+            return ch
+
+    def _capture_snapshot(self, robot_id: str, timeout_sec: float):
+        """요청 시점에 /<robot_id>/wrist_cam/{rgb,depth,camera_info} 1세트를 수신하고 즉시 구독 해제."""
+        slot = {'rgb': None, 'depth': None, 'info': None}
+        lock = threading.Lock()
+        ready = threading.Event()
+
+        def make_cb(key):
+            def _cb(msg):
+                with lock:
+                    slot[key] = msg
+                    if slot['rgb'] is not None and slot['depth'] is not None and slot['info'] is not None:
+                        ready.set()
+            return _cb
+
+        sub_rgb = self.create_subscription(
+            Image, names.ns(robot_id, names.ISAAC_WRIST_RGB), make_cb('rgb'), SENSOR_QOS, callback_group=self.cb,
+        )
+        sub_depth = self.create_subscription(
+            Image, names.ns(robot_id, names.ISAAC_WRIST_DEPTH), make_cb('depth'), SENSOR_QOS, callback_group=self.cb,
+        )
+        sub_info = self.create_subscription(
+            CameraInfo, names.ns(robot_id, names.ISAAC_WRIST_INFO), make_cb('info'), SENSOR_QOS, callback_group=self.cb,
+        )
+        try:
+            if not ready.wait(timeout=max(0.1, float(timeout_sec))):
+                missing = [k for k, v in slot.items() if v is None]
+                raise TimeoutError(f'{robot_id} 손목 카메라 스냅샷 타임아웃 (미수신: {missing})')
+            with lock:
+                return slot['rgb'], slot['depth'], slot['info']
+        finally:
+            self.destroy_subscription(sub_rgb)
+            self.destroy_subscription(sub_depth)
+            self.destroy_subscription(sub_info)
 
     def _on_detect(self, req, res):
-        self.get_logger().warn(f'TODO detect {req.robot_id} {req.item}')
+        robot_id = (req.robot_id or '').strip()
+        item = (req.item or '').strip()
         res.success = False
-        return res
+        if not robot_id or not item:
+            self.get_logger().warn(f'잘못된 Detect 요청: robot_id={robot_id!r}, item={item!r}')
+            return res
+
+        seg_cls = ITEM_TO_SEG13.get(item)
+        if seg_cls is None:
+            self.get_logger().warn(f'매핑되지 않은 품목: {item} (지원: {sorted(ITEM_TO_SEG13)})')
+            return res
+
+        tf_ch = self._get_tf_channel(robot_id)
+        timeout_sec = float(self.get_parameter('snapshot_timeout').value)
+        try:
+            rgb_msg, depth_msg, info_msg = self._capture_snapshot(robot_id, timeout_sec)
+            rgb = decode_rgb_image(rgb_msg)
+            depth = decode_depth_image(depth_msg)
+            if depth.shape[:2] != rgb.shape[:2]:
+                raise ValueError(f'RGB {rgb.shape[:2]} != Depth {depth.shape[:2]} 해상도 불일치')
+
+            predict_fn = self._ensure_predictor()
+            weights = str(self.get_parameter('weights').value)
+            conf_floor = float(self.get_parameter('conf').value)
+            imgsz = int(self.get_parameter('imgsz').value)
+            device = str(self.get_parameter('device').value)
+
+            mask, conf, _meta = predict_fn(
+                rgb, seg_cls, weights=weights, conf=conf_floor, imgsz=imgsz, device=device,
+            )
+            mask = np.asarray(mask, dtype=bool)
+            min_px = int(self.get_parameter('min_mask_pixels').value)
+            if int(mask.sum()) < min_px:
+                self.get_logger().warn(
+                    f'[{robot_id}] {item}({seg_cls}) 미검출: mask_px={int(mask.sum())} < {min_px}'
+                )
+                return res
+
+            core = erode_mask(mask, iterations=1)
+            ys, xs = np.nonzero(core)
+            ds = depth[ys, xs].astype(float)
+            valid = np.isfinite(ds) & (ds > 0.05) & (ds < 5.0)
+            if not np.any(valid):
+                self.get_logger().warn(f'[{robot_id}] {item} 마스크 내 유효 depth 없음')
+                return res
+
+            xs_v, ys_v, ds_v = xs[valid], ys[valid], ds[valid]
+            fx, fy = float(info_msg.k[0]), float(info_msg.k[4])
+            cx, cy = float(info_msg.k[2]), float(info_msg.k[5])
+            if fx <= 1e-6 or fy <= 1e-6:
+                raise ValueError(f'유효하지 않은 CameraInfo K: {list(info_msg.k)}')
+
+            z_med = float(np.median(ds_v))
+            u_med = float(np.median(xs_v)) + 0.5
+            v_med = float(np.median(ys_v)) + 0.5
+            p_cam = np.array([
+                (u_med - cx) * z_med / fx,
+                (v_med - cy) * z_med / fy,
+                z_med,
+            ], dtype=float)
+
+            cam_frame = info_msg.header.frame_id or depth_msg.header.frame_id or 'd455_camera_optical_frame'
+            tf_msg = tf_ch.lookup('base_link', cam_frame, timeout_sec=min(2.0, timeout_sec))
+            tr = tf_msg.transform.translation
+            rot = tf_msg.transform.rotation
+            p_base = quat_rotate_xyzw((rot.x, rot.y, rot.z, rot.w), p_cam) + np.array([tr.x, tr.y, tr.z], dtype=float)
+            if not np.all(np.isfinite(p_base)):
+                raise ValueError(f'변환 좌표 비유한값: {p_base}')
+
+            pose = PoseStamped()
+            pose.header.stamp = rgb_msg.header.stamp
+            pose.header.frame_id = names.base_frame(robot_id)
+            pose.pose.position.x = float(p_base[0])
+            pose.pose.position.y = float(p_base[1])
+            pose.pose.position.z = float(p_base[2])
+            pose.pose.orientation.w = 1.0
+
+            res.success = True
+            res.pose = pose
+            self.get_logger().info(
+                f'[{robot_id}] {item}({seg_cls}) 검출 성공: conf={conf:.3f}, px={int(mask.sum())}, '
+                f'base_xyz=({p_base[0]:.3f}, {p_base[1]:.3f}, {p_base[2]:.3f})'
+            )
+            return res
+        except Exception as exc:  # noqa: BLE001
+            self.get_logger().error(f'[{robot_id}] {item}({seg_cls}) Detect 실패: {exc}')
+            res.success = False
+            return res
 
 
 def main():
     rclpy.init()
     node = DetectServer()
-    ex = MultiThreadedExecutor()
+    ex = MultiThreadedExecutor(num_threads=4)
     ex.add_node(node)
     try:
         ex.spin()
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

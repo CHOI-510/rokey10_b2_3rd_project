@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""GPU 없는 노트북용 CPU 논리 · OpenUSD 3D 스테이지 · 브리지 프로토콜 통합 검증 스크립트."""
+import os
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+import yaml
+
+REPO = Path(__file__).resolve().parents[2]
+SHOP = REPO / 'isaacpjt' / 'repair_shop'
+for p in (str(SHOP), str(SHOP / 'coop'), str(SHOP / 'tools')):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+
+def check_openusd_unified_stage() -> dict:
+    from pxr import Usd
+    import clone_spawn
+    import spawn
+    import unified_env
+
+    cfg = spawn.load_config()
+    base_usd = SHOP / cfg['env_usd']
+    with tempfile.TemporaryDirectory(prefix='unified_usd_check_') as td:
+        tmp_usd = Path(td) / base_usd.name
+        shutil.copyfile(base_usd, tmp_usd)
+        front_usd = unified_env.ensure_front_arm_usd(str(tmp_usd), arm_forward=0.25)
+        spawned_usd = clone_spawn.build_spawn_scene(front_usd, cfg)
+        stage = Usd.Stage.Open(spawned_usd)
+        active = spawn.active_robot_configs(cfg, stage)
+        assert len(active) == 4, f'4대 로봇 활성화 실패: {[r["name"] for r in active]}'
+        cfg['robots'] = active
+        scene_summary = unified_env.setup_unified_scene(stage, cfg)
+        verdict = unified_env.verify_unified_stage(stage, cfg)
+        assert verdict['ok'], f'통일 스테이지 검증 실패: {verdict["errors"]}'
+        return {'scene_summary_keys': list(scene_summary.keys()), 'verdict': verdict}
+
+
+def check_formation_corridor_routing() -> dict:
+    import math
+    import numpy as np
+    from leader_follower_ctrl import FormationTransportController
+
+    ft = FormationTransportController()
+    ft.lock_formation(
+        b_L_xy=np.array([-11.96, 8.78]),
+        yaw_L=math.pi / 2.0,
+        b_F_xy=np.array([-14.44, 8.78]),
+        yaw_F=math.pi / 2.0,
+        p_L_cmd_top=np.array([-12.355, 9.45, 0.59]),
+        R_L_cmd_top=np.eye(3),
+        est_bumper_xy=np.array([-13.20, 9.40]),
+        est_bumper_v_axis=np.array([0.0, 1.0]),
+    )
+    out = {}
+    for bay, xy in (('lift_1_tray', (4.30, 5.60)), ('lift_2_tray', (15.30, 5.60))):
+        segs = ft.plan_waypoints_to_place(
+            np.array(xy, float),
+            math.pi / 2.0,
+            retreat_m=0.95,
+            corridor_waypoints=[(-13.40, -1.50, math.pi / 2.0), (xy[0], -1.50, math.pi / 2.0)],
+        )
+        assert len(segs) == 5, f'{bay}: expected 5 segments, got {len(segs)}'
+        # 모든 구간의 시작/끝이 Station1([-4.5,0.5]x[3.6,10.4]) · TransferStation([-10.8,-9.2]x[1.5,3.5]) 밖인지 확인
+        for seg in segs:
+            for pt in (seg['c_start'], seg['c_end']):
+                assert not (-11.0 <= pt[0] <= -9.0 and 1.3 <= pt[1] <= 3.7), f'TransferStation 침범: {pt}'
+                assert not (-4.6 <= pt[0] <= 0.6 and 3.5 <= pt[1] <= 10.5), f'Station1 침범: {pt}'
+        out[bay] = [s['name'] for s in segs]
+    return out
+
+
+if __name__ == '__main__':
+    import json
+    res = {
+        'openusd_stage': check_openusd_unified_stage(),
+        'corridor_routing': check_formation_corridor_routing(),
+    }
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    print('CPU_LOGICAL_STAGE_CHECKS_PASS')
