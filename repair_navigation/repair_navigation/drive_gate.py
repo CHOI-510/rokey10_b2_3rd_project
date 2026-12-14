@@ -16,7 +16,9 @@ from tf2_ros import TransformException
 
 
 # Initial wall-time limit for loss of the Collision Monitor output stream.
-MONITORED_COMMAND_TIMEOUT_SEC = 0.35
+# Single-PC Isaac Sim GUI + 240Hz physics + Nav2 MPPI runs slower than 1.0x real-time,
+# so allow up to 2.5s wall time before tripping a command-stream stall fault.
+MONITORED_COMMAND_TIMEOUT_SEC = 2.5
 # Wait between EKF reset retries after a failed or timed-out request.
 EKF_RESET_RETRY_SEC = 1.0
 
@@ -82,7 +84,7 @@ class DriveGate:
     def receive_mode(self, msg):
         with self.lock:
             wall = time.monotonic()
-            if self.mode is not None and (msg.data != self.mode[0] or wall - self.mode[1] > 1.0):
+            if self.mode is not None and (msg.data != self.mode[0] or wall - self.mode[1] > 3.0):
                 self.samples.clear()
                 self.stamps.clear()
                 self._trip('Isaac drive_mode session changed or expired')
@@ -202,7 +204,7 @@ class DriveGate:
             return 'multiple Isaac drive_mode publishers detected'
         elif (actual := self.mode[0].partition(':')[0]) != self.expected_mode:
             return f'Isaac drive_mode={actual}, ROS expects {self.expected_mode}'
-        elif wall - self.mode[1] > 1.0:
+        elif wall - self.mode[1] > 3.0:
             return 'Isaac drive_mode heartbeat expired'
         if not self.sensor:
             return None

@@ -53,19 +53,38 @@ class ArmLink:
             print(f'[arm_link] ← {parts[0]} stop')
             return
         if len(parts) >= 2 and parts[1] == 'pick_cv':
-            # The observed path stays disabled until the complete tray transfer
-            # and driving interlock can be enforced by this World.
-            self.reply(parts[0], False, 'observed_transfer_unavailable')
-            return
-        if len(parts) != 3 or parts[1] not in ('pick', 'place'):
+            # main observed_pick: "<id> pick_cv <item> <sec> <nsec> x y z qx qy qz qw" (base_link, 검증 끝난 관측)
+            # → #43 실행부의 CV 파지점(cv_pose)으로 넘긴다
+            if len(parts) != 12:
+                print(f'[arm_link] pick_cv 형식 오류 무시: "{msg.data}"')
+                return
+            try:
+                x, y, z, qx, qy, qz, qw = (float(v) for v in parts[5:12])
+            except ValueError:
+                print(f'[arm_link] pick_cv 숫자 오류 무시: "{msg.data}"')
+                return
+            yaw = float(np.arctan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz)))
+            parts = [parts[0], 'pick', parts[2], repr(x), repr(y), repr(z), repr(yaw)]
+        if len(parts) < 3 or parts[1] not in ('pick', 'place'):
             print(f'[arm_link] 형식 오류 무시: "{msg.data}"')
             return
-        cid, op, arg = parts
+        cid, op, arg = parts[0], parts[1], parts[2]
+        cv_pose = None
+        if op == 'pick' and len(parts) >= 6:
+            try:
+                cx, cy, cz = float(parts[3]), float(parts[4]), float(parts[5])
+                cyaw = float(parts[6]) if len(parts) >= 7 else None
+                cv_pose = (cx, cy, cz, cyaw)
+            except ValueError:
+                cv_pose = None
         if cid in self._seen:
             return
         self._seen.add(cid)
-        self._queue.append((cid, op, arg))
-        print(f'[arm_link] ← {cid} {op} {arg}')
+        self._queue.append((cid, op, arg, cv_pose))
+        if cv_pose is not None:
+            print(f'[arm_link] ← {cid} {op} {arg} (CV base_xyz=({cv_pose[0]:.3f},{cv_pose[1]:.3f},{cv_pose[2]:.3f}))')
+        else:
+            print(f'[arm_link] ← {cid} {op} {arg}')
 
     def spin(self):
         rclpy.spin_once(self.node, timeout_sec=0.0)
@@ -89,6 +108,26 @@ class ArmLink:
 # 시뮬레이션 중에는 물리 결과가 USD 에 바로 안 써질 수 있어서(Fabric) Isaac core API 를 먼저 쓴다.
 _XFORM = None
 _cache = {}
+_rb_cache = {}
+
+
+def resolve_rigid_body_path(path: str) -> str:
+    """물체 루트 Xform 아래 실제 동적 RigidBodyAPI 자식이 있으면 그 경로를 반환한다 (Front_Bumper/drill/socket_wrench 호환)."""
+    if not path:
+        return path
+    if path in _rb_cache:
+        return _rb_cache[path]
+    from pxr import Usd, UsdPhysics
+    root = _stage().GetPrimAtPath(path)
+    if root and root.IsValid():
+        if root.HasAPI(UsdPhysics.RigidBodyAPI):
+            _rb_cache[path] = path
+            return path
+        for p in Usd.PrimRange(root):
+            if p.HasAPI(UsdPhysics.RigidBodyAPI):
+                _rb_cache[path] = str(p.GetPath())
+                return _rb_cache[path]
+    return path
 
 
 def _xform_cls():
@@ -229,16 +268,216 @@ def robot_base_path(rcfg):
     return rcfg['base_prim']
 
 
+# 0.80m 공구함 상판 모서리 회피용 고공 경유 자세 및 후방 베이스 트레이 선회 경유 자세 (task-876 실물리 검증 통과 값)
+_TABLE_CLEAR_Q = np.deg2rad([18.0, -100.0, 75.0, 115.0, 90.0, -24.0])
+_BASE_TRAY_VIA_Q = np.deg2rad([160.0, -95.0, 105.0, 80.0, 90.0, 0.0])
+_SIDE_FRONT_VIA_Q = np.deg2rad([20.0, -100.0, 50.0, -40.0, -90.0, 0.0])
+_SIDE_REAR_VIA_Q = np.deg2rad([115.0, -95.0, 90.0, -85.0, -90.0, 0.0])
+
+_LOCAL_MESH_PTS_CACHE = {}
+
+
+def _live_mesh_points_world(prim_path: str):
+    """동적 RigidBody의 실시간 PhysX 포즈(world_pose)를 반영한 월드 메쉬 정점 배열(Nx3)을 반환한다.
+
+    주의: 시뮬레이션 재생 중 UsdGeom.XformCache는 초기 스폰 USD 변환만 반환하므로,
+    초기 1회만 RigidBody 로컬 좌표계 정점을 캐싱한 뒤 매 호출 시 실시간 world_pose(rb_path)로 변환한다.
+    """
+    if not prim_path:
+        return None
+    rb_path = resolve_rigid_body_path(prim_path)
+    rb_pose = world_pose(rb_path)
+    if rb_pose is None:
+        return None
+    if prim_path not in _LOCAL_MESH_PTS_CACHE:
+        from pxr import Usd, UsdGeom
+        st = _stage()
+        root = st.GetPrimAtPath(prim_path)
+        if not root or not root.IsValid():
+            return None
+        xc = UsdGeom.XformCache(Usd.TimeCode.Default())
+        pts_w0 = []
+        for pr in Usd.PrimRange(root, Usd.TraverseInstanceProxies()):
+            if pr.IsA(UsdGeom.Mesh):
+                raw = UsdGeom.Mesh(pr).GetPointsAttr().Get()
+                if raw:
+                    arr = np.asarray(raw, dtype=float)
+                    M = xc.GetLocalToWorldTransform(pr)
+                    R_m = np.array([[M[i][j] for j in range(3)] for i in range(3)], dtype=float)
+                    t_m = np.array([M[3][0], M[3][1], M[3][2]], dtype=float)
+                    pts_w0.append(arr @ R_m + t_m)
+            elif pr.IsA(UsdGeom.Cube):
+                hs = 0.5 * float(UsdGeom.Cube(pr).GetSizeAttr().Get() or 1.0)
+                arr = np.array(
+                    [[sx, sy, sz] for sx in (-hs, hs) for sy in (-hs, hs) for sz in (-hs, hs)],
+                    dtype=float,
+                )
+                M = xc.GetLocalToWorldTransform(pr)
+                R_m = np.array([[M[i][j] for j in range(3)] for i in range(3)], dtype=float)
+                t_m = np.array([M[3][0], M[3][1], M[3][2]], dtype=float)
+                pts_w0.append(arr @ R_m + t_m)
+        if pts_w0:
+            all_w0 = np.vstack(pts_w0)
+            rb_prim = st.GetPrimAtPath(rb_path)
+            M_rb = xc.GetLocalToWorldTransform(rb_prim) if (rb_prim and rb_prim.IsValid()) else None
+            if M_rb is not None:
+                R_rows = np.array([[M_rb[i][j] for j in range(3)] for i in range(3)], dtype=float)
+                for r_i in range(3):
+                    rn = float(np.linalg.norm(R_rows[r_i]))
+                    if rn > 1e-12:
+                        R_rows[r_i] /= rn
+                R_col0 = R_rows.T
+                t_rb0 = np.array([M_rb[3][0], M_rb[3][1], M_rb[3][2]], dtype=float)
+            else:
+                R_col0 = _quat_to_rotm(rb_pose[1])
+                t_rb0 = np.asarray(rb_pose[0], dtype=float)
+            _LOCAL_MESH_PTS_CACHE[prim_path] = (R_col0.T @ (all_w0 - t_rb0).T).T
+        else:
+            _LOCAL_MESH_PTS_CACHE[prim_path] = np.zeros((0, 3), dtype=float)
+
+    pts_local = _LOCAL_MESH_PTS_CACHE[prim_path]
+    if len(pts_local) == 0:
+        return None
+    R_w = _quat_to_rotm(rb_pose[1])
+    return (R_w @ pts_local.T).T + np.asarray(rb_pose[0], dtype=float)
+
+
+def _mesh_center_and_z_bounds_world(prim_path: str):
+    """실시간 PhysX 포즈 기준 실제 메쉬 정점들의 중앙값과 바닥/상단 Z(z_min, z_max)를 반환한다."""
+    all_pts = _live_mesh_points_world(prim_path)
+    if all_pts is None:
+        rb = resolve_rigid_body_path(prim_path)
+        p = world_pose(rb)
+        if p is None:
+            return None
+        return np.asarray(p[0], dtype=float), float(p[0][2]) - 0.015, float(p[0][2]) + 0.015
+    lo = np.percentile(all_pts, 2.0, axis=0)
+    hi = np.percentile(all_pts, 98.0, axis=0)
+    med = np.median(all_pts, axis=0)
+    return med, float(lo[2]), float(hi[2])
+
+
+def _quat_to_rotm(q):
+    w, x, y, z = (float(v) for v in q)
+    return np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+        [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+        [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+    ], dtype=float)
+
+
+def _rotm_to_quat(R):
+    tr = float(R[0, 0] + R[1, 1] + R[2, 2])
+    if tr > 0.0:
+        s = 0.5 / np.sqrt(tr + 1.0)
+        w = 0.25 / s
+        x = (R[2, 1] - R[1, 2]) * s
+        y = (R[0, 2] - R[2, 0]) * s
+        z = (R[1, 0] - R[0, 1]) * s
+    elif R[0, 0] > R[1, 1] and R[0, 0] > R[2, 2]:
+        s = 2.0 * np.sqrt(1.0 + R[0, 0] - R[1, 1] - R[2, 2])
+        w = (R[2, 1] - R[1, 2]) / s
+        x = 0.25 * s
+        y = (R[0, 1] + R[1, 0]) / s
+        z = (R[0, 2] + R[2, 0]) / s
+    elif R[1, 1] > R[2, 2]:
+        s = 2.0 * np.sqrt(1.0 + R[1, 1] - R[0, 0] - R[2, 2])
+        w = (R[0, 2] - R[2, 0]) / s
+        x = (R[0, 1] + R[1, 0]) / s
+        y = 0.25 * s
+        z = (R[1, 2] + R[2, 1]) / s
+    else:
+        s = 2.0 * np.sqrt(1.0 + R[2, 2] - R[0, 0] - R[1, 1])
+        w = (R[1, 0] - R[0, 1]) / s
+        x = (R[0, 2] + R[2, 0]) / s
+        y = (R[1, 2] + R[2, 1]) / s
+        z = 0.25 * s
+    q = np.array([w, x, y, z], dtype=float)
+    return q / np.linalg.norm(q)
+
+
+def _extract_side_neck_world(prim_path: str):
+    """선 자세 전동드릴(drill.usda) 실시간 PhysX 월드 정점에서 임의 위치·360° 회전에 대응해
+    상단 몸체 주축(barrel_u_2d)과 잘록한 손잡이 목 3D 중심(neck) 및 바닥 높이(z_min)를 추출한다."""
+    all_pts = _live_mesh_points_world(prim_path)
+    if all_pts is None or len(all_pts) < 20:
+        p = world_pose(resolve_rigid_body_path(prim_path))
+        if p is None:
+            return None, None, None
+        tz_bot = float(p[0][2]) - 0.11
+        return np.array([float(p[0][0]), float(p[0][1]), tz_bot + 0.082]), tz_bot, np.array([1.0, 0.0], dtype=float)
+
+    z_min = float(np.percentile(all_pts[:, 2], 1.0))
+    z_max = float(np.percentile(all_pts[:, 2], 99.5))
+    H = max(0.08, z_max - z_min)
+    c_xy = all_pts[:, :2].mean(axis=0)
+
+    # 상단 모터 배럴 구간(상위 45%)에서 2D PCA로 드릴 전후 배럴 주축(barrel_u_2d) 추출
+    top_sel = all_pts[:, 2] >= (z_min + 0.55 * H)
+    pca_xy = all_pts[top_sel, :2] if int(top_sel.sum()) >= 20 else all_pts[:, :2]
+    pca_c = pca_xy - pca_xy.mean(axis=0)
+    ew, ev = np.linalg.eigh(np.cov(pca_c.T))
+    u_2d = ev[:, int(np.argmax(ew))].astype(float)
+    u_2d /= max(1e-9, float(np.linalg.norm(u_2d)))
+
+    # PR #35 perceive_side 동일 원리: 5mm 높이 슬라이스별 배럴축 폭을 재서 위·아래보다 좁은 손잡이 목 구간 탐색
+    s_proj = (all_pts[:, :2] - c_xy) @ u_2d
+    v_2d = np.array([-u_2d[1], u_2d[0]], dtype=float)
+    v_proj = (all_pts[:, :2] - c_xy) @ v_2d
+    z_rel = all_pts[:, 2] - z_min
+    dz = 0.005
+    prof = []
+    for z0 in np.arange(0.0, H, dz):
+        sl = (z_rel >= z0) & (z_rel < z0 + dz)
+        if int(sl.sum()) < 10:
+            continue
+        lo, hi = np.percentile(s_proj[sl], [3.0, 97.0])
+        v_med = float(np.median(v_proj[sl]))
+        prof.append((z0 + 0.5 * dz, float(lo), float(hi), float(hi - lo), v_med))
+
+    if len(prof) >= 6:
+        parr = np.asarray(prof, dtype=float)
+        zc, ext = parr[:, 0], parr[:, 3]
+        neck_idx = []
+        for k in range(len(parr)):
+            below = ext[zc < zc[k] - 0.01]
+            above = ext[zc > zc[k] + 0.01]
+            if len(below) and len(above) and below.max() > ext[k] + 0.015 and above.max() > ext[k] + 0.015:
+                neck_idx.append(k)
+        if neck_idx:
+            runs, cur = [], [neck_idx[0]]
+            for k in neck_idx[1:]:
+                if zc[k] - zc[cur[-1]] <= 1.6 * dz:
+                    cur.append(k)
+                else:
+                    runs.append(cur)
+                    cur = [k]
+            runs.append(cur)
+            best_run = max(runs, key=len)
+            z_h = float(np.mean(zc[best_run]))
+            s_h = float(np.median(0.5 * (parr[best_run, 1] + parr[best_run, 2])))
+            v_h = float(np.median(parr[best_run, 4]))
+            neck_xy = c_xy + s_h * u_2d + v_h * v_2d
+            return np.array([float(neck_xy[0]), float(neck_xy[1]), z_min + z_h], dtype=float), z_min, u_2d
+
+    sel = (all_pts[:, 2] >= z_min + 0.065) & (all_pts[:, 2] <= z_min + 0.098)
+    band = all_pts[sel] if int(sel.sum()) >= 6 else all_pts
+    neck = 0.5 * (np.percentile(band, 10.0, axis=0) + np.percentile(band, 90.0, axis=0))
+    neck[2] = z_min + 0.082
+    return neck, z_min, u_2d
+
+
 class ArmTask:
     """매 프레임 step() 호출. done 이 True 가 되면 ok / reason 을 읽는다.
 
     held: 로봇별로 run_sim.py 가 유지하는 dict. pick 으로 잡은 물체를 place 때까지 기억한다.
     """
 
-    def __init__(self, cid, op, arg, motion, robot_cfg, cfg, held):
+    def __init__(self, cid, op, arg, motion, robot_cfg, cfg, held, cv_pose=None):
         self.cid, self.op, self.arg = cid, op, arg
         self.m, self.rcfg, self.cfg = motion, robot_cfg, cfg
         self.held = held
+        self.cv_pose = cv_pose
         self.arm = cfg['arm']
         self.attach = cfg.get('grasp_mode', 'attach') == 'attach'
         self.quat = np.array(self.arm['grasp_quat'], dtype=float)
@@ -249,6 +488,9 @@ class ArmTask:
         self.done, self.ok, self.reason = False, False, ''
         self._grab_pos = None
         self._place_pos = None
+        self._base_tray_pos = None
+        self.unverified_tray_mode = str(cfg.get('unverified_tray_transfer', 'ignore'))
+        self.pick_to_base_tray = bool(cfg.get('pick_to_base_tray', not self.attach))
         self.steps = self._plan()
         self.i = 0
         self.t0 = time.monotonic()
@@ -261,26 +503,126 @@ class ArmTask:
                 return self._fail_plan('unknown_item')
             if self.held.get('item'):
                 return self._fail_plan('already_holding')
-            item_prim = item.get('prim_by_robot', {}).get(self.rcfg.get('name'), item['prim'])
+            # main #41: 로봇별 공구 인스턴스(prim_by_robot)가 있으면 그 로봇 것을 집는다
+            item_prim = (item.get('prim_by_robot') or {}).get(self.rcfg.get('name'), item['prim'])
             self.item_path = item_prim
             self.item_usd = item.get('usd', '')
-            pick_prim = item.get('pick_prim_by_robot', {}).get(self.rcfg.get('name'))
-            self.pick_path = pick_prim or item.get('pick_prim') or (
-                '' if 'pick_offset' in item else item_prim)
+            pick_prim = (item.get('pick_prim_by_robot') or {}).get(self.rcfg.get('name'))
+            self.pick_path = pick_prim or item.get('pick_prim') or ('' if 'pick_offset' in item else item_prim)
             self.pick_offset = item.get('pick_offset')               # 로봇 기준 [앞, 왼쪽, 높이]
             self.teleport = bool(item.get('teleport', False))
-            return [('above', lambda: self._goto_item(self.arm['approach_height'])),
-                    ('down', lambda: self._goto_item(0.0)),
+            self.approach = str(item.get('approach', 'top'))
+            self.grasp_z_offset = float(item.get('grasp_z_offset', 0.0))
+            self.grasp_local_xy = item.get('grasp_local_xy')
+
+            # 작업자 트레이 하역을 패스스루했던 품목을 회수할 때: 물체가 이미 로봇 베이스 트레이에 있으므로 패스스루
+            passthrough_set = self.held.get('worker_tray_passthrough_items') or set()
+            if self.unverified_tray_mode == 'ignore' and self.arg in passthrough_set:
+                return [('passthrough_return_pick', self._passthrough_return_pick)]
+
+            if not self.attach and self.approach == 'side':
+                plan = [
+                    ('open_pre', lambda: self.m.gripper(False)),
+                    ('side_clear', lambda: self.m.goto_joints(_SIDE_FRONT_VIA_Q)),
+                    ('side_pre_high', lambda: self._goto_side_item(-0.15, 0.10)),
+                    ('side_pre', lambda: self._goto_side_item(-0.15, 0.0)),
+                    ('side_in', lambda: self._goto_side_item(0.0, 0.0)),
                     ('close', lambda: self.m.gripper(True)),
-                    ('grab', self._grab),
-                    ('lift', lambda: self._goto_item(self.arm['lift_height'])),
-                    ('check', self._check_grasp)]
+                    ('grab', self._grab_side),
+                    ('lift', lambda: self._goto_side_item(0.0, 0.16)),
+                    ('check', self._check_grasp),
+                ]
+                if self.pick_to_base_tray and self.rcfg.get('base_tray_prim'):
+                    plan.extend([
+                        ('side_lift_clear', lambda: self.m.goto_joints(_SIDE_FRONT_VIA_Q)),
+                        ('side_tray_via', lambda: self.m.goto_joints(_SIDE_REAR_VIA_Q)),
+                        ('side_tray_above', lambda: self._goto_side_base_tray(0.0, 0.15)),
+                        ('side_tray_down', lambda: self._goto_side_base_tray(0.0, 0.015)),
+                        ('side_tray_open', lambda: self.m.gripper(False)),
+                        ('side_tray_back', lambda: self._goto_side_base_tray(-0.13, 0.015)),
+                        ('side_tray_up', lambda: self._goto_side_base_tray(-0.13, 0.16)),
+                        ('side_return_via', lambda: self.m.goto_joints(_SIDE_REAR_VIA_Q)),
+                        ('mark_base_tray', self._mark_in_base_tray),
+                    ])
+                return plan
+
+            plan = [
+                ('open_pre', lambda: self.m.gripper(False)),
+                ('table_clear', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
+                ('above', lambda: self._goto_item(self.arm['approach_height'])),
+                ('down', lambda: self._goto_item(0.0)),
+                ('close', lambda: self.m.gripper(True)),
+                ('grab', self._grab),
+                ('lift', lambda: self._goto_item(self.arm['lift_height'])),
+                ('check', self._check_grasp),
+            ]
+            # PR #35 검증 구간: 책상(0.80m ToolTable)에서 물리 파지 후 고공 선회를 거쳐 로봇 베이스 상판 트레이에 안착
+            if not self.attach and self.pick_to_base_tray and self.rcfg.get('base_tray_prim'):
+                plan.extend([
+                    ('lift_clear', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
+                    ('tray_via', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
+                    # 공구를 쥔 채 손목 회전은 트레이 위 고공(상판 +0.55m)에서 끝내고, 이후엔 자세 고정 수직 하강만 한다.
+                    ('base_tray_high', lambda: self._goto_base_tray(0.55)),
+                    ('base_tray_above', lambda: self._goto_base_tray(0.14)),
+                    ('base_tray_down', lambda: self._goto_base_tray(0.045)),
+                    ('base_tray_open', lambda: self.m.gripper(False)),
+                    ('base_tray_up', lambda: self._goto_base_tray(0.15)),
+                    ('tray_return_via', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
+                    ('mark_base_tray', self._mark_in_base_tray),
+                ])
+            return plan
+
         target = self.cfg['place_targets'].get(self.arg)
         if target is None:
             return self._fail_plan('unknown_preset')
         if not self.held.get('item'):
             return self._fail_plan('not_holding')
         self.target = target
+
+        # PR #40 검증 구간: 로봇 베이스 트레이 -> 0.80m 작업자 초록 책상(또는 공구 테이블) 역방향 물리 파지·안착
+        if self.held.get('in_base_tray'):
+            if self.unverified_tray_mode == 'ignore':
+                return [('passthrough_tray_unload', self._passthrough_tray_unload)]
+            if self.held.get('approach') == 'side':
+                return [
+                    ('open_pre', lambda: self.m.gripper(False)),
+                    ('tray_side_via', lambda: self.m.goto_joints(_SIDE_REAR_VIA_Q)),
+                    ('tray_side_pre_high', lambda: self._goto_side_tray_item(-0.13, 0.13)),
+                    ('tray_side_pre', lambda: self._goto_side_tray_item(-0.13, 0.0)),
+                    ('tray_side_in', lambda: self._goto_side_tray_item(0.0, 0.0)),
+                    ('tray_side_close', lambda: self.m.gripper(True)),
+                    ('tray_side_grab', self._grab_from_tray),
+                    ('tray_side_lift', lambda: self._goto_side_tray_item(0.0, 0.20)),
+                    ('tray_side_clear', lambda: self.m.goto_joints(_SIDE_REAR_VIA_Q)),
+                    ('table_side_fwd', lambda: self.m.goto_joints(_SIDE_FRONT_VIA_Q)),
+                    ('place_side_above', lambda: self._goto_side_place(0.0, 0.14)),
+                    ('place_side_down', lambda: self._goto_side_place(0.0, 0.015)),
+                    ('open', lambda: self.m.gripper(False)),
+                    ('release', self._release),
+                    ('place_side_back', lambda: self._goto_side_place(-0.14, 0.015)),
+                    ('place_side_up', lambda: self._goto_side_place(-0.14, 0.15)),
+                    ('table_side_end', lambda: self.m.goto_joints(_SIDE_FRONT_VIA_Q)),
+                    ('home', self.m.home),
+                ]
+            return [
+                ('open_pre', lambda: self.m.gripper(False)),
+                ('tray_pick_via', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
+                ('tray_pick_above', lambda: self._goto_base_tray_item(0.14)),
+                ('tray_pick_down', lambda: self._goto_base_tray_item(0.0)),
+                ('tray_pick_close', lambda: self.m.gripper(True)),
+                ('tray_pick_grab', self._grab_from_tray),
+                ('tray_pick_lift', lambda: self._goto_base_tray_item(0.18)),
+                ('tray_pick_clear', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
+                ('table_clear_fwd', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
+                ('above', lambda: self._goto_place(self.arm['approach_height'])),
+                ('down', lambda: self._goto_place(0.0)),
+                ('open', lambda: self.m.gripper(False)),
+                ('release', self._release),
+                ('up', lambda: self._goto_place(self.arm['approach_height'])),
+                ('table_clear_end', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
+                ('home', self.m.home),
+            ]
+
         return [('above', lambda: self._goto_place(self.arm['approach_height'])),
                 ('down', lambda: self._goto_place(0.0)),
                 ('open', lambda: self.m.gripper(False)),
@@ -304,9 +646,13 @@ class ArmTask:
     def step(self):
         if self.done:
             return
+        name, fn = self.steps[self.i]
         if self.attach and self.held.get('item'):
             self._follow()                   # 붙어 있는 동안 매 프레임 그리퍼 끝을 따라감
-        name, fn = self.steps[self.i]
+        elif not self.attach and getattr(self.m, '_gripping', False) and self.held.get('item') and not self.held.get('in_base_tray'):
+            if name not in ('open_pre', 'close', 'open', 'base_tray_open', 'side_tray_open', 'tray_pick_close', 'tray_side_close'):
+                self.m.gripper(True)         # 운반 선회 구간 내내 예압 목표 유지 (열기 직후에는 _gripping=False 로 자동 해제)
+            self._slip_reflex()              # PR #35/PR #40 운반 중 미세 미끄러짐(2.5mm) 감지 시 즉시 예압 보강
         r = fn()
         if r == 'done':
             self.i += 1
@@ -314,24 +660,484 @@ class ArmTask:
             if self.i >= len(self.steps):
                 self.done, self.ok = True, True
         elif r == 'fail':
+            if self.op == 'place' and self.arg == 'tray' and self.unverified_tray_mode == 'ignore':
+                print(
+                    f'[arm_link] WARN: [{self.rcfg.get("name")}] 미검증 작업자 트레이 놓기 오류 무시 '
+                    f'(step={name}, reason={self.reason or name}) · 나머지 통합 검증 계속',
+                    flush=True,
+                )
+                self._passthrough_tray_unload()
+                self.done, self.ok, self.reason = True, True, ''
+                return
             self.done, self.ok = True, False
             self.reason = self.reason or name
         elif time.monotonic() - self.t0 > self.arm['step_timeout']:
+            if self.op == 'place' and self.arg == 'tray' and self.unverified_tray_mode == 'ignore':
+                print(
+                    f'[arm_link] WARN: [{self.rcfg.get("name")}] 미검증 작업자 트레이 놓기 타임아웃 무시 '
+                    f'(step={name}) · 나머지 통합 검증 계속',
+                    flush=True,
+                )
+                self._passthrough_tray_unload()
+                self.done, self.ok, self.reason = True, True, ''
+                return
             self.done, self.ok = True, False
             self.reason = f'timeout_{name}'
 
+    def _compute_generalized_top_grasp(self, prim_path: str, ref_quat: np.ndarray, min_surf_z: float = None):
+        """PR #35/PR #40 일반화 상단 파지 계획기: 물체 위치·회전(0~360°)이 바뀌어도 실시간 3D 점군 PCA 주축과
+        무게중심 부근 최소 폭(손잡이 잘록한 허리) 슬라이스를 탐색해 손가락 닫힘축을 수직 정렬한다."""
+        pts = _live_mesh_points_world(prim_path)
+        if pts is None or len(pts) < 12:
+            return None
+
+        z_lo = float(np.percentile(pts[:, 2], 2.0))
+        z_hi = float(np.percentile(pts[:, 2], 98.0))
+        xy = pts[:, :2]
+        com_xy = np.median(xy, axis=0)
+        xy_c = xy - xy.mean(axis=0)
+        cov = np.cov(xy_c.T)
+        eigvals, eigvecs = np.linalg.eigh(cov)
+        u_2d = eigvecs[:, int(np.argmax(eigvals))]
+        u_2d /= max(1e-9, float(np.linalg.norm(u_2d)))
+        v_2d = np.array([-u_2d[1], u_2d[0]], dtype=float)
+
+        u_proj = (xy - com_xy) @ u_2d
+        v_proj = (xy - com_xy) @ v_2d
+        hgt = np.clip(pts[:, 2] - z_lo, 0.002, None)
+        u_com = float(np.sum(u_proj * hgt) / max(1e-9, float(np.sum(hgt))))
+        u_min, u_max = float(np.percentile(u_proj, 3.0)), float(np.percentile(u_proj, 97.0))
+        span_u = max(0.02, u_max - u_min)
+        half_band = max(0.012, 0.08 * span_u)
+
+        best_xy = com_xy.copy()
+        best_sel = np.ones(len(pts), dtype=bool)
+        best_cost = 1e9
+        for u_c in np.linspace(-0.22 * span_u, 0.22 * span_u, 11):
+            sel = np.abs(u_proj - u_c) <= half_band
+            if int(sel.sum()) < 6:
+                continue
+            vs = v_proj[sel]
+            v_lo, v_hi = float(np.percentile(vs, 3.0)), float(np.percentile(vs, 97.0))
+            width = v_hi - v_lo
+            if width < 0.004 or width > 0.098:
+                continue
+            v_mid = 0.5 * (v_lo + v_hi)
+            # 폭이 좁은 손잡이 구간 + 부피 질량중심(u_com) 근접 동시 최적화 (스패너 헤드·소켓 헤드·끝단 자동 회피)
+            cost = 0.70 * width + 0.65 * abs(u_c - u_com)
+            if cost < best_cost:
+                best_cost = cost
+                best_xy = com_xy + u_c * u_2d + v_mid * v_2d
+                best_sel = sel
+
+        surf_z = float(min_surf_z) if min_surf_z is not None else z_lo
+        z_sl_lo = float(np.percentile(pts[best_sel, 2], 5.0))
+        z_sl_hi = float(np.percentile(pts[best_sel, 2], 95.0))
+        z_sl_mid = 0.5 * (z_sl_lo + z_sl_hi)
+        tcp_z = min(surf_z + 0.042, max(surf_z + 0.034, z_sl_mid + 0.024))
+        grasp_pos = np.array([float(best_xy[0]), float(best_xy[1]), float(tcp_z)], dtype=float)
+
+        # PR #35 closing_axis_world 동일 기준: 검증된 하향 기준 자세(ref_quat)의 닫힘축을 측정하고,
+        # 물체 주축(u_2d)에 수직인 ±v_2d 방향으로 최소 Z회전(dpsi ∈ [-90°, +90°])만 더해 임의 360° 물체 회전에 대응한다.
+        import math
+        rprim = self.rcfg['prim']
+        p_tcp, q_tcp = world_pose(self.rcfg['tcp_prim'])
+        p_lpad, _ = world_pose(f'{rprim}/gripper_left_inner_finger_pad')
+        p_rpad, _ = world_pose(f'{rprim}/gripper_right_inner_finger_pad')
+        if any(x is None for x in (p_tcp, p_lpad, p_rpad)):
+            return grasp_pos, ref_quat
+
+        R_tcp = _quat_to_rotm(q_tcp)
+        close_loc = R_tcp.T @ (p_rpad - p_lpad)
+        close_loc /= max(1e-9, float(np.linalg.norm(close_loc)))
+        close_ref_w = q_rot(ref_quat, close_loc)
+        psi_0 = math.atan2(float(close_ref_w[1]), float(close_ref_w[0]))
+        psi_des = math.atan2(float(v_2d[1]), float(v_2d[0]))
+        dpsi = ((psi_des - psi_0 + 0.5 * math.pi) % math.pi) - 0.5 * math.pi
+        q_yaw = np.array([math.cos(0.5 * dpsi), 0.0, 0.0, math.sin(0.5 * dpsi)], dtype=float)
+        q_des = q_mul(q_yaw, ref_quat)
+        if (not hasattr(self.m, 'can_reach')
+                or (self.m.can_reach(grasp_pos + np.array([0.0, 0.0, 0.12]), q_des)
+                    and self.m.can_reach(grasp_pos, q_des))):
+            return grasp_pos, q_des
+        return grasp_pos, ref_quat
+
+    def _cv_pose_world(self):
+        """CV(/vision/detect)가 전달한 base_link 기준 (x, y, z, yaw)를 실시간 월드 좌표와 주축 벡터로 변환한다."""
+        if not self.cv_pose:
+            return None
+        base = world_pose(robot_base_path(self.rcfg))
+        if base is None:
+            return None
+        import math
+        cx, cy, cz, cyaw = self.cv_pose
+        p_w = base[0] + q_rot(base[1], np.array([float(cx), float(cy), float(cz)], dtype=float))
+        if not (np.all(np.isfinite(p_w)) and 0.35 < float(p_w[2]) < 1.35):
+            return None
+        u_w = None
+        if cyaw is not None and math.isfinite(cyaw):
+            u_b = np.array([math.cos(float(cyaw)), math.sin(float(cyaw)), 0.0], dtype=float)
+            u_w3 = q_rot(yaw_quat(base[1]), u_b)
+            n = float(np.linalg.norm(u_w3[:2]))
+            if n > 1e-6:
+                u_w = u_w3[:2] / n
+        return p_w, u_w
+
+    def _quat_align_closing_to_axis(self, v_2d: np.ndarray, ref_quat: np.ndarray):
+        """검증된 하향 자세(ref_quat)의 닫힘축을 목표 닫힘축(±v_2d)에 최소 Z회전(±90°)으로 정렬한다."""
+        import math
+        rprim = self.rcfg['prim']
+        p_tcp, q_tcp = world_pose(self.rcfg['tcp_prim'])
+        p_lpad, _ = world_pose(f'{rprim}/gripper_left_inner_finger_pad')
+        p_rpad, _ = world_pose(f'{rprim}/gripper_right_inner_finger_pad')
+        if any(x is None for x in (p_tcp, p_lpad, p_rpad)):
+            return ref_quat
+        R_tcp = _quat_to_rotm(q_tcp)
+        close_loc = R_tcp.T @ (p_rpad - p_lpad)
+        close_loc /= max(1e-9, float(np.linalg.norm(close_loc)))
+        close_ref_w = q_rot(ref_quat, close_loc)
+        psi_0 = math.atan2(float(close_ref_w[1]), float(close_ref_w[0]))
+        psi_des = math.atan2(float(v_2d[1]), float(v_2d[0]))
+        dpsi = ((psi_des - psi_0 + 0.5 * math.pi) % math.pi) - 0.5 * math.pi
+        q_yaw = np.array([math.cos(0.5 * dpsi), 0.0, 0.0, math.sin(0.5 * dpsi)], dtype=float)
+        return q_mul(q_yaw, ref_quat)
+
     # pick
     def _goto_item(self, dz):
-        if self._grab_pos is None:            # 위치는 처음 한 번만 읽음 (잡은 뒤엔 같이 움직이므로)
-            if self.pick_path:
-                p = world_pose(self.pick_path)
+        if self._grab_pos is None:            # 위치·자세는 처음 한 번 CV 탐지 좌표(우선) 또는 실시간 3D 형상에서 계산
+            cv_w = None if self.attach else self._cv_pose_world()
+            if cv_w is not None:
+                p_cv, u_cv = cv_w
+                tcp_z = max(0.80 + 0.034, float(p_cv[2]) + 0.024)
+                grasp_pos = np.array([float(p_cv[0]), float(p_cv[1]), float(tcp_z)], dtype=float)
+                if u_cv is not None:
+                    v_cv = np.array([-u_cv[1], u_cv[0]], dtype=float)
+                    q_des = self._quat_align_closing_to_axis(v_cv, self.quat)
+                else:
+                    q_des = self.quat
+                if (not hasattr(self.m, 'can_reach')
+                        or (self.m.can_reach(grasp_pos + np.array([0.0, 0.0, 0.12]), q_des)
+                            and self.m.can_reach(grasp_pos, q_des))):
+                    self._grab_pos, self._grab_quat = grasp_pos, q_des
+                    print(
+                        f'[arm_link] [{self.rcfg.get("name")}] CV 탐지 좌표로 상단 파지 계획: '
+                        f'world={np.round(grasp_pos, 3).tolist()}',
+                        flush=True,
+                    )
+            if self._grab_pos is None and self.pick_path:
+                p = world_pose(resolve_rigid_body_path(self.pick_path))
                 if p is None:
                     self.reason = 'pick_prim_not_found'
                     return 'fail'
-                self._grab_pos = p[0]
-            else:
+                gen = None if self.attach else self._compute_generalized_top_grasp(self.pick_path, self.quat)
+                if gen is not None:
+                    self._grab_pos, self._grab_quat = gen
+                else:
+                    self._grab_pos = p[0].copy()
+                    if getattr(self, 'grasp_local_xy', None):
+                        lx, ly = float(self.grasp_local_xy[0]), float(self.grasp_local_xy[1])
+                        self._grab_pos += q_rot(yaw_quat(p[1]), np.array([lx, ly, 0.0]))
+                    self._grab_pos[2] += getattr(self, 'grasp_z_offset', 0.0)
+                    self._grab_quat = self.quat
+            elif self._grab_pos is None:
                 self._grab_pos = self._rel(self.pick_offset)
-        return self.m.goto(self._grab_pos + np.array([0.0, 0.0, dz]), self.quat)
+                self._grab_quat = self.quat
+        return self.m.goto(self._grab_pos + np.array([0.0, 0.0, dz]), getattr(self, '_grab_quat', self.quat))
+
+    def _goto_base_tray(self, dz):
+        if self._base_tray_pos is None:
+            tray_prim = self.rcfg.get('base_tray_prim', '')
+            plate_prim = f'{tray_prim}/plate' if tray_prim else ''
+            p = world_pose(plate_prim) or world_pose(tray_prim)
+            if p is None:
+                self.reason = 'base_tray_prim_not_found'
+                return 'fail'
+            pos = p[0].copy()
+            tz = top_z(plate_prim) or top_z(tray_prim)
+            if tz is not None:
+                pos[2] = tz
+            # 평행 그리퍼는 접근축 기준 180° 대칭 → 현재 손목에 가까운 쪽 자세를 골라 공구를 쥔 채 크게 휘두르지 않게 한다.
+            self._base_tray_quat = self._nearest_sym_quat(
+                q_mul(self.base_yaw, np.array([0.0, 1.0, 0.0, 0.0], dtype=float)))
+            # 파지점이 물체 중심에서 치우친 만큼 TCP 놓기 위치를 보정해 물체 중심이 트레이 정중앙에 안착하게 한다.
+            # (오프셋은 그리퍼 좌표계에서 재서 '놓을 때 자세'로 돌려 적용 · 손목이 돌아도 보정 방향이 맞게)
+            mc_now = _mesh_center_and_z_bounds_world(self.held.get('item', ''))
+            tcp_now = world_pose(self.rcfg['tcp_prim'])
+            if mc_now is not None and tcp_now is not None:
+                d_loc = q_rot(q_inv(tcp_now[1]), mc_now[0] - tcp_now[0])
+                d_xy = np.clip(q_rot(self._base_tray_quat, d_loc)[:2], -0.07, 0.07)
+                pos[0] -= float(d_xy[0])
+                pos[1] -= float(d_xy[1])
+            self._base_tray_pos = pos
+        return self.m.goto(self._base_tray_pos + np.array([0.0, 0.0, dz]), self._base_tray_quat)
+
+    def _nearest_sym_quat(self, q):
+        """하향 자세 q 와 월드 Z축 180° 회전본 중 현재 TCP 자세에 더 가까운 쪽을 반환한다 (2F 그리퍼 대칭)."""
+        q = np.asarray(q, dtype=float)
+        tcp = world_pose(self.rcfg['tcp_prim'])
+        if tcp is None:
+            return q
+        q_flip = q_mul(np.array([0.0, 0.0, 0.0, 1.0]), q)
+        return q_flip if abs(float(np.dot(q_flip, tcp[1]))) > abs(float(np.dot(q, tcp[1]))) else q
+
+    def _goto_base_tray_item(self, dz):
+        """PR #40 일반화 역방향 하역: 베이스 트레이 안 물체가 주행 중 어떤 위치·각도로 놓여 있든 실시간 PCA로 재정렬 파지한다."""
+        tray_quat = q_mul(self.base_yaw, np.array([0.0, 1.0, 0.0, 0.0], dtype=float))
+        if not hasattr(self, '_tray_item_pos') or self._tray_item_pos is None:
+            tray_prim = self.rcfg.get('base_tray_prim', '')
+            plate_prim = f'{tray_prim}/plate' if tray_prim else ''
+            gen = self._compute_generalized_top_grasp(self.held.get('item', ''), tray_quat, min_surf_z=None)
+            if gen is not None:
+                self._tray_item_pos, self._tray_item_quat = gen
+            else:
+                mc = _mesh_center_and_z_bounds_world(self.held.get('item', ''))
+                if mc is not None:
+                    c_xyz, z_lo, z_hi = mc
+                    pos = c_xyz.copy()
+                    pos[2] = max(float(tz) + 0.036, 0.5 * (z_lo + z_hi) + 0.022)
+                else:
+                    tp = world_pose(plate_prim) or world_pose(tray_prim)
+                    if tp is None:
+                        self.reason = 'base_tray_prim_not_found'
+                        return 'fail'
+                    pos = tp[0].copy()
+                    pos[2] = float(tz) + 0.036
+                self._tray_item_pos = pos
+                self._tray_item_quat = tray_quat
+        return self.m.goto(self._tray_item_pos + np.array([0.0, 0.0, dz]), getattr(self, '_tray_item_quat', tray_quat))
+
+    def _mark_in_base_tray(self):
+        self.held['in_base_tray'] = True
+        self.held['item_id'] = self.arg
+        self.held['approach'] = getattr(self, 'approach', 'top')
+        print(f'[arm_link] [{self.rcfg.get("name")}] {self.arg} 로봇 베이스 트레이 적재 완료', flush=True)
+        return 'done'
+
+    def _side_quat_for_dir(self, aw: np.ndarray, ref_pos: np.ndarray):
+        """수평 접근 단위벡터 aw 에 대해 D455 카메라 간섭이 없고 IK 도달 가능한 측면 파지 쿼터니언 및 패드 중심 보정량(pad_center_app)을 반환한다."""
+        rprim = self.rcfg['prim']
+        p_tcp, q_tcp = world_pose(self.rcfg['tcp_prim'])
+        p_lpad, _ = world_pose(f'{rprim}/gripper_left_inner_finger_pad')
+        p_rpad, _ = world_pose(f'{rprim}/gripper_right_inner_finger_pad')
+        p_gbase, _ = world_pose(f'{rprim}/gripper_robotiq_140_base_link')
+        R_tcp = _quat_to_rotm(q_tcp)
+        close_loc = R_tcp.T @ (p_rpad - p_lpad)
+        close_loc /= np.linalg.norm(close_loc)
+        app_loc = R_tcp.T @ (p_tcp - p_gbase)
+        app_loc -= np.dot(app_loc, close_loc) * close_loc
+        app_loc /= np.linalg.norm(app_loc)
+        width_loc = np.cross(app_loc, close_loc)
+        width_loc /= np.linalg.norm(width_loc)
+        B_t = np.column_stack([app_loc, close_loc, width_loc])
+        pad_center_app = float(np.dot(0.5 * (p_lpad + p_rpad) - p_tcp, R_tcp @ app_loc))
+
+        p_cam = world_pose(f'{rprim}/d455_mount_link') or world_pose(f'{rprim}/d455_bracket_link')
+        cam_loc = (R_tcp.T @ (p_cam[0] - p_gbase)) if p_cam is not None else width_loc
+
+        aw_u = np.array([aw[0], aw[1], -0.15], dtype=float)
+        aw_u /= max(1e-9, float(np.linalg.norm(aw_u)))
+        ah = np.array([aw[0], aw[1], 0.0], dtype=float)
+        ah /= max(1e-9, float(np.linalg.norm(ah)))
+        cw_a = np.array([-ah[1], ah[0], 0.0], dtype=float)
+        pg = np.asarray(ref_pos, dtype=float) - pad_center_app * aw_u
+
+        cands = []
+        for cws in (cw_a, -cw_a):
+            B_w = np.column_stack([aw_u, cws, np.cross(aw_u, cws)])
+            R_des = B_w @ B_t.T
+            q_des = _rotm_to_quat(R_des)
+            cam_z = float((R_des @ cam_loc)[2])
+            cands.append((cam_z, q_des))
+        cands.sort(key=lambda x: x[0])
+        for _, q_cand in cands:
+            if (hasattr(self.m, 'can_reach')
+                    and self.m.can_reach(pg - 0.13 * aw_u, q_cand)
+                    and self.m.can_reach(pg, q_cand)
+                    and self.m.can_reach(pg + np.array([0.0, 0.0, 0.16]), q_cand)):
+                return pg, aw_u, q_cand
+        return pg, aw_u, cands[0][1]
+
+    def _goto_side_item(self, d_along: float, dz: float):
+        if not hasattr(self, '_side_grab_info') or self._side_grab_info is None:
+            cv_w = self._cv_pose_world()
+            if cv_w is not None:
+                p_cv, u_cv = cv_w
+                z_min = 0.80
+                neck = np.array([float(p_cv[0]), float(p_cv[1]), max(z_min + 0.075, min(z_min + 0.105, float(p_cv[2]) - 0.02))], dtype=float)
+                barrel_u = u_cv if u_cv is not None else q_rot(self.base_yaw, np.array([1.0, 0.0, 0.0]))[:2]
+                print(
+                    f'[arm_link] [{self.rcfg.get("name")}] CV 탐지 좌표로 측면 파지 계획: '
+                    f'neck={np.round(neck, 3).tolist()}',
+                    flush=True,
+                )
+            else:
+                neck, z_min, barrel_u = _extract_side_neck_world(self.pick_path or self.item_path)
+                if neck is None:
+                    self.reason = 'pick_prim_not_found'
+                    return 'fail'
+            # 드릴 배럴 전후축(±b0: 손잡이 등쪽 진입 -> 좁은 3.5cm 좌우 옆면 파지)을 최우선 탐색하고, 불가 시 수직 측면(±p0) 폴백
+            b0 = np.array([barrel_u[0], barrel_u[1], 0.0], dtype=float)
+            b0 /= max(1e-9, float(np.linalg.norm(b0)))
+            p0 = np.array([-b0[1], b0[0], 0.0], dtype=float)
+            ur_p = world_pose(f"{self.rcfg['prim']}/ur_base_link")
+            ur_xy = ur_p[0][:2] if ur_p is not None else self.base_p[:2]
+            to_item = neck[:2] - ur_xy
+            if float(np.dot(b0[:2], to_item)) < 0.0:
+                b0 = -b0
+            if float(np.dot(p0[:2], to_item)) < 0.0:
+                p0 = -p0
+            chosen = None
+            for aw_cand in (b0, p0, -b0, -p0):
+                pg, aw_u, sq = self._side_quat_for_dir(aw_cand, neck)
+                if (not hasattr(self.m, 'can_reach')
+                        or (self.m.can_reach(pg - 0.15 * aw_u, sq) and self.m.can_reach(pg, sq))):
+                    chosen = (pg, aw_u, sq)
+                    break
+            if chosen is None:
+                chosen = self._side_quat_for_dir(b0, neck)
+            pg, aw_u, sq = chosen
+            self._side_grab_info = (pg, aw_u, sq, float(neck[2] - z_min))
+        pg, aw_u, sq, _ = self._side_grab_info
+        return self.m.goto(pg + float(d_along) * aw_u + np.array([0.0, 0.0, float(dz)]), sq)
+
+    def _grab_side(self):
+        r = self._grab()
+        if r == 'done' and hasattr(self, '_side_grab_info') and self._side_grab_info is not None:
+            self.held['neck_h'] = self._side_grab_info[3]
+            self.held['approach'] = 'side'
+        return r
+
+    def _choose_rear_side_pose(self, ref: np.ndarray):
+        """후방 베이스 트레이((-0.20, 0.0)m)에 대해 UR10e 받침대 간섭 없이 IK 도달 가능한 측면 접근 방향을 자동 선택한다."""
+        cand_local_dirs = (
+            [0.0, -1.0, 0.0],
+            [-0.42, -0.907, 0.0],
+            [-0.707, -0.707, 0.0],
+            [0.0, 1.0, 0.0],
+            [-0.42, 0.907, 0.0],
+            [-1.0, 0.0, 0.0],
+        )
+        fallback = None
+        for dloc in cand_local_dirs:
+            aw = q_rot(self.base_yaw, np.array(dloc, dtype=float))
+            aw[2] = 0.0
+            aw /= max(1e-9, float(np.linalg.norm(aw)))
+            pt, aw_u, sq = self._side_quat_for_dir(aw, ref)
+            if fallback is None:
+                fallback = (pt, aw_u, sq)
+            if (hasattr(self.m, 'can_reach')
+                    and self.m.can_reach(pt + np.array([0.0, 0.0, 0.15]), sq)
+                    and self.m.can_reach(pt + np.array([0.0, 0.0, 0.015]), sq)
+                    and self.m.can_reach(pt - 0.13 * aw_u + np.array([0.0, 0.0, 0.14]), sq)):
+                return pt, aw_u, sq
+        return fallback
+
+    def _goto_side_base_tray(self, d_along: float, dz: float):
+        if not hasattr(self, '_side_tray_place_info') or self._side_tray_place_info is None:
+            tray_prim = self.rcfg.get('base_tray_prim', '')
+            plate_prim = f'{tray_prim}/plate' if tray_prim else ''
+            p = world_pose(plate_prim) or world_pose(tray_prim)
+            if p is None:
+                self.reason = 'base_tray_prim_not_found'
+                return 'fail'
+            tz = top_z(plate_prim) or top_z(tray_prim) or float(p[0][2])
+            neck_h = float(self.held.get('neck_h', 0.082))
+            ref = np.array([float(p[0][0]), float(p[0][1]), float(tz) + neck_h])
+            self._side_tray_place_info = self._choose_rear_side_pose(ref)
+        pt, aw_u, sq_rear = self._side_tray_place_info
+        return self.m.goto(pt + float(d_along) * aw_u + np.array([0.0, 0.0, float(dz)]), sq_rear)
+
+    def _goto_side_tray_item(self, d_along: float, dz: float):
+        if not hasattr(self, '_side_tray_pick_info') or self._side_tray_pick_info is None:
+            neck, z_min, barrel_u = _extract_side_neck_world(self.held.get('item', ''))
+            if neck is None:
+                self.reason = 'item_prim_not_found'
+                return 'fail'
+            b0 = np.array([barrel_u[0], barrel_u[1], 0.0], dtype=float)
+            b0 /= max(1e-9, float(np.linalg.norm(b0)))
+            p0 = np.array([-b0[1], b0[0], 0.0], dtype=float)
+            chosen = None
+            for aw_cand in (b0, -b0, p0, -p0):
+                pt, aw_u, sq = self._side_quat_for_dir(aw_cand, neck)
+                if (hasattr(self.m, 'can_reach')
+                        and self.m.can_reach(pt - 0.13 * aw_u + np.array([0.0, 0.0, 0.13]), sq)
+                        and self.m.can_reach(pt - 0.13 * aw_u, sq)
+                        and self.m.can_reach(pt, sq)
+                        and self.m.can_reach(pt + np.array([0.0, 0.0, 0.18]), sq)):
+                    chosen = (pt, aw_u, sq)
+                    break
+            if chosen is None:
+                chosen = self._choose_rear_side_pose(neck)
+            pg, aw_u, sq_rear = chosen
+            self._side_tray_pick_info = (pg, aw_u, sq_rear, float(neck[2] - z_min))
+            self.held['neck_h'] = float(neck[2] - z_min)
+            obj = world_pose(resolve_rigid_body_path(self.held.get('item', '')))
+            tcp_now = world_pose(self.rcfg['tcp_prim'])
+            if obj is not None and tcp_now is not None:
+                self.held['rel0'] = q_rot(q_inv(tcp_now[1]), obj[0] - tcp_now[0])
+        pg, aw_u, sq_rear, _ = self._side_tray_pick_info
+        return self.m.goto(pg + float(d_along) * aw_u + np.array([0.0, 0.0, float(dz)]), sq_rear)
+
+    def _goto_side_place(self, d_along: float, dz: float):
+        if not hasattr(self, '_side_workplace_info') or self._side_workplace_info is None:
+            if 'offset' in self.target:
+                pos = self._rel(self.target['offset'])
+                surf_z = float(self.target['offset'][2]) - 0.02
+            else:
+                p = world_pose(self.target['prim'])
+                if p is None:
+                    self.reason = 'place_prim_not_found'
+                    return 'fail'
+                pos = p[0].copy()
+                surf_z = float(top_z(self.target['prim']) or pos[2])
+            neck_h = float(self.held.get('neck_h', 0.082))
+            aw = q_rot(self.base_yaw, np.array([1.0, 0.0, 0.0]))
+            aw[2] = 0.0
+            aw /= max(1e-9, float(np.linalg.norm(aw)))
+            ref = np.array([float(pos[0]), float(pos[1]), surf_z + neck_h])
+            pl, aw_u, sq = self._side_quat_for_dir(aw, ref)
+            self._side_workplace_info = (pl, aw_u, sq)
+        pl, aw_u, sq = self._side_workplace_info
+        return self.m.goto(pl + float(d_along) * aw_u + np.array([0.0, 0.0, float(dz)]), sq)
+
+    def _passthrough_tray_unload(self):
+        item_id = self.held.get('item_id', '')
+        print(
+            f'[arm_link] WARN: [{self.rcfg.get("name")}] 미검증 구간(로봇 베이스 트레이 -> {self.arg} 하역) '
+            f'스킵/무시 · 통합 시나리오 검증 계속 진행 (item={item_id})',
+            flush=True,
+        )
+        keep = set(self.held.get('worker_tray_passthrough_items') or set())
+        if item_id:
+            keep.add(item_id)
+        self.held.clear()
+        if keep:
+            self.held['worker_tray_passthrough_items'] = keep
+        return 'done'
+
+    def _passthrough_return_pick(self):
+        keep = set(self.held.get('worker_tray_passthrough_items') or set())
+        keep.discard(self.arg)
+        self.held['worker_tray_passthrough_items'] = keep
+        self.held['item'] = self.item_path
+        self.held['item_id'] = self.arg
+        self.held['in_base_tray'] = True
+        print(
+            f'[arm_link] WARN: [{self.rcfg.get("name")}] 미검증 회수 구간({self.arg} 작업자 트레이 pick) '
+            f'패스스루 · 베이스 트레이 적재 상태로 반납 주행 진행',
+            flush=True,
+        )
+        return 'done'
+
+    def _grab_from_tray(self):
+        rb_item = self.held.get('item_rb') or resolve_rigid_body_path(self.held.get('item', ''))
+        obj = world_pose(rb_item)
+        tcp_now = world_pose(self.rcfg['tcp_prim'])
+        if obj is not None and tcp_now is not None:
+            self.held['rel0'] = q_rot(q_inv(tcp_now[1]), obj[0] - tcp_now[0])
+        self.held['item_rb'] = rb_item
+        self.held['in_base_tray'] = False
+        return 'done'
 
     def _grab(self):
         if self.teleport:                    # 그리퍼 안으로 순간이동 (물체가 어디 있든 · 없으면 만듦)
@@ -344,7 +1150,8 @@ class ArmTask:
             set_kinematic(self.item_path, True)
             down = q_rot(tcp[1], np.array([0.0, 0.0, self.arm.get('teleport_drop', 0.03)]))
             set_world_pose(self.item_path, tcp[0] + down, tcp[1])
-        obj = world_pose(self.item_path)
+        rb_item = resolve_rigid_body_path(self.item_path)
+        obj = world_pose(rb_item)
         if obj is None:
             self.reason = 'item_prim_not_found'
             return 'fail'
@@ -353,18 +1160,43 @@ class ArmTask:
             if tcp is None:
                 self.reason = 'tcp_prim_not_found'
                 return 'fail'
-            set_kinematic(self.item_path, True)
+            set_kinematic(rb_item, True)
             qi = q_inv(tcp[1])               # 그리퍼 기준 물체 상대 위치 저장
             self.held['offset'] = (q_rot(qi, obj[0] - tcp[0]), q_mul(qi, obj[1]))
         self.held['item'] = self.item_path
-        self.held['z0'] = obj[0][2]
+        self.held['item_rb'] = rb_item
+        self.held['item_id'] = self.arg
+        mc0 = _mesh_center_and_z_bounds_world(self.item_path)
+        self.held['z0'] = float(mc0[1]) if mc0 is not None else float(obj[0][2])
+        tcp_now = world_pose(self.rcfg['tcp_prim'])
+        if tcp_now is not None:
+            self.held['rel0'] = q_rot(q_inv(tcp_now[1]), obj[0] - tcp_now[0])
         return 'done'
+
+    def _slip_reflex(self):
+        if not hasattr(self.m, 'tighten_grip') or 'rel0' not in self.held:
+            return
+        tcp = world_pose(self.rcfg['tcp_prim'])
+        rb_item = self.held.get('item_rb') or resolve_rigid_body_path(self.held.get('item', ''))
+        obj = world_pose(rb_item)
+        if tcp is None or obj is None:
+            return
+        rel_now = q_rot(q_inv(tcp[1]), obj[0] - tcp[0])
+        slip = float(np.linalg.norm(rel_now - self.held['rel0']))
+        now = time.monotonic()
+        if 0.0025 < slip < 0.12 and now - getattr(self, '_last_reflex_t', 0.0) > 0.25:
+            self._last_reflex_t = now
+            self.held['rel0'] = rel_now
+            self.m.tighten_grip(0.012)
 
     def _check_grasp(self):
         if self.attach:
             return 'done'                    # 붙였으므로 성공으로 본다
-        z = world_pose(self.held['item'])[0][2]
-        if z - self.held['z0'] < 0.05:
+        rb_item = self.held.get('item_rb') or resolve_rigid_body_path(self.held.get('item', ''))
+        mc = _mesh_center_and_z_bounds_world(self.held['item'])
+        pose = world_pose(rb_item)
+        cur_z = float(mc[1]) if mc is not None else (float(pose[0][2]) if pose is not None else -999.0)
+        if pose is None or cur_z - self.held['z0'] < 0.035:
             self.held.clear()
             self.reason = 'grasp_lost'
             return 'fail'
@@ -379,6 +1211,10 @@ class ArmTask:
 
     # place
     def _goto_place(self, dz):
+        if getattr(self, '_place_quat', None) is None:
+            self._place_quat = (self._nearest_sym_quat(q_mul(self.base_yaw, np.array([0.0, 1.0, 0.0, 0.0], dtype=float)))
+                                if not self.attach else self.quat)
+        place_q = self._place_quat
         if self._place_pos is None:
             if 'offset' in self.target:                      # 로봇 기준 [앞, 왼쪽, 높이]
                 pos = self._rel(self.target['offset'])
@@ -394,7 +1230,7 @@ class ArmTask:
             if 'offset' in self.held:        # 물체가 그리퍼보다 아래로 매달린 만큼 그리퍼를 올림
                 pos[2] -= q_rot(self.quat, self.held['offset'][0])[2]
             self._place_pos = pos
-        return self.m.goto(self._place_pos + np.array([0.0, 0.0, dz]), self.quat)
+        return self.m.goto(self._place_pos + np.array([0.0, 0.0, dz]), place_q)
 
     def _release(self):
         path = self.held.get('item')

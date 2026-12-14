@@ -1,4 +1,4 @@
-"""Check camera-goal validation and that Isaac rejects unimplemented transfers."""
+"""Check camera-goal validation and that Isaac queues the observed pose for the #43 physical grasp."""
 import math
 from pathlib import Path
 import sys
@@ -41,12 +41,17 @@ def main():
         assert str(exc) == 'nonfinite_pose'
     else:
         raise AssertionError('nonfinite_pose')
+    pose.pose.orientation.w = 1.0
+    command = encode()
     replies = []
-    link = NS(reply=lambda *args: replies.append(args))
+    link = NS(reply=lambda *args: replies.append(args), _seen=set(), _queue=[])
     ArmLink._on_cmd(link, NS(data=f'session-1 {command}'))
-    assert replies == [('session-1', False, 'observed_transfer_unavailable')]
-    print('PASS observation validation and Isaac rejection before entering the motion queue')
-
+    assert replies == []
+    assert len(link._queue) == 1
+    cid, op, item, cv_pose = link._queue[0]
+    assert (cid, op, item) == ('session-1', 'pick', 'tool_set_a')
+    assert all(math.isclose(a, b, abs_tol=1e-9) for a, b in zip(cv_pose, (0.5, 0.0, 0.7, 0.0)))
+    print('PASS observation validation and handoff to the #43 physical grasp queue')
 
 if __name__ == '__main__':
     main()

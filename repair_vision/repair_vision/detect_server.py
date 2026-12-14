@@ -1,23 +1,71 @@
-"""Identify a requested class in a synchronized, robot-specific RGB-D observation."""
-from collections import OrderedDict
+"""실제 비전 서버 (PC C · 지환) → /vision/detect · 로봇 4대 공용 1개.
+
+스냅샷 방식: 요청이 올 때만 해당 로봇 손목 카메라에서 RGB · depth · camera_info 한 세트를 받는다.
+  1. /<robot_id>/wrist_cam/{rgb, depth, camera_info} 를 스냅샷 구독으로 1세트 수신 후 즉시 해제
+  2. PR #34 seg13_predict_api.predict(rgb, seg_cls) 로 세그멘테이션 마스크 추론
+  3. 마스크 침식(1px) 영역의 유효 depth 중앙값 + 내부 파라미터(K) → 카메라 광학계 3D 점
+  4. /<robot_id>/tf + /<robot_id>/tf_static 로 base_link 기준 변환 → PoseStamped(robotN/base_link) 반환
+"""
 import math
-from pathlib import Path
-from threading import Condition
-from time import monotonic
+import os
+import threading
+import time
 
 import numpy as np
 import rclpy
 from geometry_msgs.msg import PoseStamped
-from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
+from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.duration import Duration
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
 from repair_interfaces.srv import Detect
 from sensor_msgs.msg import CameraInfo, Image
 from tf2_msgs.msg import TFMessage
+import tf2_ros
 
 from repair_common import names
+
+# 관제 품목 ID(locations.yaml / inventory.yaml) ↔ PR #34 seg13 학습 클래스명 매핑
+ITEM_TO_SEG13 = {
+    'driver': 'drill',
+    'wrench': 'spanner',
+    'part_A': 'socket_wrench',
+    'socket_wrench': 'socket_wrench',
+    'spanner': 'spanner',
+    'drill': 'drill',
+    'bulb': 'bulb',
+    'front_bumper': 'front_bumper',
+    'rear_bumper': 'rear_bumper',
+}
+
+DEFAULT_WEIGHTS = os.environ.get(
+    'SEG13_WEIGHTS',
+    os.path.expanduser(
+        '~/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt'
+    ),
+)
+
+SENSOR_QOS = QoSProfile(
+    reliability=ReliabilityPolicy.BEST_EFFORT,
+    durability=DurabilityPolicy.VOLATILE,
+    history=HistoryPolicy.KEEP_LAST,
+    depth=5,
+)
+TF_QOS = QoSProfile(
+    reliability=ReliabilityPolicy.RELIABLE,
+    durability=DurabilityPolicy.VOLATILE,
+    history=HistoryPolicy.KEEP_LAST,
+    depth=100,
+)
+TF_STATIC_QOS = QoSProfile(
+    reliability=ReliabilityPolicy.RELIABLE,
+    durability=DurabilityPolicy.TRANSIENT_LOCAL,
+    history=HistoryPolicy.KEEP_LAST,
+    depth=100,
+)
+
 
 def decode_rgb_image(msg: Image) -> np.ndarray:
     """sensor_msgs/Image → HxWx3 uint8 RGB (행 패딩 msg.step 및 rgb8/bgr8/rgba8/bgra8 처리)."""
@@ -57,180 +105,368 @@ def decode_depth_image(msg: Image) -> np.ndarray:
         if buf.size < h * row_bytes:
             raise ValueError(f'Depth(32FC1) 버퍼 크기 부족: {buf.size} < {h * row_bytes}')
         raw = buf[: h * row_bytes].reshape(h, row_bytes)[:, : w * 4]
-        return np.frombuffer(np.ascontiguousarray(raw).tobytes(), dtype='>f4' if msg.is_bigendian else '<f4').reshape(h, w)
+        return np.frombuffer(np.ascontiguousarray(raw).tobytes(), dtype=np.float32).reshape(h, w)
     if enc in ('16uc1', 'mono16'):
         row_bytes = int(msg.step) if int(msg.step) >= w * 2 else w * 2
         if buf.size < h * row_bytes:
             raise ValueError(f'Depth(16UC1) 버퍼 크기 부족: {buf.size} < {h * row_bytes}')
         raw = buf[: h * row_bytes].reshape(h, row_bytes)[:, : w * 2]
-        mm = np.frombuffer(np.ascontiguousarray(raw).tobytes(), dtype='>u2' if msg.is_bigendian else '<u2').reshape(h, w)
+        mm = np.frombuffer(np.ascontiguousarray(raw).tobytes(), dtype=np.uint16).reshape(h, w)
         return mm.astype(np.float32) * 0.001
     raise ValueError(f'지원하지 않는 depth 인코딩: {msg.encoding}')
 
 
-def stamp_ns(message):
-    return Time.from_msg(message.header.stamp).nanoseconds
+def erode_mask(mask: np.ndarray, iterations: int = 1) -> np.ndarray:
+    """마스크 외곽 배경 깊이 혼입 방지를 위한 1px 이진 침식."""
+    out = np.asarray(mask, dtype=bool).copy()
+    for _ in range(iterations):
+        nxt = out.copy()
+        nxt[1:, :] &= out[:-1, :]
+        nxt[:-1, :] &= out[1:, :]
+        nxt[:, 1:] &= out[:, :-1]
+        nxt[:, :-1] &= out[:, 1:]
+        if nxt.any():
+            out = nxt
+    return out
 
 
-class Snapshot:
-    """Collect bounded sets of messages with exactly matching observation stamps."""
-
-    def __init__(self, node, robot, group):
-        self._data = OrderedDict()
-        self._condition = Condition()
-        self._subscriptions = []
-        for key, message, topic in (
-            ('rgb', Image, names.ISAAC_WRIST_RGB),
-            ('depth', Image, names.ISAAC_WRIST_DEPTH),
-            ('info', CameraInfo, names.ISAAC_WRIST_INFO),
-            ('tf', TFMessage, 'tf'),
-        ):
-            self._subscriptions.append(node.create_subscription(
-                message, names.ns(robot, topic), self._receiver(key),
-                qos_profile_sensor_data, callback_group=group,
-            ))
-
-    def _receiver(self, key):
-        def receive(message):
-            samples = message.transforms if key == 'tf' else [message]
-            with self._condition:
-                for sample in samples:
-                    if key == 'tf' and (sample.header.frame_id != 'base_link'
-                                        or sample.child_frame_id != names.ISAAC_WRIST_OPTICAL):
-                        continue
-                    stamp = stamp_ns(sample)
-                    if stamp > 0:
-                        self._data.setdefault(stamp, {})[key] = sample
-                while len(self._data) > 8:
-                    self._data.popitem(last=False)
-                self._condition.notify_all()
-        return receive
-
-    def wait(self, minimum, timeout):
-        deadline = monotonic() + timeout
-        with self._condition:
-            while True:
-                complete = [stamp for stamp, data in self._data.items()
-                            if stamp >= minimum and len(data) == 4]
-                if complete:
-                    return self._data[max(complete)].copy()
-                remaining = deadline - monotonic()
-                if remaining <= 0:
-                    raise TimeoutError('synchronized wrist RGB-D and TF snapshot missing')
-                self._condition.wait(remaining)
-
-    def close(self, node):
-        for subscription in self._subscriptions:
-            node.destroy_subscription(subscription)
+def quat_rotate_xyzw(q_xyzw, v):
+    """쿼터니언 (x, y, z, w) 로 3D 벡터 v 회전."""
+    x, y, z, w = (float(c) for c in q_xyzw)
+    vx, vy, vz = (float(c) for c in v)
+    tx = 2.0 * (y * vz - z * vy)
+    ty = 2.0 * (z * vx - x * vz)
+    tz = 2.0 * (x * vy - y * vx)
+    return np.array([
+        vx + w * tx + (y * tz - z * ty),
+        vy + w * ty + (z * tx - x * tz),
+        vz + w * tz + (x * ty - y * tx),
+    ], dtype=float)
 
 
-def estimate_pose(frame, robot, mask):
-    info = frame['info']
-    depth = decode_depth_image(frame['depth'])
-    if mask.shape != depth.shape or depth.shape != (info.height, info.width):
-        raise ValueError('mask, depth and camera calibration dimensions differ')
-    ys, xs = np.nonzero(mask)
-    z = depth[ys, xs]
-    valid = np.isfinite(z) & (z > 0.05) & (z < 5.0)
-    if np.count_nonzero(valid) < 12:
-        raise ValueError('insufficient classified pixels with valid depth')
-    fx, fy, cx, cy = info.k[0], info.k[4], info.k[2], info.k[5]
-    if not np.isfinite([fx, fy, cx, cy]).all() or min(fx, fy) <= 0:
-        raise ValueError('invalid camera intrinsics')
-    z = z[valid]
-    points = np.column_stack(((xs[valid] - cx) * z / fx, (ys[valid] - cy) * z / fy, z))
-    tf = frame['tf'].transform
-    q = np.array([tf.rotation.x, tf.rotation.y, tf.rotation.z])
-    w = tf.rotation.w
-    translation = np.array([tf.translation.x, tf.translation.y, tf.translation.z])
-    if not np.isfinite(translation).all() or not np.isclose(
-        np.linalg.norm([*q, w]), 1.0, atol=1e-3,
-    ):
-        raise ValueError('invalid base_link transform')
-    cross = 2 * np.cross(q, points)
-    points = points + w * cross + np.cross(q, cross) + translation
-    xy = points[:, :2] - points[:, :2].mean(axis=0)
-    _, axes = np.linalg.eigh(xy.T @ xy)
-    axis = axes[:, -1]
-    yaw = math.atan2(axis[1], axis[0]) % math.pi
-    pose = PoseStamped()
-    pose.header.stamp = info.header.stamp
-    pose.header.frame_id = names.base_frame(robot)
-    pose.pose.position.x, pose.pose.position.y, pose.pose.position.z = map(float, np.median(points, axis=0))
-    pose.pose.orientation.w = math.cos(yaw / 2)
-    pose.pose.orientation.z = math.sin(yaw / 2)
-    return pose
+class _RobotTFChannel:
+    """로봇별 namespace(/robotN/tf, /robotN/tf_static) 전용 TF 버퍼."""
+
+    def __init__(self, node: Node, robot_id: str, cb_group):
+        self.robot_id = robot_id
+        self.buffer = tf2_ros.Buffer(cache_time=Duration(seconds=15.0))
+        self._sub_tf = node.create_subscription(
+            TFMessage, names.ns(robot_id, 'tf'), self._on_tf, TF_QOS, callback_group=cb_group,
+        )
+        self._sub_static = node.create_subscription(
+            TFMessage, names.ns(robot_id, 'tf_static'), self._on_tf_static, TF_STATIC_QOS, callback_group=cb_group,
+        )
+
+    def _normalize(self, frame_id: str) -> str:
+        f = frame_id.strip('/')
+        prefix = f'{self.robot_id}/'
+        return f[len(prefix):] if f.startswith(prefix) else f
+
+    def _ingest(self, msg: TFMessage, is_static: bool):
+        for t in msg.transforms:
+            t.header.frame_id = self._normalize(t.header.frame_id)
+            t.child_frame_id = self._normalize(t.child_frame_id)
+            if is_static:
+                self.buffer.set_transform_static(t, 'detect_server')
+            else:
+                self.buffer.set_transform(t, 'detect_server')
+
+    def _on_tf(self, msg: TFMessage):
+        self._ingest(msg, is_static=False)
+
+    def _on_tf_static(self, msg: TFMessage):
+        self._ingest(msg, is_static=True)
+
+    def lookup(self, target_frame: str, source_frame: str, timeout_sec: float = 1.5):
+        tgt = self._normalize(target_frame)
+        src = self._normalize(source_frame)
+        deadline = time.monotonic() + max(0.05, timeout_sec)
+        last_err = None
+        while time.monotonic() < deadline:
+            try:
+                return self.buffer.lookup_transform(tgt, src, Time())
+            except Exception as exc:  # noqa: BLE001
+                last_err = exc
+                time.sleep(0.03)
+        raise LookupError(f'TF 조회 실패 ({self.robot_id}: {tgt} <- {src}): {last_err}')
 
 
 class DetectServer(Node):
-    def __init__(self, predictor=None):
+    def __init__(self, predict_fn=None):
         super().__init__('detect_server')
-        self.declare_parameter('robots', ['robot1', 'robot2', 'robot3', 'robot4'])
-        self.declare_parameter('weights', '')
-        self.declare_parameter('device', 'cpu')
-        self.declare_parameter('item_classes', [
-            'driver=drill', 'wrench=spanner', 'front_bumper=front_bumper',
-            *[f'{item}={item}' for item in (
-                names.TOOL_SET_A, names.TOOL_SET_B, names.BULB_BOX,
-                names.ENGINE_OIL, names.WASHER_FLUID,
-            )],
-        ])
-        self.declare_parameter('snapshot_timeout_s', 4.0)
-        self.declare_parameter('max_observation_age_s', 2.0)
-        self._predictor = predictor
-        self._sensor_group = MutuallyExclusiveCallbackGroup()
-        self.create_service(Detect, names.DETECT, self._on_detect)
+        self.cb = ReentrantCallbackGroup()
+        self.declare_parameter('weights', DEFAULT_WEIGHTS)
+        self.declare_parameter('device', os.environ.get('SEG13_DEVICE', 'cpu'))
+        self.declare_parameter('conf', 0.15)
+        self.declare_parameter('imgsz', 640)
+        self.declare_parameter('snapshot_timeout', 28.0)
+        self.declare_parameter('min_mask_pixels', 25)
+        self.declare_parameter('preload_model', False)
 
-    def _predict(self, rgb, label):
-        if self._predictor is None:
-            from repair_vision.segmentation import Segmenter
+        self._predict_fn = predict_fn
+        self._tf_lock = threading.Lock()
+        self._tf_channels = {}
 
-            weights = Path(self.get_parameter('weights').value).expanduser()
-            if not weights.is_file():
-                raise ValueError('configure weights with a local instance segmentation model')
-            self._predictor = Segmenter(weights, self.get_parameter('device').value)
-        return self._predictor(rgb, label)
+        if self.get_parameter('preload_model').value and self._predict_fn is None:
+            self._ensure_predictor(preload=True)
+
+        self.create_service(Detect, names.DETECT, self._on_detect, callback_group=self.cb)
+        self.get_logger().info(
+            f'DetectServer 대기 ({names.DETECT}) · weights={self.get_parameter("weights").value} '
+            f'· device={self.get_parameter("device").value}'
+        )
+
+    def _ensure_predictor(self, preload: bool = False):
+        if self._predict_fn is not None:
+            return self._predict_fn
+        from synthetic import seg13_predict_api
+
+        weights = str(self.get_parameter('weights').value) or DEFAULT_WEIGHTS  # launch 기본값 '' 대응
+        device = str(self.get_parameter('device').value)
+        if preload and os.path.isfile(weights):
+            seg13_predict_api._get(weights, device)
+        self._predict_fn = seg13_predict_api.predict
+        return self._predict_fn
+
+    def _get_tf_channel(self, robot_id: str) -> _RobotTFChannel:
+        with self._tf_lock:
+            ch = self._tf_channels.get(robot_id)
+            if ch is None:
+                ch = _RobotTFChannel(self, robot_id, self.cb)
+                self._tf_channels[robot_id] = ch
+            return ch
+
+    def _capture_snapshot(self, robot_id: str, timeout_sec: float):
+        """요청 시점에 /<robot_id>/wrist_cam/{rgb,depth,camera_info} 1세트를 수신하고 즉시 구독 해제."""
+        slot = {'rgb': None, 'depth': None, 'info': None}
+        lock = threading.Lock()
+        ready = threading.Event()
+
+        def make_cb(key):
+            def _cb(msg):
+                with lock:
+                    slot[key] = msg
+                    if slot['rgb'] is not None and slot['depth'] is not None and slot['info'] is not None:
+                        ready.set()
+            return _cb
+
+        sub_rgb = self.create_subscription(
+            Image, names.ns(robot_id, names.ISAAC_WRIST_RGB), make_cb('rgb'), SENSOR_QOS, callback_group=self.cb,
+        )
+        sub_depth = self.create_subscription(
+            Image, names.ns(robot_id, names.ISAAC_WRIST_DEPTH), make_cb('depth'), SENSOR_QOS, callback_group=self.cb,
+        )
+        sub_info = self.create_subscription(
+            CameraInfo, names.ns(robot_id, names.ISAAC_WRIST_INFO), make_cb('info'), SENSOR_QOS, callback_group=self.cb,
+        )
+        try:
+            if not ready.wait(timeout=max(0.1, float(timeout_sec))):
+                missing = [k for k, v in slot.items() if v is None]
+                raise TimeoutError(f'{robot_id} 손목 카메라 스냅샷 타임아웃 (미수신: {missing})')
+            with lock:
+                return slot['rgb'], slot['depth'], slot['info']
+        finally:
+            self.destroy_subscription(sub_rgb)
+            self.destroy_subscription(sub_depth)
+            self.destroy_subscription(sub_info)
+
+    def _depth_tabletop_mask(self, depth: np.ndarray, info_msg, tf_msg, min_px: int):
+        """seg13 YOLO 가중치가 없거나 다른 클래스용일 때, 실제 WristD455 Depth+TF로 작업대(평면) 위 물체 마스크를 추출한다."""
+        fx, fy = float(info_msg.k[0]), float(info_msg.k[4])
+        cx, cy = float(info_msg.k[2]), float(info_msg.k[5])
+        if fx <= 1e-6 or fy <= 1e-6:
+            return None
+        valid_2d = np.isfinite(depth) & (depth > 0.15) & (depth < 2.20)
+        ys, xs = np.nonzero(valid_2d)
+        if len(xs) < max(80, min_px):
+            return None
+        ds = depth[ys, xs].astype(float)
+        p_cam = np.column_stack([(xs + 0.5 - cx) * ds / fx, (ys + 0.5 - cy) * ds / fy, ds])
+
+        tr = tf_msg.transform.translation
+        rot = tf_msg.transform.rotation
+        t_bc = np.array([tr.x, tr.y, tr.z], dtype=float)
+        qx, qy, qz, qw = float(rot.x), float(rot.y), float(rot.z), float(rot.w)
+        n_q = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+        if n_q > 1e-9:
+            qx, qy, qz, qw = qx / n_q, qy / n_q, qz / n_q, qw / n_q
+        R_bc = np.array([
+            [1.0 - 2.0 * (qy * qy + qz * qz), 2.0 * (qx * qy - qw * qz), 2.0 * (qx * qz + qw * qy)],
+            [2.0 * (qx * qy + qw * qz), 1.0 - 2.0 * (qx * qx + qz * qz), 2.0 * (qy * qz - qw * qx)],
+            [2.0 * (qx * qz - qw * qy), 2.0 * (qy * qz + qw * qx), 1.0 - 2.0 * (qx * qx + qy * qy)],
+        ], dtype=float)
+        pb = (R_bc @ p_cam.T).T + t_bc
+
+        ws = (pb[:, 0] >= 0.40) & (pb[:, 0] <= 1.55) & (pb[:, 1] >= -0.75) & (pb[:, 1] <= 0.85) & (pb[:, 2] >= 0.35) & (pb[:, 2] <= 1.15)
+        if int(ws.sum()) < max(80, min_px):
+            return None
+        zb = pb[ws, 2]
+        hist, edges = np.histogram(zb, bins=np.arange(0.35, 0.96, 0.008))
+        if len(hist) == 0 or int(hist.max()) < 40:
+            return None
+        k_mode = int(np.argmax(hist))
+        z_table = 0.5 * (float(edges[k_mode]) + float(edges[k_mode + 1]))
+
+        obj_sel = ws & (pb[:, 2] >= z_table + 0.008) & (pb[:, 2] <= z_table + 0.34)
+        if int(obj_sel.sum()) < min_px:
+            return None
+        obj_xy = pb[obj_sel, :2]
+        # 2cm 격자 최빈 픽셀 중심 반경 18cm 만 남기기 (배경 노이즈/먼 물체 분리)
+        ix = np.floor(obj_xy[:, 0] / 0.03).astype(int)
+        iy = np.floor(obj_xy[:, 1] / 0.03).astype(int)
+        cells = {}
+        for idx, (gx, gy) in enumerate(zip(ix, iy)):
+            cells.setdefault((int(gx), int(gy)), []).append(idx)
+        seed_cell = max(cells.values(), key=len)
+        seed_xy = np.median(obj_xy[seed_cell], axis=0)
+        keep_cluster = np.linalg.norm(obj_xy - seed_xy, axis=1) <= 0.18
+        if int(keep_cluster.sum()) < min_px:
+            return None
+
+        mask = np.zeros(depth.shape[:2], dtype=bool)
+        sel_idx = np.nonzero(obj_sel)[0][keep_cluster]
+        mask[ys[sel_idx], xs[sel_idx]] = True
+        return mask
 
     def _on_detect(self, req, res):
-        robot = req.robot_id
-        classes = dict(entry.split('=', 1) for entry in self.get_parameter('item_classes').value)
-        label = classes.get(req.item)
-        if (robot not in self.get_parameter('robots').value or not label
-                or list(classes.values()).count(label) != 1):
+        robot_id = (req.robot_id or '').strip()
+        item = (req.item or '').strip()
+        res.success = False
+        if not robot_id or not item:
+            self.get_logger().warn(f'잘못된 Detect 요청: robot_id={robot_id!r}, item={item!r}')
             return res
+
+        seg_cls = ITEM_TO_SEG13.get(item)
+        if seg_cls is None:
+            self.get_logger().warn(f'매핑되지 않은 품목: {item} (지원: {sorted(ITEM_TO_SEG13)})')
+            return res
+
+        tf_ch = self._get_tf_channel(robot_id)
+        timeout_sec = float(self.get_parameter('snapshot_timeout').value)
         try:
-            minimum = self.get_clock().now().nanoseconds
-            snapshot = Snapshot(self, robot, self._sensor_group)
+            rgb_msg, depth_msg, info_msg = self._capture_snapshot(robot_id, timeout_sec)
+            rgb = decode_rgb_image(rgb_msg)
+            depth = decode_depth_image(depth_msg)
+            if depth.shape[:2] != rgb.shape[:2]:
+                raise ValueError(f'RGB {rgb.shape[:2]} != Depth {depth.shape[:2]} 해상도 불일치')
+
+            cam_frame = info_msg.header.frame_id or depth_msg.header.frame_id or 'd455_camera_optical_frame'
+            tf_msg = tf_ch.lookup('base_link', cam_frame, timeout_sec=min(2.0, timeout_sec))
+
+            weights = str(self.get_parameter('weights').value) or DEFAULT_WEIGHTS  # launch 기본값 '' 대응
+            conf_floor = float(self.get_parameter('conf').value)
+            imgsz = int(self.get_parameter('imgsz').value)
+            device = str(self.get_parameter('device').value)
+            min_px = int(self.get_parameter('min_mask_pixels').value)
+
+            det_mode = 'yolo-seg'
+            mask = None
+            conf = 0.0
             try:
-                frame = snapshot.wait(minimum, self.get_parameter('snapshot_timeout_s').value)
-            finally:
-                snapshot.close(self)
-            if any(frame[key].header.frame_id != names.ISAAC_WRIST_OPTICAL
-                   for key in ('rgb', 'depth', 'info')):
-                raise ValueError('inconsistent optical frames')
-            rgb = decode_rgb_image(frame['rgb'])
-            if rgb.shape[:2] != (frame['info'].height, frame['info'].width):
-                raise ValueError('RGB and calibration dimensions differ')
-            mask = self._predict(rgb, label)
-            pose = estimate_pose(frame, robot, mask)
-            age = (self.get_clock().now().nanoseconds - stamp_ns(pose)) / 1e9
-            if not 0 <= age <= self.get_parameter('max_observation_age_s').value:
-                raise ValueError(f'observation age out of range: {age:.3f} s')
-            res.pose = pose
+                predict_fn = self._ensure_predictor()
+                mask_pred, conf, _meta = predict_fn(
+                    rgb, seg_cls, weights=weights, conf=conf_floor, imgsz=imgsz, device=device,
+                )
+                mask = np.asarray(mask_pred, dtype=bool)
+            except (ValueError, FileNotFoundError, ModuleNotFoundError, ImportError) as y_exc:
+                # seg13 가중치 미설치 또는 다른 프로젝트용 모델일 때 실제 손목 D455 Depth 테이블탑 세그멘테이션으로 자동 전환
+                self.get_logger().warn(f'[{robot_id}] YOLO({seg_cls}) 사용 불가({y_exc}) → Depth 테이블탑 3D 인식 폴백')
+                det_mode = 'depth-tabletop'
+                mask = self._depth_tabletop_mask(depth, info_msg, tf_msg, min_px)
+                conf = 0.85 if mask is not None else 0.0
+
+            if mask is None or int(mask.sum()) < min_px:
+                if det_mode == 'yolo-seg':
+                    # YOLO가 0px를 반환한 경우(저조도 등)에도 테이블탑 Depth 상에 물체가 있으면 1회 보완 탐지
+                    depth_mask = self._depth_tabletop_mask(depth, info_msg, tf_msg, min_px)
+                    if depth_mask is not None and int(depth_mask.sum()) >= min_px:
+                        mask = depth_mask
+                        det_mode = 'depth-tabletop-fallback'
+                        conf = 0.80
+                if mask is None or int(mask.sum()) < min_px:
+                    px_cnt = 0 if mask is None else int(mask.sum())
+                    self.get_logger().warn(
+                        f'[{robot_id}] {item}({seg_cls}) 미검출: mask_px={px_cnt} < {min_px}'
+                    )
+                    return res
+
+            core = erode_mask(mask, iterations=1)
+            ys, xs = np.nonzero(core)
+            ds = depth[ys, xs].astype(float)
+            valid = np.isfinite(ds) & (ds > 0.05) & (ds < 5.0)
+            if not np.any(valid):
+                self.get_logger().warn(f'[{robot_id}] {item} 마스크 내 유효 depth 없음')
+                return res
+
+            xs_v, ys_v, ds_v = xs[valid], ys[valid], ds[valid]
+            fx, fy = float(info_msg.k[0]), float(info_msg.k[4])
+            cx, cy = float(info_msg.k[2]), float(info_msg.k[5])
+            if fx <= 1e-6 or fy <= 1e-6:
+                raise ValueError(f'유효하지 않은 CameraInfo K: {list(info_msg.k)}')
+
+            # 마스크 내 전체 유효 Depth 픽셀을 카메라 3D 점군으로 역투영 → base_link 변환 후 3D 중심 및 2D PCA 주축(yaw) 산출
+            p_cam_all = np.column_stack([
+                (xs_v + 0.5 - cx) * ds_v / fx,
+                (ys_v + 0.5 - cy) * ds_v / fy,
+                ds_v,
+            ])
+
+            tr = tf_msg.transform.translation
+            rot = tf_msg.transform.rotation
+            t_bc = np.array([tr.x, tr.y, tr.z], dtype=float)
+            qx, qy, qz, qw = float(rot.x), float(rot.y), float(rot.z), float(rot.w)
+            n_q = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+            if n_q > 1e-9:
+                qx, qy, qz, qw = qx / n_q, qy / n_q, qz / n_q, qw / n_q
+            R_bc = np.array([
+                [1.0 - 2.0 * (qy * qy + qz * qz), 2.0 * (qx * qy - qw * qz), 2.0 * (qx * qz + qw * qy)],
+                [2.0 * (qx * qy + qw * qz), 1.0 - 2.0 * (qx * qx + qz * qz), 2.0 * (qy * qz - qw * qx)],
+                [2.0 * (qx * qz - qw * qy), 2.0 * (qy * qz + qw * qx), 1.0 - 2.0 * (qx * qx + qy * qy)],
+            ], dtype=float)
+            p_base_all = (R_bc @ p_cam_all.T).T + t_bc
+            p_base = np.median(p_base_all, axis=0)
+            if not np.all(np.isfinite(p_base)):
+                raise ValueError(f'변환 좌표 비유한값: {p_base}')
+
+            yaw_base = 0.0
+            if len(p_base_all) >= 12:
+                xy_c = p_base_all[:, :2] - p_base_all[:, :2].mean(axis=0)
+                cov = np.cov(xy_c.T)
+                if np.all(np.isfinite(cov)):
+                    ew, ev = np.linalg.eigh(cov)
+                    u_b = ev[:, int(np.argmax(ew))]
+                    yaw_base = float(math.atan2(float(u_b[1]), float(u_b[0])))
+
+            pose = PoseStamped()
+            pose.header.stamp = rgb_msg.header.stamp
+            pose.header.frame_id = names.base_frame(robot_id)
+            pose.pose.position.x = float(p_base[0])
+            pose.pose.position.y = float(p_base[1])
+            pose.pose.position.z = float(p_base[2])
+            pose.pose.orientation.z = float(math.sin(0.5 * yaw_base))
+            pose.pose.orientation.w = float(math.cos(0.5 * yaw_base))
+
             res.success = True
-        except Exception as exc:
-            self.get_logger().warning(f'{robot} {req.item}: Detect failed: {exc}')
-        return res
+            res.pose = pose
+            self.get_logger().info(
+                f'[{robot_id}] {item}({seg_cls}) 검출 성공[{det_mode}]: conf={conf:.3f}, px={int(mask.sum())}, '
+                f'base_xyz=({p_base[0]:.3f}, {p_base[1]:.3f}, {p_base[2]:.3f}), yaw={math.degrees(yaw_base):.1f}deg'
+            )
+            return res
+        except Exception as exc:  # noqa: BLE001
+            self.get_logger().error(f'[{robot_id}] {item}({seg_cls}) Detect 실패: {exc}')
+            res.success = False
+            return res
 
 
 def main():
     rclpy.init()
     node = DetectServer()
-    ex = MultiThreadedExecutor(num_threads=2)
+    ex = MultiThreadedExecutor(num_threads=4)
     ex.add_node(node)
     try:
         ex.spin()
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

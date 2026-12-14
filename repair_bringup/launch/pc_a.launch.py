@@ -59,6 +59,12 @@ def generate_launch_description():
             la.update({a: LaunchConfiguration(a) for a in args})
             out.append(IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(robot_launch), launch_arguments=la.items()))
+        if LaunchConfiguration('cooperative_transport').perform(context).lower() == 'true':
+            use_fake = LaunchConfiguration('use_fake').perform(context).lower() == 'true'
+            if use_fake:
+                out.append(Node(package='repair_control', executable='fake_cooperative_executor', output='screen'))
+            else:
+                out.append(Node(package='repair_manipulator', executable='cooperative_bridge_server', output='screen'))
         return out
 
     return LaunchDescription([
@@ -77,5 +83,7 @@ def generate_launch_description():
             default_value=str(Path(get_package_share_directory('repair_navigation'))
                               / 'params/wheel_kinematics.yaml')),
         DeclareLaunchArgument('robots', default_value='', description='쉼표로 구분 · 비우면 robots.yaml 전체'),
+        DeclareLaunchArgument('cooperative_transport', default_value='false',
+                              description='두 로봇 범퍼 협동 운반 브리지 서버 실행 여부'),
         OpaqueFunction(function=robots),
     ])

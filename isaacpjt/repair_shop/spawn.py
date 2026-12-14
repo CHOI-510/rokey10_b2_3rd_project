@@ -70,6 +70,10 @@ def spawn_world(cfg):
     if env:
         if not os.path.isfile(path):
             raise FileNotFoundError(f'공유 장면 USD가 없습니다: {path}')
+        ucfg = cfg.get('unified_env') or {}
+        if ucfg.get('enabled', False):
+            from unified_env import ensure_front_arm_usd
+            path = ensure_front_arm_usd(path, arm_forward=float(ucfg.get('arm_forward_m', 0.25)))
         if cfg.get('spawn_from_config', False):
             from clone_spawn import build_spawn_scene
             path = build_spawn_scene(path, cfg)      # robot1 → robot2~N 복제 (장면 열기 전에 파일로)
@@ -104,11 +108,15 @@ def spawn_world(cfg):
         if missing:
             raise RuntimeError(f'[spawn] 요청한 로봇의 Prim 또는 그래프를 열 수 없습니다: {missing}')
     cfg['robots'] = active
-    if cfg.get('environment') == 'unified':
+    if (cfg.get('unified_env') or {}).get('enabled', False):
         from unified_env import setup_unified_scene
-        setup_unified_scene(get_current_stage(), cfg)
+        setup_unified_scene(get_current_stage(), cfg)          # #43 통일 하드웨어 · 공구함 · 베이스 트레이 · 범퍼 거치대
+    if cfg.get('environment') == 'unified':
+        from unified_env import setup_trial_payloads
+        setup_trial_payloads(get_current_stage(), cfg)         # main #45 시험 품목 (opt-in)
+    render_hz = float(cfg.get('rendering_hz', 30.0))
     world = World(
-        physics_dt=1.0 / 240.0, rendering_dt=1.0 / 60.0, stage_units_in_meters=1.0,
+        physics_dt=1.0 / 240.0, rendering_dt=1.0 / render_hz, stage_units_in_meters=1.0,
     )
     # TODO(2차 · B 방식): 새 로봇 USD 를 참조로 spawn + graphs.build_robot_graph 로 그래프 생성
     return world
