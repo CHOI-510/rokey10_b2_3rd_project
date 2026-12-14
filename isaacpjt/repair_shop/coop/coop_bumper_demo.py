@@ -73,6 +73,9 @@ ap.add_argument('--place-xy', type=float, nargs=2, default=None, metavar=('X', '
                 help='전달(수령) 거치대 중심 월드 XY(m, 미지정 시 coop_items.yaml 기본값 사용)')
 ap.add_argument('--place-yaw-deg', type=float, default=None,
                 help='로봇이 전달(수령) 거치대를 바라보는 진입 방위각(deg, 미지정 시 coop_items.yaml 기본값 사용)')
+ap.add_argument('--corridor-waypoint', action='append', type=float, nargs=3,
+                metavar=('X_M', 'Y_M', 'YAW_DEG'),
+                help='Repeat for a prevalidated formation corridor (isolated demo only)')
 ap.add_argument('--arm-raise', type=float, default=0.25,
                 help='[단일 로봇 하드웨어 · PR #35 호환] UR10e 받침대 라이저 상향 높이(m, 기본 0.25m, 팀 USD 미변경)')
 ap.add_argument('--pad-cap', choices=['taper', 'flat', 'none'], default='taper',
@@ -1935,6 +1938,9 @@ def run_demo(result, resources):
                 retreat_m=float(tr_cfg.get('retreat_m', 1.05)),
                 v_cruise=float(tr_cfg.get('v_cruise_m_s', 0.28)),
                 w_cruise=float(tr_cfg.get('w_cruise_rad_s', 0.22)),
+                corridor_waypoints=[
+                    (x, y, math.radians(yaw)) for x, y, yaw in args.corridor_waypoint or []
+                ],
             )
             log(
                 f'Stage 5: 폐쇄 사슬 대형 운반 시작 -> place_xy={place_xy.tolist()} yaw={place_yaw_deg:.1f}deg '
