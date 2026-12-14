@@ -1,0 +1,21 @@
+{
+  "run_id": "run_20261214T011540Z_IsaacSim01_vehicle_inout_exit_revision_5a21c843",
+  "experiment": "vehicle_inout",
+  "issue": "#22",
+  "host": "IsaacSim01",
+  "platform": "Ubuntu 24.04, ROS 2 Jazzy, Isaac Sim 5.1",
+  "ros_domain_id": 137,
+  "branch": "feat-vehicle-inout",
+  "commit": "f5ebecaf6837577ba3c95032d1f00b52620db7fe",
+  "dirty": true,
+  "started": "2026-12-14T01:15:40Z",
+  "finished": null,
+  "exit_code": null,
+  "status": "NOT TESTED",
+  "condition": "One user Isaac Sim GUI session was already active; live session was not interrupted or reloaded.",
+  "purpose": "Lower lift upper travel and revise vehicle exit route to reverse straight, back through a 90 degree arc toward charging area, then drive forward to the exit.",
+  "hypothesis": "A 0.15 m upper travel target adds clearance. Configured 5 m radius reverse arcs and forward exit waypoints remove the former circular detour and keep the vehicle outside the charging robot footprint.",
+  "command": "NOT RUN; code/config edits only. Isaac Sim restart and PhysX tests remain required.",
+  "configuration_snapshot": "config/",
+  "configuration_diff": "config/config.diff"
+}

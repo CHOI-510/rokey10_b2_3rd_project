@@ -1,0 +1,27 @@
+{
+  "run_id": "run_20261214T003900Z_IsaacSim01_vehicle_inout_physx_2026a1",
+  "experiment": "vehicle_inout",
+  "issue": "#22",
+  "host": "IsaacSim01",
+  "platform": "Ubuntu 24.04, ROS 2 Jazzy, Isaac Sim 5.1",
+  "branch": "feat-vehicle-inout",
+  "commit": "f5ebecaf6837577ba3c95032d1f00b52620db7fe",
+  "dirty": true,
+  "ros_domain_id": 137,
+  "condition": "RTX 5080 Laptop GPU; headless PhysX; one robot (robot1); no RTX LiDAR",
+  "time_window_utc": "2026-12-14 00:39–00:43 UTC (approximate; derived from Kit log timestamps)",
+  "command": "ROS_DOMAIN_ID=137 isaacpjt/repair_shop/run_isaac.sh --headless --robots robot1 --play-on-start; ROS action enter lift_1, raise, lower, exit parking_1",
+  "hypothesis": "Runtime-only lowered pads enable Sonata entry while keeping pad contact and lift load transfer; vehicle can enter, ride lift, and exit via configured route.",
+  "status": "FAIL",
+  "exit_code": null,
+  "exit_code_note": "No shell test harness captured; ROS EquipmentTask exit returned success=false with bridge 120 s timeout.",
+  "actual_outcome": "Entry completed and lift raise/lower actions returned ok. Exit command timed out without Isaac completion. Exit final vehicle pose was not sampled.",
+  "raw_artifacts_local_only": [
+    {"path": "/tmp/vehicle_entry_lowpads_20261214.log", "bytes": 48850},
+    {"path": "/tmp/vehicle_entry_debug_20261214.log", "bytes": 49141},
+    {"path": "/tmp/vehicle_motion_diag_20261214.log", "bytes": 45594}
+  ],
+  "missing_measurements": ["vehicle pose and velocity during lift travel", "exit route pose/progress at timeout", "car tilt angle", "lift_2 vehicle cycle", "GUI action flow", "stop-and-hold"],
+  "configuration_snapshot": "config/",
+  "configuration_diff": "config/config.diff"
+}

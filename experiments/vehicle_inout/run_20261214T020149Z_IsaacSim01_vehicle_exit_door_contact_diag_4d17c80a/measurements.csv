@@ -1,0 +1,6 @@
+measurement,value,unit,method,notes
+vehicle_x_at_stall,21.420,m,VehicleMotion world pose,from prior run log
+vehicle_y_at_stall,-3.001,m,VehicleMotion world pose,from prior run log
+commanded_speed_at_stall,0.9,m/s,VehicleMotion command,from prior run log
+measured_speed_at_stall,0.0,m/s,body linear velocity,rounded in prior run log
+contacting_prim,,N/A,PhysX contact report,NOT TESTED; added for next run
