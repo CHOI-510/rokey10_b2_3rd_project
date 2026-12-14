@@ -171,17 +171,28 @@ def parse_own():
     ap.add_argument('--edge-release-deg', type=float, default=8.0, help='[edge+tray] 놓을 때 손가락을 이 각도만 연다 (아래 손가락이 트레이 바닥에 닿지 않게)')
     ap.add_argument('--overview', action='store_true', help='[진단] 촬영 시점에 로봇 전체 · 정비소 중앙을 비추는 카메라 사진 저장')
     ap.add_argument('--hold-open', type=float, default=0.0, help='GUI 에서 끝난 뒤 창을 이 시간(초) 더 띄워 둠')
+    ap.add_argument('--spanner-080', action='store_true',
+                    help='스패너 전용 0.80 m 작업대와 +0.25 m 받침대 설정')
     first, _ = ap.parse_known_args()
+    if first.spanner_080 and first.item != 'spanner':
+        ap.error('--spanner-080 옵션은 스패너에만 사용할 수 있습니다')
     import yaml
     prof_all = yaml.safe_load(open(first.profiles, encoding='utf-8'))
     prof = dict(prof_all.get('defaults', {}))
     item_prof = prof_all.get(first.item, {}) or {}
     args_def = dict(prof.get('args', {}))
     args_def.update(item_prof.get('args', {}) or {})
+    if first.spanner_080:
+        args_def.update(tray_mount='base', support='flat', support_height=0.80,
+                        plane_aware=True, grip_fixed_n=30.0, timeout=800.0)
     prof.update(item_prof)
     prof['args'] = args_def
     ap.set_defaults(**args_def)                       # 설정표 값 = 기본값 · 명령줄에 준 값이 우선
     own_, rest_ = ap.parse_known_args()
+    # Select the hardware profile only through the explicit CLI switch.
+    own_.spanner_080 = first.spanner_080
+    if own_.spanner_080 and own_.pad_model != 'rubber':
+        ap.error('--spanner-080 옵션에는 고무 패드가 필요합니다')
     own_.profile = prof
     return own_, rest_
 
@@ -198,6 +209,8 @@ os.makedirs(own.out, exist_ok=True)
 gs_argv = [os.path.join(RS, 'grasp_standalone.py'), '--usd', own.usd, '--grasp-along=-0.02']
 if own.headless:
     gs_argv.append('--headless')
+if own.spanner_080:
+    gs_argv.extend(('--mimic-freq', '2500'))
 sys.argv = gs_argv + rest_argv
 import grasp_standalone as gs  # noqa: E402  (SimulationApp 생성 · 검증된 기본값: maxForce 12 · margin 0.5 · 공식 팔 게인)
 
@@ -963,6 +976,109 @@ def apply_rubber_pads(st, robot_prim):
             'torsional_patch_radius_m': own.pad_torsion, 'min_torsional_patch_radius_m': own.pad_torsion / 2, 'saved_to_usd': False}
 
 
+def _cap_torsion(prim):
+    """골무 충돌체에도 기존 패드와 같은 비틀림 패치 반경 (고무 면 접촉의 회전 마찰) · 빠지면 접촉 축 둘레 회전 저항 ≈ 0."""
+    api = PhysxSchema.PhysxCollisionAPI.Apply(prim)
+    api.CreateTorsionalPatchRadiusAttr().Set(own.pad_torsion)
+    api.CreateMinTorsionalPatchRadiusAttr().Set(own.pad_torsion / 2)
+
+
+def attach_rubber_caps(st, robot_prim):
+    """2F-140 손가락 패드 안쪽 면에 공용 고무 패드를 부착한다 · 세션 레이어(USD 저장 안 됨).
+    - flat : 패드 면 전체 균일 두께(--cap-layer) 직육면체.
+    - taper: 상단 --cap-layer → 손끝 --cap-layer + --cap-taper 사다리꼴 단면 메시(convexHull).
+             2F-140 파지 시 4절 링크 mimic 처짐으로 패드 하단이 벌어지는 기울기(~2.5°)를 보정한다.
+    패드 아래 끝은 넘지 않으며(손끝-상판 간격 계산 불변), 충돌체는 패드 collisions 아래에 배치해 PadGap·접촉 감시에 자동 포함된다."""
+    pad_cap, cap_layer, cap_taper = 'taper', 0.002, 0.003
+    cache = UsdGeom.XformCache(Usd.TimeCode.Default())
+    info = {}
+    boxes = {}
+    for side in ('left', 'right'):
+        pad = st.GetPrimAtPath(f'{robot_prim}/gripper_{side}_inner_finger_pad')
+        box = next((p for p in Usd.PrimRange(pad, Usd.TraverseInstanceProxies())
+                    if '/collisions/' in str(p.GetPath()) and p.IsA(UsdGeom.Cube) and 'rubber_cap' not in str(p.GetPath())), None)
+        if box is None:
+            raise RuntimeError(f'pad box not found: {side}')
+        h = float(UsdGeom.Cube(box).GetSizeAttr().Get()) / 2
+        M = cache.GetLocalToWorldTransform(box)
+        corners = np.array([list(M.Transform(Gf.Vec3d(sx * h, sy * h, sz * h))) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)])
+        boxes[side] = (pad, corners)
+    gbase = world_pose(f'{robot_prim}/gripper_robotiq_base_link')
+    mat = UsdShade.Material(st.GetPrimAtPath('/World/items/pad_rubber_material'))
+    with Usd.EditContext(st, st.GetSessionLayer()):
+        for side in ('left', 'right'):
+            pad, C = boxes[side]
+            other = boxes['right' if side == 'left' else 'left'][1].mean(0)
+            c = C.mean(0)
+            e = [C[1] - C[0], C[2] - C[0], C[4] - C[0]]        # 상자 세 모서리 (월드)
+            L = [float(np.linalg.norm(v)) for v in e]
+            U = [v / n for v, n in zip(e, L)]
+            inward = other - c
+            i_in = int(np.argmax([abs(float(np.dot(u, inward))) for u in U]))
+            rest = [i for i in range(3) if i != i_in]
+            i_tip = max(rest, key=lambda i: L[i])
+            i_w = [i for i in rest if i != i_tip][0]
+            u_in = U[i_in] * np.sign(float(np.dot(U[i_in], inward)))
+            u_tip = U[i_tip] * (1.0 if float(np.dot(U[i_tip], c - gbase[0])) > 0 else -1.0)   # 그리퍼 베이스에서 먼 쪽 = 손끝
+            u_w = np.cross(u_in, u_tip)
+            col_parent = f'{pad.GetPath()}/collisions'
+            if pad_cap == 'taper':
+                # 사다리꼴 단면 메시: 손끝(안쪽 cap_layer + cap_taper) → 상단(안쪽 cap_layer)
+                tip_t = cap_layer + cap_taper
+                face0 = c + u_in * (0.5 * L[i_in]) + u_tip * (0.5 * L[i_tip])          # 패드 안쪽 면 · 손끝 쪽 모서리 중심
+                sec = [(0.0, 0.0), (tip_t, 0.0), (cap_layer, -L[i_tip]), (0.0, -L[i_tip])]   # (안쪽, 손끝 방향)
+                Pw = np.array([face0 + u_in * a + u_tip * b + u_w * (sw * 0.5 * L[i_w]) for sw in (-1, 1) for a, b in sec])
+                idx = [0, 1, 2, 3, 7, 6, 5, 4, 0, 4, 5, 1, 1, 5, 6, 2, 2, 6, 7, 3, 3, 7, 4, 0]
+                for kind, parent in (('col', col_parent), ('vis', str(pad.GetPath()))):
+                    path = f'{parent}/rubber_cap_taper' if kind == 'col' else f'{parent}/rubber_cap_taper_visual'
+                    inv = cache.GetLocalToWorldTransform(st.GetPrimAtPath(parent)).GetInverse()
+                    mesh = UsdGeom.Mesh.Define(st, path)
+                    mesh.CreatePointsAttr([Gf.Vec3f(*inv.Transform(Gf.Vec3d(*map(float, q)))) for q in Pw])
+                    mesh.CreateFaceVertexCountsAttr([4] * 6)
+                    mesh.CreateFaceVertexIndicesAttr(idx)
+                    if kind == 'col':
+                        UsdPhysics.CollisionAPI.Apply(mesh.GetPrim())
+                        UsdPhysics.MeshCollisionAPI.Apply(mesh.GetPrim()).CreateApproximationAttr().Set('convexHull')
+                        mesh.CreatePurposeAttr().Set(UsdGeom.Tokens.guide)
+                        _cap_torsion(mesh.GetPrim())
+                        if mat:
+                            UsdShade.MaterialBindingAPI.Apply(mesh.GetPrim()).Bind(mat, UsdShade.Tokens.strongerThanDescendants, 'physics')
+                    else:
+                        mesh.CreateDisplayColorAttr().Set([Gf.Vec3f(0.04, 0.04, 0.045)])
+                        mesh.CreateDoubleSidedAttr().Set(True)
+            elif pad_cap == 'flat':
+                t, ln = cap_layer, L[i_tip]
+                ctr = c + u_in * (0.5 * L[i_in] + 0.5 * t)
+                W = Gf.Matrix4d(1.0)
+                rows = [u_in * t, u_tip * ln, u_w * L[i_w]]       # Cube size 1 → 각 축 길이 (행 벡터 규약)
+                for r in range(3):
+                    W.SetRow(r, Gf.Vec4d(float(rows[r][0]), float(rows[r][1]), float(rows[r][2]), 0.0))
+                W.SetRow(3, Gf.Vec4d(float(ctr[0]), float(ctr[1]), float(ctr[2]), 1.0))
+                for kind, parent in (('col', col_parent), ('vis', str(pad.GetPath()))):
+                    path = f'{parent}/rubber_cap_layer' if kind == 'col' else f'{parent}/rubber_cap_layer_visual'
+                    par = st.GetPrimAtPath(parent)
+                    local = W * cache.GetLocalToWorldTransform(par).GetInverse()
+                    cube = UsdGeom.Cube.Define(st, path)
+                    cube.CreateSizeAttr(1.0)
+                    xf = UsdGeom.Xformable(cube)
+                    xf.ClearXformOpOrder()
+                    xf.AddTransformOp().Set(local)
+                    if kind == 'col':
+                        UsdPhysics.CollisionAPI.Apply(cube.GetPrim())
+                        cube.CreatePurposeAttr().Set(UsdGeom.Tokens.guide)
+                        _cap_torsion(cube.GetPrim())
+                        if mat:
+                            UsdShade.MaterialBindingAPI.Apply(cube.GetPrim()).Bind(mat, UsdShade.Tokens.strongerThanDescendants, 'physics')
+                    else:
+                        cube.CreateDisplayColorAttr().Set([Gf.Vec3f(0.04, 0.04, 0.045)])
+            info[side] = {'pad_box_m': [round(L[i_in], 4), round(L[i_tip], 4), round(L[i_w], 4)]}
+    info.update(kind=pad_cap, layer_m=cap_layer,
+                taper_extra_m=cap_taper if pad_cap == 'taper' else None,
+                torsional_patch_radius_m=own.pad_torsion, saved_to_usd=False)
+    log(f'고무 패드 부착(세션): {info}')
+    return info
+
+
 # ───────────────────────── 접촉 분류 ─────────────────────────
 class Monitor(grasp_diag.ContactMonitor):
     def __init__(self, st, robot_prim):
@@ -1011,16 +1127,28 @@ class Monitor(grasp_diag.ContactMonitor):
                 imp = float(np.linalg.norm(J, axis=1).sum())
                 if pts:
                     side = 'L' if 'left' in pad else 'R'
+                    # 한 패드에 충돌체가 여럿(고무 골무 층 · 립 등)이면 같은 콜백의 접촉 쌍을 합산 (덮어쓰면 작은 쌍 하나만 힘으로 읽힘)
+                    same = own.spanner_080 and side in self.latest and self.latest[side][0] == self.ncall
+                    if same:
+                        pts = [tuple(x) for x in self.latest[side][1]] + pts
                     self.latest[side] = (self.ncall, np.array(pts, float))
                     # [시뮬 접촉 보고] 법선력 N = Σ|J·n| / 물리 dt(1/240 s) · 접선(마찰)력 · 최소 separation(음수 = 침투 m)
-                    self.force[side] = (self.ncall, float(jn.sum()) * 240.0)
+                    prev_f = self.force[side][1] if same and side in self.force else 0.0
+                    self.force[side] = (self.ncall, prev_f + float(jn.sum()) * 240.0)
                     w = jn / max(float(jn.sum()), 1e-12)
                     nmean = (Nn * w[:, None]).sum(0) if jn.sum() > 0 else Nn.mean(0)
                     P = np.array(pts, float)
-                    self.force_detail[side] = (self.ncall, float(jn.sum()) * 240.0, float(jt.sum()) * 240.0, imp * 240.0,
-                                               min(sep) if sep else 0.0, len(cs), float(abs(nmean[2])), float(P[:, 2].min()), float(P[:, 2].mean()))
+                    fd = (self.ncall, float(jn.sum()) * 240.0, float(jt.sum()) * 240.0, imp * 240.0,
+                          min(sep) if sep else 0.0, len(cs), float(abs(nmean[2])), float(P[:, 2].min()), float(P[:, 2].mean()))
+                    if same and side in self.force_detail and self.force_detail[side][0] == self.ncall:   # 같은 콜백 쌍 합산
+                        o = self.force_detail[side]
+                        fd = (self.ncall, o[1] + fd[1], o[2] + fd[2], o[3] + fd[3], min(o[4], fd[4]), o[5] + fd[5],
+                              fd[6] if fd[1] >= o[1] else o[6], fd[7], fd[8])
+                    self.force_detail[side] = fd
                     fz = sum(c.impulse[2] for c in cs) * 240.0
-                    self.lift_force[side] = (self.ncall, abs(fz))          # 수직 성분 = 패드가 떠받치는 하중 (손목 힘센서 흉내)
+                    if same and side in self.lift_force and self.lift_force[side][0] == self.ncall:
+                        fz = self.lift_force[side][2] + fz
+                    self.lift_force[side] = (self.ncall, abs(fz), fz) if own.spanner_080 else (self.ncall, abs(fz))          # 수직 성분 = 패드가 떠받치는 하중 (손목 힘센서 흉내)
             except Exception:  # noqa: BLE001
                 continue
 
@@ -1329,7 +1457,8 @@ class SelfCheck:
 
 # ───────────────────────── 시험 진행 ─────────────────────────
 class Run:
-    def __init__(self, world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads):
+    def __init__(self, world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads, home_q):
+        self.home_q = home_q
         self.world, self.m, self.rcfg, self.cfg = world, m, rcfg, cfg
         self.base_path, self.gq0, self.pi, self.monitor, self.pads = base_path, gq0, place_info, monitor, pads
         self.sim_t = 0.0
@@ -1404,7 +1533,10 @@ class Run:
                           'finger_deg': round(math.degrees(self.finger()), 2),
                           # 물체 로컬 z 축과 월드 z 사이 각 (0 = 처음처럼 바로 · 180 = 뒤집힘) · 물체 xy · 패드 접촉 여부
                           'item_tilt_deg': round(math.degrees(math.acos(float(np.clip(q_rot(ip[1], np.array([0, 0, 1.0]))[2], -1, 1)))), 2),
-                          'item_x_m': round(float(ip[0][0]), 4), 'item_y_m': round(float(ip[0][1]), 4)})
+                          'item_x_m': round(float(ip[0][0]), 4), 'item_y_m': round(float(ip[0][1]), 4),
+                          # TCP xy · 공구 접근축(tool z)과 월드 아래(-z) 사이 각: 들기 중 수평 끌림/공구 기울어짐 진단
+                          'tcp_x_m': round(float(tp[0][0]), 4), 'tcp_y_m': round(float(tp[0][1]), 4),
+                          'tool_tilt_deg': round(math.degrees(math.acos(float(np.clip(-q_rot(tp[1], np.array([0, 0, 1.0]))[2], -1, 1)))), 2)})
 
     def goto(self, p):
         return self.m.goto(p, self.quat)
@@ -1458,6 +1590,8 @@ class Run:
         return 'done'
 
     def s_home(self):
+        if own.spanner_080:
+            return self.goto_joint(self.home_q, 'home')
         return self.m.home()
 
     def s_home_reset(self):
@@ -1542,6 +1676,43 @@ class Run:
         sj = getattr(self, '_side_joint', None)
         if own.tray_mount == 'base' and sj and sj.get('q_view') is not None and self.steps[self.i][0] == 'observe_side':
             r = self.goto_joint(sj['q_view'], 'observe_side')        # 계획 joint_chain 과 같은 관절 직선
+        elif own.spanner_080:
+            # 관찰 자세를 IK 해 + 관절 공간 직선으로 이동 (joint_chain 으로 자기/차체/환경 간섭 사전 검사)
+            # 높은 작업대 관찰점에서 데카르트 직선(goto) 이동 시 손목이 접히며 카메라-forearm 간섭이 발생하는 문제를 회피한다.
+            if not hasattr(self, '_obs_jq'):
+                p, qo = self._obs_p(), self._obs_quat()
+                q0 = self.m._current_cmd().copy()
+                tries, best = [], None
+                look = getattr(self, '_obs_look', None)
+                d = (look - p) if look is not None else np.array([0.0, 0.0, -1.0])
+                d = d / max(1e-9, float(np.linalg.norm(d)))
+                seen = []
+                # 관찰 방향(접근축) 둘레 회전 4가지 × 시작해로 IK 해 가족을 넓혀 손목 특이점 회피
+                for oyaw in (0, 180, 90, -90):
+                    h = math.radians(oyaw) / 2
+                    qv = q_mul(np.array([math.cos(h), d[0] * math.sin(h), d[1] * math.sin(h), d[2] * math.sin(h)]), qo)
+                    for dpan in (0, 45, -45, 90):
+                        for w1 in (0, 90, -90):
+                            seed = self.home_q.copy()
+                            seed[0] += math.radians(dpan); seed[3] += math.radians(w1)
+                            sol, ok = self.ik_sol(p, qv, seed)
+                            if not ok or any(np.abs(sol - s0).max() < 1e-3 for s0 in seen):
+                                continue
+                            seen.append(sol)
+                            J = self.joint_chain(q0, sol, 'observe')
+                            tries.append({'oyaw': oyaw, 'dpan': dpan, 'w1': w1, 'ok': J['ok'], 'why': J.get('why'), 'min_clear_m': J.get('min_clear_m'),
+                                          'pair': J.get('pair'), 'travel_deg': J.get('travel_deg'), 'q_deg': np.degrees(sol).round(1).tolist()})
+                            if J['ok'] and (best is None or J['travel_deg'] < best[0]):
+                                best = (J['travel_deg'], sol, qv)
+                if best is not None:
+                    self._obs_q = best[2]               # 이후 capture 의 데카르트 유지도 같은 방향
+                self.metrics['observe_joint_plan'] = {'n_ik_ok': len(tries), 'tries': tries[:24],
+                                                      'chosen_deg': None if best is None else np.degrees(best[1]).round(1).tolist()}
+                if best is None:
+                    self.end(False, 'observe_no_joint_path')
+                    return 'fail'
+                self._obs_jq = best[1]
+            r = self.goto_joint(self._obs_jq, 'observe')
         else:
             r = self.m.goto(self._obs_p(), getattr(self, '_obs_q', self.gq0))
         if r == 'done':
@@ -1552,7 +1723,7 @@ class Run:
         return r
 
     def s_capture(self):
-        self.m.goto(self._obs_p(), getattr(self, '_obs_q', self.gq0))
+        self.m.goto(self._obs_p(), self._obs_quat())
         if self.cam is None:
             self.cam = WristCamera(CAM_PRIM, own.res)
             self._cap_t = self.t_step
@@ -1668,12 +1839,35 @@ class Run:
                                        'refine_tcp_world': self._obs_target.round(4).tolist(), 'cam_offset_from_tcp': cam_off.round(4).tolist()}
         return 'done'
 
+    def _obs_quat(self):
+        """관찰 자세 방향: 기본 = 홈 그리퍼 방향. --obs-yaw 면 세계 z 축으로 돌림 (손목 카메라를 팔 반대쪽으로 → 뻗은 자세에서 마운트-forearm 접촉 회피)."""
+        self._obs_p()
+        q = getattr(self, '_obs_q', None)
+        if q is not None:
+            return q
+        return self.gq0
+
     def _obs_p(self):
         """관찰 TCP 목표 (한 번만 계산 · 매 tick 차체 포즈로 다시 계산하면 미세 흔들림마다 궤적이 재시작된다)."""
         if getattr(self, '_obs_target', None) is None:
             base = world_pose(self.base_path)
             oxy = own.obs_xy if own.obs_xy else (NOMINAL[0], NOMINAL[1])
             self._obs_target = base_to_world(base, oxy[0], oxy[1], own.support_height + own.obs_height)
+            if own.spanner_080:
+                # 비스듬히 보기: 작업대 관찰점 P 를 어깨 쪽 위에서 tilt 만큼 기울여 봄 (수직 관찰 시 손목-forearm 접힘 회피).
+                # TCP = P + D(-u sinθ + z cosθ) · 접근축은 P 를 향함.
+                P = base_to_world(base, oxy[0], oxy[1], own.support_height)
+                sh = world_pose(f"{self.rcfg['prim']}/ur_shoulder_link")[0]
+                u = P[:2] - sh[:2]
+                u = u / max(1e-6, float(np.linalg.norm(u)))
+                th = math.radians(30.0)
+                self._obs_target = P + 0.42 * np.array([-u[0] * math.sin(th), -u[1] * math.sin(th), math.cos(th)])
+                ax = np.array([-u[1], u[0], 0.0])                  # z × u (수평 · u 에 수직)
+                h = -th / 2
+                self._obs_q = q_mul(np.array([math.cos(h), ax[0] * math.sin(h), ax[1] * math.sin(h), 0.0]), self.gq0)
+                self._obs_look = P
+                self.metrics['obs_tilt'] = {'tilt_deg': 30.0, 'dist_m': 0.42, 'look_at_world': np.round(P, 4).tolist(),
+                                            'tcp_world': np.round(self._obs_target, 4).tolist()}
         return self._obs_target
 
     def perceive(self, rgb, depth, seg):
@@ -1833,8 +2027,7 @@ class Run:
                     chains = [('view', V), ('grasp', G), ('transfer', T)]
                     if own.tray_mount == 'base':
                         # 실제로 실행하는 복귀 경로도 검사: view_back = 관절 직선 → 홈 · view_top = 홈 → 위 촬영 자세 (Cartesian)
-                        import arm_motion as am
-                        qh = np.array(am._HOME, float)
+                        qh = self.home_q
                         if V['ok']:
                             VB = self.joint_chain(V['_q_end'], qh, 'view_home', wrist_margin_deg=0.0)
                             if VB['ok']:
@@ -2777,7 +2970,6 @@ class Run:
         """[계획 · 실행 전] 접근(above/pre/down/lift) → 위로(raise) → 관절 공간 회전(swing) → 내리기(lower) → 퇴각(retreat/up) → 홈(swing_back)
         전 구간을 연속 IK / 관절 직선 샘플로 검사 (구 · 볼록 공구-팔 · 환경 상자: 실제로 붙인 트레이 · 받침 · 바닥 · 차체 + 잡은 물체 점군).
         물체 형상은 인식 점군만 쓴다. 놓는 방향은 물체 긴 축을 트레이 긴 축에 맞추는 yaw 를 먼저 시도."""
-        import arm_motion as am
         t0w = time.monotonic()
         tp, tq = self.tcp()
         q_now = self.q_actual()
@@ -2803,6 +2995,8 @@ class Run:
         rel = self.carried_points(sol_g if okg else q_lift)
         out['carried_points'] = 0 if rel is None else int(len(rel))
         carry_z = own.tray_top + own.carry_height
+        if own.spanner_080:
+            carry_z = max(carry_z, float(getattr(self, 'z_bottom_world', 0.0)) + 0.10)
         lift_p = pg + [0, 0, own.lift]
         raise_p = np.array([lift_p[0], lift_p[1], max(lift_p[2], carry_z)])
         R = self.strict_chain([(lift_p, q), (raise_p, q)], q_lift, 'raise', 15.0, env='all', carry=rel)
@@ -2835,6 +3029,7 @@ class Run:
             if time.monotonic() - t0w > own.plan_budget:
                 out['stopped'] = 'plan_budget'
                 break
+            log(f"경로 계획 중 (화면 정지 정상): 놓는 yaw {math.degrees(dpsi):.1f}° · {stag} · {'경유' if use_via else '직접'} · 경과 {time.monotonic() - t0w:.0f}/{own.plan_budget:.0f} s")
             vkey = (round(dpsi, 4), round(float(shift[0]), 4), round(float(shift[1]), 4))
             if use_via and vkey not in via_keys:
                 continue                                 # 1단계에서 경유로 피할 수 있는 실패(at<0.7)가 없던 후보
@@ -2919,11 +3114,11 @@ class Run:
                         Rt = self.strict_chain(rp, L['_q_end'], 'retreat', 15.0, env='all')
                         tr['retreat'] = {k: v for k, v in Rt.items() if not k.startswith('_')}
                         if Rt['ok']:
-                            H = self.joint_chain(Rt['_q_end'], np.array(am._HOME, float), 'swing_back')
+                            H = self.joint_chain(Rt['_q_end'], self.home_q, 'swing_back')
                             tr['swing_back'] = {k: v for k, v in H.items() if not k.startswith('_')}
                             q_bv = None
                             if not H['ok']:
-                                VH, q_bv = self.via_search(Rt['_q_end'], np.array(am._HOME, float), None, t0w)
+                                VH, q_bv = self.via_search(Rt['_q_end'], self.home_q, None, t0w)
                                 tr['swing_back_via'] = VH
                                 if q_bv is not None:
                                     H = {'ok': True, 'travel_deg': VH['travel_deg'], 'min_clear_m': VH['min_clear_m']}
@@ -2933,8 +3128,8 @@ class Run:
                                 tr['ok_all'] = True
                                 if best is None or cost < best[0]:
                                     best = (cost, dict(dpsi=dpsi, qp=qp, sd=sd, pl=pl, above=above_p, q_above=sol, off=off, q_via=q_via, q_back_via=q_bv, shift=shift,
-                                                       retreat_up=rp[-1][0], q_home=np.array(am._HOME, float), raise_p=raise_p,
-                                                       min_sphere_clear_m=score))
+                                                       retreat_up=rp[-1][0], retreat_path=[np.array(p) for p, _ in rp[1:-1]] if own.spanner_080 else [],
+                                                       q_home=self.home_q, raise_p=raise_p, min_sphere_clear_m=score))
                 trials.append(tr)
                 if tr.get('ok_all'):
                     break
@@ -3036,7 +3231,6 @@ class Run:
         return rec, None
 
     def plan_pan_cart(self, q_raise, raise_p, carry_z, rel, side, q, pg, tyaw):
-        import arm_motion as am
         urb = world_pose(self.m.base)
         tc = np.array(self.pi['tray_center_xy'])
         d_now = raise_p[:2] - urb[0][:2]
@@ -3087,14 +3281,14 @@ class Run:
                         Rt = self.strict_chain(rp, L['_q_end'], 'retreat', 15.0, env='all')
                         rec['retreat'] = {kk: vv for kk, vv in Rt.items() if not kk.startswith('_')}
                         if Rt['ok']:
-                            H = self.joint_chain(Rt['_q_end'], np.array(am._HOME, float), 'swing_back')
+                            H = self.joint_chain(Rt['_q_end'], self.home_q, 'swing_back')
                             rec['swing_back'] = {kk: vv for kk, vv in H.items() if not kk.startswith('_')}
                             if H['ok']:
                                 cost = Sa['travel_deg'] + H['travel_deg']
                                 rec['ok_all'] = True
                                 trials.append(rec)
                                 best = (cost, dict(dpsi=dpsi, qp=rv, sd=sd, pl=pl, above=above_p, q_above=C['_q_end'], off=off, q_via=qv,
-                                                   cart_in=True, retreat_up=rp[-1][0], q_home=np.array(am._HOME, float), raise_p=raise_p,
+                                                   cart_in=True, retreat_up=rp[-1][0], retreat_path=[np.array(p) for p, _ in rp[1:-1]] if own.spanner_080 else [], q_home=self.home_q, raise_p=raise_p,
                                                    min_sphere_clear_m=min(Sa['min_clear_m'], C['min_clear_m'], L['min_clear_m'], Rt['min_clear_m'], H['min_clear_m'])))
                                 return {'trials': trials, 'best': best}
                 trials.append(rec)
@@ -3142,7 +3336,8 @@ class Run:
         qt = np.asarray(qt, float)
         if m._seg is None or m._seg.get('key') != key:
             q0 = m._current_cmd().copy()
-            T = max(0.5, 1.875 * float(np.max(np.abs(qt - q0))) / own.swing_speed)
+            spd = 1.5 if (own.spanner_080 and key in ('swing_back', 'swing_back_a', 'observe', 'observe_side', 'above')) else own.swing_speed
+            T = max(0.5, 1.875 * float(np.max(np.abs(qt - q0))) / spd)
             m._seg = {'kind': 'joint', 'key': key, 't0': m.phys_t, 'T': T, 'q0': q0}
         sg = m._seg
         sv = gs.min_jerk((m.phys_t + m._lookahead() - sg['t0']) / sg['T'])
@@ -3531,7 +3726,7 @@ class Run:
             self._dist0 = float(np.linalg.norm(q_rot(q_inv(tp[1]), ip[0] - tp[0]) if not hasattr(self, 'rel0') else self.rel0))
         # [edge 한정] 낙하 = 원점-TCP 거리 > max(0.15, 들기 시점 거리 + 5 cm) (edge 는 원점에서 ~0.15 m 떨어진 끝을 쥠 · f90ce668 오판 수정)
         lim = max(0.15, self._dist0 + 0.05) if own.edge_regrasp else 0.15      # 일반 파지: 기존 0.15 m 고정 그대로 (실제 낙하 9ca1b5c5/52fbfeed 첫 판정 154.8/162.7 mm)
-        if (rise < 0.03 and name != 'lower') or dist > lim:     # lower 는 트레이로 내려가므로 거리만
+        if (rise < 0.03 and name != 'lower' and not (own.spanner_080 and name == 'swing')) or dist > lim:     # lower/swing 은 트레이로 내려가므로 거리만 (높은 작업대에서 낮은 트레이로 이동 대응)
             self.metrics.update(drop_at=name, drop_rise_m=round(rise, 4), drop_item_tcp_dist_m=round(dist, 4), drop_dist_at_lift_m=round(self._dist0, 4))
             self.end(False, 'dropped')
             return False
@@ -3627,6 +3822,17 @@ class Run:
         return 'running'
 
     def s_retreat(self):
+        rpath = (getattr(self, '_bt', None) or {}).get('retreat_path')
+        if own.tray_mount == 'base' and rpath:            # [base] 계획에서 검사한 퇴각 경유점 그대로 (back/short/diag)
+            i = getattr(self, '_ret_i', 0)
+            if i >= len(rpath):
+                return 'done'
+            r = self.goto(rpath[i])
+            if r == 'done':
+                self._ret_i = i + 1
+                self.metrics['retreat_tag'] = self._bt.get('retreat_tag')
+                return 'done' if self._ret_i >= len(rpath) else 'running'
+            return r
         if getattr(self, 'side_dir', None) is not None:      # 옆 잡기: 손가락 위가 몸체 → 들어온 방향으로 수평으로 먼저 빼고, 그다음 위로
             back = self.place_tcp() - own.approach * self.side_dir
             if not getattr(self, '_ret_h', False):
@@ -3918,7 +4124,11 @@ class Run:
             self.end(False, f'ik_fail_{name}')
             return
         self.t_step += dt if 0 < dt < 0.1 else 1 / 60
-        if self.t_step > (own.step_timeout if name != 'settle' else 8.0):
+        lim = own.step_timeout if name != 'settle' else 8.0
+        seg = getattr(self.m, '_seg', None)
+        if own.spanner_080 and seg and seg.get('kind') == 'joint' and name in ('swing', 'swing_back', 'above', 'observe', 'observe_side'):   # 관절 min-jerk 계획 시간 + 여유 (느린 회전 속도에서 계획대로 끝날 수 있게)
+            lim = max(lim, float(seg.get('T', 0.0)) * (2.0 if name == 'swing' else 1.0) + 5.0)
+        if self.t_step > lim:
             self.end(False, f'timeout_{name}')
 
 
@@ -3969,6 +4179,128 @@ def summarize_force(rows):
     return out
 
 
+def build_arm_pedestal(st, root, dz):
+    """[세션 · 하드웨어 커스텀 근사] 협동로봇 받침대(robot riser/pedestal) — 산업·연구 현장 일반 구성:
+    하부 베이스 플레이트(강판, 볼트 4) + 알루미늄 압출 프로파일 기둥(T-슬롯) + 삼각 보강 리브(거싯) 4
+    + 상부 어댑터 플랜지(UR10e 베이스 Ø190 mm 대응 Ø200 mm 원판). 충돌: 플레이트·기둥·리브·플랜지 (T-슬롯·볼트는 표시만).
+    UR 베이스 밑면과 3 mm 간격 (자기충돌 감사 오검출 방지)."""
+    steel, alu, dark, slot = (0.24, 0.25, 0.27), (0.74, 0.76, 0.79), (0.13, 0.13, 0.15), (0.30, 0.31, 0.33)
+    plate_t, flange_t, gap = 0.015, 0.015, 0.003
+    col_w, base_w = 0.14, 0.24
+    z_top = dz - gap
+    z_col0, z_col1 = plate_t, z_top - flange_t
+    UsdGeom.Xform.Define(st, root)
+    parts = []
+
+    def box(name, c, size, color, coll=True):
+        g = UsdGeom.Cube.Define(st, f'{root}/{name}')
+        g.CreateSizeAttr(1.0)
+        xf = UsdGeom.Xformable(g.GetPrim())
+        xf.AddTranslateOp().Set(Gf.Vec3d(*c))
+        xf.AddScaleOp().Set(Gf.Vec3d(*size))
+        g.CreateDisplayColorAttr([Gf.Vec3f(*color)])
+        if coll:
+            UsdPhysics.CollisionAPI.Apply(g.GetPrim())
+        parts.append(name)
+
+    def cyl(name, c, r, h, color, coll=True):
+        g = UsdGeom.Cylinder.Define(st, f'{root}/{name}')
+        g.CreateRadiusAttr(r); g.CreateHeightAttr(h); g.CreateAxisAttr('Z')
+        UsdGeom.Xformable(g.GetPrim()).AddTranslateOp().Set(Gf.Vec3d(*c))
+        g.CreateDisplayColorAttr([Gf.Vec3f(*color)])
+        if coll:
+            UsdPhysics.CollisionAPI.Apply(g.GetPrim())
+        parts.append(name)
+
+    box('base_plate', (0, 0, plate_t / 2), (base_w, base_w, plate_t), steel)
+    for k, (sx, sy) in enumerate(((1, 1), (1, -1), (-1, 1), (-1, -1))):
+        cyl(f'base_bolt_{k}', (sx * 0.1, sy * 0.1, plate_t + 0.004), 0.008, 0.008, dark, coll=False)
+    hcol = z_col1 - z_col0
+    box('column', (0, 0, (z_col0 + z_col1) / 2), (col_w, col_w, hcol), alu)
+    for f, (ax, sgn) in enumerate((('x', 1), ('x', -1), ('y', 1), ('y', -1))):     # T-슬롯 홈 (각 면 2줄, 표시만)
+        for o in (-0.035, 0.035):
+            c = (sgn * (col_w / 2 + 0.0005), o, (z_col0 + z_col1) / 2) if ax == 'x' else (o, sgn * (col_w / 2 + 0.0005), (z_col0 + z_col1) / 2)
+            sz = (0.002, 0.008, hcol * 0.98) if ax == 'x' else (0.008, 0.002, hcol * 0.98)
+            box(f'tslot_{f}_{"a" if o < 0 else "b"}', c, sz, slot, coll=False)
+    gl, gh, gt = (base_w - col_w) / 2 - 0.005, min(0.09, hcol * 0.5), 0.01          # 삼각 거싯: 기둥 면 중앙 → 플레이트 쪽
+    for f, ang in enumerate((0.0, 90.0, 180.0, 270.0)):
+        m = UsdGeom.Mesh.Define(st, f'{root}/gusset_{f}')
+        x0 = col_w / 2
+        pts = [(x0, -gt / 2, z_col0), (x0 + gl, -gt / 2, z_col0), (x0, -gt / 2, z_col0 + gh),
+               (x0, gt / 2, z_col0), (x0 + gl, gt / 2, z_col0), (x0, gt / 2, z_col0 + gh)]
+        m.CreatePointsAttr([Gf.Vec3f(*q) for q in pts])
+        m.CreateFaceVertexCountsAttr([3, 3, 4, 4, 4])
+        m.CreateFaceVertexIndicesAttr([0, 2, 1, 3, 4, 5, 0, 1, 4, 3, 1, 2, 5, 4, 0, 3, 5, 2])
+        UsdGeom.Xformable(m.GetPrim()).AddRotateZOp().Set(ang)
+        m.CreateDisplayColorAttr([Gf.Vec3f(*steel)]); m.CreateDoubleSidedAttr(True)
+        UsdPhysics.CollisionAPI.Apply(m.GetPrim())
+        UsdPhysics.MeshCollisionAPI.Apply(m.GetPrim()).CreateApproximationAttr('convexHull')
+        parts.append(f'gusset_{f}')
+    cyl('top_flange', (0, 0, z_top - flange_t / 2), 0.10, flange_t, dark)
+    for k in range(4):                                                              # UR 베이스 고정 볼트 (표시만)
+        a = math.radians(45 + 90 * k)
+        cyl(f'flange_bolt_{k}', (0.085 * math.cos(a), 0.085 * math.sin(a), z_top + 0.0), 0.005, 0.002, slot, coll=False)
+    return {'path': root, 'kind': 'robot riser: 베이스 플레이트 + 압출 프로파일 기둥(T-슬롯) + 거싯 4 + 어댑터 플랜지',
+            'base_plate_m': [base_w, base_w, plate_t], 'column_m': [col_w, col_w, round(hcol, 4)], 'gusset_m': [round(gl, 3), round(gh, 3), gt],
+            'top_flange_d_m': 0.20, 'top_gap_to_ur_m': gap, 'parts': parts}
+
+
+def raise_arm_mount(st, robot_prim, dz):
+    """[세션 한정 · 하드웨어 커스텀 근사] UR 받침대를 dz m 높임.
+    UR 은 mid_mount 강체에 ur_base_joint(고정)로 달려 있음 → ur_base_joint localPos0.z += dz,
+    ur_base_link 에서 관절 그래프로 이어진 모든 강체(팔·그리퍼·D455) xformOp:translate z += dz (초기 자세 일치),
+    mid_mount 위에 받침 기둥 충돌체/시각(dz - 5 mm, 0.18 m 각) 추가. 팀 USD 저장 안 함."""
+    from collections import defaultdict, deque
+    jdir = st.GetPrimAtPath(f'{robot_prim}/joints')
+    adj = defaultdict(list)
+    ubj = None
+    for jp in Usd.PrimRange(jdir):
+        if not jp.IsA(UsdPhysics.Joint):
+            continue
+        j = UsdPhysics.Joint(jp)
+        b0 = [str(t) for t in j.GetBody0Rel().GetTargets()]
+        b1 = [str(t) for t in j.GetBody1Rel().GetTargets()]
+        if b0 and b1:
+            adj[b0[0]].append(b1[0]); adj[b1[0]].append(b0[0])
+        if jp.GetName() == 'ur_base_joint':
+            ubj = jp
+    start, stop = f'{robot_prim}/ur_base_link', f'{robot_prim}/mid_mount'
+    if ubj is None or not st.GetPrimAtPath(stop):
+        raise SystemExit('ur_base_joint / mid_mount 없음 · --arm-raise 적용 불가')
+    seen, dq = {start}, deque([start])
+    while dq:
+        a = dq.popleft()
+        for b in adj[a]:
+            if b != stop and b not in seen:
+                seen.add(b); dq.append(b)
+    moved = []
+    # 강체 초기 위치는 루트 레이어(메모리 · 저장 안 함)에 기록한다:
+    # 세션 레이어(최강 의견)에 쓰면 PhysX→USD 동기화 쓰기가 가려져 화면과 world_pose 가 초기 자세에 고정된다.
+    with Usd.EditContext(st, st.GetRootLayer()):
+        for path in sorted(seen):
+            pr = st.GetPrimAtPath(path)
+            t = pr.GetAttribute('xformOp:translate')
+            if t and t.Get() is not None:
+                v = t.Get()
+                t.Set(type(v)(v[0], v[1], v[2] + dz))
+                moved.append(path.split('/')[-1])
+                continue
+            m = pr.GetAttribute('xformOp:transform')
+            if m and m.Get() is not None:
+                M = Gf.Matrix4d(m.Get())
+                tr = M.ExtractTranslation()
+                M.SetTranslateOnly(Gf.Vec3d(tr[0], tr[1], tr[2] + dz))
+                m.Set(M)
+                moved.append(path.split('/')[-1])
+    with Usd.EditContext(st, st.GetSessionLayer()):
+        a = ubj.GetAttribute('physics:localPos0')
+        v = a.Get()
+        a.Set(Gf.Vec3f(float(v[0]), float(v[1]), float(v[2]) + dz))
+        ped = build_arm_pedestal(st, f'{stop}/arm_pedestal', dz)
+    return {'dz_m': dz, 'moved_bodies': len(moved), 'moved_sample': moved[:8], 'ur_base_joint_localPos0_z': float(v[2]) + dz,
+            'pedestal': ped, 'saved_to_usd': False}
+
+
 def main():
     t0 = time.monotonic()
     result = {'verdict': 'ERROR', 'reason': '', 'args': {k: v for k, v in vars(own).items() if k != 'profile'}, 'profile': own.profile, 'gs_args': {k: v for k, v in vars(gs.args).items()}}
@@ -4000,10 +4332,25 @@ def main():
                 j.GetAttribute('drive:angular:physics:maxForce').Set(float(own.finger_force_limit))
             result['finger_drive_force_mode_runtime_only'] = {'stiffness': own.finger_stiffness, 'maxForce': own.finger_force_limit,
                                                                'saved_to_usd': False}
+        if own.spanner_080:
+            result['arm_raise_runtime_only'] = raise_arm_mount(st, rcfg['prim'], 0.25)
+            log(f"UR 받침대 세션 상향 0.25 m: {result['arm_raise_runtime_only']['moved_bodies']} 강체 이동 + 받침 기둥")
         if not own.keep_instanced_visuals:
             result['deinstanced_visuals_runtime_only'] = deinstance_link_visuals(st, rcfg['prim'])
+        if own.spanner_080:     # 손끝(inner finger) mimic 제약 강성/감쇠 · 세션만 (실제 2F-140 은 4절 링크로 단단)
+            before = grasp_diag.mimic_report(st, rcfg['prim'])
+            with Usd.EditContext(st, st.GetSessionLayer()):
+                for name in before:
+                    jp = st.GetPrimAtPath(f"{rcfg['prim']}/joints/{name}")
+                    if gs.args.mimic_freq:
+                        jp.GetAttribute(grasp_diag.MIMIC_ATTR).Set(float(gs.args.mimic_freq))
+                    jp.GetAttribute('physxMimicJoint:rotX:dampingRatio').Set(0.7)
+            result['mimic_override_runtime_only'] = {'before': before, 'after': grasp_diag.mimic_report(st, rcfg['prim']), 'saved_to_usd': False}
+            log(f"손끝 mimic 세션 override: freq={gs.args.mimic_freq or 'USD'} damping=0.7")
         if own.pad_model == 'rubber':
             result['pad_model_runtime_only'] = apply_rubber_pads(st, rcfg['prim'])
+        if own.spanner_080:
+            result['rubber_cap_runtime_only'] = attach_rubber_caps(st, rcfg['prim'])
         pads = grasp_diag.PadGap(st, rcfg['prim'])
         monitor = Monitor(st, rcfg['prim'])
         base_path = robot_base_path(rcfg)
@@ -4022,13 +4369,30 @@ def main():
             result['collision_coverage'] = pcol.configure_physics(st, rcfg['prim'], ITEM_PATH)
             audit = pcol.CollisionAudit(st, rcfg['prim'], ITEM_PATH)
             floor = pcol.FloorClearance(st, rcfg['prim'], ITEM_PATH) if hasattr(pcol, 'FloorClearance') else None
+        import arm_motion as am
+
+        home_q = am._HOME.copy()
+        if own.spanner_080:
+            home_q[0] = math.pi
+            # World.reset() starts PhysX before the first settle tick.
+            with Usd.EditContext(st, st.GetSessionLayer()):
+                for name, angle in zip(gs.OFFICIAL_ARM_DRIVES, np.rad2deg(home_q), strict=True):
+                    joint = st.GetPrimAtPath(f"{rcfg['prim']}/joints/{name}")
+                    state = PhysxSchema.JointStateAPI.Apply(joint, 'angular')
+                    state.CreatePositionAttr().Set(float(angle))
+                    state.CreateVelocityAttr().Set(0.0)
+                    UsdPhysics.DriveAPI(joint, 'angular').GetTargetPositionAttr().Set(float(angle))
         world = World(physics_dt=1.0 / 240.0, rendering_dt=1.0 / 60.0, stage_units_in_meters=1.0)
         world.reset()
         m = gs.StandaloneArmMotion(world, rcfg, cfg, 'previous', 'smooth', gs.args.cart_speed, gs.args.ang_speed, gs.args.joint_speed)
         if not m._ready():
             raise gs.Abort('arm_init_failed', '')
         m.attach_physics(world)
-        run = Run(world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads)
+        run = Run(world, m, rcfg, cfg, base_path, gq0, place_info, monitor, pads, home_q)
+        if own.spanner_080:
+            run.metrics['start_pose'] = 'home_before_physics'
+            run.metrics['start_arm_deg'] = np.rad2deg(m._positions(m.arm).astype(float)).round(2).tolist()
+            log(f"시작 팔 관절 (deg): {run.metrics['start_arm_deg']}")
         if own.headless:
             world.play()
         else:                                     # GUI: 사용자가 Play 를 눌러 시작 (그 전에는 렌더만)

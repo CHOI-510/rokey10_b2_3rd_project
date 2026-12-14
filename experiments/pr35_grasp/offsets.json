@@ -1,0 +1,148 @@
+{
+  "urdf": {
+    "mid_mount_joint": {
+      "rpy": "0 0 0",
+      "xyz": "0 0 0.06"
+    },
+    "ur_base_joint": {
+      "rpy": "0 0 0",
+      "xyz": "0 0 0"
+    },
+    "d455_mount_joint": {
+      "xyz": "-0.095 0 0.038",
+      "rpy": "0 0.314159 0"
+    },
+    "d455_optical_joint": {
+      "xyz": "0 0 0.015",
+      "rpy": "0 0 1.5707963267948966"
+    }
+  },
+  "source": {
+    "mid_mount_joint": [
+      0.0,
+      0.0,
+      0.06
+    ],
+    "ur_base_joint": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "d455_mount_joint": [
+      -0.095,
+      0.0,
+      0.038
+    ],
+    "d455_optical_joint": [
+      0.0,
+      0.0,
+      0.015
+    ]
+  },
+  "front": {
+    "mid_mount_joint": [
+      0.25,
+      0.0,
+      0.06
+    ],
+    "ur_base_joint": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "d455_mount_joint": [
+      -0.095,
+      0.0,
+      0.038
+    ],
+    "d455_optical_joint": [
+      0.0,
+      0.0,
+      0.015
+    ]
+  },
+  "raised_geometry": {
+    "dz_m": 0.25,
+    "moved_bodies": 30,
+    "moved_sample": [
+      "d455_bracket_link",
+      "d455_camera_optical_frame",
+      "d455_mount_link",
+      "gripper_center",
+      "gripper_left_inner_finger",
+      "gripper_left_inner_finger_pad",
+      "gripper_left_inner_knuckle",
+      "gripper_left_outer_finger"
+    ],
+    "ur_base_joint_localPos0_z": 0.25,
+    "pedestal": {
+      "path": "/World/robot1/mid_mount/arm_pedestal",
+      "kind": "robot riser: \ubca0\uc774\uc2a4 \ud50c\ub808\uc774\ud2b8 + \uc555\ucd9c \ud504\ub85c\ud30c\uc77c \uae30\ub465(T-\uc2ac\ub86f) + \uac70\uc2ef 4 + \uc5b4\ub311\ud130 \ud50c\ub79c\uc9c0",
+      "base_plate_m": [
+        0.24,
+        0.24,
+        0.015
+      ],
+      "column_m": [
+        0.14,
+        0.14,
+        0.217
+      ],
+      "gusset_m": [
+        0.045,
+        0.09,
+        0.01
+      ],
+      "top_flange_d_m": 0.2,
+      "top_gap_to_ur_m": 0.003,
+      "parts": [
+        "base_plate",
+        "base_bolt_0",
+        "base_bolt_1",
+        "base_bolt_2",
+        "base_bolt_3",
+        "column",
+        "tslot_0_a",
+        "tslot_0_b",
+        "tslot_1_a",
+        "tslot_1_b",
+        "tslot_2_a",
+        "tslot_2_b",
+        "tslot_3_a",
+        "tslot_3_b",
+        "gusset_0",
+        "gusset_1",
+        "gusset_2",
+        "gusset_3",
+        "top_flange",
+        "flange_bolt_0",
+        "flange_bolt_1",
+        "flange_bolt_2",
+        "flange_bolt_3"
+      ]
+    },
+    "saved_to_usd": false
+  },
+  "raised": {
+    "mid_mount_joint": [
+      0.25,
+      0.0,
+      0.06
+    ],
+    "ur_base_joint": [
+      0.0,
+      0.0,
+      0.25
+    ],
+    "d455_mount_joint": [
+      -0.095,
+      0.0,
+      0.038
+    ],
+    "d455_optical_joint": [
+      0.0,
+      0.0,
+      0.015
+    ]
+  }
+}

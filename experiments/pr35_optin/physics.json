@@ -1,0 +1,38 @@
+[
+  {
+    "run": "run_20261214T030123916272Z_IsaacSim16_pr35_A_spanner_2573d1b4",
+    "exit_code": 0,
+    "verdict": "PASS",
+    "plate_contact": true,
+    "drift_2s_mm": 0.02,
+    "tilt_deg": 1.77,
+    "unexpected_contacts": 0,
+    "home_return": true,
+    "sim_s": 57.33,
+    "wall_s": 256.608
+  },
+  {
+    "run": "run_20261214T030556961871Z_IsaacSim16_pr35_B_spanner_c2155c0e",
+    "exit_code": 0,
+    "verdict": "PASS",
+    "plate_contact": true,
+    "drift_2s_mm": 0.02,
+    "tilt_deg": 1.77,
+    "unexpected_contacts": 0,
+    "home_return": true,
+    "sim_s": 57.33,
+    "wall_s": 213.884
+  },
+  {
+    "run": "run_20261214T030931090501Z_IsaacSim16_pr35_C_spanner_0cf283b6",
+    "exit_code": 0,
+    "verdict": "PASS",
+    "plate_contact": true,
+    "drift_2s_mm": 0.15,
+    "tilt_deg": 1.78,
+    "unexpected_contacts": 0,
+    "home_return": true,
+    "sim_s": 45.35,
+    "wall_s": 278.726
+  }
+]
