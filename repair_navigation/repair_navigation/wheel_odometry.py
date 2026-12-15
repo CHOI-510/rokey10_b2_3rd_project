@@ -22,6 +22,7 @@ class WheelOdometry(Node):
         names = self.declare_parameter('wheel_names', Parameter.Type.STRING_ARRAY).value
         matrix = self.declare_parameter('wheel_rate_matrix', Parameter.Type.DOUBLE_ARRAY).value
         self.max_dt = float(self.declare_parameter('max_dt', 0.5).value)
+        self.prefer_position_deltas = self.declare_parameter('prefer_position_deltas', False).value
         self.odom_frame = self.declare_parameter('odom_frame_id', 'odom').value
         self.base_frame = self.declare_parameter('base_frame_id', 'base_link').value
         self.pose_variance = self.declare_parameter(
@@ -80,14 +81,26 @@ class WheelOdometry(Node):
         try:
             positions = (reorder_joint_values(msg.name, msg.position, self.wheel_names)
                          if msg.position else None)
-            if msg.velocity:
+            if msg.velocity and not (self.prefer_position_deltas and positions is not None):
                 rates = reorder_joint_values(msg.name, msg.velocity, self.wheel_names)
             elif positions is not None:
                 if dt is None or self.last_positions is None:
                     self.last_stamp, self.last_positions = stamp, positions
                     self.baseline_valid = True
                     return
-                rates = (positions - self.last_positions) / dt
+                delta = positions - self.last_positions
+                if self.prefer_position_deltas:
+                    # Isaac reports wrapped angles. Its velocity is unsuitable as
+                    # odometry at rest, but can disambiguate turns across a sample gap.
+                    reference = (reorder_joint_values(msg.name, msg.velocity, self.wheel_names)*dt
+                                 if msg.velocity else (0.0,)*len(delta))
+                    delta = [
+                        travel - math.tau*round((travel - expected)/math.tau)
+                        for travel, expected in zip(delta, reference)
+                    ]
+                    rates = [travel/dt for travel in delta]
+                else:
+                    rates = delta / dt
             else:
                 raise ValueError('need four wheel velocities or positions')
             vx, vy, wz = self.kinematics.forward(rates)

@@ -13,7 +13,7 @@ def rotation(angle):
 
 
 class ScanRefinement:
-    def __init__(self, occupancy):
+    def __init__(self, occupancy, additional_surface=None):
         info = occupancy.info
         self.resolution = info.resolution
         p, q = info.origin.position, info.origin.orientation
@@ -25,6 +25,18 @@ class ScanRefinement:
         self.field = self.resolution * (
             distance_transform_edt(~occupied) - distance_transform_edt(occupied)
         )
+        if additional_surface is not None:
+            bounds = np.asarray(additional_surface, dtype=float)
+            if bounds.shape != (4,) or not np.isfinite(bounds).all():
+                raise ValueError("Scan reference surface requires four finite map coordinates")
+            low, high = bounds[:2], bounds[2:]
+            if np.any(low >= high):
+                raise ValueError("Scan reference surface requires increasing x and y bounds")
+            y, x = np.indices(self.field.shape, sparse=True)
+            qx = abs((x+.5)*self.resolution + self.origin[0] - (low[0]+high[0])/2) - (high[0]-low[0])/2
+            qy = abs((y+.5)*self.resolution + self.origin[1] - (low[1]+high[1])/2) - (high[1]-low[1])/2
+            surface = np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0)
+            self.field = np.where(abs(surface) < abs(self.field), surface, self.field)
 
     def fit(self, scan, seed, mount):
         ranges = np.asarray(scan.ranges)

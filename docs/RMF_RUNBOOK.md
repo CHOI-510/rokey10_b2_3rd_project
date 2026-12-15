@@ -9,8 +9,8 @@
 ```bash
 sudo apt install ros-jazzy-rmf-fleet-adapter ros-jazzy-rmf-fleet-adapter-python \
   ros-jazzy-rmf-traffic-ros2 ros-jazzy-rmf-task-msgs ros-jazzy-rmf-task-ros2 python3-uvicorn python3-wsproto
-cd <ws>/src && git clone -b feat-26-l3b-dispatch https://github.com/CHOI-510/repair_rmf.git
-git -C repair_rmf checkout 82793bbbaa58b3959b9bff4f21a0792a02fe802a   # rmf_policy.yaml 의 pin (feat-26-l3b-dispatch = fddb94b + L3-B)
+cd <ws>/src && git clone -b feat-move-mode https://github.com/CHOI-510/repair_rmf.git
+git -C repair_rmf checkout c388eb398faa7c73dae57dc5ccd96a979b3b572d   # rmf_policy.yaml 의 pin (feat-move-mode = feat-26-l3b-dispatch(82793bb) + MoveTo.mode)
 cd <ws> && colcon build --symlink-install
 ```
 

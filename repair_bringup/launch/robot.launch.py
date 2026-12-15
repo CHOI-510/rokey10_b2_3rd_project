@@ -96,7 +96,10 @@ def _setup(context):
                 parameters=[str(wheel_config_path), {'use_sim_time': sim_time_parameter}],
             ))
         # Nav2 owns its namespace and remaps /tf and /tf_static to relative names.
-        params_file = _params_for(ns, navigation / 'params/nav2_params.yaml', drive_gate=True)
+        nav2_params = LaunchConfiguration('nav2_params_file').perform(context)
+        params_file = _params_for(
+            ns, Path(nav2_params) if nav2_params else navigation / 'params/nav2_params.yaml',
+            drive_gate=True)
 
         def remove_params(_context):
             Path(params_file).unlink(missing_ok=True)
@@ -120,6 +123,8 @@ def _setup(context):
             ),
         ]))
         tf_remappings = [('/tf', 'tf'), ('/tf_static', 'tf_static')]
+        move_to_params = LaunchConfiguration('move_to_params_file').perform(context)
+        move_to_overrides = [move_to_params] if move_to_params else []
         nodes.extend([
             Node(
                 package='robot_localization', executable='ekf_node', name='ekf',
@@ -128,7 +133,7 @@ def _setup(context):
             ),
             Node(
                 package='repair_navigation', executable='move_to_server', output='screen',
-                parameters=[{
+                parameters=[*move_to_overrides, {
                     'use_sim_time': sim_time_parameter,
                     'drive_gate': True,
                     'sensor_odom': sensor_odom,
@@ -157,6 +162,8 @@ def generate_launch_description():
         DeclareLaunchArgument('fake_nav', default_value=''),
         DeclareLaunchArgument('fake_manip', default_value=''),
         DeclareLaunchArgument('scan_refine', default_value='false'),
+        DeclareLaunchArgument('nav2_params_file', default_value=''),
+        DeclareLaunchArgument('move_to_params_file', default_value=''),
         DeclareLaunchArgument('encounter_yield', default_value='false'),
         DeclareLaunchArgument('require_sim_mode', default_value='true'),
         DeclareLaunchArgument('sensor_freshness_sec', default_value='0.35'),
