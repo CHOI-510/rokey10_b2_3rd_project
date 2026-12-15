@@ -34,7 +34,7 @@ ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDe
 ap.add_argument('--large', type=int, default=1, help='number of L boxes to deliver')
 ap.add_argument('--small', type=int, default=2, help='number of S boxes to deliver')
 ap.add_argument('--headless', action='store_true')
-ap.add_argument('--table-z', type=float, default=0.80, help='worker tray (Tray1) top height in m')
+ap.add_argument('--table-z', type=float, default=0.45, help='worker tray (Tray1) top height in m (scene Tray1/2 top = 0.45 m since #76)')
 ap.add_argument('--lower-tray1', action='store_true', help='test only: move the Tray1 prim down so its top is at --table-z')
 ap.add_argument('--no-render', action='store_true')
 ap.add_argument('--out', default='/tmp/suction_multibox_run')
