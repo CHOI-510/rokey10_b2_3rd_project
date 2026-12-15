@@ -293,6 +293,9 @@ def robot_base_path(rcfg):
     return rcfg['base_prim']
 
 
+TOOL_TABLE_Z = 0.80   # 공구 정리대(/World/ToolTable) 상판 · 작업자 작업대(Tray1/2)는 place_targets.tray z − 0.02 (0.45 m)
+
+
 # 0.80m 공구함 상판 모서리 회피용 고공 경유 자세 및 후방 베이스 트레이 선회 경유 자세 (task-876 실물리 검증 통과 값)
 _TABLE_CLEAR_Q = np.deg2rad([18.0, -100.0, 75.0, 115.0, 90.0, -24.0])
 _BASE_TRAY_VIA_Q = np.deg2rad([160.0, -95.0, 105.0, 80.0, 90.0, 0.0])
@@ -615,7 +618,7 @@ class ArmTask:
             return self._fail_plan('not_holding')
         self.target = target
 
-        # PR #40 검증 구간: 로봇 베이스 트레이 -> 0.80m 작업자 초록 책상(또는 공구 테이블) 역방향 물리 파지·안착
+        # PR #40 검증 구간: 로봇 베이스 트레이 -> 작업자 초록 작업대(0.45 m) 또는 공구 테이블(0.80 m) 역방향 물리 파지·안착
         if self.held.get('in_base_tray'):
             if self.held.get('approach') == 'side':
                 return [
@@ -823,13 +826,19 @@ class ArmTask:
         q_yaw = np.array([math.cos(0.5 * dpsi), 0.0, 0.0, math.sin(0.5 * dpsi)], dtype=float)
         return q_mul(q_yaw, ref_quat)
 
+    def _surface_below(self, z):
+        """물체(z) 바로 아래 작업면: 공구 정리대 0.80 m 또는 작업자 작업대(place_targets.tray z − 0.02 = 0.45 m)."""
+        tray = float(((self.cfg.get('place_targets') or {}).get('tray') or {}).get('offset', [0, 0, 0.47])[2]) - 0.02
+        below = [s for s in (TOOL_TABLE_Z, tray) if s <= z + 0.01]
+        return max(below) if below else min(TOOL_TABLE_Z, tray)
+
     # pick
     def _goto_item(self, dz):
         if self._grab_pos is None:            # 위치·자세는 처음 한 번 CV 탐지 좌표(우선) 또는 실시간 3D 형상에서 계산
             cv_w = None if self.attach else self._cv_pose_world()
             if cv_w is not None:
                 p_cv, u_cv = cv_w
-                tcp_z = max(0.80 + 0.034, float(p_cv[2]) + 0.024)
+                tcp_z = max(self._surface_below(float(p_cv[2])) + 0.034, float(p_cv[2]) + 0.024)
                 grasp_pos = np.array([float(p_cv[0]), float(p_cv[1]), float(tcp_z)], dtype=float)
                 if u_cv is not None:
                     v_cv = np.array([-u_cv[1], u_cv[0]], dtype=float)
@@ -1003,7 +1012,7 @@ class ArmTask:
             cv_w = self._cv_pose_world()
             if cv_w is not None:
                 p_cv, u_cv = cv_w
-                z_min = 0.80
+                z_min = self._surface_below(float(p_cv[2]))
                 neck = np.array([float(p_cv[0]), float(p_cv[1]), max(z_min + 0.075, min(z_min + 0.105, float(p_cv[2]) - 0.02))], dtype=float)
                 barrel_u = u_cv if u_cv is not None else q_rot(self.base_yaw, np.array([1.0, 0.0, 0.0]))[:2]
                 print(
