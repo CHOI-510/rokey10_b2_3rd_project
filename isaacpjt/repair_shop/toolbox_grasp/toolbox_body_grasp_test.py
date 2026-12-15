@@ -38,6 +38,8 @@ ap.add_argument('--lateral', type=float, default=0.0, help='상자가 로봇 기
 ap.add_argument('--hook-frac', type=float, default=0.40, help='구멍 높이 비율 (0=몸통 윗면, 1=바 윗면)')
 ap.add_argument('--insert', type=float, default=0.035, help='패드 중심이 바 중심을 지나 더 들어갈 거리 (m)')
 ap.add_argument('--tilt-deg', type=float, default=8.0, help='손끝을 위로 드는 각 (상자가 손끝으로 미끄러지지 않게)')
+ap.add_argument('--carry-speed', type=float, default=1.2, help='공전(J1) 구간 관절 최대 속도 rad/s (min-jerk 한 번에 재생)')
+ap.add_argument('--carry-blend-m', type=float, default=0.06, help='운반 경유점이 이 거리 안이면 멈추지 않고 다음 점으로 (m)')
 ap.add_argument('--lift', type=float, default=0.12, help='걸고 들어올리는 높이 (m)')
 ap.add_argument('--carry-z', type=float, default=0.40, help='운반 고도: 페데스탈 윗면 위 상자 바닥 높이 (m)')
 ap.add_argument('--yaw-noise-deg', type=float, default=0.0, help='상자 배치 yaw 교란 (일반화 시험)')
@@ -454,12 +456,21 @@ def rec_grab():
         REC['n'] += 1
 
 
+_GUI_N = [0]
+
+
 def step(n=1, render=None):
     for _ in range(n):
         want = REC['on'] and sim_t[0] >= REC['next']
         if args.contact_log:
             CF['f'] = {}
-        world.step(render=bool(args.gui) if render is None else render)
+        if args.gui and render is None:      # GUI: 물리는 render=False, 화면은 8스텝(≈30Hz)마다 따로 갱신
+            world.step(render=False)
+            _GUI_N[0] += 1
+            if _GUI_N[0] % 8 == 0:
+                world.render()
+        else:
+            world.step(render=bool(args.gui) if render is None else render)
         sim_t[0] += world.get_physics_dt() if hasattr(world, 'get_physics_dt') else PHYS_DT
         if want:
             world.render()          # 렌더 전용 갱신 (물리 스텝을 추가로 돌리지 않게 step(render=True) 대신 사용)
@@ -490,6 +501,10 @@ def item_state():
 
 
 step(120, render=False)                                    # 안착
+if args.gui:                                                # 내 시점: 로봇·상자가 한눈에 보이는 위치에서 시작
+    from isaacsim.core.utils.viewports import set_camera_view as _scv
+    _t = [float(base_xy[0]), float(base_xy[1]) - 0.4, 0.8]
+    _scv(eye=[_t[0] + 2.6, _t[1] - 1.4, 1.9], target=_t)
 p0_item, q0_item, _ = item_state()
 log(f'GT(판정용) 상자 초기 위치 {np.round(p0_item, 3).tolist()}')
 if args.holder:
@@ -1044,7 +1059,7 @@ if args.topdown:
         P_slot[:2] += away * args.occ_bias
         log(f'이웃 {args.occupied} 반대쪽으로 놓기 목표 {args.occ_bias * 1000:.0f} mm 치우침')
     P_lift = bar_ctr + np.array([0, 0, args.td_up + args.lift])
-    z_carry = max(P_lift[2] + 0.10, P_slot[2] + args.carry_z)
+    z_carry = max(P_lift[2] + 0.03, P_slot[2] + args.carry_z)
     ur = np.array(world_pose(f'{rprim}/ur_base_link')[0])
     v0, v1 = P_lift[:2] - ur[:2], P_slot[:2] - ur[:2]
     phi0, phi1 = math.atan2(v0[1], v0[0]), math.atan2(v1[1], v1[0])
@@ -1053,7 +1068,7 @@ if args.topdown:
     psi1 = math.atan2(slot_y[1], slot_y[0])                               # 닫힘축 = 홈 짧은 변 → 바 = 홈 긴 변
     need = psi1 - psi0 - dphi
     dyaw = (need + math.pi / 2) % math.pi - math.pi / 2                   # 패드는 좌우 대칭 → 180° 주기
-    n = max(1, int(max(abs(math.degrees(dphi)), abs(math.degrees(dphi + dyaw))) // 10))
+    n = max(1, int(max(abs(math.degrees(dphi)), abs(math.degrees(dphi + dyaw))) // 6))
     wps = [('td_carry_up', np.array([P_lift[0], P_lift[1], z_carry]), psi0)]
     for k in range(1, n + 1):
         f = k / n
@@ -1067,8 +1082,85 @@ if args.topdown:
             ('slot_down', P_slot + np.array([0, 0, 0.005]), psi0 + dphi + dyaw)]
     result['place_plan'] = {'dphi_deg': math.degrees(dphi), 'dyaw_deg': math.degrees(dyaw), 'z_carry': float(z_carry)}
     log(f'운반 경유점 {len(wps)}개 · 공전 {math.degrees(dphi):.0f}° · 손목 {math.degrees(dyaw):.0f}° · 운반고 {z_carry:.3f} · 홈 깊이 {slot_depth:.3f}')
+    def _ik_chain(poses):
+        """경유점 자세들을 앞 해를 시드로 이어서 풀어 연속적인 관절 경로를 만든다 (분기 점프 없음)."""
+        base_ = world_pose(motion.base)
+        motion.ik.set_robot_base_pose(*base_)
+        qp = np.array(motion._positions(motion.arm), float)
+        out = [qp.copy()]
+        for pos_, quat_ in poses:
+            quat_ = np.asarray(quat_, float) / np.linalg.norm(quat_)
+            tq = q_mul(quat_, q_inv(motion.tcp_rotation))
+            tp = np.asarray(pos_, float) - q_rot(tq, motion.tcp_offset)
+            sol, ok = motion.ik.compute_inverse_kinematics('tool0', tp, tq, warm_start=qp,
+                                                           position_tolerance=0.003, orientation_tolerance=0.03)
+            if not ok or not motion._within_limits(motion.arm, sol):
+                return None
+            qp = np.asarray(sol, float)
+            out.append(qp.copy())
+        return out
+
+    def _play_path(qs, vmax=None):
+        """관절 경로를 min-jerk 시간배분으로 멈춤 없이 한 번에 재생."""
+        vmax = float(args.carry_speed if vmax is None else vmax)
+        qs = [np.asarray(q_, float) for q_ in qs]
+        seg = [float(np.max(np.abs(qs[i + 1] - qs[i]))) for i in range(len(qs) - 1)]
+        L = sum(seg)
+        T = max(0.8, 1.875 * L / vmax)
+        cum = np.concatenate([[0.0], np.cumsum(seg)])
+        log(f'  관절 연속 회전: 경로 {len(qs)}점 · J1 {math.degrees(qs[-1][0] - qs[0][0]):+.0f}° · {T:.1f}s')
+        t0 = sim_t[0]
+        while sim_t[0] - t0 < T:
+            u = (sim_t[0] - t0) / T
+            d = L * (u * u * u * (10.0 + u * (-15.0 + 6.0 * u)))
+            i = min(max(int(np.searchsorted(cum, d, side='right')) - 1, 0), len(seg) - 1)
+            f = 0.0 if seg[i] <= 1e-9 else (d - cum[i]) / seg[i]
+            _qc = qs[i] + (qs[i + 1] - qs[i]) * min(max(f, 0.0), 1.0)
+            motion._plan_to(_qc)
+            step()
+        t1 = sim_t[0]
+        while sim_t[0] - t1 < 2.0 and float(np.max(np.abs(np.array(motion._positions(motion.arm)) - qs[-1]))) > math.radians(1.5):
+            motion._plan_to(qs[-1])
+            step()
+
+    def _goto2(pos_, quat_):
+        """motion.goto 가 IK 분기 때문에 실패하면, 현재 관절을 시드로 직접 풀어(연속 해) 같은 방식으로 명령한다."""
+        r_ = motion.goto(pos_, quat_)
+        if r_ != 'fail':
+            return r_
+        quat_ = np.asarray(quat_, float) / np.linalg.norm(quat_)
+        tq = q_mul(quat_, q_inv(motion.tcp_rotation))
+        tp = np.asarray(pos_, float) - q_rot(tq, motion.tcp_offset)
+        motion.ik.set_robot_base_pose(*world_pose(motion.base))
+        qn = np.array(motion._positions(motion.arm), float)
+        sol, ok = motion.ik.compute_inverse_kinematics('tool0', tp, tq, warm_start=qn,
+                                                       position_tolerance=0.003, orientation_tolerance=0.03)
+        if not ok or not motion._within_limits(motion.arm, sol):
+            return 'fail'
+        motion._plan_to(np.asarray(sol, float))
+        return 'running'
+
+    _orb = [w[0] for w in wps if w[0].startswith('td_orbit')]
+    _orb_done = [False]
+    _orb_ok = [False]
     for name, P, psi in wps:
         pos, q = td_tcp(P, psi, mid_closed)
+        if _orb and name.startswith('td_orbit'):          # 공전 구간은 관절 경로를 한 번에 재생
+            if not _orb_done[0]:
+                _orb_done[0] = True
+                _poses = [td_tcp(P_, psi_, mid_closed) for n_, P_, psi_ in wps if n_.startswith('td_orbit')]
+                _chain = _ik_chain(_poses)
+                if _chain is not None:
+                    _play_path(_chain)
+                    p_c, _, t_c = item_state()
+                    result['stages']['td_orbit'] = {'item': p_c.tolist(), 'tilt_deg': t_c}
+                    if p_c[2] < P[2] - z_bar_above_bottom - 0.25:
+                        finish('dropped_during_td_orbit')
+                    _orb_ok[0] = True
+                else:
+                    log('  관절 경로 IK 실패 → 경유점 방식으로 대체')
+            if _orb_ok[0]:
+                continue
         _wc = [0]
         _offc = [np.zeros(3)]
 
@@ -1079,9 +1171,9 @@ if args.topdown:
                     _offc[0] = np.array(world_pose(slots[slot_name])[0], float) - sp
                     _offc[0][2] = 0.0
                     log(f'  {name}: 홈 실시간-계획 오프셋 {np.round(_offc[0][:2] * 1000, 1).tolist()} mm 보정')
-                r_ = motion.goto(pos + _offc[0], q)
+                r_ = _goto2(pos + _offc[0], q)
             else:
-                r_ = motion.goto(pos, q)
+                r_ = _goto2(pos, q)
             _wc[0] += 1
             if args.trace_slot and name == 'slot_down' and _wc[0] == 1:
                 _bc = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render, UsdGeom.Tokens.proxy])
@@ -1134,6 +1226,23 @@ if args.topdown:
                     f'패드중심-바 높이 {(0.5 * (_pl[2] + _pr[2]) - _bar[2]) * 1000:+5.1f} mm 접촉력N {({k: round(v, 1) for k, v in CF["f"].items()})}')
             return r_
 
+        if name == 'td_carry_up' or name.startswith('td_orbit'):      # 연속 운반: 경유점 근처면 서지 않고 다음 점으로
+            _t0 = sim_t[0]
+            ok_ = False
+            while sim_t[0] - _t0 < 20 and sim_t[0] < args.timeout:
+                _pt, _qt = world_pose(rcfg['tcp_prim'])
+                _ang = 2 * math.acos(min(1.0, abs(float(np.dot(_qt, q / np.linalg.norm(q))))))
+                if np.linalg.norm(np.array(_pt) - pos) < args.carry_blend_m and _ang < math.radians(8):
+                    ok_ = True
+                    break
+                if wp_fn() == 'fail':
+                    break
+                step()
+            if ok_:
+                p_c, _, t_c = item_state()
+                if p_c[2] < P[2] - z_bar_above_bottom - 0.25:
+                    finish(f'dropped_during_{name}')
+                continue
         ok_ = run(name, wp_fn, 20 if name != 'slot_down' else 5)
         if not ok_ and name == 'slot_down' and args.search_mm > 0:
             d = args.search_mm / 1000.0
@@ -1162,7 +1271,7 @@ if args.topdown:
             p_f, _, t_f = item_state()
             result['stages'][name] = {'item': p_f.tolist(), 'tilt_deg': t_f}
             finish(f'{name}_failed')
-        step(24 if name != 'slot_above' else 240)
+        step(24 if name != 'slot_above' else 60)
         p_c, q_c, t_c = item_state()
         xb = _quat_to_rotm(q_c)[:2, 0]
         yaw_s = (math.degrees(math.atan2(xb[0] * slot_x[1] - xb[1] * slot_x[0], float(np.dot(xb, slot_x[:2])))) + 90) % 180 - 90
