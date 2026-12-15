@@ -157,6 +157,8 @@ class ControlNode(Node):
                     if rid and not self.allocator.matches(self.robots[rid], requirement):
                         err = f'{rid} 배정 불가: {item}에 {requirement} 필요'
                         break
+            # 조건에 맞는 유휴 로봇이 없으면 입찰하지 않고 own (own 도 못 정하면 아래에서 거절)
+            bid = bid and not err and bool(self.mover.eligible(requirements[0]))
             robots = None if err else [] if bid else self.allocator.pick(
                 candidates, len(assignment_items), req.robot_ids, requirements)
             if not err and robots is None:

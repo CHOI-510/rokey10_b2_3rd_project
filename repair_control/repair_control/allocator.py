@@ -86,6 +86,9 @@ def run_bid(node, task, start, fail):
                 task.robot_ids.append(robots[0].id)
                 node.events.info(f'{task.id}: RMF 입찰 대신 own 배정 → {robots[0].id}', task_id=task.id)
                 return start(robots)
+        if got is False:                                    # 조건에 맞는 유휴 로봇 없음 → own 과 같이 거절
+            node.inventory.put(item)
+            return fail(f'배정 가능한 로봇 없음: {item}')
         time.sleep(0.5)
     node.inventory.put(item)
     fail('RMF 입찰 · own 배정 전 취소')

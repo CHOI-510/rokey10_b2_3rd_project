@@ -81,6 +81,7 @@ ros2 launch repair_bringup rmf.launch.py allocator:=rmf_bid        # rmf_task_di
 - 대상: 로봇을 지정하지 않은 **품목 1개 · 협동 아닌** 요청. 나머지는 지금처럼 관제 Allocator(own).
 - 흐름: 작업 생성(로봇 미정 · ALLOCATING) → 원장 `robot_id='*'` 행 → `dispatch_task_request`(compose go_to_place, 첫 구간 pick_from) → Dispatcher 입찰(`rmf_policy.yaml dispatcher.bidding_time_window`, 2 s) → relay 의 `assigned_to` + `underway` → 관제 기준 대기 로봇이면 원장 배정 · 그 이동을 넘겨받아(adopt) 도착 확인 → 기존 FSM.
 - 입찰은 한 번에 하나. 앞 입찰이 배정 확정되거나 폴백될 때까지 다음 입찰은 기다린다.
-- 바쁜 로봇 제외: 관제가 `/repair_rmf/dispatch_eligible`(latched `{seq, eligible}`)로 대기 중 · 배터리 기준 이상 로봇만 알리고, adapter 가 그 로봇만 `commission.accept_dispatched_tasks=True`. 능력 조건도 `RmfBackend.eligible()` 한 곳에 더한다.
+- 바쁜 로봇 제외: 관제가 `/repair_rmf/dispatch_eligible`(latched `{seq, eligible}`)로 대기 중 · 배터리 기준 이상이며 **그 품목의 `requires`(그리퍼 · 흡착, `locations.yaml`)를 만족하는** 로봇만 입찰 직전에 알리고, adapter 가 그 로봇만 `commission.accept_dispatched_tasks=True`.
+- 조건에 맞는 유휴 로봇이 0대면 입찰하지 않고 own 으로 처리한다(own 도 못 정하면 거절).
 - `rmf_bid_timeout_sec`(기본 10 s) 안에 배정이 확정되지 않거나, 관제 기준으로 바쁜 로봇이 뽑히면 booking 취소 → 정지 확인 → own 으로 배정. 정지를 확인하지 못하면 RMF 이동을 보류한다.
 - 관제 재시작 때 남은 `'*'` 행은 격리(모든 RMF 이동 보류)된다. 로봇 · RMF 를 확인하고 다시 시작한다.

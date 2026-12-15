@@ -89,7 +89,7 @@ def make_bid(tmp_path, delay=0.0):
     node.mover = rmf_backend.RmfBackend(node, io=io)
     node.mover.allowed_waypoints = set(node.locs['locations'])
     node.mover.enable_bid(0.5)
-    io.choose = lambda: next(iter(node.mover.eligible()), None)       # commission: 관제가 고른 로봇만 입찰
+    io.choose = lambda: next(iter(io.eligible[-1]), None) if io.eligible else None  # commission: 발행한 로봇만 입찰
     return node, io
 
 
@@ -254,3 +254,39 @@ def test_own_fallback_keeps_required_hardware():
     node.mover = SimpleNamespace(dispatch=lambda t, loc, check: None)
     run_bid(node, node.tasks.create(['driver'], 'lift_1', []), started.append, lambda note: None)
     assert [r.id for r in started[0]] == ['robot2']
+
+
+def test_only_suction_idle_means_no_bid_for_gripper_item(tmp_path):
+    node, io = make_bid(tmp_path)
+    node.robots['robot1'].hardware, node.robots['robot2'].hardware = 'gripper', 'suction'
+    node.robots['robot1'].task_id = 'T999'                                  # 유휴는 흡착 로봇뿐
+    assert node.mover.eligible('gripper') == []
+    assert node.mover.dispatch(task_for(node), 'tool_rack', lambda: None) is False
+    assert not io.sent and not rows(node) and not node.reservations.transit
+
+
+def test_gripper_item_offers_only_the_idle_gripper_robot(tmp_path):
+    node, io = make_bid(tmp_path)
+    node.robots['robot1'].hardware, node.robots['robot2'].hardware = 'suction', 'gripper'
+    robot, _ = node.mover.dispatch(task_for(node), 'tool_rack', lambda: None)
+    assert robot.id == 'robot2' and io.eligible[-1] == ['robot2']
+    assert node.mover.bid['requires'] is None                               # 입찰 뒤에는 조건 해제
+
+
+def test_wrong_hardware_assignment_is_canceled(tmp_path):
+    node, io = make_bid(tmp_path)
+    node.robots['robot1'].hardware, node.robots['robot2'].hardware = 'suction', 'gripper'
+    io.choose = lambda: 'robot1'                                            # adapter 반영이 늦은 경우
+    assert node.mover.dispatch(task_for(node), 'tool_rack', lambda: None) is None
+    assert io.state['compose.dispatch-1'] == 'canceled' and not node.reservations.transit
+
+
+def test_run_bid_without_eligible_robot_rejects_like_own():
+    node, started, failed = FakeNode(), [], []
+    for r in node.robots.values():
+        r.hardware = 'suction'
+    node.mover = SimpleNamespace(dispatch=lambda t, loc, check: False)
+    before = node.inventory.items['driver']['count']
+    run_bid(node, node.tasks.create(['driver'], 'lift_1', []), started.append, failed.append)
+    assert not started and len(failed) == 1                                 # 기다리지 않고 거절
+    assert node.inventory.items['driver']['count'] == before + 1
