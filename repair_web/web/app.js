@@ -59,13 +59,28 @@ function call(key, req) {
 
 // ── 시작
 async function main() {
-  try { cfg = await (await fetch('config.json', { cache: 'no-store' })).json(); }
-  catch (e) { cfg = DEMO_CFG; }
+  try {
+    const r = await fetch('config.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    cfg = await r.json();
+  } catch (e) {
+    // 데모가 아니면 가짜 품목 목록(DEMO_CFG)으로 작업을 받지 않는다 · web.launch.py 가 yaml 로 만든 config.json 필수
+    if (!DEMO) { configMissing(e); return; }
+    cfg = DEMO_CFG;
+  }
   buildForms();
   const tick = () => { $('clock').textContent = hms(new Date()).slice(0, 5); };
   tick(); setInterval(tick, 1000);
   if (DEMO) { demoLoop(); return; }
   connect();
+}
+
+function configMissing(err) {
+  $('conn').className = 'chip bad';
+  $('conn').innerHTML = '<b>●</b> 설정 없음';
+  $('estopBanner').style.display = 'block';
+  $('estopBanner').textContent = `config.json 을 읽지 못했어요 (${err && err.message || err}) · ros2 launch repair_web web.launch.py 로 다시 켜 주세요`;
+  toast('품목 설정을 읽지 못해 작업 요청을 막았어요');
 }
 
 function connect() {
@@ -80,6 +95,12 @@ function connect() {
 function setConn(ok) {
   $('conn').className = 'chip ' + (ok ? 'ok' : 'bad');
   $('conn').innerHTML = ok ? '<b>●</b> 관제 연결됨' : '<b>●</b> 연결 끊김 · 재시도 중';
+}
+
+// 그 품목을 지정 배정할 수 있는 로봇 (items.requires = robots.hardware · 관제 Allocator.matches 와 같은 규칙)
+function robotsFor(item) {
+  const need = item && item.requires;
+  return Object.keys(cfg.robots).filter((r) => !need || cfg.robots[r].hardware === need);
 }
 
 // ── 고정 폼 (config 기반)
@@ -97,7 +118,7 @@ function buildForms() {
       <span class="n">${esc(c.name || id)}</span>
       <span class="s" data-stock="${esc(id)}">${esc(c.pick_from)}</span>
       <select aria-label="${esc(c.name || id)} 로봇" data-robot="${esc(id)}">
-        <option value="">자동</option>${robots.map((r) => `<option value="${r}">${esc(cfg.robots[r].label || r)}</option>`).join('')}
+        <option value="">자동</option>${robotsFor(c).map((r) => `<option value="${esc(r)}">${esc(cfg.robots[r].label || r)}</option>`).join('')}
       </select>
     </label>`).join('');
   $('itemList').onchange = (e) => { const l = e.target.closest('.item'); if (l) l.classList.toggle('sel', l.querySelector('input').checked); };
