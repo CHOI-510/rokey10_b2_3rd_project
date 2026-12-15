@@ -1,0 +1,3 @@
+vehicle_entrance lanes: []
+lane_lift_1 closed [50, 51, 54, 55, 56, 57, 58, 59] through_pairs 0
+lane_lift_2 closed [68, 69, 70, 71, 72, 73] through_pairs 0

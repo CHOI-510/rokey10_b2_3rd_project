@@ -1,0 +1,42 @@
+{
+  "run_id": "run_20261215T035518Z_fake2",
+  "experiment": "issue_026_rmf_l3a",
+  "issue": "#26",
+  "host": "jeong",
+  "branch": "exp-26-l3a-fake",
+  "commit": "9b953116537a6664d4ddccdba30c937a59aa2946",
+  "dirty": false,
+  "command": "sg docker -c 'docker run --rm --network none -v <repo>:/repo:ro -v <result>:/work --entrypoint bash repair-rmf:jazzy /work/inside.sh'",
+  "exit_code": 0,
+  "status": "PASS",
+  "window_utc": "2026-12-15T03:55:18Z~2026-12-15T03:59:32Z",
+  "software": "docker repair-rmf:jazzy (9b04c567fa22), adapter fddb94b, ROS_DOMAIN_ID 87",
+  "config": {
+    "modes": [
+      "on",
+      "off"
+    ],
+    "car_move_duration_s": 20.0,
+    "robots": [
+      "robot1",
+      "robot2"
+    ],
+    "use_fake": true
+  },
+  "timebase": "wall",
+  "sample_count": 1,
+  "storage": "jeong:~/rmf_1215/l3a_fake_20261215T035518Z/ (로컬, 공유되지 않음)",
+  "scenario3": {
+    "commit": "0af4ebc",
+    "dirty": false,
+    "window_utc": "2026-12-15T04:23:16Z~2026-12-15T04:27:19Z",
+    "exit_code": 0,
+    "sample_count": 1,
+    "s3a": "PASS",
+    "s3b": "수락 PASS / 재계획 회피 NOT TESTED (경로가 rect를 지나지 않음)",
+    "s3c": "NOT RUN (구역 밖 지점 쌍 중 닫히는 lane 을 지나는 최단 경로 0개)",
+    "replan_avoidance": "NOT TESTED",
+    "car_move_duration_s": 90.0,
+    "storage": "jeong:~/rmf_1215/l3a_s3_20261215T042316Z/ (로컬, 공유되지 않음)"
+  }
+}
