@@ -283,6 +283,21 @@ class RepairDB:
             'SELECT t.task_id FROM tasks t JOIN task_items i USING (task_id) '
             'WHERE t.finished_at IS NULL AND i.item=? ORDER BY t.seq', (item,))]
 
+    def recover_item_tasks(self, item, note, restock=False) -> list:
+        """작업자가 현장을 확인한 미종료 작업만 닫는다 (행은 지우지 않음) → 닫은 task_id 목록.
+        restock: 물건이 원래 보관 자리에 그대로 있을 때만 · 작업 1건당 재고 +1."""
+        now = time.time()
+        with self.transaction():
+            ids = self.unfinished_for_item(item)
+            taken = [self._all('SELECT task_type FROM tasks WHERE task_id=?', (t,))[0]['task_type'] for t in ids]
+            for tid in ids:
+                self._exec("UPDATE tasks SET state='CANCELED', finished_at=?, note=? WHERE task_id=?", (now, note, tid))
+                self._exec("UPDATE waits SET ended_at=?, outcome='aborted' WHERE task_id=? AND ended_at IS NULL", (now, tid))
+            if restock:                                   # 폐기(BUMPER_DISPOSE)는 접수 때 재고를 빼지 않았다
+                n = sum(1 for t in taken if t != 'BUMPER_DISPOSE')
+                self._exec('UPDATE inventory SET count=count+?, updated_at=? WHERE item=?', (n, now, item))
+        return ids
+
     def abort_unfinished(self, note: str = '관제 재시작으로 중단') -> list:
         """지난 실행에서 끝나지 않은 채 남은 것을 닫는다 → 닫은 task_id 목록. 관제 시작 때 한 번.
         - 작업: CANCELED(note) — 통계에 포함되고 작업 번호는 이어진다

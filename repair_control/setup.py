@@ -21,6 +21,7 @@ setup(
         'console_scripts': [
             'control_node = repair_control.control_node:main',
             'cli = repair_control.cli:main',
+            'coop_recover = repair_control.coop_recover:main',
             'fake_cooperative_executor = repair_control.fake_cooperative_executor:main',
             'db_report = repair_database.db_report:main',
         ],
