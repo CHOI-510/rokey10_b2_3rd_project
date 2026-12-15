@@ -304,7 +304,7 @@ def main(resources):
             except (KeyError, ValueError) as exc:
                 print(f'[run_sim] {arm.rcfg["name"]} PhysX scan 비활성화: {exc}', flush=True)
     equipment = []
-    if equip_cfg:                            # 리프트 · 지게차 · 차량 명령 수신 (/<장비>/equip_cmd)
+    if equip_cfg:                            # 리프트 · 차량 명령 수신 (/<장비>/equip_cmd)
         from equipment_link import EquipmentRunner
         for eid, ec in equip_cfg.items():
             runner = EquipmentRunner(eid, ec)

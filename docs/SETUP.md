@@ -94,8 +94,7 @@ ros2 run repair_control cli request driver --robots robot1     # 또는 GUI
 | C (비전) | 1 | `source setup_env.sh c` → `ros2 launch repair_bringup pc_c.launch.py` |
 | B (관제) | 1 | `source setup_env.sh b` → `ros2 launch repair_bringup pc_b.launch.py web:=true robots:=robot1,robot2` |
 
-PC A 는 장비 bridge(`lift_1,lift_2,forklift,car_1,car_2`)를 기본 포함한다. 따로 띄우려면 `equipment:=false`.
-지게차는 Isaac 동작이 아직 없어 bridge 명령이 실패한다.
+PC A 는 장비 bridge(`lift_1,lift_2,car_1,car_2`)를 기본 포함한다. 따로 띄우려면 `equipment:=false`.
 
 세 PC 가 같은 커밋인지 먼저: `git rev-parse --short HEAD`. **PC A 와 PC B 의 `robots:=` 는 같게** — 관제는 그 로봇에만 작업을 보낸다 (안 띄운 로봇에 배정되는 걸 막음). 안 되는 파트는 그 launch 만 fake 로 바꿔 계속 (`fake_nav:=true` · `fake_manip:=true` · `use_fake:=true`).
 

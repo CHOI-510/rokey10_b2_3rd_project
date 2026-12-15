@@ -1,0 +1,16 @@
+{
+  "run_id": "run_20261215T023213Z_IsaacSim01_shop_environment_layout_ddb9538",
+  "experiment": "shop_environment_layout",
+  "host": "IsaacSim01",
+  "started": "2026-12-15T02:32:13Z",
+  "finished": "2026-12-15T02:33:00Z",
+  "branch": "feat/isaacsim-environment-config",
+  "commit": "ddb9538db2e6072fd13756b64babbc5c5bfc2dd5",
+  "dirty_state": "working tree contains the PR changes under review",
+  "software": {"isaac_sim": "5.1.0 Python/USD", "python": "3.11.13"},
+  "purpose": "Validate environment USD configuration, physical box properties, clearances, referenced toolboxes, and removed scene props offline.",
+  "status": "PASS",
+  "exit_code": 0,
+  "runtime": "offline USD stage only; SimulationApp/PhysX not started",
+  "artifacts": ["commands.sh", "logs/stdout-stderr.log", "results.json", "report.md"]
+}

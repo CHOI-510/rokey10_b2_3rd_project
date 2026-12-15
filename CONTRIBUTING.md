@@ -60,7 +60,7 @@
 | `manip` | repair_manipulator |
 | `vision` | repair_vision |
 | `bringup` | repair_bringup |
-| `equipment` | repair_equipment (리프트 · 지게차 · 차량 서버 · fake · Isaac bridge) |
+| `equipment` | repair_equipment (리프트 · 차량 서버 · fake · Isaac bridge) |
 | `isaac` | isaacpjt |
 | `repo` | README · docs/ · 규칙 · 스크립트 등 레포 전체 |
 

@@ -32,7 +32,7 @@ ros2 launch repair_bringup rmf.launch.py                      # 실주행: TF �
 | `gui` · `web` · `control` | true · false · true | `control:=false` 면 RMF 만 |
 
 | `robots` | `robot1,robot2` | RMF fleet 로봇. PC A 의 `robots:=` 와 같게. 충전소가 서로 달라야 함 (`robot1,robot2,robot3,robot4` 가능) |
-| `zone_lanes` | `false` | L3-A. 장비(차량 · 지게차)가 동선 구역을 잠그면 그 구역의 RMF lane 을 닫는다 (아래) |
+| `zone_lanes` | `false` | L3-A. 차량이 동선 구역을 잠그면 그 구역의 RMF lane 을 닫는다 (아래) |
 
 `reservations` 로 돌아가려면 위 launch 를 끄고 `pc_b.launch.py robots:=robot1,robot2` 를 실행합니다.
 전환 전에는 로봇이 정지해 있어야 합니다.

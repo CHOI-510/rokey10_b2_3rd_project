@@ -24,11 +24,11 @@ def test_equipment_log_stats(tmp_path):
         db.equipment_done('lift_1', 'raise', '', 'SUCCESS', '', 10.0, 14.0)
         db.equipment_done('lift_1', 'raise', '', 'SUCCESS', '', 20.0, 26.0)
         db.equipment_done('lift_1', 'raise', '', 'FAILED', 'timeout', 30.0, 90.0)
-        db.equipment_done('forklift', 'pick', 'tire_rack', 'SUCCESS', '', 0.0, 8.0)
+        db.equipment_done('car_1', 'enter', 'lift_1', 'SUCCESS', '', 0.0, 8.0)
         st = {(s['equipment_id'], s['operation']): s for s in db.equipment_stats()}
         assert st[('lift_1', 'raise')]['n'] == 3 and st[('lift_1', 'raise')]['success'] == 2
         assert st[('lift_1', 'raise')]['avg_sec'] == 5.0                     # 실패는 평균에서 제외
-        assert st[('forklift', 'pick')]['avg_sec'] == 8.0
+        assert st[('car_1', 'enter')]['avg_sec'] == 8.0
 
 
 # ── feat-20: 트랜잭션 · 링크 테이블 · 대기 · 마이그레이션 · 안정성

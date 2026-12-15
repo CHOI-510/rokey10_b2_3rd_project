@@ -31,14 +31,14 @@ launch에 `scan_refine:=true`를 주면 선택형 LiDAR 지도 정합을 사용�
 - [ ] 작업장 **대기 칸** `lift_1_park_1` · `lift_1_park_2` 실제 좌표 (지금 임시값 · 트레이 옆 · 통로 안 막게 · 회수하러 트레이로 갈 때 다른 로봇과 안 엉키게)
 - [ ] 라이다 자기 팔 필터 → collision_monitor 재활성 (0.5차 임시로 끔)
 - [ ] 작업장 출발 버벅임 · tool_rack 정차 거리
-- [ ] (상엽님과) 차량 동선 · 지게차 구역 실제 좌표 → `locations.yaml` 의 `zones.*.rect` · 동선을 가로질러 가는 장소는 `places` 에. 충전소 · `*_wait` 는 구역 밖
+- [ ] (상엽님과) 차량 동선 실제 좌표 → `locations.yaml` 의 `zones.*.rect` · 동선을 가로질러 가는 장소는 `places` 에. 충전소 · `*_wait` 는 구역 밖
 - [ ] 완료 기준: `fake_manip:=true` 로 robot1 · robot2 가 stock / tool_rack → lift_1_tray → 충전소 동시 MoveTo 성공
 
 실행 순서 · 다른 파트 할 일: [docs/MERGE.md 「1차」](../docs/MERGE.md)
 
 ## 1차 이후 · 주행 비전 · RMF
 
-정밀 주차(트레이 앞 마커 · 마지막 30 cm 보정)와 카메라 장애물은 [로드맵 「비전」](../docs/ROADMAP.md#비전--셋으로-나눔). 2차: 관제가 잠근 동선 구역을 **Nav2 Keepout Filter** 마스크로 받아 경로가 구역을 피하게 ([장비 · 동선 잠금](../docs/EQUIPMENT.md#동선-잠금-차량--지게차)).
+정밀 주차(트레이 앞 마커 · 마지막 30 cm 보정)와 카메라 장애물은 [로드맵 「비전」](../docs/ROADMAP.md#비전--셋으로-나눔). 2차: 관제가 잠근 동선 구역을 **Nav2 Keepout Filter** 마스크로 받아 경로가 구역을 피하게 ([장비 · 동선 잠금](../docs/EQUIPMENT.md#동선-잠금-차량)).
 Open-RMF 는 fleet adapter 가 `/robotN/move_to` 를 그대로 부르므로 이 패키지 변경은 없음.
 # Sensor odometry (experimental)
 

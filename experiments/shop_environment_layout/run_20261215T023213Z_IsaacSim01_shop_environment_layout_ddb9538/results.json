@@ -1,0 +1,17 @@
+{
+  "offline_usd_validation": "PASS",
+  "yaml_parse": "PASS",
+  "diff_check": "PASS",
+  "active_stock_boxes": 36,
+  "stock_box_sizes_m": {"S": [0.24, 0.18, 0.15], "L": [0.34, 0.26, 0.3]},
+  "stock_box_masses_kg": {"S": 1, "L": 5},
+  "clear_spacing_m": 0.15,
+  "large_rack_wall_gap_m": 0.0,
+  "bulb_rack_center_x_m": -15.0,
+  "bulb_rack_wall_gap_m": 0.0,
+  "ampoule_icons": 64,
+  "toolbox_references": ["A1", "A2", "B1", "B2"],
+  "transfer_station_present": false,
+  "forklift_prim_present": false,
+  "isaac_runtime_and_grasp": "NOT TESTED"
+}

@@ -9,7 +9,6 @@
   ros2 run repair_control cli stock part_A 3          # 재고 +3 (음수면 출고)
   ros2 run repair_control cli smoke [--timeout 300]   # 요청 → 정비 완료 → SUCCESS 까지 자동, 실패 시 exit 1
   ros2 run repair_control cli equip lift_1 raise      # 장비 조작 (equipment.yaml)
-  ros2 run repair_control cli equip forklift pick tire_rack
   ros2 run repair_control cli equip vehicle enter lift_2
   ros2 run repair_control cli equip lift_1 stop
 """
@@ -85,7 +84,7 @@ def print_status(s):
     print('\n[장비]')
     for e in getattr(s, 'equipment', []):
         print(f'  {e.equipment_id:<9} {EQUIP_STATE.get(e.state, e.state):<8} {e.position:<14} '
-              f'{"적재" if e.holding else "-":<4} {e.command} {e.phase or e.message}')
+              f'{e.command} {e.phase or e.message}')
     print('\n[재고]')
     for i in s.inventory:
         warn = '  ← 부족' if i.count <= i.min_count else ''

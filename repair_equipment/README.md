@@ -2,7 +2,7 @@
 
 > [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
-상엽 · PC A. 리프트 1 · 2 · 지게차 · 차량의 `EquipmentTask` 서버. 관제가 GUI · CLI 명령을 검사한 뒤 부른다. 계약 · 규칙 전체는 [장비 문서](../docs/EQUIPMENT.md).
+상엽 · PC A. 리프트 1 · 2 · 차량의 `EquipmentTask` 서버. 관제가 GUI · CLI 명령을 검사한 뒤 부른다. 계약 · 규칙 전체는 [장비 문서](../docs/EQUIPMENT.md).
 
 | 실행 파일 | 역할 |
 |---|---|
@@ -30,9 +30,8 @@ Isaac Sim 5.1에서 `repair_equipment/repair_world_12.11.usd`를 열고 **Play**
 
 - [x] 통합 장면에 리프트 2대 (12/12 · 은정): `carlift_test.py` 설정 코드를 `isaacpjt/repair_shop/lift_setup.py` 로 옮기고, run_sim 이 데모 장면 리프트를 Station1 · 2 에 불러옴 · `equipment_link.py` 가 `/lift_N/equip_cmd` 로 올리기 · 내리기
 - [ ] **Isaac 에서 확인**: `run_isaac.sh` → Play → `real:=lift_1,lift_2` → GUI 올리기 · 내리기 · 정지 (자리 · 높이 · 차량이 같이 오르는지 · 로봇 주행 영향)
-- [ ] 지게차: 에셋 · 포크 조인트 · `tire_rack` · `handoff` · `forklift_home` 경로 → `equipment_link.py` 에 `ForkliftMotion` (부르기 · 꺼내기 · 내려놓기 · 복귀)
   - Nav2 없이 **웨이포인트 목록**을 따라가는 경로 주행. 로봇 회피는 관제 동선 잠금이 책임지지만, 백업으로 **앞 1 m 안에 로봇 prim 이 있으면 멈춤** 을 넣어 주세요 (차량 `VehicleMotion` 도 같음)
-  - 실제 차량 동선 · 지게차 구역 좌표가 정해지면 `locations.yaml` 의 `zones.*.rect` 를 우현님과 같이 교체
+  - 실제 차량 동선 좌표가 정해지면 `locations.yaml` 의 `zones.*.rect` 를 우현님과 같이 교체
 - [ ] (여유 되면) 차량 입고 · 출고: Sonata 를 리프트 위로 · 밖으로 (`VehicleMotion`)
 - 우선순위: **지환님 파지용 물체 · 놓을 곳 prim 이 먼저** (1차 핵심 경로), 장비는 그다음
 - 완료 기준: GUI 버튼으로 Isaac 의 리프트가 실제로 오르내리고, 관제 「장비 상태」 표와 맞는다

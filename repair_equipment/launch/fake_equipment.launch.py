@@ -1,4 +1,4 @@
-"""장비 서버 (equipment.yaml 의 장비마다 1개 · /lift_1 /lift_2 /forklift /car_1 /car_2).
+"""장비 서버 (equipment.yaml 의 장비마다 1개 · /lift_1 /lift_2 /car_1 /car_2).
 
   ros2 launch repair_equipment fake_equipment.launch.py                 # 전부 fake
   ros2 launch repair_equipment fake_equipment.launch.py real:=lift_1,lift_2   # 리프트는 Isaac bridge · 나머지 fake

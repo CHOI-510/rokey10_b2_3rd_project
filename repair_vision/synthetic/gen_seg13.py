@@ -12,7 +12,7 @@
   rgb/<fid>.png             원본 RGB (무손실)
   mask/<fid>.png            uint16 instance id (0 = 배경) · instance_segmentation 원본 id 를 그대로 다시 번호만 매김
   meta/<fid>.json           id → {class, prim, raw_id, pixels} · 카메라 · 장면 정보
-폐부품 더미 · 장비(리프트·지게차·차량·스크랩) asset 은 쓰지 않는다. 배경은 단색/거칠기 무작위 판·상자 · 무표시 방해물(기본 도형).
+폐부품 더미 · 장비(리프트·차량·스크랩) asset 은 쓰지 않는다. 배경은 단색/거칠기 무작위 판·상자 · 무표시 방해물(기본 도형).
 """
 import argparse
 import json

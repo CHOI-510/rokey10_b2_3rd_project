@@ -5,8 +5,8 @@
 은정 · PC B. 작업 요청, 완료·취소, 소환, 재고 조정과 비상정지 서비스를 받는다. GUI·웹·CLI에는 `/control/status`를 발행하고 주행·팔·비전에 작업을 요청한다. [인터페이스](../docs/INTERFACES.md)
 
 `allocator.py`는 로봇을 배정하고, `task_manager.py`, `scenario_fsm.py`는 작업 상태와 실행을 관리한다.
-`inventory.py`, `events.py`는 재고와 알림 정책을, `equipment.py`는 리프트 · 지게차 · 차량 수동 조작(`/equipment/command`)을 담당한다.
-`reservations.py`는 장소 예약과 **장비 동선 구역 잠금**(차량 · 지게차가 움직이는 동안 로봇 진입 금지 · 로봇이 있으면 장비 명령 거절)을 같은 락으로 처리한다. [장비 · 동선 잠금](../docs/EQUIPMENT.md#동선-잠금-차량--지게차) `repair_database`는 관제가 전달한 내용을 저장한다.
+`inventory.py`, `events.py`는 재고와 알림 정책을, `equipment.py`는 리프트 · 차량 수동 조작(`/equipment/command`)을 담당한다.
+`reservations.py`는 장소 예약과 **장비 동선 구역 잠금**(차량이 움직이는 동안 로봇 진입 금지 · 로봇이 있으면 장비 명령 거절)을 같은 락으로 처리한다. [장비 · 동선 잠금](../docs/EQUIPMENT.md#동선-잠금-차량) `repair_database`는 관제가 전달한 내용을 저장한다.
 
 ```bash
 ros2 launch repair_bringup pc_b.launch.py gui:=false
@@ -29,7 +29,7 @@ ros2 run repair_control cli done T001  # 실제 반환된 작업 ID 사용
 - [x] 관제 재시작 시 미완료 작업 정리 (12/12 · 시작할 때 DB 에 끝나지 않은 작업을 CANCELED 「관제 재시작으로 중단」으로 닫고 경고 알림 · 통계에 들어감)
 - [x] PICK 재시도 간격 · 재인식 (12/12 · 실패 후 `pick_retry_sec`(기본 2 s) · 2회차는 2배 기다렸다가 인식부터 다시 · 인식 실패/집기 실패 구분 로그 · 기다리는 중에도 취소 · 비상정지 즉시)
 - [x] 연결 없는 로봇 OFFLINE 표시 (12/12 · 주행 또는 팔 액션 서버가 안 보이면 「연결 없음」 · 표시만)
-- [x] 차량 · 지게차 동선 구역 잠금 · 거절 팝업 · 경고 띠 · 정비구역 공실/만실 (12/12)
+- [x] 차량 동선 구역 잠금 · 거절 팝업 · 경고 띠 · 정비구역 공실/만실 (12/12)
 - [x] 배터리 모델 · `robots.yaml` 1차 값 (12/12 · 이동 0.05 %/s ≈ 33 분 · 충전 0.10 %/s · 자동 배정 기준 밑으로 떨어지면 / 다시 회복하면 알림 1번)
 - [x] SQLite 안정화 (#20 · 12/12 · 작업 등록 + 재고 차감 한 트랜잭션 · 작업별 품목 · 로봇 테이블 · 장소 대기 `waits` 기록(병목 측정) · DB 기록 실패가 로봇 작업을 실패로 만들지 않음 · 손상 파일 격리 / 메모리 DB 대체 · 스키마 v2 자동 갱신) → [docs/DATABASE.md](../docs/DATABASE.md)
 - [ ] 재고 최소치 알림 (driver 0 / min 1 인데 알림 없음)

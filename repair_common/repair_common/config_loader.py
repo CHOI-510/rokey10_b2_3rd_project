@@ -38,7 +38,7 @@ def load_inventory() -> dict:
 
 
 def load_equipment() -> dict:
-    """equipment (리프트 · 지게차 · 차량 수동 조작)"""
+    """equipment (리프트 · 차량 수동 조작)"""
     return _load('equipment.yaml')
 
 

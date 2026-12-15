@@ -96,5 +96,5 @@ def generate_launch_description():
             condition=IfCondition(LaunchConfiguration('equipment')),
             launch_arguments={'real': PythonExpression([
                 "'' if '", LaunchConfiguration('use_fake'),
-                "'.lower() == 'true' else 'lift_1,lift_2,forklift,car_1,car_2'"])}.items()),
+                "'.lower() == 'true' else 'lift_1,lift_2,car_1,car_2'"])}.items()),
     ])

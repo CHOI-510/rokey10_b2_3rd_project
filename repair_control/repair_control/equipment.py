@@ -1,4 +1,4 @@
-"""장비 수동 조작 (리프트 1 · 2 · 지게차 · 차량 여러 대) · 정비구역 상태 · equipment.yaml.
+"""장비 수동 조작 (리프트 1 · 2 · 차량 여러 대) · 정비구역 상태 · equipment.yaml.
 
 GUI · CLI → /equipment/command → 여기서 검사 → /<장비>/equipment_task (EquipmentTask 액션).
 로봇 시나리오와는 별개다 (1차: 작업자가 버튼으로 조작 · 2차 이후 시나리오에 묶을지 결정).
@@ -9,12 +9,11 @@ GUI · CLI → /equipment/command → 여기서 검사 → /<장비>/equipment_t
     차량 입고(주차 자리 → 리프트): 리프트가 내려가 있고(lowered) 멈춰 있을 때 · 그 정비구역에 다른 차가 없을 때
     차량 출고(리프트 → 주차 자리): 리프트가 내려가 있고 멈춰 있을 때 · 그 구역 정비 작업이 끝났을 때 · 주차 자리가 비었을 때
     리프트: 차가 그 리프트로 드나드는 중이면 못 움직임
-    지게차: 빈손일 때만 꺼내기(pick) · 들고 있을 때만 내려놓기(place)
-- 동선 잠금 (equipment.yaml routes → locations.yaml zones): 차량 · 지게차는 로봇을 피하지 않으므로
+- 동선 잠금 (equipment.yaml routes → locations.yaml zones): 차량은 로봇을 피하지 않으므로
     명령을 받을 때 그 동선 구역을 잠근다. 구역에 로봇이 있거나 가는 중이면 거절 ("로봇을 옮겨 주세요"),
     잠긴 동안 로봇은 그 구역 장소로 못 들어가고 wait 지점에서 기다린다. 명령이 끝나면(성공 · 실패 · 정지) 푼다.
 - 정비구역(BayState): 작업장(locations.yaml workplaces) ↔ 리프트(workplaces.*.lift) · 차량 · 진행 중 작업을 묶어 보여준다.
-- 위치 · 화물 상태는 '성공한 명령'으로 관제가 기억한다 (장비 서버가 실제 상태를 확인한 뒤 성공을 돌려주는 계약).
+- 위치 상태는 '성공한 명령'으로 관제가 기억한다 (장비 서버가 실제 상태를 확인한 뒤 성공을 돌려주는 계약).
 """
 import threading
 import time
@@ -31,11 +30,9 @@ class Equipment:
         self.label = cfg.get('label', eid)
         self.kind = cfg.get('kind', '')
         self.ops = {op: list(t or []) for op, t in (cfg.get('ops') or {}).items()}
-        self.home = cfg.get('home', '')
         self.client = client
         self.state = EquipmentState.IDLE
-        self.position = cfg.get('start') or {'lift': 'lowered'}.get(self.kind, self.home)
-        self.holding = False
+        self.position = cfg.get('start') or {'lift': 'lowered'}.get(self.kind, '')
         self.command = ''
         self.op, self.target = '', ''
         self.phase = ''
@@ -51,7 +48,6 @@ class Equipment:
         if self.state != EquipmentState.BUSY and not self.client.ready():
             m.state = EquipmentState.OFFLINE
         m.position = self.position
-        m.holding = self.holding
         m.command, m.phase, m.message = self.command, self.phase, self.message
         return m
 
@@ -187,11 +183,6 @@ class EquipmentManager:
             for v in self._vehicles():
                 if v.busy() and (v.target == e.id or v.position == e.id):
                     return f'{v.label} 이 드나드는 중'
-        if e.kind == 'forklift':
-            if op == 'pick' and e.holding:
-                return '이미 화물을 들고 있음'
-            if op == 'place' and not e.holding:
-                return '들고 있는 화물 없음'
         return None
 
     def route_zones(self, e, op, target) -> list:
@@ -200,7 +191,7 @@ class EquipmentManager:
         if e.kind == 'vehicle' and isinstance(r, dict):
             lift = target if op == 'enter' else e.position
             return list(r.get(lift) or [])
-        return list(r) if isinstance(r, list) else []      # 지게차: 명령 전부 (home 포함)
+        return list(r) if isinstance(r, list) else []
 
     def _lock_route(self, e, op, target):
         """동선 구역을 잠근다 · 못 잠그면 이유 (로봇이 있음 · 다른 장비가 씀). lock 안에서 부른다."""
@@ -270,13 +261,6 @@ class EquipmentManager:
             e.position = 'raised' if op == 'raise' else 'lowered'
         elif e.kind == 'vehicle':
             e.position = target
-        elif e.kind == 'forklift':
-            e.position = e.home if op == 'home' else target
-            if op == 'pick':
-                e.holding = True
-            elif op == 'place':
-                e.holding = False
-
     def estop(self):
         """node.estop 을 True 로 바꾼 '뒤' 부른다. 잠금 안에서 모으므로 접수 중이던 명령도
         (접수가 끝났으면) 여기서 잡히고, (아직이면) 접수 쪽 재확인에서 거절된다."""
