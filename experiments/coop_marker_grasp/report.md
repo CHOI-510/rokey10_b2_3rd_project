@@ -107,4 +107,4 @@ python3 experiments/coop_marker_grasp/plot_results.py
 공유(Git): 이 폴더의 `report.md`, `results.csv`, `runs/*/{metadata.json,summary.json,coop_diag_no_series.json}`, 그래프와 생성 코드.
 
 호스트 로컬(비공유, 재부팅 시 삭제 가능): `dbwlghks321-MS-7D77:/tmp/coop_fix_runs/{coop_marker_grasp,coop_marker_transport,coop_bumper_handle}/` — Run 당 약 4.5 MiB(`isaac.log`, `coop_trace.csv`, 스냅샷, 20 Hz 범퍼/몸통/TCP 시계열 `coop_diag.json`, `worktree.diff`). 접근: 해당 PC 에서 직접 열람하거나 담당자에게 요청.
-사진·운반 GIF 는 claude.ai 아티팩트 페이지에 올려 두었다(작성자 계정 한정, 링크는 PR 설명 참고).
+사진·운반 GIF 는 작성자 개인 claude.ai 아티팩트(비공개)에 있다. 공유가 필요하면 작성자에게 요청한다.
