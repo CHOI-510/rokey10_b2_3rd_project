@@ -1,7 +1,7 @@
 # 🔧 정비소 어시스턴트 로봇 — 디지털 트윈 정비소 멀티 로봇 관제
 
 > **ROKEY 10기 · 협동-3 · B조 2팀**
-> **팀원:** 최은정 · 상엽 · 지환 · 우현
+> **팀원:** 최은정 · 하상엽 · 유지환 · 정우현
 
 ![ROS 2](https://img.shields.io/badge/ROS%202-Jazzy-22314E) ![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04-E95420) ![Isaac Sim](https://img.shields.io/badge/Isaac%20Sim-5.1-76B900) ![Open-RMF](https://img.shields.io/badge/Open--RMF-L1~L3-0A7BBB) ![Python](https://img.shields.io/badge/Python-3.12-3776AB) ![Robot](https://img.shields.io/badge/Robot-Ridgeback%20%2B%20UR10e-008B8B)
 
@@ -314,6 +314,7 @@ ros2 launch repair_bringup up.launch.py layout:=three host:=gpu_b
 | `use_fake` · `isaac` | `false` · `true` | Isaac 없이 fake · Isaac 동시 실행 |
 | `cooperative_transport` | `false` | 협동 범퍼 브리지 |
 | `sensor_odom` · `lidar_icp` | `false` | 센서 기반 주행 (실험) |
+| `real_mode` | `false` | `true` 면 추정(`provisional`) 좌표 이동 거절 · 정차 위치 실측 확정 뒤 켬 |
 
 RMF 세부 단계(`zone_lanes` · `allocator:=rmf_bid` · `cooperative`)는 [RMF 실행](docs/RMF_RUNBOOK.md)을 봅니다.
 
@@ -406,9 +407,9 @@ repair_project/
 | 역할 | 담당 | 주요 업무 | 참여 패키지 |
 |---|---|---|---|
 | 관제 · 통합 (팀장) | 최은정 | 시스템 설계, 관제 · FSM · Open-RMF, DB, 관리자 GUI · 작업자 웹, 멀티 PC 실행, 통합 · 검증 | `repair_control` · `repair_interfaces` · `repair_common` · `repair_database` · `repair_gui` · `repair_web` · `repair_bringup` |
-| 환경 · Isaac | 상엽 | 정비소 장면 · 에셋 · 로봇 스폰, 리프트 · 차량 장비 | `isaacpjt` · `repair_equipment` |
-| 팔 · 비전 | 지환 | 팔 실행부 · 물리 파지 · 흡착, YOLO 학습 · 검출, 협동 범퍼 운반 | `repair_manipulator` · `repair_vision` · `isaacpjt` |
-| 주행 | 우현 | Nav2 · 측위 · 정밀 정차 · 센서 주행 · 지도 | `repair_navigation` · `isaacpjt` |
+| 환경 · Isaac | 하상엽 | 정비소 장면 · 에셋 · 로봇 스폰, 리프트 · 차량 장비 | `isaacpjt` · `repair_equipment` |
+| 팔 · 비전 | 유지환 | 팔 실행부 · 물리 파지 · 흡착, YOLO 학습 · 검출, 협동 범퍼 운반 | `repair_manipulator` · `repair_vision` · `isaacpjt` |
+| 주행 | 정우현 | Nav2 · 측위 · 정밀 정차 · 센서 주행 · 지도 | `repair_navigation` · `isaacpjt` |
 
 참여 패키지는 독점 소유가 아닌 주 개발 범위입니다. 모든 변경은 기능 브랜치와 PR 로 통합했습니다.
 

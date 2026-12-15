@@ -64,7 +64,7 @@ sqlite3 ~/.ros/repair.db "SELECT step, ok, ROUND(ended_at-started_at,1) AS sec F
 ## 알아둘 동작
 
 - 도로망(12/16 · #92): 가운데 큰 길 우측통행 2차선 + 사다리 + 목적지 양방향 진입로. 모든 lane 이 `shop_collision` 에서 외접원 0.688 m 여유를 통과해 `fixed_heading` 제외 장소가 없다 (예전 `stock` · `waste` 거절 해제).
-- **live 프로필은 `real_mode` 가 켜져 `status: provisional` 장소로 가는 이동을 거절**합니다. 새 지도의 추정 좌표(판매대 대기 · 부품창고 · 공구정리대 · 정비구역 대기 · 쓰레기통 · 대피 등)는 실측 확정 뒤 `status` 를 지워야 RMF 로 갈 수 있습니다 ([OPS_CONFIG](OPS_CONFIG.md#provisional-좌표)).
+- `rmf.launch.py` live 기본은 `real_mode=true` 라 `status: provisional`(추정) 장소로 가는 이동을 거절합니다. 새 지도는 대부분 추정 좌표이므로 확정 전에는 `real_mode:=false` 를 붙입니다 (`up.launch.py` 는 기본 false). [OPS_CONFIG](OPS_CONFIG.md#provisional-좌표)
 - 협동 운반(`front_bumper`)은 거절합니다. `cooperative:=true`(L3-C)일 때만 받습니다.
 - 품목의 장착 조건(그리퍼 · 흡착)은 rmf 모드에서도 관제 Allocator 가 먼저 거릅니다. 흡착 로봇(robot3 · 4)을 RMF fleet 에 넣으려면 `robots:=` 에 함께 적습니다.
 - RMF 이동 중이거나 정지 미확인이면 장비의 동선 구역 잠금을 거절하고, 구역이 잠겨 있으면 새 이동을 보류합니다.

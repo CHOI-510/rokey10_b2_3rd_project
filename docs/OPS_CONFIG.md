@@ -50,7 +50,7 @@ ros2 launch repair_bringup pc_b.launch.py apply_demo_inventory:=true   # 이번 
 신규·변경 장소는 `status: provisional` 이다. 주행단이 실측 좌표를 확정하면 yaml 의 x·y·yaw 를 바꾸고 `status` 줄만 지운다
 (rmf_topology 의 링크는 그대로). `real_mode:=true` (rmf.launch.py 의 live profile 이 자동 지정) 에서는 provisional 장소 이동을 거절하고
 상태판(`LocationState.provisional`)에 표시한다.
-**주의 (12/16)**: 새 지도 배치에서 `retail_shelf` · `coop_stage_*` · `lift_N_tray` · `charge_*` 외 대부분이 provisional 이다. `rmf.launch.py` live 프로필은 `real_mode` 를 자동으로 켜므로 그 장소들로 가는 이동이 거절된다 → RMF 로 시연하려면 실측 확정 뒤 `status` 줄을 지운다. 기본 백엔드(`move_backend:=reservations` · `pc_b` 기본 `real_mode:=false`)는 provisional 도 이동한다.
+**주의 (12/16)**: 새 지도 배치에서 `retail_shelf` · `coop_stage_*` · `lift_N_tray` · `charge_*` 외 대부분이 provisional 이다. `up.launch.py` 는 `real_mode:=false` 가 기본이라 RMF 모드에서도 이 장소들로 간다 (좌표는 모두 `rmf_graph` 충돌 지도 검사를 통과한 값). `rmf.launch.py` 를 직접 쓰면 live 기본이 `real_mode=true` 이므로 `real_mode:=false` 를 붙인다. 실측으로 확정한 장소는 `status` 줄을 지우고, 전부 확정되면 `real_mode:=true` 로 다시 막는다.
 
 ## 기본 가동 로봇
 

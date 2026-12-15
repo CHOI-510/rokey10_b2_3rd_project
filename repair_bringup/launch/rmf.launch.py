@@ -90,7 +90,7 @@ def setup(context):
                               'rmf_timeout_sec': str(rmf_timeout),
                               'rmf_zone_lanes': 'true' if zone_lanes_file else 'false', 'rmf_allocator': allocator,
                               'cooperative_transport': cooperative, 'rmf_cooperative': cooperative,
-                              'real_mode': 'false' if fake else 'true', 'capabilities_profile': 'fake' if fake else 'real',
+                              'real_mode': (arg('real_mode') or ('false' if fake else 'true')).lower(), 'capabilities_profile': 'fake' if fake else 'real',
                               'gui': arg('gui'), 'web': arg('web')}.items(),
             condition=IfCondition(LaunchConfiguration('control'))),
     ]
@@ -99,6 +99,8 @@ def setup(context):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('profile', default_value='live', description='live(Isaac · 실주행) · fake'),
+        DeclareLaunchArgument('real_mode', default_value='',
+                              description='provisional(추정) 좌표 이동 거절 · 비우면 live=true · fake=false'),
         DeclareLaunchArgument('robots', default_value=DEFAULT_ROBOTS,
                               description='RMF fleet 로봇 (쉼표 구분) · PC A 의 robots 와 같게 · 충전소가 서로 달라야 함'),
         DeclareLaunchArgument('discovery_range', default_value='',

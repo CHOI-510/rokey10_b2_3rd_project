@@ -77,7 +77,7 @@ def setup(context):
                        else Node(package='repair_manipulator', executable='cooperative_bridge_server', output='screen'))
     if 'control' in roles:
         common = {'gui': arg('gui'), 'web': arg('web'), 'db_path': arg('db_path'),
-                  'cooperative_transport': arg('cooperative_transport')}
+                  'cooperative_transport': arg('cooperative_transport'), 'real_mode': arg('real_mode')}
         if arg('move_backend') == 'rmf':
             out.append(_launch('repair_bringup', 'rmf.launch.py',
                                {**common, 'robots': ','.join(robots), 'profile': 'fake' if fake else 'live'}))
@@ -125,6 +125,7 @@ def generate_launch_description():
         d('wait_ready', default_value='true', description='/clock · scan 확인 뒤 주행 · 팔 · 비전 시작'),
         d('ready_timeout', default_value='600', description='Isaac 로딩 기다리는 최대 초'),
         d('move_backend', default_value='reservations', choices=['reservations', 'rmf']),
+        d('real_mode', default_value='false', description='true 면 provisional(추정) 좌표 이동 거절 · 실측 확정 뒤 켬'),
         d('cooperative_transport', default_value='false'),
         d('gui', default_value='true'),
         d('web', default_value='true'),
