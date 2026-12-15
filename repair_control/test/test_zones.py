@@ -81,12 +81,60 @@ def test_exit_uses_current_lift_route():
     assert m.command('car_1', 'exit', 'parking_1')[0]                 # 리프트 1 동선 → 리프트 2 쪽 로봇은 무관
 
 
-def test_route_released_on_failure_and_stop():
+def failed(m, eid='car_1'):
+    return lambda: m.items[eid].state == EquipmentState.FAILED
+
+
+def test_stopped_car_keeps_route_locked_until_position_is_confirmed():
+    """정지 · 실패한 차는 길에 서 있을 수 있다 → 자동으로 풀지 않는다 (예전에는 실패해도 바로 풀렸다)."""
     m, c, node = make([Robot('robot1', 'charge_A')], hold=('car_1',))
+    res = node.reservations
     assert m.command('car_1', 'enter', 'lift_1')[0]
-    assert m.command('car_1', 'stop')[0]
-    assert wait_until(lambda: m.items['car_1'].state == EquipmentState.FAILED)
-    assert node.reservations.zone_snapshot() == {}
+    locked = res.zone_snapshot()
+    assert m.command('car_1', 'stop')[0] and wait_until(failed(m))
+    assert res.zone_snapshot() == locked and not res.try_acquire('lift_1_tray', 'robot1')
+    assert '위치 확인' in m.items['car_1'].to_msg().message
+    assert not m.command('car_2', 'enter', 'lift_2')[0]                # 출입구를 막고 있을 수 있음
+    ok, msg = m.command('lift_1', 'raise')
+    assert not ok and '위치 확인' in msg                                # 리프트에 걸쳐 있을 수 있음
+    assert not m.command('car_1', 'confirm', 'parking_2')[0]           # 다른 차가 있는 자리
+    assert res.zone_snapshot() == locked
+    assert m.command('car_1', 'confirm', 'parking_1')[0]
+    assert res.zone_snapshot() == {} and m.items['car_1'].position == 'parking_1'
+    assert m.items['car_1'].state == EquipmentState.IDLE and len(c['car_1'].calls) == 1   # 장비로는 안 보냄
+    assert m.command('lift_1', 'raise')[0]
+
+
+def test_confirm_needs_a_held_car_and_estop_released():
+    m, _, node = make([Robot('robot1', 'charge_A')], hold=('car_1',))
+    assert not m.command('car_1', 'confirm', 'parking_1')[0]           # 멈춘 차 없음
+    assert m.command('car_1', 'enter', 'lift_1')[0]
+    assert not m.command('car_1', 'confirm', 'parking_1')[0]           # 움직이는 중
+    node.estop = True
+    m.estop()
+    assert wait_until(failed(m)) and node.reservations.zone_snapshot()
+    assert not m.command('car_1', 'confirm', 'parking_1')[0]
+    node.estop = False
+    assert m.command('car_1', 'confirm', 'lift_1')[0] and m.items['car_1'].position == 'lift_1'
+
+
+def test_retry_success_releases_and_retry_failure_keeps_lock():
+    m, c, node = make([Robot('robot1', 'charge_A')])
+    c['car_1'].ok = False
+    for _ in range(2):
+        assert m.command('car_1', 'enter', 'lift_1')[0] and wait_until(failed(m))
+        assert node.reservations.zone_snapshot()
+    c['car_1'].ok = True
+    assert m.command('car_1', 'enter', 'lift_1')[0]
+    assert wait_until(lambda: m.items['car_1'].state == EquipmentState.IDLE)
+    assert node.reservations.zone_snapshot() == {} and not m.items['car_1'].held
+
+
+def test_command_rejected_before_driving_does_not_hold():
+    m, c, node = make([Robot('robot1', 'charge_A')])
+    c['car_1'].send = lambda *a: (False, '/car_1/equipment_task goal 거절')
+    assert m.command('car_1', 'enter', 'lift_1')[0] and wait_until(failed(m))
+    assert node.reservations.zone_snapshot() == {} and not m.items['car_1'].held
 
 
 def test_lift_has_no_route():

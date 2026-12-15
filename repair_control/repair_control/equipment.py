@@ -11,7 +11,9 @@ GUI · CLI → /equipment/command → 여기서 검사 → /<장비>/equipment_t
     리프트: 차가 그 리프트로 드나드는 중이면 못 움직임
 - 동선 잠금 (equipment.yaml routes → locations.yaml zones): 차량은 로봇을 피하지 않으므로
     명령을 받을 때 그 동선 구역을 잠근다. 구역에 로봇이 있거나 가는 중이면 거절 ("로봇을 옮겨 주세요"),
-    잠긴 동안 로봇은 그 구역 장소로 못 들어가고 wait 지점에서 기다린다. 명령이 끝나면(성공 · 실패 · 정지) 푼다.
+    잠긴 동안 로봇은 그 구역 장소로 못 들어가고 wait 지점에서 기다린다. 성공하면 푼다.
+    차량이 출발한 뒤 실패 · 정지하면 길에 서 있을 수 있으므로 잠금을 유지한다(held) →
+    작업자가 차 위치를 확인하고 confirm <지금 있는 자리> 를 보내야 풀린다 (다시 보낸 명령이 성공해도 풀림).
 - 정비구역(BayState): 작업장(locations.yaml workplaces) ↔ 리프트(workplaces.*.lift) · 차량 · 진행 중 작업을 묶어 보여준다.
 - 위치 상태는 '성공한 명령'으로 관제가 기억한다 (장비 서버가 실제 상태를 확인한 뒤 성공을 돌려주는 계약).
 """
@@ -21,6 +23,9 @@ import time
 from repair_interfaces.msg import BayState, EquipmentState
 
 STOP = 'stop'
+CONFIRM = 'confirm'    # 차량: 멈춘 차의 위치 확인 → 구역 해제 (장비 서버로는 보내지 않는다)
+# 차가 출발하지 않은 것이 분명한 실패 (goal 거절 · Isaac VehicleMotion.start 의 시작 전 거절)
+NOT_STARTED = ('goal 거절', 'physics_not_playing', 'vehicle_route_busy', 'unknown_op', 'unknown_lift', 'unknown_parking')
 LANE_ACK_SEC = 5.0     # L3-A: 구역 잠금 후 RMF lane 닫힘 확인을 기다리는 최대 시간
 
 
@@ -37,6 +42,8 @@ class Equipment:
         self.op, self.target = '', ''
         self.phase = ''
         self.message = ''
+        self.held = False          # 길에 멈췄을 수 있음 → 동선 구역 잠금 유지 중
+        self.evacuated = False     # 이 장비 때문에 대피시킨 로봇이 있음 (구역을 풀 때 되돌린다)
 
     def busy(self) -> bool:
         return self.state == EquipmentState.BUSY
@@ -73,7 +80,7 @@ class EquipmentManager:
     def vehicle_at(self, place: str):
         """그 자리(리프트 · 주차)에 있거나 그리로 오는 차 · 없으면 None."""
         for v in self._vehicles():
-            if v.position == place or (v.busy() and v.target == place):
+            if v.position == place or ((v.busy() or v.held) and v.target == place):
                 return v
         return None
 
@@ -130,6 +137,8 @@ class EquipmentManager:
             target = ''
         if self.node.estop:
             return False, '비상정지 중'
+        if op == CONFIRM:
+            return self._confirm(e, target)
         if not e.client.ready():
             return False, f'{e.label}: 장비 서버 없음'
         with self.lock:
@@ -162,6 +171,33 @@ class EquipmentManager:
         self.node.events.info(f'장비 {msg}')
         return True, msg
 
+    def _confirm(self, e, place):
+        """멈춘 차가 지금 place 에 있다고 작업자가 확인 → 위치 기록 · 구역 해제 · 대피 로봇 복귀."""
+        with self.lock:
+            if e.busy():
+                return False, f'{e.label}: 실행 중 ({e.command})'
+            if not e.held:
+                return False, f'{e.label}: 확인할 것 없음 (잠금 유지 중이 아님)'
+            other = self.vehicle_at(place)
+            if other is not None and other is not e:
+                return False, f'{place} 에 이미 {other.label}'
+            e.position, e.held = place, False
+            e.state, e.command, e.phase, e.message = EquipmentState.IDLE, '', '', ''
+            evacuated, e.evacuated = e.evacuated, False
+            self._unlock_route(e)
+        db = getattr(self.node, 'db', None)
+        if db is not None:
+            try:
+                now = time.time()
+                db.equipment_done(e.id, CONFIRM, place, 'SUCCESS', '작업자 위치 확인', now, now)
+            except Exception as ex:
+                self.node.events.error(f'장비 이력 DB 기록 실패: {ex}')
+        if evacuated:
+            threading.Thread(target=self.node.evac.restore, args=(e.id,), daemon=True).start()
+        msg = f'{e.label} 위치 확인: {place} · 동선 구역 해제'
+        self.node.events.info(f'장비 {msg}')
+        return True, msg
+
     def _blocked(self, e, op, target):
         """안전 규칙 위반 이유 · 없으면 None. lock 안에서 부른다."""
         if e.kind == 'vehicle':
@@ -187,8 +223,8 @@ class EquipmentManager:
                     return f'{target} 에 이미 {other.label}'
         if e.kind == 'lift':
             for v in self._vehicles():
-                if v.busy() and (v.target == e.id or v.position == e.id):
-                    return f'{v.label} 이 드나드는 중'
+                if (v.busy() or v.held) and (v.target == e.id or v.position == e.id):
+                    return f'{v.label} 이 드나드는 중' if v.busy() else f'{v.label} 위치 확인 필요 (길에 멈춤)'
         return None
 
     def route_zones(self, e, op, target) -> list:
@@ -257,22 +293,29 @@ class EquipmentManager:
         def on_phase(p):
             e.phase = p
         t0 = time.time()
+        sent = False
         try:
             pre_ok, pre_msg = True, ''
             if getattr(e, 'pending_evac', False):
                 pre_ok, pre_msg = self._evacuate_and_lock(e, op, target, on_phase)
+                e.evacuated = pre_ok or e.evacuated
             if not pre_ok:
                 ok, msg = False, pre_msg
             elif self._lanes_closed(e, op, target):
+                sent = True
                 ok, msg = e.client.send(op, target, on_phase)
             else:
                 ok, msg = False, 'RMF lane 닫힘 확인 실패 · 장비 명령 보내지 않음'
         except Exception as ex:                       # 장비 문제로 관제가 멈추면 안 된다
             ok, msg = False, f'내부 오류: {ex}'
-        self._unlock_route(e)                         # 성공 · 실패 · 정지 모두 (실패로 멈춘 차는 로봇 LiDAR 가 피함)
-        if getattr(e, 'pending_evac', False):
-            self.node.evac.restore(e.id)              # 구역 해제 · 정지 확인 뒤 원래 자리로 복귀 → 작업 재개
-            e.pending_evac = False
+        moved = sent and not any(w in (msg or '') for w in NOT_STARTED)
+        hold = e.kind == 'vehicle' and not ok and (moved or e.held) and bool(self.route_zones(e, op, target))
+        e.pending_evac = False
+        if not hold:                                  # 성공 · 출발 전 실패 · 리프트
+            self._unlock_route(e)
+            if e.evacuated:
+                self.node.evac.restore(e.id)          # 구역 해제 · 정지 확인 뒤 원래 자리로 복귀 → 작업 재개
+                e.evacuated = False
         db = getattr(self.node, 'db', None)
         if db is not None:
             result = 'SUCCESS' if ok else ('STOPPED' if msg in ('stopped', 'CANCELED', 'FAKE_CANCELED') else 'FAILED')
@@ -282,6 +325,9 @@ class EquipmentManager:
                 self.node.events.error(f'장비 이력 DB 기록 실패: {ex}')
         with self.lock:
             e.message = msg or ''
+            e.held = hold
+            if hold:
+                e.message = f'길에 멈췄을 수 있음 · 구역 잠금 유지 · 차 위치 확인 필요 ({msg or "실패"})'
             if ok:
                 self._apply(e, op, target)
                 e.state = EquipmentState.IDLE
@@ -289,8 +335,9 @@ class EquipmentManager:
                 e.state = EquipmentState.FAILED
                 if e.kind == 'lift':
                     e.position = 'unknown'            # 중간에 멈춤 → 작업자 확인
-        log = self.node.events.info if ok else self.node.events.warn
-        log(f'장비 {e.label} {e.command} {"완료" if ok else "실패"}' + (f' · {msg}' if msg and not ok else ''))
+        ev = self.node.events
+        log = ev.info if ok else ev.error if hold else ev.warn
+        log(f'장비 {e.label} {e.command} {"완료" if ok else "실패"}' + (f' · {e.message}' if e.message and not ok else ''))
 
     @staticmethod
     def _apply(e, op, target):

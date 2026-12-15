@@ -29,6 +29,7 @@ equipment:
     ops:
       enter: [lift_1, lift_2]
       exit:  [parking_1, parking_2]
+      confirm: [lift_1, lift_2, parking_1, parking_2]   # 길에 멈춘 차의 지금 위치 확인 → 구역 해제 (관제만 처리)
   car_2:
     label: 차량 2
     kind: vehicle
@@ -36,6 +37,7 @@ equipment:
     ops:
       enter: [lift_1, lift_2]
       exit:  [parking_1, parking_2]
+      confirm: [lift_1, lift_2, parking_1, parking_2]   # 길에 멈춘 차의 지금 위치 확인 → 구역 해제 (관제만 처리)
 
 # 건물 밖 입고 대기 자리 (차량이 정비 전 · 후에 서 있는 곳) · 좌표는 Isaac 쪽 (상엽 · 2차)
 parking: [parking_1, parking_2]

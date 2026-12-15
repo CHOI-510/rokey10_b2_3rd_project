@@ -112,6 +112,7 @@ def test_equipment_config():
             parking = set(load_equipment().get('parking') or [])
             assert set(v['ops']['enter']) <= lifts, f'{k}.enter: 리프트 이름만'
             assert set(v['ops']['exit']) <= parking, f'{k}.exit: 주차 자리 이름만'
+            assert set(v['ops']['confirm']) == lifts | parking, f'{k}.confirm: 차가 설 수 있는 자리 전부'
             assert v.get('start') in lifts | parking, f'{k}.start'
     starts = [v['start'] for v in eq.values() if v['kind'] == 'vehicle']
     assert len(starts) == len(set(starts)), '차량 시작 위치가 겹침'
