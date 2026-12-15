@@ -29,9 +29,9 @@ unified_env:
   trial_items:
     tool_set_a: {support_prim: /World/ToolTable/Top, xy_m: [-2.18, -8.90], placeholder_size_m: [0.14, 0.10, 0.06], placeholder_mass_kg: 0.25, tray_target: tool}
     tool_set_b: {support_prim: /World/ToolTable/Top, xy_m: [-1.94, -8.90], placeholder_size_m: [0.16, 0.10, 0.07], placeholder_mass_kg: 0.30, tray_target: tool}
-    bulb_box: {support_prim: /World/PartsRack/Shelf1, xy_m: [-8.45, 10.36], placeholder_size_m: [0.10, 0.10, 0.08], placeholder_mass_kg: 0.10, tray_target: cargo}
-    engine_oil: {support_prim: /World/PartsRack/Shelf1, xy_m: [-7.96, 10.36], placeholder_size_m: [0.12, 0.09, 0.18], placeholder_mass_kg: 0.40, tray_target: cargo}
-    washer_fluid: {support_prim: /World/PartsRack/Shelf1, xy_m: [-7.48, 10.36], placeholder_size_m: [0.13, 0.10, 0.20], placeholder_mass_kg: 0.45, tray_target: cargo}
+    bulb_box: {support_prim: /World/PartsRack/Shelf1, xy_m: [-16.46, 11.76], placeholder_size_m: [0.10, 0.10, 0.08], placeholder_mass_kg: 0.10, tray_target: cargo}
+    engine_oil: {support_prim: /World/PartsRack/Shelf1, xy_m: [-15.98, 11.76], placeholder_size_m: [0.12, 0.09, 0.18], placeholder_mass_kg: 0.40, tray_target: cargo}
+    washer_fluid: {support_prim: /World/PartsRack/Shelf1, xy_m: [-15.50, 11.76], placeholder_size_m: [0.13, 0.10, 0.20], placeholder_mass_kg: 0.45, tray_target: cargo}
   trial_tray:
     enabled: false
     xy_m: [-0.20, 0.0]
