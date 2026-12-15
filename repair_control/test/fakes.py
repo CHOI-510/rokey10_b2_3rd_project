@@ -18,6 +18,7 @@ class FakeRobot:
     """
 
     def __init__(self, node, rid, cfg, fail=(), move_time=0.005):
+        self.hardware = cfg.get('hardware')
         self.node = node
         self.id = rid
         self.label = cfg['label']

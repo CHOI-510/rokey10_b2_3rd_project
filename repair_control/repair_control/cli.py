@@ -23,6 +23,7 @@ from repair_interfaces.srv import EquipmentCommand, InventoryAdjust, Summon, Tas
 from std_srvs.srv import SetBool
 
 from repair_common import names
+from repair_common.config_loader import load_robots
 
 ROBOT_STATE = {v: k for k, v in vars(RobotState).items() if k.isupper() and isinstance(v, int)}
 TASK_STATE = {v: k for k, v in vars(TaskState).items() if k.isupper() and isinstance(v, int)}
@@ -65,8 +66,11 @@ class Cli(Node):
 def print_status(s):
     print(f'비상정지: {"ON" if s.estop else "off"}')
     print('\n[로봇]')
+    robot_cfg = load_robots()['robots']
     for r in s.robots:
-        print(f'  {r.robot_id:<8} {ROBOT_STATE.get(r.state, r.state):<10} {r.battery:5.1f}%  '
+        hardware = robot_cfg.get(r.robot_id, {}).get('hardware')
+        label = f'{r.robot_id} · {hardware}' if hardware else r.robot_id
+        print(f'  {label:<8} {ROBOT_STATE.get(r.state, r.state):<10} {r.battery:5.1f}%  '
               f'{r.location:<10} ({r.x:6.2f}, {r.y:6.2f})  {r.task_id or "-"}')
     print('\n[작업]')
     for t in s.tasks or []:

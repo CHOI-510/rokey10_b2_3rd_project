@@ -27,8 +27,8 @@ unified_env:
   # ↓ main(#45) 시험 품목·시험 트레이: 명시적 --environment unified 일 때만 생성. 임시값.
   #   #43 베이스 트레이(build_robot_base_tray)가 있으므로 trial_tray.enabled 기본 false.
   trial_items:
-    tool_set_a: {support_prim: /World/ToolTable/Top, xy_m: [-2.18, -8.90], placeholder_size_m: [0.14, 0.10, 0.06], placeholder_mass_kg: 0.25, tray_target: tool}
-    tool_set_b: {support_prim: /World/ToolTable/Top, xy_m: [-1.94, -8.90], placeholder_size_m: [0.16, 0.10, 0.07], placeholder_mass_kg: 0.30, tray_target: tool}
+    toolbox_A: {support_prim: /World/ToolTable/Top, xy_m: [-2.18, -8.90], placeholder_size_m: [0.14, 0.10, 0.06], placeholder_mass_kg: 0.25, tray_target: tool}
+    toolbox_B: {support_prim: /World/ToolTable/Top, xy_m: [-1.94, -8.90], placeholder_size_m: [0.16, 0.10, 0.07], placeholder_mass_kg: 0.30, tray_target: tool}
     bulb_box: {support_prim: /World/PartsRack/Shelf1, xy_m: [-16.46, 11.76], placeholder_size_m: [0.10, 0.10, 0.08], placeholder_mass_kg: 0.10, tray_target: cargo}
     engine_oil: {support_prim: /World/PartsRack/Shelf1, xy_m: [-15.98, 11.76], placeholder_size_m: [0.12, 0.09, 0.18], placeholder_mass_kg: 0.40, tray_target: cargo}
     washer_fluid: {support_prim: /World/PartsRack/Shelf1, xy_m: [-15.50, 11.76], placeholder_size_m: [0.13, 0.10, 0.20], placeholder_mass_kg: 0.45, tray_target: cargo}
@@ -44,8 +44,8 @@ unified_env:
     target_y_m: {tool: -0.16, cargo: 0.08}
   # B 계약. null은 미측정이며 파지 실행 권한을 부여하지 않는다.
   manipulation_profiles:
-    tool_set_a: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: tool}
-    tool_set_b: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: tool}
+    toolbox_A: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: tool}
+    toolbox_B: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: tool}
     bulb_box: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: cargo}
     engine_oil: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: cargo}
     washer_fluid: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: cargo}

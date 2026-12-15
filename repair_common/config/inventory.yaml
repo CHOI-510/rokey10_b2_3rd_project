@@ -5,8 +5,8 @@ inventory:
   driver:        {location: tool_rack,        count: 2, min: 1}
   wrench:        {location: tool_rack_wrench, count: 2, min: 1}
   socket_wrench: {location: tool_rack_socket, count: 2, min: 1}
-  tool_set_a: {location: tool_rack, count: 0, min: 0}
-  tool_set_b: {location: tool_rack, count: 0, min: 0}
+  toolbox_A: {location: tool_rack, count: 0, min: 0}
+  toolbox_B: {location: tool_rack, count: 0, min: 0}
   bulb_box: {location: stock, count: 0, min: 0}
   engine_oil: {location: stock, count: 0, min: 0}
   washer_fluid: {location: stock, count: 0, min: 0}

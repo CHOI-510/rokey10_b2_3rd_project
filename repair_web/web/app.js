@@ -251,10 +251,11 @@ function render() {
   $('robotList').innerHTML = robots.map((r) => {
     const [txt, col] = ROBOT_STATE[r.state] || [r.state, '#5b6b82'];
     const label = (cfg.robots[r.robot_id] || {}).label || r.robot_id;
+    const hardware = cfg.robots[r.robot_id]?.hardware;
     const bat = Math.round(r.battery), batCol = bat < 40 ? '#d9822b' : '#1e8a4c';
     const where = r.task_id ? `${r.task_id} · ${r.location}` : r.location;
     return `<div class="robot"><div class="av" style="background:${col}">${esc(label)}</div><div class="b">
-      <div class="t"><b>${esc(r.robot_id)}</b><span class="badge" style="color:${col};background:${col}1a">${txt}</span></div>
+      <div class="t"><b>${esc(hardware ? `${r.robot_id} · ${hardware}` : r.robot_id)}</b><span class="badge" style="color:${col};background:${col}1a">${txt}</span></div>
       <div class="d">${esc(where)}${bat < 40 && !r.task_id ? ' · 자동 배정 제외' : ''}</div>
       <div style="display:flex;align-items:center;gap:8px"><div class="bar"><i style="width:${bat}%;background:${batCol}"></i></div><b style="font-size:12px">${bat}%</b></div>
     </div></div>`;

@@ -81,3 +81,20 @@ def test_event_log_keeps_recent_and_writes_db():
     assert [e['message'] for e in log.recent] == ['e2', 'e3', 'e4']
     assert len(db.recent_events(10)) == 5
     assert EventLog(L(), db, keep=2).recent[-1]['message'] == 'e4'   # 재시작해도 최근 알림 복원
+
+
+def test_legacy_tool_inventory_survives_control_restart(tmp_path):
+    path = str(tmp_path / 'legacy.db')
+    old = RepairDB(path)
+    old.load_inventory({'inventory': {'tool_set_a': {'count': 2}, 'tool_set_b': {'count': 1}}})
+    old.close()
+
+    db = RepairDB(path)
+    node = FakeNode(db=db)
+    assert node.inventory.items['toolbox_A']['count'] == 2
+    assert node.inventory.items['toolbox_B']['count'] == 1
+    assert 'tool_set_a' not in node.inventory.items
+    task = run_cycle(node, ['toolbox_A'])
+    assert task.state == TaskState.SUCCESS
+    assert db.load_inventory(load_inventory())['inventory']['toolbox_A']['count'] == 2
+    db.close()

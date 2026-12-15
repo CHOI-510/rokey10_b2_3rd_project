@@ -134,7 +134,8 @@ class MainWindow(QtWidgets.QMainWindow):
         super().__init__()
         self.node = node
         self.locs = load_locations()
-        self.robot_ids = list(load_robots()['robots'])
+        self.robot_cfg = load_robots()['robots']
+        self.robot_ids = list(self.robot_cfg)
         eq = load_equipment()
         self.eq_cfg, self.routes = eq.get('equipment') or {}, eq.get('routes') or {}
         self.setWindowTitle('정비소 로봇 관제 · B2')
@@ -375,7 +376,9 @@ class MainWindow(QtWidgets.QMainWindow):
         for i, r in enumerate(s.robots):
             text, color = ROBOT_STATE.get(r.state, (str(r.state), None))
             bat_color = '#c8423b' if r.battery < 40 else None
-            for j, c in enumerate([_cell(r.robot_id, bold=True), _cell(text, color, True),
+            hardware = self.robot_cfg.get(r.robot_id, {}).get('hardware')
+            label = f'{r.robot_id} · {hardware}' if hardware else r.robot_id
+            for j, c in enumerate([_cell(label, bold=True), _cell(text, color, True),
                                    _cell(f'{r.battery:.0f}%', bat_color), _cell(r.location),
                                    _cell(r.task_id or '-')]):
                 self.robot_table.setItem(i, j, c)
