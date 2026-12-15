@@ -21,6 +21,7 @@ import yaml
 from spawn import load_config, select_robots
 
 parser = argparse.ArgumentParser(description='Run the Isaac repair shop scene')
+parser.add_argument('--nav-camera', action='store_true', help='Publish front D455 RGB for each active robot')
 parser.add_argument('--headless', action='store_true', help='Run without opening the Isaac GUI')
 parser.add_argument('--wrist-camera', action='store_true', help='Publish RGB-D from a preconfigured wrist D455')
 parser.add_argument('--scene-usd', help='Use a separate, preconfigured scene USD')
@@ -332,6 +333,17 @@ def main(resources):
             runner = EquipmentRunner(eid, ec)
             resources.callback(runner.link.close)
             equipment.append(runner)
+    if args.nav_camera:
+        if args.no_render:
+            print('[run_sim] --nav-camera requires rendering', flush=True)
+        else:
+            try:
+                from nav_camera import enable_rgb
+
+                enable_rgb(cfg['robots'], load_config())
+            except Exception as exc:
+                print(f'[run_sim] Front camera setup failed: {exc}', flush=True)
+
     print(f'[run_sim] 로봇 {[r["name"] for r in cfg["robots"]]} · grasp_mode={cfg.get("grasp_mode", "attach")}')
 
     if args.play_on_start:
