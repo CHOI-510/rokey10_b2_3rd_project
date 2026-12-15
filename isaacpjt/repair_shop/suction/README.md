@@ -1,7 +1,7 @@
 # 흡착 로봇 재고 박스 운반 시험 (교육장 GPU용)
 
 main 의 정비소 환경에서 **robot3(흡착 하드웨어)** 가 대형 선반(`/World/LargeWarehouse`)의 `StockBox_*` (S · L)를 집어
-**작업자 트레이(Tray1, 상판 z=0.80)** 위에 올리는 시험이다. 전구 박스(`/World/PartsRack/Box_*`, 0.14 m)는 다루지 않는다.
+**작업자 트레이(Tray1, 상판 z=0.45)** 위에 올리는 시험이다. 전구 박스(`/World/PartsRack/Box_*`, 0.14 m)는 다루지 않는다.
 
 - 독립 시험 스크립트이다. ROS · HMI · RMF · 관제를 거치지 않고 Isaac Sim Python 만으로 돈다.
 - PR #52 의 흡착 툴(4컵)에는 **형상만** 있고 흡착 물리가 없다. 이 스크립트가 세션 레이어에서만 Isaac 공식
@@ -35,7 +35,7 @@ OUT=$HOME/suction_run_S ./run.sh --headless --box StockBox_1_1_4_S --carry hand
 
 ## 판정 (`result.json` 의 `ok`)
 
-Tray1 범위(x 0.9–2.1, y 5.2–6.0) 안, 박스 중심 z = 0.80 + 높이/2 ± 2 cm, 기울기 5° 미만. 시퀀스가 끝까지 진행되어야 한다.
+Tray1 범위(x 0.9–2.1, y 5.2–6.0) 안, 박스 중심 z = 0.45 + 높이/2 ± 2 cm, 기울기 5° 미만. 시퀀스가 끝까지 진행되어야 한다.
 함께 기록: `max_slip_m`(흡착 중 툴-박스 상대 이동), `base_tray_move_m`, `other_stock_boxes_moved_over_2cm`(선반의 다른 박스를 2 cm 넘게 건드렸는지).
 
 ## 로컬(개발 PC) 결과 · 1회씩 (조건: robot3 main 설정 그대로, 렌더 끔)
