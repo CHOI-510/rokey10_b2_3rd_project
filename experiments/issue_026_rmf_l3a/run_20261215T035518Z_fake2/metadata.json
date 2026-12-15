@@ -11,8 +11,31 @@
   "status": "PASS",
   "window_utc": "2026-12-15T03:55:18Z~2026-12-15T03:59:32Z",
   "software": "docker repair-rmf:jazzy (9b04c567fa22), adapter fddb94b, ROS_DOMAIN_ID 87",
-  "config": {"modes": ["on", "off"], "car_move_duration_s": 20.0, "robots": ["robot1", "robot2"], "use_fake": true},
+  "config": {
+    "modes": [
+      "on",
+      "off"
+    ],
+    "car_move_duration_s": 20.0,
+    "robots": [
+      "robot1",
+      "robot2"
+    ],
+    "use_fake": true
+  },
   "timebase": "wall",
   "sample_count": 1,
-  "storage": "jeong:~/rmf_1215/l3a_fake_20261215T035518Z/ (로컬, 공유되지 않음)"
+  "storage": "jeong:~/rmf_1215/l3a_fake_20261215T035518Z/ (로컬, 공유되지 않음)",
+  "scenario3": {
+    "commit": "0af4ebc",
+    "dirty": false,
+    "window_utc": "2026-12-15T04:23:16Z~2026-12-15T04:27:19Z",
+    "exit_code": 0,
+    "sample_count": 1,
+    "s3a": "PASS",
+    "s3b": "PASS",
+    "replan_avoidance": "NOT TESTED",
+    "car_move_duration_s": 90.0,
+    "storage": "jeong:~/rmf_1215/l3a_s3_20261215T042316Z/ (로컬, 공유되지 않음)"
+  }
 }
