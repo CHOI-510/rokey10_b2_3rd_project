@@ -73,6 +73,7 @@ zones:
   # 차량 경로(차폭/2 + 0.25 m)가 로봇 lane 을 지나는 곳 · 리프트별
   vehicle_route_lift1: {label: 정비구역 1 차량 경로, rect: [-3.8, -4.3, 0.0, 0.0]}
   vehicle_route_lift2: {label: 정비구역 2 차량 경로, rect: [8.0, -0.5, 11.0, 0.5]}
+  shelf_search: {label: 판매대 탐색 구역, places: [retail_shelf, retail_shelf_search_start]}   # shelf_search_pick 동안 잠금 (탐색 범위 = zone 하나)
   lane_lift_1: {label: 정비구역 1 진입로, rect: [1.0, 3.5, 4.8, 8.0], places: [lift_1_tray, lift_1_park_1, lift_1_park_2]}
   lane_lift_2: {label: 정비구역 2 진입로, rect: [11.5, 3.8, 14.9, 8.0], places: [lift_2_tray, lift_2_park_1, lift_2_park_2]}
 

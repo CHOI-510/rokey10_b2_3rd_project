@@ -10,6 +10,7 @@ robots:
   robot4: {hardware: suction, label: D, home: charge_D, battery: 35.0}   # 기준 미달 → 자동 배정 제외 확인용
 
 battery:                 # Isaac 에 배터리가 없어서 관제가 흉내 냄 (%/s)
+  safe_min: 15.0         # 작업 중 이 값 아래로 떨어지면 지금 단계를 끝낸 뒤 안전 종료 → 충전소 (0 이면 끔)
   assign_min: 40.0       # 이 값 이상인 대기 로봇만 자동 배정 · 높은 순 · 밑으로 떨어지면 알림 1번
   drain_moving: 0.05     # 계속 달리면 100 → 0 약 33 분 (한 사이클 4 ~ 5 분 ≈ 10 % 안팎)
   drain_working: 0.01    # 인식 · 집기 · 놓기 · 작업장 대기
