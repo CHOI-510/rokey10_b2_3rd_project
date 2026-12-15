@@ -30,7 +30,7 @@ import sqlite3
 import threading
 import time
 
-SCHEMA_VERSION = 9      # 3~8 은 L2 실험 DB 가 서로 다른 내용으로 썼다
+SCHEMA_VERSION = 10     # 3~8 은 L2 실험 DB 가 서로 다른 내용으로 썼다
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS inventory (
@@ -64,6 +64,12 @@ CREATE TABLE IF NOT EXISTS rmf_requests (
 CREATE TABLE IF NOT EXISTS rmf_execution_grants (
     wire_request_id TEXT PRIMARY KEY, x REAL NOT NULL, y REAL NOT NULL,
     bounds_json TEXT, consumed_at REAL);
+CREATE TABLE IF NOT EXISTS sessions (
+    session_id TEXT PRIMARY KEY, workplace TEXT, opened_at REAL, closed_at REAL, state TEXT,
+    robots TEXT, maintenance_done INTEGER DEFAULT 0, note TEXT);
+CREATE TABLE IF NOT EXISTS handoffs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, task_id TEXT, kind TEXT, item TEXT, robot_id TEXT,
+    ts REAL, status TEXT, note TEXT);
 CREATE INDEX IF NOT EXISTS idx_tasks_seq ON tasks(seq);
 CREATE INDEX IF NOT EXISTS idx_tasks_open ON tasks(finished_at);
 CREATE INDEX IF NOT EXISTS idx_steps_task ON task_steps(task_id);
@@ -169,6 +175,12 @@ class RepairDB:
                                         ('rmf_execution_grants', 'bounds_json', 'TEXT')):
                 if column not in [c['name'] for c in self._all(f'PRAGMA table_info({table})')]:
                     self._con.execute(f'ALTER TABLE {table} ADD COLUMN {column} {kind}')
+            # v10 (최종 운영): 작업유형 · session_id · 실패사유 / 로봇 역할 / 이벤트 category (NULL 허용 · 하위호환)
+            for table, column, kind in (('tasks', 'task_type', 'TEXT'), ('tasks', 'session_id', 'TEXT'),
+                                        ('tasks', 'fail_reason', 'TEXT'), ('task_robots', 'role', 'TEXT'),
+                                        ('events', 'category', 'TEXT')):
+                if column not in [c['name'] for c in self._all(f'PRAGMA table_info({table})')]:
+                    self._con.execute(f'ALTER TABLE {table} ADD COLUMN {column} {kind}')
             for t in self._all('SELECT task_id, items, robots FROM tasks WHERE task_id NOT IN '
                                '(SELECT DISTINCT task_id FROM task_items)'):
                 self._write_links(t['task_id'], _split(t['items']), _split(t['robots']))
@@ -178,7 +190,7 @@ class RepairDB:
         for i, item in enumerate(items):
             self._exec('INSERT OR REPLACE INTO task_items VALUES (?,?,?)', (task_id, i, item))
         for r in robots:
-            self._exec('INSERT OR IGNORE INTO task_robots VALUES (?,?)', (task_id, r))
+            self._exec('INSERT OR IGNORE INTO task_robots (task_id, robot_id) VALUES (?,?)', (task_id, r))
 
     def quick_check(self) -> str:
         """'ok' 또는 문제 설명 (파일 손상 확인용)."""
@@ -240,7 +252,8 @@ class RepairDB:
         같은 task_id 가 이미 있으면 덮어쓰지 않고 IntegrityError."""
         now = time.time()
         with self.transaction():
-            self._exec('INSERT INTO tasks VALUES (?,?,?,?,?,?,?,?,?,?)',
+            self._exec('INSERT INTO tasks (task_id, seq, workplace, items, robots, state, requested_at, assisting_at, '
+                       'finished_at, note) VALUES (?,?,?,?,?,?,?,?,?,?)',
                        (task.id, seq, task.workplace, ','.join(task.items), ','.join(task.robot_ids),
                         'WORKING', now, None, None, ''))
             self._write_links(task.id, task.items, task.robot_ids)
@@ -331,9 +344,38 @@ class RepairDB:
 
     # ── 알림
     @_record
-    def event(self, level, message, robot_id='', task_id=''):
-        self._exec('INSERT INTO events (ts, level, robot_id, task_id, message) VALUES (?,?,?,?,?)',
-                   (time.time(), level, robot_id, task_id, message))
+    def event(self, level, message, robot_id='', task_id='', category=''):
+        self._exec('INSERT INTO events (ts, level, robot_id, task_id, message, category) VALUES (?,?,?,?,?,?)',
+                   (time.time(), level, robot_id, task_id, message, category))
+
+    # ── 최종 운영: 작업 메타 · 로봇 역할 · 세션 · 인계 원장 (기록 쓰기 · 실패해도 예외 없음)
+    @_record
+    def task_meta(self, task_id, task_type=None, session_id=None, fail_reason=None):
+        for column, value in (('task_type', task_type), ('session_id', session_id), ('fail_reason', fail_reason)):
+            if value is not None:
+                self._exec(f'UPDATE tasks SET {column}=? WHERE task_id=?', (value, task_id))
+
+    @_record
+    def robot_role(self, task_id, robot_id, role):
+        self._exec('INSERT OR IGNORE INTO task_robots (task_id, robot_id) VALUES (?,?)', (task_id, robot_id))
+        self._exec('UPDATE task_robots SET role=? WHERE task_id=? AND robot_id=?', (role, task_id, robot_id))
+
+    @_record
+    def session_save(self, session_id, workplace, state, robots, maintenance_done=False, closed=False, note=''):
+        now = time.time()
+        self._exec('INSERT OR IGNORE INTO sessions (session_id, workplace, opened_at) VALUES (?,?,?)',
+                   (session_id, workplace, now))
+        self._exec('UPDATE sessions SET state=?, robots=?, maintenance_done=?, note=?, closed_at=? WHERE session_id=?',
+                   (state, ','.join(robots), int(bool(maintenance_done)), note, now if closed else None, session_id))
+
+    @_record
+    def handoff(self, session_id, task_id, kind, item, robot_id='', status='open', note=''):
+        """kind: handoff(인계) | cleanup(정리) | dispose(폐기)"""
+        self._exec('INSERT INTO handoffs (session_id, task_id, kind, item, robot_id, ts, status, note) '
+                   'VALUES (?,?,?,?,?,?,?,?)', (session_id, task_id, kind, item, robot_id, time.time(), status, note))
+
+    def handoffs(self, session_id):
+        return self._all('SELECT * FROM handoffs WHERE session_id=? ORDER BY id', (session_id,))
 
     def recent_events(self, n=30):
         return list(reversed(self._all('SELECT * FROM events ORDER BY id DESC LIMIT ?', (n,))))
