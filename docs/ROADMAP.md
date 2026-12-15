@@ -84,7 +84,7 @@ repair pick_place_server: PickPlace 액션 → MoveIt (접근 · 파지 · 상�
 | | 지금 | 남은 것 |
 |---|---|---|
 | 리프트 1 · 2 | 관제 · GUI · 웹 · DB · Isaac `LiftMotion` · `pc_a` 기본 포함 | Isaac 에서 실제 확인 |
-| 지게차 | 관제 · 화면 · fake | Isaac `ForkliftMotion` |
+| 지게차 | 사용 중단 | 최종 구성에서 제외 |
 | 차량 2대 · 주차 | 관제 · 화면 · fake · Isaac `VehicleMotion` | Isaac 에서 실제 확인 |
 
 ## 외부 레포 연결 방식

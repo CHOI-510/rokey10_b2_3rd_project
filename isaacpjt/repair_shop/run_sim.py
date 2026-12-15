@@ -196,6 +196,8 @@ class RobotArm:
             if r != 'done':
                 print(f'[run_sim] {self.rcfg["name"]} 팔 접기 {r} (timeout 또는 fail)', flush=True)
             # 접힌 것까지 확인돼야 ok · stopped. 못 접었으면 주행하면 안 되므로 home_failed · stop_home_failed
+            if r == 'done' and self.rcfg['name'] == 'robot3':
+                print('[run_sim] robot3 팔 접기 완료 (home=done)', flush=True)
             self.pending = home_result(self.pending, r)
             self.homing = False
             if self.pending:
@@ -210,6 +212,9 @@ class RobotArm:
                 cv_pose = cmd[3] if len(cmd) >= 4 else None
                 if self.link.stop_requested(cid):       # 기다리는 동안 중단됨 → 움직이지 않고 응답
                     self.link.reply(cid, False, 'stopped')
+                    return
+                if self.rcfg.get('hardware') == 'suction' and op in ('pick', 'place'):
+                    self.link.reply(cid, False, 'suction_grasp_not_implemented')
                     return
                 self.task = ArmTask(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held, cv_pose=cv_pose)
             return
@@ -304,7 +309,7 @@ def main(resources):
             except (KeyError, ValueError) as exc:
                 print(f'[run_sim] {arm.rcfg["name"]} PhysX scan 비활성화: {exc}', flush=True)
     equipment = []
-    if equip_cfg:                            # 리프트 · 지게차 · 차량 명령 수신 (/<장비>/equip_cmd)
+    if equip_cfg:                            # 리프트 · 차량 명령 수신 (/<장비>/equip_cmd)
         from equipment_link import EquipmentRunner
         for eid, ec in equip_cfg.items():
             runner = EquipmentRunner(eid, ec)

@@ -1,0 +1,23 @@
+{
+  "scene": "isaacpjt/repair_shop/assets/environment_setting_robot1_nav_05.usd",
+  "baseline": "origin/main ddb9538db2e6072fd13756b64babbc5c5bfc2dd5",
+  "large_warehouse": {
+    "bays": 3,
+    "levels_per_bay": 2,
+    "boxes_per_bay_level": {"L": 3, "S": 3},
+    "box_sizes_m": {"S": [0.24, 0.18, 0.15], "L": [0.34, 0.26, 0.3]},
+    "masses_kg": {"S": 1, "L": 5},
+    "clear_spacing_m": 0.15,
+    "depth_m": 0.52,
+    "rack_wall_gap_m": 0.0,
+    "display_materials": {"L": "blue", "S": "amber"}
+  },
+  "bulb_box_rack": {"center_x_m": -15, "back_wall_gap_m": 0.0, "active_boxes_with_ampoule_geometry": 64},
+  "toolboxes": {
+    "assets": {"A": "repair_equipment/asset/Toolbox_A_Gripper.usda", "B": "repair_equipment/asset/Toolbox_B_Gripper.usda"},
+    "quantity": {"A": 2, "B": 2},
+    "gripper_handles_and_rigid_physics": "preserved by USD references"
+  },
+  "removed": ["/World/TransferStation", "/World/ForkliftSpawn", "forklift-only equipment/control/UI code"],
+  "validation": "offline USD stage and YAML checks PASS; Isaac GUI/PhysX runtime NOT TESTED"
+}

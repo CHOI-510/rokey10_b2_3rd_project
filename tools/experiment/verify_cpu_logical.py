@@ -65,10 +65,9 @@ def check_formation_corridor_routing() -> dict:
             corridor_waypoints=[(-13.40, -1.50, math.pi / 2.0), (xy[0], -1.50, math.pi / 2.0)],
         )
         assert len(segs) == 5, f'{bay}: expected 5 segments, got {len(segs)}'
-        # 모든 구간의 시작/끝이 Station1([-4.5,0.5]x[3.6,10.4]) · TransferStation([-10.8,-9.2]x[1.5,3.5]) 밖인지 확인
+        # 모든 구간의 시작/끝이 Station1([-4.5,0.5]x[3.6,10.4]) 밖인지 확인
         for seg in segs:
             for pt in (seg['c_start'], seg['c_end']):
-                assert not (-11.0 <= pt[0] <= -9.0 and 1.3 <= pt[1] <= 3.7), f'TransferStation 침범: {pt}'
                 assert not (-4.6 <= pt[0] <= 0.6 and 3.5 <= pt[1] <= 10.5), f'Station1 침범: {pt}'
         out[bay] = [s['name'] for s in segs]
     return out

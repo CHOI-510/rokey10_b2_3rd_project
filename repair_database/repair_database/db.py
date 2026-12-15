@@ -8,7 +8,7 @@
   task_steps    단계별 소요시간 · 성공 여부 (어디서 실패했는지)
   waits         장소 예약 대기 (누가 · 어디서 · 누구 때문에 · 몇 초) — 다중 로봇 병목 측정
   events        알림 로그 (재시도 · 대기 · 비상정지 · 실패 …)
-  equipment_log 장비 명령 이력 (리프트 · 지게차 · 차량 · 결과 · 소요시간)
+  equipment_log 장비 명령 이력 (리프트 · 차량 · 결과 · 소요시간)
   rmf_requests  move_backend:=rmf 의 요청 원장 (request_ledger.py · 재시작 뒤 격리 근거)
   rmf_execution_grants  요청별 목적지 기록 (원장이 함께 쓴다)
 

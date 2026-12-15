@@ -1,6 +1,6 @@
 """장비 fake 액션 서버 · 실제 장비(Isaac)를 움직이지 않는다.
 
-namespace = equipment.yaml 의 키 (/lift_1 · /lift_2 · /forklift · /car_1 · /car_2).
+namespace = equipment.yaml 의 키 (/lift_1 · /lift_2 · /car_1 · /car_2).
 operation 과 target 을 equipment.yaml 의 ops 로 검사하고, duration_sec 동안 phase 피드백 후 성공.
 실패 테스트: ros2 param set /lift_1/fake_equipment_server fail true
 """

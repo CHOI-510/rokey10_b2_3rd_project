@@ -6,7 +6,7 @@
 - 출발하는 순간 이전 장소 예약은 풀린다.
 - 작업장 대기 칸(park)에 서 있는 로봇은 wait 지점으로 옮기지 않고 그 자리에서 기다린다.
 경로 자체는 Nav2(A* 계열 플래너)가 짜고, 서로 마주치면 LiDAR 로 피한다.
-- 구역(zone · locations.yaml zones): 차량 · 지게차처럼 로봇을 피하지 않는 장비가 움직이는 동안 잠근다.
+- 구역(zone · locations.yaml zones): 차량처럼 로봇을 피하지 않는 장비가 움직이는 동안 잠근다.
   잠긴 구역의 places 는 예약 불가 → 로봇은 wait 지점에서 기다린다.
   잠글 때 구역 안(rect) · 구역 장소(places)에 로봇이 있거나 가는 중이면 잠그지 않고 이유를 돌려준다.
 ★ Open-RMF 를 붙이면 이 역할은 RMF traffic schedule 로 넘어간다.

@@ -87,9 +87,9 @@ def idle(m, eid):
     return lambda: m.items[eid].state == EquipmentState.IDLE
 
 
-def test_config_has_lifts_forklift_and_cars():
+def test_config_has_lifts_and_cars():
     m, _, _ = make()
-    assert {'lift_1', 'lift_2', 'forklift', 'car_1', 'car_2'} <= set(m.items)
+    assert {'lift_1', 'lift_2', 'car_1', 'car_2'} == set(m.items)
     assert [s.equipment_id for s in m.to_msgs()] == list(m.items)
     assert m.parking == ['parking_1', 'parking_2']
 
@@ -109,7 +109,6 @@ def test_bad_names_and_targets_are_rejected():
     m, _, _ = make()
     assert not m.command('lift_3', 'raise')[0]
     assert not m.command('lift_1', 'fly')[0]
-    assert not m.command('forklift', 'goto', 'moon')[0]
     assert not m.command('car_1', 'enter', '')[0]
     assert not m.command('car_1', 'exit', 'lift_2')[0]                    # 출고 target 은 주차 자리
 
@@ -188,19 +187,6 @@ def test_bay_states():
     assert m.bay_vehicle('lift_2') == 'car_2'
 
 
-def test_forklift_call_pick_place_home():
-    m, c, _ = make()
-    assert not m.command('forklift', 'place', 'handoff')[0]               # 빈손으로 내려놓기 불가
-    for op, tgt in (('goto', 'tire_rack'), ('pick', 'tire_rack'), ('goto', 'handoff')):
-        assert m.command('forklift', op, tgt)[0] and wait_until(idle(m, 'forklift'))
-    f = m.items['forklift']
-    assert f.holding and f.position == 'handoff'
-    assert not m.command('forklift', 'pick', 'handoff')[0]                # 들고 또 꺼내기 불가
-    assert m.command('forklift', 'place', 'handoff')[0] and wait_until(idle(m, 'forklift'))
-    assert m.command('forklift', 'home')[0] and wait_until(idle(m, 'forklift'))
-    assert not f.holding and f.position == 'forklift_home'
-
-
 def test_one_command_at_a_time_and_stop():
     lift = FakeClient(hold=True)
     m, _, _ = make(lift_1=lift)
@@ -224,10 +210,10 @@ def test_estop_cancels_and_blocks():
 
 
 def test_offline_server():
-    m, _, _ = make(forklift=FakeClient(online=False))
-    ok, msg = m.command('forklift', 'home')
+    m, _, _ = make(lift_2=FakeClient(online=False))
+    ok, msg = m.command('lift_2', 'raise')
     assert not ok and '서버 없음' in msg
-    assert m.to_msgs()[2].state == EquipmentState.OFFLINE
+    assert m.items['lift_2'].to_msg().state == EquipmentState.OFFLINE
 
 
 def test_results_go_to_db(tmp_path):

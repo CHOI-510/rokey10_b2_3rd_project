@@ -236,7 +236,7 @@ def test_sensor_lifecycle_closes_resources_in_order(tmp_path, monkeypatch, fail)
         manager.deregister_callback.assert_called_once()
 
 
-@pytest.mark.parametrize('use_fake,real', [('false', 'lift_1,lift_2,forklift,car_1,car_2'), ('true', '')])
+@pytest.mark.parametrize('use_fake,real', [('false', 'lift_1,lift_2,car_1,car_2'), ('true', '')])
 def test_pc_a_includes_equipment_by_default(use_fake, real, monkeypatch):
     from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
     from launch.utilities import perform_substitutions

@@ -51,33 +51,34 @@ class ArmMotion:
         lower, upper = robot.get_dof_limits()
         self.limits = np.column_stack((lower.numpy()[0], upper.numpy()[0]))
 
-        finger_name = 'gripper_finger_joint'
-        finger_index = robot.dof_names.index(finger_name)
-        finger_path = next(prim.GetPath() for prim in prims if prim.GetName() == finger_name)
-        opened, closed = self.limits[finger_index]
-        if not np.isfinite([opened, closed]).all() or not 0 < closed - opened < np.pi:
-            raise ValueError(f'2F-140 finger limits: {opened}, {closed}')
-        self.close_threshold = closed
-        if self.attach:
-            # 소환 파지는 손가락에 닫힘이 보이면 다음 단계로 진행한다.
-            # drive 오차를 감안해 완료 각도보다 조금 더 닫히도록 지시한다.
-            self.close_threshold = opened + 0.4 * (closed - opened)
-            closed = opened + 0.7 * (closed - opened)
+        if self.robot_cfg.get('hardware') != 'suction':
+            finger_name = 'gripper_finger_joint'
+            finger_index = robot.dof_names.index(finger_name)
+            finger_path = next(prim.GetPath() for prim in prims if prim.GetName() == finger_name)
+            opened, closed = self.limits[finger_index]
+            if not np.isfinite([opened, closed]).all() or not 0 < closed - opened < np.pi:
+                raise ValueError(f'2F-140 finger limits: {opened}, {closed}')
+            self.close_threshold = closed
+            if self.attach:
+                # 소환 파지는 손가락에 닫힘이 보이면 다음 단계로 진행한다.
+                # drive 오차를 감안해 완료 각도보다 조금 더 닫히도록 지시한다.
+                self.close_threshold = opened + 0.4 * (closed - opened)
+                closed = opened + 0.7 * (closed - opened)
 
-        # 일부 USD에는 mimic 관절에도 drive가 있다. 이 drive가 주 관절과
-        # 서로 반대 방향으로 당기지 않도록 같은 파지 위치를 지시한다.
-        finger_indices = [finger_index]
-        gearing, offsets = [1.0], [0.0]
-        for prim in prims:
-            drive = UsdPhysics.DriveAPI(prim, 'angular')
-            mimic = PhysxSchema.PhysxMimicJointAPI(prim, 'rotX')
-            if drive and mimic and finger_path in mimic.GetReferenceJointRel().GetTargets():
-                finger_indices.append(robot.dof_names.index(str(prim.GetName())))
-                gearing.append(-mimic.GetGearingAttr().Get())
-                offsets.append(-np.deg2rad(mimic.GetOffsetAttr().Get()))
-        self.finger = np.array(finger_indices, dtype=np.int32)
-        self.opened = opened * np.asarray(gearing) + offsets
-        self.closed = closed * np.asarray(gearing) + offsets
+            # 일부 USD에는 mimic 관절에도 drive가 있다. 이 drive가 주 관절과
+            # 서로 반대 방향으로 당기지 않도록 같은 파지 위치를 지시한다.
+            finger_indices = [finger_index]
+            gearing, offsets = [1.0], [0.0]
+            for prim in prims:
+                drive = UsdPhysics.DriveAPI(prim, 'angular')
+                mimic = PhysxSchema.PhysxMimicJointAPI(prim, 'rotX')
+                if drive and mimic and finger_path in mimic.GetReferenceJointRel().GetTargets():
+                    finger_indices.append(robot.dof_names.index(str(prim.GetName())))
+                    gearing.append(-mimic.GetGearingAttr().Get())
+                    offsets.append(-np.deg2rad(mimic.GetOffsetAttr().Get()))
+            self.finger = np.array(finger_indices, dtype=np.int32)
+            self.opened = opened * np.asarray(gearing) + offsets
+            self.closed = closed * np.asarray(gearing) + offsets
 
         links = {str(prim.GetName()): str(prim.GetPath()) for prim in prims}
         self.base = links[prefix + 'base_link']

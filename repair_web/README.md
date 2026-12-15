@@ -5,7 +5,7 @@
 은정 · PC B에서 정적 HTTP와 rosbridge를 실행한다. 같은 네트워크의 태블릿에서 `http://<PC B IP>:8080`에 접속한다. 브라우저는 WebSocket(기본 9090)으로 `/control/status`를 구독하고 관제 허용 서비스에 요청한다 (작업 · 소환 · 재고 · 비상정지 · 장비 `/equipment/command` · 로봇 직접 명령은 막힘). launch가 공통 YAML(locations · robots · equipment · routes)로 `config.json`을 생성한다.
 
 배치 (오른손잡이 · 왼쪽 보기 · 오른쪽 누르기): **왼쪽** 로봇 상태 · 로봇 소환 · 재고 · 통계·알림 / **가운데** 정비소 맵 · 작업 현황 / **오른쪽** 작업 지시(정비구역 버튼 아래 차량 · 리프트 상태) · 장비.
-장비 명령 거절은 확인 팝업, 차량 · 지게차 이동 중에는 상단 노란 접근 금지 띠 (`config.json` 의 `routes` · `locations.zones` 라벨 사용). 정비구역은 공실 · 만실 · 입출고 중, 로봇은 「양보 중」 · 「연결 없음」 표시까지.
+장비 명령 거절은 확인 팝업, 차량 이동 중에는 상단 노란 접근 금지 띠 (`config.json` 의 `routes` · `locations.zones` 라벨 사용). 정비구역은 공실 · 만실 · 입출고 중, 로봇은 「양보 중」 · 「연결 없음」 표시까지.
 세로 태블릿(900 px 미만)에서는 작업 지시 · 장비가 맨 위. `require_vehicle: true` 면 차가 없는 정비구역 버튼은 꺼진다.
 
 ```bash
