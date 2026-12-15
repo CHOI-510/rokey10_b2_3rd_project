@@ -143,7 +143,7 @@ def test_one_bid_at_a_time_two_requests_half_second_apart(tmp_path):
     results = {}
 
     def bid(name):
-        results[name] = node.mover.dispatch(task_for(node), 'tool_rack_wait' if name == 'a' else 'stock_wait',
+        results[name] = node.mover.dispatch(task_for(node), 'retail_shelf_wait' if name == 'a' else 'stock_wait',
                                             lambda: None)
 
     first = threading.Thread(target=bid, args=('a',))

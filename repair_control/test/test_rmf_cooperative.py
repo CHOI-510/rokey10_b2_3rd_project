@@ -73,11 +73,11 @@ def test_graph_allows_coop_stages(tmp_path):
     from pathlib import Path
     from repair_common.rmf_graph import generate
     root = Path(__file__).resolve().parents[2]
-    report = generate(root / 'repair_common/config', root / 'repair_navigation/maps/shop.yaml',
+    report = generate(root / 'repair_common/config', root / 'repair_navigation/maps/shop_collision.yaml',
                       root / 'repair_navigation/params/nav2_params.yaml', tmp_path)
     assert set(STAGES) <= set(report['live_allowlist'])
     stage = load_locations()['locations']['coop_stage_leader']
-    assert (stage['x'], stage['y']) == (-14.44, 7.20)             # 실행기 BUMPER_STAGE_LEADER 와 같아야 한다
+    assert (stage['x'], stage['y']) == (-8.04, 6.3)             # 실행기 BUMPER_STAGE_LEADER 와 같아야 한다
 
 
 # ── reservations: 협동 구역 잠금 → lane closure 알림

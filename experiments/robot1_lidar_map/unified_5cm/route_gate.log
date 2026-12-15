@@ -1,0 +1,3 @@
+[move_to_server-7] [WARN] [1797332257.685827731] [robot1.move_to_server]: Drive blocked: waiting for Isaac drive_mode
+[move_to_server-7] [WARN] [1797332260.834055480] [robot1.move_to_server]: Drive blocked: simulation clock unavailable or stalled
+[component_container_isolated-1] [INFO] [1797332262.501875678] [robot1.collision_monitor]: Activating

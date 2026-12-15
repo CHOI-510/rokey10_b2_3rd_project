@@ -98,7 +98,7 @@ class Probe:
         snap = node.reservations.snapshot()
         assert snap['stock'] == snap['lift_1_tray'] == task.id
         assert node.reservations.zone_snapshot()['lane_lift_1'] == task.id
-        assert not node.reservations.try_acquire('lift_1_park_1', 'other_robot')
+        assert not node.reservations.try_acquire('bumper_rack_park_1', 'other_robot')
         assert not node.reservations.lock_zones(['lane_lift_1'], 'lift', node.robots.values())[0]
         assert self.moves == []
 

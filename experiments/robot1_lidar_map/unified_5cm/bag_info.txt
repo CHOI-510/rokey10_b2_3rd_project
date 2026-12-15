@@ -1,0 +1,21 @@
+
+Files:             bag_0.db3
+Bag size:          5.0 MiB
+Storage id:        sqlite3
+ROS Distro:        jazzy
+Duration:          74.174807489s
+Start:             Dec 15 2026 19:55:41.799130371 (1797332141.799130371)
+End:               Dec 15 2026 19:56:55.973937860 (1797332215.973937860)
+Messages:          8880
+Topic information: Topic: /clock | Type: rosgraph_msgs/msg/Clock | Count: 1938 | Serialization Format: cdr
+                   Topic: /robot1/amcl_pose | Type: geometry_msgs/msg/PoseWithCovarianceStamped | Count: 1 | Serialization Format: cdr
+                   Topic: /robot1/collision_map | Type: nav_msgs/msg/OccupancyGrid | Count: 1 | Serialization Format: cdr
+                   Topic: /robot1/lidar/odom | Type: nav_msgs/msg/Odometry | Count: 642 | Serialization Format: cdr
+                   Topic: /robot1/map | Type: nav_msgs/msg/OccupancyGrid | Count: 1 | Serialization Format: cdr
+                   Topic: /robot1/odometry/filtered | Type: nav_msgs/msg/Odometry | Count: 1937 | Serialization Format: cdr
+                   Topic: /robot1/scan | Type: sensor_msgs/msg/LaserScan | Count: 652 | Serialization Format: cdr
+                   Topic: /robot1/sim_gt_pose | Type: geometry_msgs/msg/PoseStamped | Count: 1125 | Serialization Format: cdr
+                   Topic: /robot1/tf | Type: tf2_msgs/msg/TFMessage | Count: 2582 | Serialization Format: cdr
+                   Topic: /robot1/tf_static | Type: tf2_msgs/msg/TFMessage | Count: 1 | Serialization Format: cdr
+Service:           0
+Service information:

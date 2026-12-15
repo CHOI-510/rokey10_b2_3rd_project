@@ -6,59 +6,50 @@
 #       한 장소 = 한 로봇. 관제가 예약해서 겹치지 않게 한다 (repair_control/reservations.py)
 
 locations:
-  stock:          {x: -16.5, y:  5.800000000000001, yaw:  3.141592653589793, wait: stock_wait}       # 부품 창고
-  stock_wait:     {x: -14.5, y:  5.8, yaw:  3.141592653589793} # 임시: 맵 빈 셀, stock에서 2m
-  coop_stage_leader:   {x: -14.44, y: 7.20, yaw: 1.570796}  # L3-C 협동 집결 (Leader) · cooperative_bridge_server BUMPER_STAGE_LEADER 와 같은 값
-  coop_stage_follower: {x: -11.96, y: 7.20, yaw: 1.570796}  # L3-C 협동 집결 (Follower) · BUMPER_STAGE_FOLLOWER 와 같은 값
-  tool_rack:      {x: -2.04234, y: -7.84, yaw: -1.570796, wait: tool_rack_wait}   # 공구함 긴 테이블 Bay 1 (drill/driver · 상판 돌출 -8.668 대비 차체 36cm/홈그리퍼 28cm 여유)
-  tool_rack_wait: {x: -0.3, y: -7.84, yaw: -1.570796} # 임시: 맵 빈 셀, tool_rack에서 약 1.74m
-  tool_rack_wrench:      {x:  1.28, y: -7.84, yaw: -1.570796, wait: tool_rack_wrench_wait}  # 공구함 긴 테이블 Bay 2 (spanner/wrench)
-  tool_rack_wrench_wait: {x:  1.28, y: -6.20, yaw: -1.570796}
-  tool_rack_socket:      {x:  5.02, y: -7.84, yaw: -1.570796, wait: tool_rack_socket_wait}  # 공구함 긴 테이블 Bay 3 (socket_wrench)
-  tool_rack_socket_wait: {x:  5.02, y: -6.20, yaw: -1.570796}
-  waste:          {x:  17.203999999999997, y: 7.944, yaw:  0.0,  wait: waste_wait}       # 폐부품 회수 구역
-  waste_wait:     {x:  15.4, y: 7.944, yaw:  0.0} # 임시: 맵 빈 셀, waste에서 약 1.8m
-  lift_1_tray:    {x: 2.93,  y: 5.57, yaw: -3.141593, wait: lift_1_wait}      # 정비구역 1 트레이 (Tray1 x=2.10 앞 · 차체 36cm/홈그리퍼 28cm 여유)
-  lift_1_wait:    {x: 2.93,  y: 2.80, yaw: -3.141593} # 임시: 구역 밖 맵 빈 셀
-  lift_2_tray:    {x: 13.93, y: 5.64, yaw:  3.141593, wait: lift_2_wait}      # 정비구역 2 트레이 (Tray2 x=13.10 앞 · 차체 36cm/홈그리퍼 28cm 여유)
-  lift_2_wait:    {x: 13.93, y: 3.64, yaw:  3.141593} # 임시: 맵 빈 셀
-  # 작업장 옆 대기 칸 (1차 · 운반 로봇이 정비 끝날 때까지 서 있는 자리) · !! 임시 좌표 · 우현이 실제 값으로 !!
-  #   트레이 옆 · 통로를 막지 않고 · 서로 안 겹치게. 작업장마다 동시 출동 대수(2)만큼
-  lift_1_park_1:  {x:  1.4, y:  3.6, yaw: 1.56} # 임시: 트레이에서 약 2.36m
-  lift_1_park_2:  {x:  4.0, y:  3.6, yaw: 1.56} # 임시: 트레이에서 약 2.36m
-  lift_2_park_1:  {x:  11.9, y:  3.64, yaw:  1.57} # 임시: 트레이에서 약 2.68m
-  lift_2_park_2:  {x:  15.4, y:  3.64, yaw:  1.57} # 임시: 트레이에서 약 2.64m
-  charge_A:       {x: -15.5, y: -7.7, yaw: 1.570796}  # 통합 장면 시작 시 amcl_pose
-  charge_B:       {x: -12.5, y: -7.7, yaw: 1.570796}   # world_layout ChargingArea/Robot2
-  charge_C:       {x: -15.5, y: -10.3, yaw: 1.570796}  # world_layout ChargingArea/Robot3
-  charge_D:       {x: -12.5, y: -10.3, yaw: 1.570796}  # world_layout ChargingArea/Robot4
-
-  # ── 최종 운영 시나리오 신규 장소 · status: provisional = 임시 좌표 (주행단이 실측 확정하면 값만 교체 · real_mode 에서는 이동 거절)
-  #   좌표는 rmf_graph 지도 검증(외접원 여유)을 통과한 임시 값 · 대기 칸(wait)은 lane 끝 막다른 점
-  retail_shelf:             {x: -12.88, y: 4.46, yaw: 0.0, wait: retail_shelf_wait, status: provisional}   # 판매대 (전구박스 · 엔진오일 · 워셔액)
-  retail_shelf_wait:        {x: -11.54, y: 5.37, yaw: 0.0, status: provisional}
-  retail_shelf_search_start: {x: -13.06, y: 8.38, yaw: -1.570796, status: provisional}   # 판매대 탐색 시작점 (탐색 범위 = zone 하나로 잠금)
-  bumper_stock:             {x: -16.11, y: 7.57, yaw: 3.141593, wait: bumper_stock_wait, status: provisional}   # 범퍼 보관대
-  bumper_stock_wait:        {x: -16.11, y: 4.03, yaw: 3.141593, status: provisional}
-  bumper_rack_1:            {x: 1.05, y: 1.8, yaw: -1.570796, wait: bumper_rack_1_wait, status: provisional}   # 정비구역 1 범퍼 거치대
-  bumper_rack_1_wait:       {x: 4.03, y: 1.28, yaw: -1.570796, status: provisional}
-  bumper_rack_2:            {x: 12.16, y: 1.77, yaw: -1.570796, wait: bumper_rack_2_wait, status: provisional}   # 정비구역 2 범퍼 거치대
-  bumper_rack_2_wait:       {x: 15.2, y: 1.77, yaw: -1.570796, status: provisional}
-  waste_stage_leader:       {x: 16.0, y: 5.16, yaw: 0.0, status: provisional}      # 범퍼 폐기 협동 집결 (Leader)
-  waste_stage_follower:     {x: 17.57, y: 5.55, yaw: 0.0, status: provisional}     # 범퍼 폐기 협동 집결 (Follower)
-  assist_stage_gripper:     {x: -0.6, y: 1.64, yaw: 0.0, status: provisional}      # ASSIST 집결 (gripper)
-  assist_stage_suction:     {x: -1.72, y: 0.3, yaw: 0.0, status: provisional}      # ASSIST 집결 (suction)
-  lift_1_bonnet:            {x: 5.19, y: 2.4, yaw: 3.141593, status: provisional}  # 정비구역 1 보닛 개폐 위치 (robot3)
-  lift_1_pour:              {x: 4.32, y: -0.41, yaw: 1.570796, status: provisional} # 정비구역 1 주입 위치 (gripper)
-  lift_2_bonnet:            {x: 16.68, y: 2.65, yaw: 3.141593, status: provisional}
-  lift_2_pour:              {x: 10.43, y: 2.65, yaw: 0.0, status: provisional}
-  refuge_west:              {x: -12.75, y: 0.0, yaw: 0.0, status: provisional}     # 동선 자동 대피 (서쪽)
-  refuge_east:              {x: 17.15, y: 0.0, yaw: 3.141593, status: provisional} # 동선 자동 대피 (동쪽)
+  # 좌표 = #85 새 맵(shop_collision) 기준 · 정비소 좌표 배치 도구에서 정함 (12/15) · status: provisional = 추정 (실측 확정 시 값만 교체 · real_mode 이동 거절)
+  # 부품창고 (LargeWarehouse 선반 · 흡착 재고박스)
+  stock:                     {x: -8.55, y: 1.5, yaw: 3.142, wait: stock_wait, status: provisional}
+  stock_wait:                {x: -8.55, y: -0.1, yaw: 3.142, status: provisional}
+  # 범퍼 보관대 · 2대 협동 집결 (cooperative_bridge_server BUMPER_STAGE_* 와 같은 값)
+  coop_stage_leader:         {x: -8.04, y: 6.3, yaw: 1.571}
+  coop_stage_follower:       {x: -5.56, y: 6.3, yaw: 1.571}
+  # 공구정리대 1 · 2 (각 공구상자 A2 · B2 · 비전 파지) · 1 은 기존 이름 tool_rack 유지
+  tool_rack:                 {x: 5.7, y: -6.85, yaw: -1.571, status: provisional}
+  tool_rack_2:               {x: 8.9, y: -6.85, yaw: -1.571, status: provisional}
+  # 판매대 (PartsRack · 전구박스 · 엔진오일 · 워셔액)
+  retail_shelf:              {x: 12.0, y: -7.35, yaw: -1.571, wait: retail_shelf_wait}
+  retail_shelf_wait:         {x: 13.6, y: -7.35, yaw: -1.571, status: provisional}
+  retail_shelf_search_start: {x: 10.75, y: -7.35, yaw: -1.571, status: provisional}
+  # 정비구역 1 · 리프트-작업대-로봇 · 대기는 조금 아래
+  lift_1_tray:               {x: 2.93, y: 5.57, yaw: 3.142, wait: lift_1_wait}
+  lift_1_wait:               {x: 4.3, y: 1.2, yaw: 1.571, status: provisional}
+  lift_1_bonnet:             {x: -2.2, y: 2.3, yaw: 1.571, status: provisional}
+  lift_1_pour:               {x: -0.4, y: 2.3, yaw: 1.571, status: provisional}
+  # 정비구역 2
+  lift_2_tray:               {x: 13.93, y: 5.64, yaw: 3.142, wait: lift_2_wait}
+  lift_2_wait:               {x: 12.33, y: 2.6, yaw: 1.571, status: provisional}
+  lift_2_bonnet:             {x: 9.4, y: 2.3, yaw: 1.571, status: provisional}
+  lift_2_pour:               {x: 11.0, y: 2.3, yaw: 1.571, status: provisional}
+  # 공용 범퍼 거치대 (정비구역 1 · 2 사이 · 보관대와 같은 2대 배치)
+  bumper_rack_park_1:        {x: 3.06, y: 3.4, yaw: 1.571, status: provisional}
+  bumper_rack_park_2:        {x: 5.54, y: 3.4, yaw: 1.571, status: provisional}
+  # 쓰레기통 (ScrapStorage)
+  waste:                     {x: 16.9, y: 6.9, yaw: 1.571, wait: waste_wait, status: provisional}
+  waste_wait:                {x: 16.9, y: 5.0, yaw: 1.571, status: provisional}
+  # 충전소 (#85 실측)
+  charge_A:                  {x: -8.5, y: -6.0, yaw: 1.571}
+  charge_B:                  {x: -6.4, y: -6.0, yaw: 1.571}
+  charge_C:                  {x: -4.3, y: -6.0, yaw: 1.571}
+  charge_D:                  {x: -2.2, y: -6.0, yaw: 1.571}
+  # 차량 · 협동 경로 잠금 시 자동 대피
+  refuge_west:               {x: -5.3, y: 2.0, yaw: 0.0, status: provisional}
+  refuge_east:               {x: 7.0, y: 1.0, yaw: 0.0, status: provisional}
 
 # 작업장 → 부품을 두는 트레이 · 정비 중 로봇이 기다리는 대기 칸 (park)
 workplaces:
-  lift_1: {tray: lift_1_tray, park: [lift_1_park_1, lift_1_park_2], lift: lift_1, bumper_rack: bumper_rack_1, bonnet: lift_1_bonnet, pour: lift_1_pour}   # lift = equipment.yaml 의 리프트
-  lift_2: {tray: lift_2_tray, park: [lift_2_park_1, lift_2_park_2], lift: lift_2, bumper_rack: bumper_rack_2, bonnet: lift_2_bonnet, pour: lift_2_pour}
+  # park = 정비 중 로봇이 기다리는 칸 (tray 의 wait 와 달라야 함) · 1 은 공용 범퍼 거치대 앞 두 자리(#85 lift_1_park_1/2 자리) · 2 는 자리 없음 → 운반 후 복귀
+  lift_1: {tray: lift_1_tray, park: [bumper_rack_park_1, bumper_rack_park_2], lift: lift_1, bumper_rack: bumper_rack_park_1, bonnet: lift_1_bonnet, pour: lift_1_pour}   # lift = equipment.yaml 의 리프트 · 범퍼 거치대는 1 · 2 공용
+  lift_2: {tray: lift_2_tray, park: [], lift: lift_2, bumper_rack: bumper_rack_park_1, bonnet: lift_2_bonnet, pour: lift_2_pour}
 
 # 구역 (zones) · 차량 동선 · 차량은 Nav2 없이 정해진 길로 달리고 로봇을 피하지 않는다
 #   → 장비가 움직이는 동안 그 구역은 관제가 잠근다 (repair_control/reservations.py)
@@ -69,17 +60,20 @@ workplaces:
 #   어떤 명령이 어떤 구역을 잠그는지는 equipment.yaml 의 routes
 # !! rect 는 임시 (정비구역 앞 대략). 장면 확정 후 상엽 · 우현이 차량 동선 실제 값으로 !!
 zones:
-  vehicle_entrance: {label: 차량 출입구}      # rect 없음 · 두 차량이 주 진입로를 동시에 쓰지 않게 하는 잠금
-  # 차량 경로(차폭/2 + 0.25 m)가 로봇 lane 을 지나는 곳 · 리프트별
-  vehicle_route_lift1: {label: 정비구역 1 차량 경로, rect: [-3.8, -4.3, 0.0, 0.0]}
-  vehicle_route_lift2: {label: 정비구역 2 차량 경로, rect: [8.0, -0.5, 11.0, 0.5]}
+  # 차량 길 = 로봇 큰 길(2차선) · 차가 움직이는 동안 길 전체 잠금 → 로봇은 진입로 · refuge 에서 대기 (rect = 차 폭/2 + 0.25 m 띠 근사)
+  vehicle_entrance: {label: 차량 출입구, rect: [15.5, -4.3, 28.0, -1.7]}      # 두 차량이 주 진입로를 동시에 쓰지 않게 하는 잠금
+  vehicle_route_lift1: {label: 정비구역 1 차량 경로 (큰 길), rect: [-3.4, -4.3, 18.2, -1.4]}
+  vehicle_route_lift2: {label: 정비구역 2 차량 경로 (큰 길), rect: [7.6, -4.3, 18.2, -1.4]}
+  vehicle_arc_lift1: {label: 정비구역 1 차량 회전 (큰 길 → 리프트), rect: [-3.4, -4.3, 3.4, 2.4]}
+  vehicle_arc_lift2: {label: 정비구역 2 차량 회전, rect: [7.6, -4.3, 14.4, 2.4]}
   shelf_search: {label: 판매대 탐색 구역, places: [retail_shelf, retail_shelf_search_start]}   # shelf_search_pick 동안 잠금 (탐색 범위 = zone 하나)
-  # 범퍼 협동 운반 · 폐기 경로 (provisional rect · 주행단 확정 시 교체) · 잠그기 전에 구역 안 로봇은 refuge 로 자동 대피
-  bumper_route_lift_1: {label: 범퍼 운반 경로 (정비구역 1), rect: [-14.8, -0.6, 3.0, 0.6], places: [bumper_rack_1]}
-  bumper_route_lift_2: {label: 범퍼 운반 경로 (정비구역 2), rect: [-14.8, -0.6, 14.5, 0.6], places: [bumper_rack_2]}
-  waste_route: {label: 폐기 경로 (waste), rect: [15.8, 3.5, 17.7, 8.6], places: [waste, waste_stage_leader, waste_stage_follower]}
-  lane_lift_1: {label: 정비구역 1 진입로, rect: [1.0, 3.5, 4.8, 8.0], places: [lift_1_tray, lift_1_park_1, lift_1_park_2]}
-  lane_lift_2: {label: 정비구역 2 진입로, rect: [11.5, 3.8, 14.9, 8.0], places: [lift_2_tray, lift_2_park_1, lift_2_park_2]}
+  # 협동 범퍼 운반 (보관대 → 서쪽 통로 → 큰 길 → 공용 거치대 · 2대 옆걸음 · 로봇 좌우 1.24 m) · 잠그기 전에 구역 안 로봇은 refuge 로 자동 대피
+  bumper_route_west: {label: 범퍼 운반 경로 (서쪽 통로), rect: [-8.8, -3.9, -4.9, 6.4], places: [coop_stage_leader, coop_stage_follower]}
+  bumper_route_road: {label: 범퍼 운반 경로 (큰 길), rect: [-8.8, -3.9, 6.3, -2.1]}
+  bumper_route_rack: {label: 범퍼 운반 경로 (공용 거치대), rect: [2.3, -3.9, 6.3, 4.0], places: [bumper_rack_park_1, bumper_rack_park_2]}
+  waste_route: {label: 폐기 경로 (waste), rect: [16.0, 5.9, 17.8, 7.7], places: [waste]}
+  lane_lift_1: {label: 정비구역 1 진입로, rect: [2.0, 1.6, 6.3, 6.5], places: [lift_1_tray, bumper_rack_park_1, bumper_rack_park_2]}
+  lane_lift_2: {label: 정비구역 2 진입로, rect: [12.9, 1.6, 14.9, 6.5], places: [lift_2_tray]}
 
 # 운반 후 로봇 처리
 #   stay   : 작업장 대기 칸에서 WAITING → 정비 완료 시 같은 로봇이 회수 (원래 설계 · 1차)
@@ -95,10 +89,10 @@ scenario:
 #   return_to / return_preset : 정비 후 가져다 둘 곳
 #   pick_from: workplace → 그 작업장 트레이에서 집음
 items:
-  front_bumper:  {requires: gripper, name: '앞 범퍼 (2대 협동)', pick_from: stock, supply_from: bumper_stock, supply_skill: coop_transport, cleanup_requires: gripper, cleanup_to: waste}  # 협동 실행기 전용 (빨간 표시 구역 픽업 거치대 → 리프트 옆 수령 거치대)
+  front_bumper:  {requires: gripper, name: '앞 범퍼 (2대 협동)', pick_from: stock, supply_from: coop_stage_leader, supply_skill: coop_transport, cleanup_requires: gripper, cleanup_to: waste}  # 협동 실행기 전용 (빨간 표시 구역 픽업 거치대 → 리프트 옆 수령 거치대)
   driver:        {legacy: true, requires: gripper, name: 전동드릴,  pick_from: tool_rack,        place_preset: tray, return_to: tool_rack,        return_preset: rack}
-  wrench:        {legacy: true, requires: gripper, name: 스패너,    pick_from: tool_rack_wrench, place_preset: tray, return_to: tool_rack_wrench, return_preset: rack}
-  socket_wrench: {legacy: true, requires: gripper, name: 소켓렌치,  pick_from: tool_rack_socket, place_preset: tray, return_to: tool_rack_socket, return_preset: rack}
+  wrench:        {legacy: true, requires: gripper, name: 스패너,    pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
+  socket_wrench: {legacy: true, requires: gripper, name: 소켓렌치,  pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
   part_A:        {legacy: true, requires: gripper, name: 부품A,     pick_from: stock,            place_preset: tray, return_item: waste}
   waste:         {requires: gripper, name: 폐부품,    pick_from: workplace,        return_to: waste,   return_preset: bin}
   # 시험 자산 검증 전 초기 재고 0으로 등록한다.

@@ -47,7 +47,7 @@ def setup(context):
     navigation = Path(get_package_share_directory('repair_navigation'))
     graph_dir = Path(arg('graph_dir')).expanduser()
     db_path = os.path.abspath(os.path.expanduser(arg('db_path')))
-    manifest = generate(common, navigation / 'maps/shop.yaml', navigation / 'params/nav2_params.yaml',
+    manifest = generate(common, navigation / 'maps/shop_collision.yaml', navigation / 'params/nav2_params.yaml',
                         graph_dir, robot_ids=robots)
     allowed = manifest['public_destinations' if fake else 'live_allowlist']
     zone_lanes_file = ''

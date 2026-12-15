@@ -62,3 +62,27 @@ ROS 파라미터 배열은 평탄한 12개 row-major 값으로 기록한다(연�
 센서 모드 EKF만 `odom → base_link`를 발행하고 AMCL은 `map → odom`을 유지한다.
 EKF의 초기 covariance와 `max_dt`는 보정 시작점이며 튜닝되지 않았다.
 Isaac 검증은 robot1 한 대의 GUI 왕복 1회(charge_A → lift_1_wait → charge_A)까지다. 시험용 계수 `params/robot1_wheel_kinematics_lateral_validation.yaml` 과 `scan_refine:=true` 로 두 목적지 최대 오차 9.45 cm · 0.19° 였고, 두 목적지 모두 첫 접근은 Scan Refinement 대응점 부족으로 중단돼 재정렬 뒤 끝났다 ([기록](../experiments/robot1_sensor_gui_20261215/README.md) · [재현](../tools/experiment/sensor_round_trip/README.md)). 반복 · 다로봇 · 다른 로봇의 기구학 계수 · smoke 는 미검증이다.
+
+## Robot1 LiDAR ICP와 3축 EKF 융합
+
+Jazzy에서 workspace 의존성을 설치하고 새 설치 환경을 빌드한다.
+
+```bash
+source /opt/ros/jazzy/setup.bash
+rosdep install --from-paths . --ignore-src -r -y --rosdistro jazzy
+colcon build --packages-up-to repair_bringup
+source install/local_setup.bash
+```
+
+RTAB-Map ICP 실행 파일은 `rtabmap_odom/icp_odometry`다. Jazzy apt로 직접 설치할 때 패키지 이름은 `ros-jazzy-rtabmap-odom`이다. 설치 후 `ros2 pkg executables rtabmap_odom`에서 실행 파일을 확인한다.
+
+`robot.launch.py`와 `pc_a.launch.py`의 `lidar_icp:=true`는 `sensor_odom:=true`에서 사용한다. 기본값은 false다. ICP는 로봇별 `scan`을 읽어 `lidar/odom`을 발행한다. EKF만 `odom → base_link` TF를 발행하며, LiDAR의 vx·vy·wz와 기존 바퀴·IMU 항목을 사용한다. Robot1 시험 설정에 Encoder twist 유효 축 분산 10배와 IMU yaw rate 분산 100배를 기록했다. 다른 로봇은 교정된 자체 입력 설정을 사용한다.
+
+```bash
+ros2 launch repair_bringup robot.launch.py ns:=robot1 sensor_odom:=true lidar_icp:=true \
+  wheel_kinematics_file:="$(ros2 pkg prefix --share repair_navigation)/params/robot1_wheel_kinematics_lidar_icp.yaml"
+```
+
+Isaac Robot1 센서 옵션의 입력은 저장소의 `isaacpjt/repair_shop/config/robot1_sensor_input_lidar_icp.yaml`이다. 자동 재정렬은 MoveTo의 `terminal_recovery` ROS 파라미터를 활성화하고 `scan_refine:=true`와 검증된 참조면을 제공할 때 사용한다. 실패 원인이 지원되는 경우 기존 안전 경로로 재정렬한 뒤 동일 목적지에 다시 접근하고 10 cm·3°·1 sim s의 정차 기준을 평가한다. 최신 장면에서 해당 참조면과 목적지 주행은 검증 대기다.
+
+검증용 launch 설정과 분석기는 `tools/experiment/sensor_round_trip/lidar_map_validation/`에 있다. 기존 지도와 최신 USD의 비교는 `experiments/robot1_lidar_map/README.md`에 기록했다. 갱신 지도는 `maps/shop.yaml`의 AMCL 단면과 `maps/shop_collision.yaml`의 Nav2/RMF 충돌 투영을 사용한다. Unified의 정지 정합과 최초 주행 승인 실패는 `experiments/robot1_lidar_map/unified_5cm/README.md`에서 확인한다.

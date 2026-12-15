@@ -8,7 +8,7 @@ from repair_common.rmf_graph import generate, load
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMON = ROOT / 'repair_common/config'
-MAP = ROOT / 'repair_navigation/maps/shop.yaml'
+MAP = ROOT / 'repair_navigation/maps/shop_collision.yaml'   # rmf.launch.py 와 같은 충돌 투영 지도
 NAV = ROOT / 'repair_navigation/params/nav2_params.yaml'
 
 
@@ -22,8 +22,8 @@ def test_graph_keeps_exact_names_and_excludes_unverified_live_approaches(tmp_pat
     connected = {graph['vertices'][i][2]['name'] for a, b, _ in graph['lanes'] for i in (a, b)}
     assert connected.isdisjoint(report['provisional_wait_park'])
     assert connected.isdisjoint(report['fixed_heading_only'])
-    assert len(locs) == 43 and report['fixed_heading_only'] == ['stock', 'waste']
-    assert set(report['live_allowlist']) == set(locs) - {'stock', 'waste'}
+    assert len(locs) == 27 and report['fixed_heading_only'] == []
+    assert set(report['live_allowlist']) == set(locs)
 
 
 def test_rejects_shortcut_across_shop_obstacle(tmp_path):
@@ -31,7 +31,7 @@ def test_rejects_shortcut_across_shop_obstacle(tmp_path):
         (tmp_path / source.name).write_bytes(source.read_bytes())
     topology_path = tmp_path / 'rmf_topology.yaml'
     topology = load(topology_path)
-    topology['links'].append(['stock_wait', 'lift_1_park_1'])
+    topology['links'].append(['lift_1_tray', 'lift_2_tray'])          # 리프트 2 · 작업대 2 관통
     topology_path.write_text(yaml.safe_dump(topology))
     with pytest.raises(ValueError, match='crosses occupied/unknown'):
         generate(tmp_path, MAP, NAV, tmp_path / 'bad')
@@ -61,13 +61,13 @@ def test_zone_lanes_match_graph_lane_indexes(tmp_path):
         assert all(0 <= i < len(lanes) for ids in mapping.values() for i in ids)
         for zone, ids in mapping.items():
             hit = {lanes[i] for i in ids}
-            assert all((b, a) in hit for a, b in hit)                 # 양방향을 함께 닫는다
+            assert all((b, a) in hit for a, b in hit if (b, a) in lanes)   # 양방향을 함께 닫는다 (일방통행은 한 쪽만)
             assert sorted(map(sorted, report['zone_lanes'][profile][zone])) == sorted(
                 sorted(p) for p in {tuple(sorted(l)) for l in hit})
         assert 'vehicle_entrance' not in mapping or zones['vehicle_entrance'].get('rect')
         lift_1 = {lanes[i] for i in mapping['lane_lift_1']}
         assert ('t_lift_1_dock', 'lift_1_tray') in lift_1
-        assert ('t_central', 't_lift_1') not in lift_1 and ('t_lift_1', 't_lift_2') not in lift_1
+        assert ('wb_p4_30', 'wb_p2_93') not in lift_1 and ('eb_p2_93', 'eb_p4_30') not in lift_1   # 큰 길은 진입로 구역 밖
 
 
 def test_segment_rect_hit():
@@ -89,14 +89,14 @@ def _common_copy(tmp_path):
 def test_oneway_link_makes_single_lane_and_keeps_zone_indexes(tmp_path):
     path = _common_copy(tmp_path)
     topo = load(path)
-    loop = [['t_lift_1', 't_lift_2'], ['t_lift_2', 't_east']]          # 동쪽 순환을 한 방향으로
+    loop = [['eb_p4_30', 'wb_p4_30']]                                  # 차선 변경 사다리 하나를 한 방향으로
     topo['links'] = [l for l in topo['links'] if sorted(l[:2]) not in map(sorted, loop)]
-    topo['links'] += [l + ['oneway'] for l in loop] + [['t_east', 't_central', 'oneway']]
+    topo['links'] += [l + ['oneway'] for l in loop]
     path.write_text(yaml.safe_dump(topo))
     report = generate(tmp_path, MAP, NAV, tmp_path / 'out', robot_ids=['robot1', 'robot2'])
     graph = load(tmp_path / 'out' / 'fake.graph.yaml')['levels']['L1']
     lanes = _lane_names(graph)
-    assert ('t_lift_1', 't_lift_2') in lanes and ('t_lift_2', 't_lift_1') not in lanes
+    assert ('eb_p4_30', 'wb_p4_30') in lanes and ('wb_p4_30', 'eb_p4_30') not in lanes
     ones = sum(1 for l in topo['links'] if 'oneway' in l[2:])
     assert len(lanes) == 2 * (len(topo['links']) - ones) + ones
     mapping = load(tmp_path / 'out' / 'fake.zone_lanes.yaml')
@@ -109,7 +109,7 @@ def test_oneway_link_makes_single_lane_and_keeps_zone_indexes(tmp_path):
 def test_oneway_dead_end_is_rejected(tmp_path):
     path = _common_copy(tmp_path)
     topo = load(path)
-    topo['links'] = [l + ['oneway'] if l[:2] == ['t_waste_dock', 'waste_wait'] else l for l in topo['links']]
+    topo['links'] = [l + ['oneway'] if l[:2] == ['t_waste', 'waste_wait'] else l for l in topo['links']]
     path.write_text(yaml.safe_dump(topo))
     with pytest.raises(ValueError, match='돌아올 수'):
         generate(tmp_path, MAP, NAV, tmp_path / 'bad')

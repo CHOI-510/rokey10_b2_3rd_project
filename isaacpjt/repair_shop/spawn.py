@@ -73,7 +73,7 @@ def spawn_world(cfg):
         ucfg = cfg.get('unified_env') or {}
         if ucfg.get('enabled', False):
             from unified_env import ensure_front_arm_usd
-            path = ensure_front_arm_usd(path, arm_forward=float(ucfg.get('arm_forward_m', 0.25)))
+            path = ensure_front_arm_usd(path, arm_forward=float(ucfg.get('arm_forward_m', 0.25)), versioned=True)
         if cfg.get('spawn_from_config', False):
             from clone_spawn import build_spawn_scene
             path = build_spawn_scene(path, cfg)      # robot1 → robot2~N 복제 (장면 열기 전에 파일로)

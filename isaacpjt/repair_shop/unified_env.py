@@ -80,7 +80,7 @@ def quat_to_rotm_wxyz(q: np.ndarray) -> np.ndarray:
     ], dtype=float)
 
 
-def ensure_front_arm_usd(base_usd_path: str, arm_forward: float = 0.25) -> str:
+def ensure_front_arm_usd(base_usd_path: str, arm_forward: float = 0.25, *, versioned=False) -> str:
     """원본 USD를 수정하지 않고 공식 그리퍼 게인 + 팔 전방 장착(+0.25m) + 손목 D455 사본을 보장한다."""
     src = Path(base_usd_path).resolve()
     if not src.is_file():
@@ -89,6 +89,11 @@ def ensure_front_arm_usd(base_usd_path: str, arm_forward: float = 0.25) -> str:
         return str(src)
 
     stem = src.stem
+    if versioned and not stem.endswith('_gripper_official'):
+        import hashlib
+
+        revision = hashlib.sha256(src.read_bytes() + str(arm_forward).encode()).hexdigest()[:12]
+        stem = f'{stem}_derived_{revision}'
     if stem.endswith('_gripper_official'):
         official_usd = src
         base_stem = stem[: -len('_gripper_official')]

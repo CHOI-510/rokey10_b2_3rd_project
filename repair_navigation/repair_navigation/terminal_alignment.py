@@ -38,6 +38,7 @@ class TerminalAlignment:
         self.refine = node.declare_parameter("scan_refine", False).value
         self.scan_reference_surface = node.declare_parameter(
             "scan_reference_surface_xyxy", Parameter.Type.DOUBLE_ARRAY).value
+        self.boundary_inset_m = node.declare_parameter("scan_boundary_inset_m", 0.0).value
         self.terminal_timeout_sim = node.declare_parameter("terminal_timeout_sim_sec", 0.0).value
         self.scans = deque(maxlen=6)
         self.refiner = None
@@ -71,7 +72,7 @@ class TerminalAlignment:
         from .scan_refinement import ScanRefinement
 
         try:
-            self.refiner = ScanRefinement(msg, self.scan_reference_surface)
+            self.refiner = ScanRefinement(msg, self.scan_reference_surface, boundary_inset_m=self.boundary_inset_m)
         except ValueError as error:
             self.refiner = None
             self.node.get_logger().warning(str(error))
