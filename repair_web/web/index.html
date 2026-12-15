@@ -64,7 +64,8 @@ select.big{width:100%;font:inherit;border:1px solid var(--line);border-radius:8p
 .robot .b{flex:1;min-width:0}.robot .t{display:flex;justify-content:space-between;gap:6px}
 .robot .d{font-size:12px;color:var(--muted);margin:2px 0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{flex:1;height:6px;background:#e8edf4;border-radius:3px}.bar i{display:block;height:6px;border-radius:3px}
-.inv{display:grid;grid-template-columns:1.3fr 1fr .5fr auto;align-items:center;gap:6px 8px;font-size:13px}
+.inv{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 34px auto;align-items:center;gap:6px 8px;font-size:13px}
+.inv>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .inv .h{font-size:12px;color:var(--muted)}
 .inv .pm{display:flex;gap:4px}.inv .pm button{width:36px;height:32px;border:1px solid var(--line);background:#fff;border-radius:6px;font-weight:900}
 .eq{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
@@ -74,13 +75,21 @@ select.big{width:100%;font:inherit;border:1px solid var(--line);border-radius:8p
 .eq .ops button.stop{color:var(--red);border-color:#f1c4c0}
 .eq .ops select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:0 8px;min-height:40px;background:#fff}
 .eq .msg{font-size:12px;color:var(--muted);margin-top:6px}
-.ev{font-size:12px;line-height:1.8;max-height:320px;overflow:auto}
+.ev{font-size:12px;line-height:1.8;max-height:420px;overflow:auto;font-family:"Noto Sans Mono CJK KR",ui-monospace,monospace}
 .ev .info{color:var(--ink)}.ev .cat{color:var(--blue);font-size:11px}
 .flt{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.flt select,.flt label{font:inherit;font-size:12px}
 .cmd{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px}
 .cmd button{border:1px solid var(--line);background:#fff;border-radius:8px;min-height:44px;font-weight:700;color:var(--navy)}
 .cmd button:disabled{opacity:.4;cursor:not-allowed}
 .kv{font-size:12px;line-height:1.7}.kv .bad{color:var(--red)}.kv .off{color:var(--muted)}
+.kv .row{display:grid;grid-template-columns:78px 1fr;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line)}.kv .row:last-child{border:0}
+.pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;background:#eef2f7;color:var(--muted);margin:1px 0}
+.pill.on{background:#1f5fbf1a;color:var(--blue)}.pill.warn{background:#b7791f1a;color:var(--amber)}
+.robot .ctl{margin:0 0 5px}
+.sess{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px}.sess.q{border-color:#f0d58a;background:#fffbef}
+.sess .t{display:flex;align-items:center;gap:6px}.sess .d{font-size:12px;color:var(--muted);margin-top:3px}
+.eq .ops .pair{display:inline-flex;gap:0}.eq .ops .pair select{border-radius:8px 0 0 8px;border-right:0}.eq .ops .pair select+button{border-radius:0 8px 8px 0}
+.flt input[type=search]{flex:1 1 140px;font:inherit;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:3px 8px}
 .ev .warn{color:var(--amber)}.ev .error{color:var(--red)}.ev .tm{color:var(--muted)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
 .stats div{background:#f6f8fb;border-radius:8px;padding:6px;text-align:center;font-size:11px;color:var(--muted)}
@@ -133,17 +142,6 @@ select.big{width:100%;font:inherit;border:1px solid var(--line);border-radius:8p
       <h2>재고 관리</h2>
       <div class="inv" id="invTable"></div>
     </div>
-    <div class="card">
-      <h2>통계 · 알림 <span class="r" id="evCount"></span></h2>
-      <div class="stats" id="stats"></div>
-      <div class="flt">
-        <select id="fLevel" aria-label="수준"><option value="">전체 수준</option><option value="warn">경고 이상</option><option value="error">오류만</option></select>
-        <select id="fRobot" aria-label="로봇"><option value="">전체 로봇</option></select>
-        <select id="fCat" aria-label="구분"><option value="">전체 구분</option></select>
-        <label><input type="checkbox" id="fPause"> 일시정지</label>
-      </div>
-      <div class="ev" id="events"></div>
-    </div>
   </section>
 
   <section class="col mid">
@@ -154,6 +152,18 @@ select.big{width:100%;font:inherit;border:1px solid var(--line);border-radius:8p
     <div class="card">
       <h2>작업 현황 <span class="r" id="taskSummary"></span></h2>
       <div id="taskList"></div>
+    </div>
+    <div class="card">
+      <h2>통계 · 알림 <span class="r" id="evCount"></span></h2>
+      <div class="stats" id="stats"></div>
+      <div class="flt">
+        <select id="fLevel" aria-label="수준"><option value="">전체 수준</option><option value="warn">경고 이상</option><option value="error">오류만</option></select>
+        <select id="fRobot" aria-label="로봇"><option value="">전체 로봇</option></select>
+        <select id="fCat" aria-label="구분"><option value="">전체 구분</option></select>
+        <input type="search" id="fText" placeholder="검색 (메시지 · 작업 ID)" aria-label="로그 검색">
+        <label><input type="checkbox" id="fPause"> 일시정지</label>
+      </div>
+      <div class="ev" id="events"></div>
     </div>
   </section>
 

@@ -50,12 +50,22 @@ const SRV = {
 };
 // 운영 명령 버튼 · need = capabilities 이름 (없으면 항상 가능) · 준비 안 된 기능은 status.capabilities 로 비활성 + 사유 표시 (하드코딩 없음)
 const OPS_BTN = [
-  ['대기', 'WAIT', [], ''], ['정리(CLEANUP)', 'CLEANUP', [], 'feature.cleanup'], ['복귀', 'RETURN_HOME', [], ''],
+  ['대기', 'WAIT', [], ''], ['정리', 'CLEANUP', [], 'feature.cleanup'], ['복귀', 'RETURN_HOME', [], ''],
   ['범퍼 공급', 'REQUEST', ['front_bumper'], 'feature.cooperative_transport'],
   ['범퍼 폐기', 'CLEANUP', ['front_bumper'], 'feature.bumper_dispose'],
   ['워셔액 보충', 'ASSIST', ['WASHER_REFILL'], 'feature.assist'], ['엔진오일 보충', 'ASSIST', ['ENGINE_OIL_REFILL'], 'feature.assist'],
   ['정비 완료', 'DONE', [], '']];
 const LEVEL_RANK = { info: 0, warn: 1, error: 2 };
+const CTL_LABEL = { NAVIGATION: '주행', MANIPULATION: '팔 작업', COOPERATIVE: '협동', STOPPED: '정지', QUARANTINED: '격리' };
+const evLog = { rows: [], seen: new Set() };       // status.events(최근 100개)를 화면에서 누적 (최대 1000)
+function evAdd(list) {
+  for (const e of list || []) {
+    const k = `${e.stamp.toFixed(3)}|${e.level}|${e.robot_id}|${e.task_id}|${e.message}`;
+    if (evLog.seen.has(k)) continue;
+    evLog.seen.add(k); evLog.rows.push(e);
+  }
+  while (evLog.rows.length > 1000) { const e = evLog.rows.shift(); evLog.seen.delete(`${e.stamp.toFixed(3)}|${e.level}|${e.robot_id}|${e.task_id}|${e.message}`); }
+}
 function call(key, req) {
   if (DEMO) { toast(`[demo] ${key} ${JSON.stringify(req)}`); return; }
   if (!ros || !ros.isConnected) { toast('관제 연결 안 됨'); return; }
@@ -170,6 +180,7 @@ function buildForms() {
     call('ops', { command: cmd, workplace: ui.workplace, items, robot_ids: [], params: '' });
   };
   ['fLevel', 'fRobot', 'fCat', 'fPause'].forEach((id) => { $(id).onchange = () => renderEvents(); });
+  $('fText').oninput = () => renderEvents();
   $('invTable').onclick = (e) => {
     const b = e.target.closest('button[data-item]'); if (b) call('stock', { item: b.dataset.item, delta: Number(b.dataset.d) });
   };
@@ -184,7 +195,7 @@ function buildEquip() {
     const sel = '';                                  // 명령마다 equipment.yaml 의 ops[명령] 만 선택지로
     const btns = Object.keys(ops).map((op) => {
       const own = (ops[op] || []).length ? `<select data-eqt="${esc(id)}:${esc(op)}" aria-label="${esc(OP_LABEL[op] || op)} 대상">${opt(ops[op])}</select>` : '';
-      return `${own}<button type="button" data-eq="${esc(id)}" data-op="${esc(op)}" data-need="${(ops[op] || []).length ? 1 : 0}">${esc(OP_LABEL[op] || op)}</button>`;
+      return `<span class="pair">${own}<button type="button" data-eq="${esc(id)}" data-op="${esc(op)}" data-need="${(ops[op] || []).length ? 1 : 0}">${esc(OP_LABEL[op] || op)}</button></span>`;
     }).join('');
     return `<div class="eq" id="eq-${esc(id)}"><div class="t"><b>${esc(c.label || id)}</b><span class="badge" data-eqs="${esc(id)}">-</span><span class="r" data-eqp="${esc(id)}"></span></div>
       <div class="ops">${sel}${btns}<button type="button" class="stop" data-eq="${esc(id)}" data-op="stop" data-need="0">정지</button></div>
@@ -297,6 +308,7 @@ function render() {
     return `<div class="robot"><div class="av" style="background:${col}">${esc(label)}</div><div class="b">
       <div class="t"><b>${esc(hardware ? `${r.robot_id} · ${hardware}` : r.robot_id)}</b><span class="badge" style="color:${col};background:${col}1a">${txt}</span></div>
       <div class="d">${esc(where)}${bat < 40 && !r.task_id ? ' · 자동 배정 제외' : ''}</div>
+      ${r.control ? `<div class="d ctl"><span class="pill ${r.control === 'NAVIGATION' ? '' : 'on'}">${esc(CTL_LABEL[r.control] || r.control)}</span>${r.role ? ` <span class="pill">${esc(r.role)}</span>` : ''}</div>` : ''}
       <div style="display:flex;align-items:center;gap:8px"><div class="bar"><i style="width:${bat}%;background:${batCol}"></i></div><b style="font-size:12px">${bat}%</b></div>
     </div></div>`;
   }).join('');
@@ -350,8 +362,10 @@ function render() {
 }
 // 로그: 최근 많은 이벤트 · 수준/로봇/구분 필터 · 일시정지(스크롤 위치 유지)
 function renderEvents() {
-  if (!status || $('fPause').checked) return;
-  const evs = status.events || [];
+  if (!status) return;
+  evAdd(status.events);
+  if ($('fPause').checked) return;
+  const evs = evLog.rows;
   const fill = (id, label, vals) => {
     const sel = $(id), cur = sel.value, ex = new Set([...sel.options].map((o) => o.value));
     vals.filter((v) => v && !ex.has(v)).forEach((v) => sel.add(new Option(v, v)));
@@ -359,9 +373,10 @@ function renderEvents() {
   };
   fill('fRobot', '', [...new Set(evs.map((e) => e.robot_id))].sort());
   fill('fCat', '', [...new Set(evs.map((e) => e.category))].sort());
-  const lv = $('fLevel').value, rb = $('fRobot').value, ct = $('fCat').value;
+  const lv = $('fLevel').value, rb = $('fRobot').value, ct = $('fCat').value, q = $('fText').value.trim().toLowerCase();
   const rows = [...evs].reverse().filter((e) => (!lv || (LEVEL_RANK[e.level] ?? 0) >= LEVEL_RANK[lv])
-    && (!rb || e.robot_id === rb) && (!ct || e.category === ct));
+    && (!rb || e.robot_id === rb) && (!ct || e.category === ct)
+    && (!q || e.message.toLowerCase().includes(q) || (e.task_id || '').toLowerCase().includes(q)));
   $('evCount').textContent = `${rows.length} / ${evs.length}건`;
   $('events').innerHTML = rows.map((e) => {
     const tm = hms(new Date(e.stamp * 1000));
@@ -385,21 +400,18 @@ function renderOps(s) {
     const off = !!(sk && !sk.enabled);
     l.querySelector('input').disabled = off; l.style.opacity = off ? 0.5 : 1; l.title = off ? `실행부 미준비: ${c.supply_skill}` : '';
   });
-  const sess = (s.sessions || []).map((x) => `<div><b>${esc(wpLabel(x.workplace))}</b> ${esc(x.state)}${x.maintenance_done ? ' · 정비 완료' : ''} · 로봇 ${esc((x.robots || []).join(', ') || '-')}`
-    + `${(x.handoffs || []).length ? ` · 인계 ${esc(x.handoffs.join(', '))}` : ''}</div>`);
-  const que = (s.queue || []).map((q) => `<div class="bad">대기 ${esc(q.task_id)} ${esc(q.command)} @${esc(wpLabel(q.workplace))} · ${esc(q.reason)}</div>`);
+  const sess = (s.sessions || []).map((x) => `<div class="sess"><div class="t"><b>${esc(wpLabel(x.workplace))}</b>`
+    + `<span class="badge" style="color:#1f5fbf;background:#1f5fbf1a">${esc(x.state)}</span>${x.maintenance_done ? '<span class="badge" style="color:#1e8a4c;background:#1e8a4c1a">정비 완료</span>' : ''}</div>`
+    + `<div class="d">로봇 ${esc((x.robots || []).join(', ') || '-')}${(x.handoffs || []).length ? ` · 인계 ${esc(x.handoffs.map((h) => (cfg.locations.items[h] || {}).name || h).join(', '))}` : ''}</div></div>`);
+  const que = (s.queue || []).map((q) => `<div class="sess q"><div class="t"><b>대기 ${esc(q.task_id)}</b><span class="badge" style="color:#b7791f;background:#b7791f1a">${esc(q.command)} · ${esc(wpLabel(q.workplace))}</span></div><div class="d">${esc(q.reason)}</div></div>`);
   $('sessions').innerHTML = [...sess, ...que].join('') || '<div class="off">세션 · 대기열 없음</div>';
-  const robots = s.robots || [];
-  const ctl = robots.map((r) => `${esc(r.robot_id)} ${esc(r.control || '-')}${r.role ? `(${esc(r.role)})` : ''}`);
-  const rows = [`<div><b>제어권</b> ${ctl.join(' · ')}</div>`,
-    `<div><b>협동</b> ${esc((s.coop_pairs || []).join(' / ') || '없음')}</div>`,
-    `<div class="${(s.evacuations || []).length ? 'bad' : 'off'}"><b>대피</b> ${esc((s.evacuations || []).join(' / ') || '없음')}</div>`,
-    `<div><b>구역 잠금</b> ${esc((s.zone_locks || []).join(' · ') || '없음')}</div>`];
+  const pills = (list, cls) => (list || []).length ? list.map((x) => `<span class="pill ${cls}">${esc(x)}</span>`).join(' ') : '<span class="off">없음</span>';
   const prov = (s.locations || []).filter((l) => l.provisional).map((l) => l.name);
-  if (prov.length) rows.push(`<div class="off"><b>임시 좌표</b> ${esc(prov.join(', '))}</div>`);
   const bad = Object.values(caps).filter((c) => !c.enabled).map((c) => c.name);
-  rows.push(`<div class="off"><b>미준비</b> ${esc(bad.join(', ') || '없음')}</div>`);
-  $('opsState').innerHTML = rows.join('');
+  $('opsState').innerHTML = [
+    ['협동', pills(s.coop_pairs, 'on')], ['대피', pills(s.evacuations, 'warn')], ['구역 잠금', pills(s.zone_locks, 'on')],
+    ['미준비 기능', pills(bad, '')], ['임시 좌표', prov.length ? `<span class="off">${esc(prov.join(', '))}</span>` : '<span class="off">없음</span>'],
+  ].map(([k, v]) => `<div class="row"><b>${k}</b><div>${v}</div></div>`).join('');
 }
 function progIndex(t) {
   switch (t.state) {
@@ -415,7 +427,7 @@ function progIndex(t) {
 // ── 데모 (ROS 없이 화면 확인용)
 const DEMO_CFG = {
   ws_port: 9090,
-  robots: { robot1: { label: 'A', home: 'charge_A' }, robot2: { label: 'B', home: 'charge_B' }, robot3: { label: 'C', home: 'charge_C' }, robot4: { label: 'D', home: 'charge_D' } },
+  robots: { robot1: { label: 'A', home: 'charge_A', hardware: 'gripper' }, robot2: { label: 'B', home: 'charge_B', hardware: 'gripper' }, robot3: { label: 'C', home: 'charge_C', hardware: 'suction' } },
   locations: {
     locations: {
       stock: { x: -8, y: 4, yaw: 0, wait: 'stock_wait' }, stock_wait: { x: -6, y: 1.5, yaw: 0 },
@@ -428,7 +440,16 @@ const DEMO_CFG = {
     workplaces: { lift_1: { tray: 'lift_1_tray', lift: 'lift_1' }, lift_2: { tray: 'lift_2_tray', lift: 'lift_2' } },
     scenario: { after_deliver: 'stay', require_vehicle: false },
     zones: { vehicle_entrance: { label: '차량 출입구' }, vehicle_route_lift1: { label: '정비구역 1 차량 경로' }, vehicle_route_lift2: { label: '정비구역 2 차량 경로' }, lane_lift_1: { label: '정비구역 1 진입로' }, lane_lift_2: { label: '정비구역 2 진입로' } },
-    items: { part_A: { name: '부품A', pick_from: 'stock' }, driver: { name: '드라이버', pick_from: 'tool_rack' }, waste: { name: '폐부품', pick_from: 'workplace' } },
+    items: {
+      toolbox_A: { name: '공구상자 A', pick_from: 'tool_rack', requires: 'gripper', supply_skill: 'rack_pick' },
+      toolbox_B: { name: '공구상자 B', pick_from: 'tool_rack', requires: 'gripper', supply_skill: 'rack_pick' },
+      bulb_box: { name: '전구박스', pick_from: 'retail_shelf', requires: 'gripper', supply_skill: 'shelf_search_pick' },
+      engine_oil: { name: '엔진오일통', pick_from: 'retail_shelf', requires: 'gripper', supply_skill: 'shelf_search_pick' },
+      washer_fluid: { name: '워셔액통', pick_from: 'retail_shelf', requires: 'gripper', supply_skill: 'shelf_search_pick' },
+      stock_box_s: { name: '재고박스 소', pick_from: 'stock', requires: 'suction', supply_skill: 'stock_pick' },
+      stock_box_l: { name: '재고박스 대', pick_from: 'stock', requires: 'suction', supply_skill: 'stock_pick' },
+      front_bumper: { name: '앞 범퍼', pick_from: 'bumper_stock', requires: 'gripper', supply_skill: 'coop_transport' },
+    },
   },
   equipment: {
     lift_1: { label: '리프트 1', kind: 'lift', ops: { raise: [], lower: [] } },
@@ -444,30 +465,40 @@ function demoLoop() {
   status = {
     estop: false,
     robots: [
-      { robot_id: 'robot1', state: 1, battery: 92, x: -5.5, y: 2.6, location: 'stock', task_id: 'T003' },
-      { robot_id: 'robot2', state: 2, battery: 81, x: -8, y: -4, location: 'tool_rack', task_id: 'T003' },
-      { robot_id: 'robot3', state: 5, battery: 64, x: 1, y: 0.8, location: 'lift_1_wait', task_id: 'T004' },
-      { robot_id: 'robot4', state: 0, battery: 35, x: 4, y: -6, location: 'charge_D', task_id: '' }],
+      { robot_id: 'robot1', state: 1, battery: 82, x: -5.5, y: 2.6, location: 'stock_wait', task_id: 'T012', control: 'NAVIGATION', role: 'carrier' },
+      { robot_id: 'robot2', state: 3, battery: 64, x: -8, y: -4, location: 'tool_rack', task_id: 'T013', control: 'MANIPULATION', role: 'carrier' },
+      { robot_id: 'robot3', state: 0, battery: 37, x: 2, y: -6, location: 'charge_C', task_id: '', control: 'NAVIGATION', role: '' }],
     tasks: [
-      { task_id: 'T001', state: 3, workplace: 'lift_1', items: [{ item: 'part_A' }, { item: 'driver' }], robots: ['robot1', 'robot2', 'robot3'], step: '완료' },
-      { task_id: 'T002', state: 2, workplace: 'lift_2', items: [{ item: 'part_A' }], robots: ['robot3'], step: '작업자 정비 중 (로봇 복귀)' },
-      { task_id: 'T003', state: 1, workplace: 'lift_1', items: [{ item: 'part_A' }, { item: 'driver' }], robots: ['robot1', 'robot2'], step: 'A: stock(으)로 이동' },
-      { task_id: 'T004', state: 1, workplace: 'lift_1', items: [{ item: 'driver' }], robots: ['robot3'], step: 'C: lift_1_tray 사용 중 → 대기' }],
-    locations: [{ name: 'stock', robot_id: 'robot1' }, { name: 'tool_rack', robot_id: 'robot2' }, { name: 'lift_1_tray', robot_id: 'robot2' }],
-    inventory: [{ item: 'driver', location: 'tool_rack', count: 1, min_count: 1 }, { item: 'part_A', location: 'stock', count: 4, min_count: 2 }],
+      { task_id: 'T011', state: 3, workplace: 'lift_1', items: [{ item: 'toolbox_A' }], robots: ['robot1'], step: '완료' },
+      { task_id: 'T012', state: 1, workplace: 'lift_1', items: [{ item: 'engine_oil' }], robots: ['robot1'], step: '판매대 탐색 위치로 이동' },
+      { task_id: 'T013', state: 1, workplace: 'lift_2', items: [{ item: 'toolbox_B' }], robots: ['robot2'], step: 'rack_pick · 공구상자 B 집기' },
+      { task_id: 'T010', state: 2, workplace: 'lift_2', items: [{ item: 'washer_fluid' }], robots: ['robot1'], step: '작업자 정비 중 (로봇 작업장 대기)' }],
+    locations: [{ name: 'tool_rack', robot_id: 'robot2' }, { name: 'retail_shelf', robot_id: '', provisional: true }, { name: 'bumper_stock', robot_id: '', provisional: true }],
+    inventory: [
+      { item: 'toolbox_A', location: 'tool_rack', count: 1, min_count: 1 }, { item: 'toolbox_B', location: 'tool_rack', count: 2, min_count: 1 },
+      { item: 'bulb_box', location: 'retail_shelf', count: 20, min_count: 3 }, { item: 'engine_oil', location: 'retail_shelf', count: 19, min_count: 3 },
+      { item: 'washer_fluid', location: 'retail_shelf', count: 19, min_count: 3 }, { item: 'stock_box_s', location: 'stock', count: 20, min_count: 3 },
+      { item: 'stock_box_l', location: 'stock', count: 2, min_count: 3 }, { item: 'front_bumper', location: 'bumper_stock', count: 3, min_count: 1 }],
     events: [
-      { stamp: now - 120, level: 'info', robot_id: '', task_id: 'T003', message: 'T003 접수 · part_A→robot1, driver→robot2' },
-      { stamp: now - 60, level: 'warn', robot_id: 'robot2', task_id: 'T003', message: 'driver 재시도 1/2' },
-      { stamp: now - 20, level: 'info', robot_id: 'robot3', task_id: 'T004', message: 'lift_1_tray 사용 중 (robot2) → 대기' }],
-    tasks_done: 6, tasks_success: 5, tasks_failed: 1, success_rate: 0.83, avg_task_sec: 252,
+      { stamp: now - 70, level: 'info', robot_id: '', task_id: 'T012', category: 'task', message: '작업 접수 · engine_oil → robot1' },
+      { stamp: now - 60, level: 'info', robot_id: 'robot1', task_id: 'T012', category: 'rmf', message: 'RMF 요청 발행 · retail_shelf_search_start' },
+      { stamp: now - 50, level: 'warn', robot_id: 'robot2', task_id: 'T013', category: 'rmf', message: '교통 대기 · robot1 통과 후 진행' },
+      { stamp: now - 40, level: 'info', robot_id: 'robot2', task_id: 'T013', category: 'control', message: '제어권 NAVIGATION → MANIPULATION' },
+      { stamp: now - 30, level: 'warn', robot_id: 'robot3', task_id: '', category: 'inventory', message: '배터리 37% · 자동 배정 기준(40%) 미만' },
+      { stamp: now - 20, level: 'error', robot_id: '', task_id: '', category: 'zone', message: 'lane closure ACK 시간 초과 · 차량 입고 보류' }],
+    tasks_done: 11, tasks_success: 10, tasks_failed: 1, success_rate: 0.91, avg_task_sec: 212,
     equipment: [
-      { equipment_id: 'lift_1', state: 1, position: 'moving', command: 'raise', phase: 'raise', message: '' },
+      { equipment_id: 'lift_1', state: 0, position: 'raised', command: '', phase: '', message: '' },
       { equipment_id: 'lift_2', state: 0, position: 'lowered', command: '', phase: '', message: '' },
       { equipment_id: 'car_1', state: 0, position: 'lift_1', command: 'enter lift_1', phase: '', message: '' },
       { equipment_id: 'car_2', state: 1, position: 'parking_1', command: 'enter lift_2', phase: 'RUNNING', message: '' }],
     bays: [
-      { workplace: 'lift_1', state: 2, lift_id: 'lift_1', lift_position: 'moving', vehicle_id: 'car_1', task_id: 'T003' },
+      { workplace: 'lift_1', state: 2, lift_id: 'lift_1', lift_position: 'raised', vehicle_id: 'car_1', task_id: 'T012' },
       { workplace: 'lift_2', state: 3, lift_id: 'lift_2', lift_position: 'lowered', vehicle_id: 'car_2', task_id: '' }],
+    sessions: [{ workplace: 'lift_1', state: 'ACTIVE', maintenance_done: false, robots: ['robot1'], handoffs: ['toolbox_A'] }],
+    queue: [{ task_id: 'T014', command: 'REQUEST', workplace: 'lift_2', reason: 'suction 로봇 배터리 부족 → 충전 후 배정' }],
+    capabilities: [{ name: 'feature.assist', enabled: false }, { name: 'feature.bumper_dispose', enabled: false }, { name: 'feature.cleanup', enabled: true }],
+    zone_locks: ['vehicle_entrance=car_2', 'lane_lift_2=car_2'], evacuations: ['robot1: lift_2_park_1 → refuge_east (T012)'], coop_pairs: [],
   };
   render();
 }

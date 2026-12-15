@@ -21,12 +21,43 @@ def camera_topic(robot_id: str, camera: str) -> str:
             'wrist_cam': names.ns(robot_id, names.ISAAC_WRIST_RGB)}.get(camera, '')
 
 
-def filter_events(events, level='', robot='', category=''):
-    """최신 → 오래된 순. level 은 그 수준 이상."""
+def camera_plan(robots) -> dict:
+    """robot1~3 전부 → {robot_id: 구독할 토픽 | ''}. 상태에 없는 로봇도 '' 로 넣어 카메라 칸을 유지한다."""
+    by_id = {r.robot_id: r for r in robots}
+    return {rid: camera_topic(rid, getattr(by_id.get(rid), 'camera', '') or '') for rid in CAMERA_ROBOTS}
+
+
+class EventLog:
+    """status.events(최근 100개 창)를 GUI 쪽에서 누적 → 창이 밀려도 로그가 사라지지 않게. 중복은 한 번만."""
+
+    def __init__(self, maxlen=2000):
+        self.maxlen, self.rows, self._seen = maxlen, [], set()
+
+    def add(self, events) -> int:
+        new = 0
+        for e in events:
+            key = (round(e.stamp, 3), e.level, e.robot_id, e.task_id, e.message)
+            if key in self._seen:
+                continue
+            self._seen.add(key)
+            self.rows.append(e)
+            new += 1
+        if len(self.rows) > self.maxlen:
+            drop = self.rows[:len(self.rows) - self.maxlen]
+            self.rows = self.rows[-self.maxlen:]
+            for e in drop:
+                self._seen.discard((round(e.stamp, 3), e.level, e.robot_id, e.task_id, e.message))
+        return new
+
+
+def filter_events(events, level='', robot='', category='', text=''):
+    """최신 → 오래된 순. level 은 그 수준 이상. text 는 메시지 · 작업 ID 부분 일치 (대소문자 무시)."""
     floor = LEVEL_RANK.get(level, 0) if level else 0
+    q = text.strip().lower()
     return [e for e in reversed(list(events))
             if LEVEL_RANK.get(e.level, 0) >= floor
-            and (not robot or e.robot_id == robot) and (not category or e.category == category)]
+            and (not robot or e.robot_id == robot) and (not category or e.category == category)
+            and (not q or q in e.message.lower() or q in (getattr(e, 'task_id', '') or '').lower())]
 
 
 def caps_map(capabilities):
