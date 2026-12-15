@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "status": "PASS",
+  "artifact_errors": [
+    "[Errno 2] No such file or directory: '/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/df00e605-8173-4597-ac50-7f18c244b147/scratchpad/rec15.log'"
+  ],
+  "wall_elapsed_s": 107.114
+}

@@ -1,0 +1,27 @@
+{
+  "tag": "base",
+  "images": {
+    "robot1_iso": "/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/df00e605-8173-4597-ac50-7f18c244b147/scratchpad/rec_base/robot1_iso_base.png",
+    "robot1_top": "/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/df00e605-8173-4597-ac50-7f18c244b147/scratchpad/rec_base/robot1_top_base.png",
+    "robot3_iso": "/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/df00e605-8173-4597-ac50-7f18c244b147/scratchpad/rec_base/robot3_iso_base.png",
+    "robot3_top": "/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/df00e605-8173-4597-ac50-7f18c244b147/scratchpad/rec_base/robot3_top_base.png"
+  },
+  "settle_after_s": null,
+  "settle": {},
+  "robots": {
+    "robot1": {
+      "hardware": "gripper",
+      "tray_slots": {
+        "toolbox_A": "/World/robot1/mid_mount/arm_pedestal/slot_toolbox_A",
+        "toolbox_B": "/World/robot1/mid_mount/arm_pedestal/slot_toolbox_B",
+        "spare": "/World/robot1/mid_mount/arm_pedestal/slot_spare"
+      }
+    },
+    "robot3": {
+      "hardware": "suction",
+      "tray_slots": {
+        "boxes": "/World/robot3/mid_mount/arm_pedestal/slot_boxes"
+      }
+    }
+  }
+}

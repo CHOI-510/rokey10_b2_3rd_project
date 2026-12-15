@@ -10,11 +10,12 @@
   4. 팔 링크 visuals 인스턴스 해제: deinstance_link_visuals (GUI 표시 정합)
 """
 import math
+from pathlib import Path
 from collections import defaultdict, deque
 from typing import Optional
 
 import numpy as np
-from pxr import Gf, Usd, UsdGeom, UsdPhysics, UsdShade
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
 try:
     from pxr import PhysxSchema
 except ImportError:
@@ -104,8 +105,11 @@ def build_arm_pedestal(stage, root: str, dz: float) -> dict:
     }
 
 
-def raise_arm_mount(stage, robot_prim: str, dz: float) -> Optional[dict]:
-    """UR10e 장착점을 dz(m) 상향하고 mid_mount 위에 받침대 라이저 부품을 조립한다 (메모리 전용)."""
+def raise_arm_mount(stage, robot_prim: str, dz: float, pedestal: str = 'column') -> Optional[dict]:
+    """UR10e 장착점을 dz(m) 상향하고 mid_mount 위에 받침대를 조립한다 (메모리 전용).
+
+    pedestal: 'column' = 기존 T-슬롯 기둥 라이저 · 'gripper' / 'suction' = 차체 폭 일체형 블록 + 트레이 홈 (build_tray_pedestal)
+    """
     if dz <= 1e-6:
         return None
     jdir = stage.GetPrimAtPath(f'{robot_prim}/joints')
@@ -154,7 +158,12 @@ def raise_arm_mount(stage, robot_prim: str, dz: float) -> Optional[dict]:
         a = ubj.GetAttribute('physics:localPos0')
         v = a.Get()
         a.Set(Gf.Vec3f(float(v[0]), float(v[1]), float(v[2]) + dz))
-        ped = build_arm_pedestal(stage, f'{stop}/arm_pedestal', dz)
+        if pedestal == 'column':
+            ped = build_arm_pedestal(stage, f'{stop}/arm_pedestal', dz)
+        else:
+            ped = load_tray_pedestal_usd(stage, f'{stop}/arm_pedestal', dz, pedestal)      # 커밋된 USD 우선
+            if ped is None:                                                                # dz 가 다르거나 USD 없음 → 코드 생성
+                ped = build_tray_pedestal(stage, robot_prim, f'{stop}/arm_pedestal', dz, variant=pedestal)
     return {
         'dz_m': dz,
         'moved_bodies': len(moved),
@@ -162,6 +171,389 @@ def raise_arm_mount(stage, robot_prim: str, dz: float) -> Optional[dict]:
         'pedestal': ped,
         'saved_to_usd': False,
     }
+
+
+# ── 일체형 페데스탈 + 트레이 홈 ───────────────────────────────────────────
+# 좌표: mid_mount 프레임 (x = 차체 앞 · 원점 = UR 베이스 중심 · z 0 = mid_mount 원점)
+# 홈 사각형: (x0, x1, y0, y1, 깊이 m) · 차체 상판(0.91 x 0.78 m) 안쪽 · 팔 베이스(반경 ~0.1 m) 뒤쪽에 배치
+TOOLBOX_POCKET = (0.155, 0.33)                    # 공구상자 0.145 x 0.32 + 사방 5 mm
+RUBBER_MU_STATIC = 2.0                              # 홈 표면 고무 마찰 (정지 / 동적). 물체 쪽 재질과 'max' 결합 → 이 값이 적용됨
+RUBBER_MU_DYNAMIC = 1.8
+TOOLBOX_CHAMFER = 0.010                             # 공구상자 홈 윗 가장자리 45° 모따기 (m) — 홈 사이 벽 0.02 m 라 한쪽 최대 0.01
+TOOLBOX_DEPTH = 0.13                                # 공구상자(높이 0.25 m) 홈 깊이 — 0.08 m 는 j1 회전 반력에 상자가 기울어 빠져나옴
+TOOLBOX_CLR = 0.008                                 # 공구상자(0.32 x 0.145) 홈 사방 여유 (m). 5 mm: 끼임 보고(CV 세션) · 12 mm: 회전 시험에서 B 15.5° 쓰러짐 → 8 mm 로 절충
+TOOLBOX_SIZE = (0.32, 0.145)
+
+
+def _gripper_layout(clr):
+    """투핑거 홈 (mid_mount x 앞 · y 좌). 앞쪽 끝은 j1 쓸림 반경 밖(-0.30), 뒤쪽은 AMR 윤곽까지.
+    A · B 는 y 로 나란히(사이 벽 0.02 m = 10 mm 모따기 둘이 맞닿는 값), 오른쪽에 예비 홈."""
+    L, W = TOOLBOX_SIZE[0] + 2 * clr, TOOLBOX_SIZE[1] + 2 * clr
+    xf = -0.300
+    a0 = -0.280
+    b0 = a0 + W + 0.020
+    return {
+        'toolbox_A': (xf - L, xf, a0, a0 + W, TOOLBOX_DEPTH),
+        'toolbox_B': (xf - L, xf, b0, b0 + W, TOOLBOX_DEPTH),
+        'spare':     (xf - L, xf, b0 + W + 0.023, 0.280, 0.04),
+    }
+
+
+TRAY_LAYOUTS = {
+    # 투핑거: 공구상자 A · B 홈 + 예비 홈. 세로("||") 배치 = 상자 긴 변이 차체 앞뒤(x · 팔 방향), 좌우(y)로 나란히.
+    # 로봇이 한 손가락으로 선 상자를 잡아 들어 그대로 홈에 넣으므로 두 상자의 손잡이(팔 방향)가 서로 가리지 않는다.
+    'gripper': _gripper_layout(TOOLBOX_CLR),
+    # 흡착: 박스 0.45(x) x 0.35(y) x 0.30 두 개를 좌우로 나란히 담는 단일 대형 홈
+    'suction': {
+        'boxes':     (-0.580, -0.300, -0.360, 0.360, 0.10),
+    },
+}
+
+
+def _rect_minus(outer, holes):
+    """outer=(x0,x1,y0,y1) 에서 holes 를 뺀 영역을 격자 셀 직사각형 목록으로 (행 단위 병합)."""
+    xs = sorted({outer[0], outer[1], *[h[0] for h in holes], *[h[1] for h in holes]})
+    ys = sorted({outer[2], outer[3], *[h[2] for h in holes], *[h[3] for h in holes]})
+    out = []
+    for i in range(len(xs) - 1):
+        run = None
+        for j in range(len(ys) - 1):
+            cx, cy = (xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2
+            inside = any(h[0] < cx < h[1] and h[2] < cy < h[3] for h in holes)
+            if not inside and run is None:
+                run = ys[j]
+            if inside and run is not None:
+                out.append((xs[i], xs[i + 1], run, ys[j]))
+                run = None
+        if run is not None:
+            out.append((xs[i], xs[i + 1], run, ys[-1]))
+    return out
+
+
+PEDESTAL_USD_DIR = Path(__file__).resolve().parent.parent / 'assets' / 'pedestal'
+PLAN_Z_BELOW_TOP = 0.13                             # 윤곽 계산에 쓰는 차체 메시 범위: 상판 윗면에서 아래로 (m)
+ARM_SWEEP_R = 0.272                                 # j1 회전 시 팔 아래쪽(상완 하부)이 쓸고 가는 반경 (홈 자세 · tools/measure_arm_sweep.py 실측)
+SWEEP_KEEPOUT = {'suction': ARM_SWEEP_R + 0.028, 'gripper': ARM_SWEEP_R + 0.028}    # 홈은 j1 축에서 이 거리 밖 (여유 28 mm)
+PLAN_INSET = 0.005                                  # AMR 윤곽보다 안쪽으로 줄이는 양 (m)
+PEDESTAL_USD_DZ = 0.25                              # 커밋된 USD 가 구워진 팔 상향량 (m)
+
+
+def load_tray_pedestal_usd(stage, root: str, dz: float, variant: str) -> Optional[dict]:
+    """tools/make_pedestal_usd.py 가 만든 pedestal_<variant>.usda 를 mid_mount 아래에 참조로 붙인다.
+
+    mid_mount 프레임 기준으로 구워져 있어 별도 변환이 필요 없다. dz 가 구운 값과 다르거나 파일이 없으면 None
+    (호출 쪽이 build_tray_pedestal 로 코드 생성한다).
+    """
+    path = PEDESTAL_USD_DIR / f'pedestal_{variant}.usda'
+    if abs(dz - PEDESTAL_USD_DZ) > 1e-6 or not path.is_file():
+        return None
+    prim = UsdGeom.Xform.Define(stage, root).GetPrim()
+    prim.GetReferences().AddReference(str(path))
+    slots = {k: {'prim': f'{root}/slot_{k}', 'size_m': [round(v[1] - v[0], 3), round(v[3] - v[2], 3), v[4]]}
+             for k, v in TRAY_LAYOUTS[variant].items()}
+    for k, v in slots.items():
+        if not stage.GetPrimAtPath(v['prim']).IsValid():
+            raise RuntimeError(f'{path.name}: 홈 prim {k} 없음 (USD 와 TRAY_LAYOUTS 불일치 · make_pedestal_usd.py 재실행)')
+    info = dict(prim.GetCustomData().get('tray', {})) or {}
+    return {'path': root, 'kind': f'integrated pedestal + tray ({variant}) · USD {path.name}', 'usd': str(path),
+            'slots': slots, 'block_m': info.get('block_m'), 'parts_count': sum(1 for _ in Usd.PrimRange(prim)) - 1}
+
+
+def _hull2d(pts):
+    P = sorted(set((round(float(x), 5), round(float(y), 5)) for x, y in pts))
+
+    def cr(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lo, up = [], []
+    for p in P:
+        while len(lo) >= 2 and cr(lo[-2], lo[-1], p) <= 0:
+            lo.pop()
+        lo.append(p)
+    for p in reversed(P):
+        while len(up) >= 2 and cr(up[-2], up[-1], p) <= 0:
+            up.pop()
+        up.append(p)
+    return lo[:-1] + up[:-1]                          # 반시계
+
+
+def _clip_halfplane(poly, nx, ny, c):
+    """nx*x + ny*y <= c 인 쪽만 남긴다 (Sutherland-Hodgman)."""
+    out = []
+    for i, p in enumerate(poly):
+        q = poly[(i + 1) % len(poly)]
+        dp, dq = nx * p[0] + ny * p[1] - c, nx * q[0] + ny * q[1] - c
+        if dp <= 0:
+            out.append(p)
+        if (dp < 0 < dq) or (dq < 0 < dp):
+            t = dp / (dp - dq)
+            out.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
+    return out
+
+
+def _inset_hull(hull, d):
+    """볼록 다각형(반시계)을 d 만큼 안쪽으로 줄인다 (모든 변을 d 안쪽으로 민 반평면의 교집합)."""
+    big = [(-5.0, -5.0), (5.0, -5.0), (5.0, 5.0), (-5.0, 5.0)]
+    poly = big
+    for i, p in enumerate(hull):
+        q = hull[(i + 1) % len(hull)]
+        ex, ey = q[0] - p[0], q[1] - p[1]
+        L = math.hypot(ex, ey)
+        if L < 1e-9:
+            continue
+        nx, ny = ey / L, -ex / L                     # 반시계 → 오른쪽 = 바깥 법선
+        poly = _clip_halfplane(poly, nx, ny, nx * p[0] + ny * p[1] - d)
+    return poly
+
+
+def _clip_rect(rect, hull):
+    return _clip_poly([(rect[0], rect[2]), (rect[1], rect[2]), (rect[1], rect[3]), (rect[0], rect[3])], hull)
+
+
+def _clip_poly(poly, hull):
+    for i, p in enumerate(hull):
+        q = hull[(i + 1) % len(hull)]
+        ex, ey = q[0] - p[0], q[1] - p[1]
+        L = math.hypot(ex, ey)
+        if L < 1e-9 or not poly:
+            continue
+        nx, ny = ey / L, -ex / L
+        poly = _clip_halfplane(poly, nx, ny, nx * p[0] + ny * p[1])
+    return poly
+
+
+def _poly_area(poly):
+    return 0.5 * sum(poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1]
+                     for i in range(len(poly)))
+
+
+def _inside(hull, x, y, tol=1e-6):
+    for i, p in enumerate(hull):
+        q = hull[(i + 1) % len(hull)]
+        if (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]) < -tol:
+            return False
+    return True
+
+
+def _chamfered(k):
+    return TOOLBOX_CHAMFER if k.startswith('toolbox') else 0.0
+
+
+def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: str = 'gripper') -> dict:
+    """차체 상판 전체 폭 일체형 받침 블록(높이 = 팔 상향량) + 윗면 트레이 홈.
+
+    블록 바닥 = 차체 상판(top_link 윗면) · 윗면 = UR 베이스 밑 3 mm · 팔 플랜지는 윗면 앞쪽에 얹힌다.
+    홈은 윗면을 파낸 형태: 홈 바닥 아래는 통짜, 홈 깊이 층은 홈을 뺀 나머지 셀로 채운다 (모두 정적 충돌체).
+    """
+    if variant not in TRAY_LAYOUTS:
+        raise ValueError(f'pedestal variant {variant!r} (gripper | suction)')
+    body = stage.GetPrimAtPath(str(Sdf.Path(root).GetParentPath()))
+    tc = Usd.TimeCode.Default()
+    M = UsdGeom.Xformable(body).ComputeLocalToWorldTransform(tc).GetInverse()
+    bbc = UsdGeom.BBoxCache(tc, ['default', 'render'])
+    rng = bbc.ComputeWorldBound(stage.GetPrimAtPath(f'{robot_prim}/top_link')).ComputeAlignedRange()
+    lo, hi = rng.GetMin(), rng.GetMax()
+    # 평면 윤곽 = 차체 윗부분(z 0.15 m 이상) 메시의 볼록껍질을 INSET 만큼 줄인 다각형 (AMR 의 좁아지는 앞뒤 끝 · 둥근 모서리까지 따라감)
+    top_ws = []
+    pts = [M.Transform(Gf.Vec3d(x, y, hi[2])) for x in (lo[0], hi[0]) for y in (lo[1], hi[1])]
+    for nm in ('chassis_link', 'front_cover_link', 'rear_cover_link', 'left_side_cover_link', 'right_side_cover_link'):
+        root_p = stage.GetPrimAtPath(f'{robot_prim}/{nm}')
+        if not root_p.IsValid():
+            continue
+        for pr in Usd.PrimRange(root_p, Usd.TraverseInstanceProxies()):
+            if not pr.IsA(UsdGeom.Mesh):
+                continue
+            P = UsdGeom.Mesh(pr).GetPointsAttr().Get()
+            if not P:
+                continue
+            L2W = UsdGeom.Xformable(pr).ComputeLocalToWorldTransform(tc)
+            for q in P:
+                w = L2W.Transform(Gf.Vec3d(*q))
+                if w[2] >= hi[2] - PLAN_Z_BELOW_TOP:
+                    v = M.Transform(w)
+                    top_ws.append((v[0], v[1]))
+    if len(top_ws) < 8:
+        raise RuntimeError(f'{robot_prim}: 차체 메시 윤곽을 읽지 못했습니다')
+    hull = _inset_hull(_hull2d(top_ws), PLAN_INSET)
+    x0, x1 = min(p[0] for p in hull), max(p[0] for p in hull)
+    y0, y1 = min(p[1] for p in hull), max(p[1] for p in hull)
+    z0 = max(p[2] for p in pts)
+    z1 = dz - 0.003
+    H = z1 - z0
+    layout = TRAY_LAYOUTS[variant]
+    for k, (a, b, c, d, dep) in layout.items():
+        ch = _chamfered(k)
+        if not all(_inside(hull, x, y) for x in (a - ch, b + ch) for y in (c - ch, d + ch)) or dep >= H - 0.02:
+            raise RuntimeError(f'{robot_prim}: 홈 {k} 가 블록 윤곽(AMR 윤곽 - {PLAN_INSET} m) 밖이거나 너무 깊음 (H {H:.3f})')
+    keep = SWEEP_KEEPOUT.get(variant)
+    if keep is not None:
+        for k, (a, b, c, d, dep) in layout.items():      # 홈 사각형과 j1 축(원점) 사이 최단 거리
+            dist = math.hypot(max(a, -b, 0.0), max(c, -d, 0.0))
+            if dist < keep - 1e-9:
+                raise RuntimeError(f'{robot_prim}: 홈 {k} 가 j1 쓸림 반경 안 (거리 {dist:.3f} m < {keep:.3f} m)')
+    body_c, floor_c = (0.20, 0.22, 0.25), (0.09, 0.09, 0.10)
+    UsdGeom.Xform.Define(stage, root)
+    parts = []
+
+    def box(name, xa, xb, ya, yb, za, zb, color, coll=True):
+        g = UsdGeom.Cube.Define(stage, f'{root}/{name}')
+        g.CreateSizeAttr(1.0)
+        xf = UsdGeom.Xformable(g.GetPrim())
+        xf.AddTranslateOp().Set(Gf.Vec3d((xa + xb) / 2, (ya + yb) / 2, (za + zb) / 2))
+        xf.AddScaleOp().Set(Gf.Vec3d(xb - xa, yb - ya, zb - za))
+        g.CreateDisplayColorAttr([Gf.Vec3f(*color)])
+        if coll:
+            UsdPhysics.CollisionAPI.Apply(g.GetPrim())
+        parts.append(name)
+
+    def prism(name, poly, za, zb, color, coll=True):
+        """볼록 다각형 단면 기둥 (convexHull 충돌체)."""
+        n = len(poly)
+        m = UsdGeom.Mesh.Define(stage, f'{root}/{name}')
+        m.CreatePointsAttr([Gf.Vec3f(x, y, za) for x, y in poly] + [Gf.Vec3f(x, y, zb) for x, y in poly])
+        counts, idx = [n, n], list(range(n - 1, -1, -1)) + list(range(n, 2 * n))
+        for i in range(n):
+            j = (i + 1) % n
+            counts.append(4)
+            idx += [i, j, n + j, n + i]
+        m.CreateFaceVertexCountsAttr(counts)
+        m.CreateFaceVertexIndicesAttr(idx)
+        m.CreateSubdivisionSchemeAttr('none')
+        m.CreateDoubleSidedAttr(True)
+        m.CreateDisplayColorAttr([Gf.Vec3f(*color)])
+        if coll:
+            UsdPhysics.CollisionAPI.Apply(m.GetPrim())
+            UsdPhysics.MeshCollisionAPI.Apply(m.GetPrim()).CreateApproximationAttr('convexHull')
+        parts.append(name)
+
+    # 깊이별로 층을 나눈다: 가장 깊은 홈 바닥까지는 통짜, 그 위는 (그 깊이에서 열려 있는 홈) 을 뺀 셀 · 모두 AMR 윤곽 다각형으로 자른다
+    depths = sorted({v[4] for v in layout.values()}, reverse=True)
+    prism('block', hull, z0, z1 - depths[0], (0.03, 0.03, 0.035))
+    ch_all = max((_chamfered(k) for k in layout), default=0.0)
+    levels = sorted(set(depths) | ({ch_all} if ch_all > 0 else set()), reverse=True) + [0.0]
+    for li in range(len(levels) - 1):
+        za, zb = z1 - levels[li], z1 - levels[li + 1]
+        holes = []
+        for k, v in layout.items():
+            if v[4] >= levels[li] - 1e-9:
+                ch = _chamfered(k) if levels[li + 1] < ch_all - 1e-9 + 1e-12 and levels[li + 1] < ch_all else 0.0
+                holes.append((v[0] - ch, v[1] + ch, v[2] - ch, v[3] + ch))
+        ci = 0
+        for cell in _rect_minus((x0, x1, y0, y1), holes):
+            poly = _clip_rect(cell, hull)
+            if len(poly) >= 3 and abs(_poly_area(poly)) > 1e-6:
+                prism(f'layer{li}_{ci}', poly, za, zb, body_c)
+                ci += 1
+
+    def tri_prism(name, pts):
+        """삼각기둥 (pts = 6 점: 한쪽 삼각형 3 + 반대쪽 삼각형 3 · 같은 순서) · convexHull 충돌체."""
+        m = UsdGeom.Mesh.Define(stage, f'{root}/{name}')
+        m.CreatePointsAttr([Gf.Vec3f(*p) for p in pts])
+        m.CreateFaceVertexCountsAttr([3, 3, 4, 4, 4])
+        m.CreateFaceVertexIndicesAttr([0, 2, 1, 3, 4, 5, 0, 1, 4, 3, 1, 2, 5, 4, 2, 0, 3, 5])
+        m.CreateSubdivisionSchemeAttr('none')
+        m.CreateDoubleSidedAttr(True)
+        m.CreateDisplayColorAttr([Gf.Vec3f(*body_c)])
+        UsdPhysics.CollisionAPI.Apply(m.GetPrim())
+        UsdPhysics.MeshCollisionAPI.Apply(m.GetPrim()).CreateApproximationAttr('convexHull')
+        parts.append(name)
+
+    for k, (a, b, c, d, dep) in layout.items():           # 입구 45° 모따기: 확장한 윗층 구멍 안쪽을 경사 쐐기로 되메운다
+        ch = _chamfered(k)
+        if ch <= 0:
+            continue
+        zt, zb_ = z1, z1 - ch
+        tri_prism(f'chamfer_{k}_ylo', [(a - ch, c, zb_), (a - ch, c - ch, zb_), (a - ch, c - ch, zt),
+                                       (b + ch, c, zb_), (b + ch, c - ch, zb_), (b + ch, c - ch, zt)])
+        tri_prism(f'chamfer_{k}_yhi', [(a - ch, d, zb_), (a - ch, d + ch, zb_), (a - ch, d + ch, zt),
+                                       (b + ch, d, zb_), (b + ch, d + ch, zb_), (b + ch, d + ch, zt)])
+        tri_prism(f'chamfer_{k}_xlo', [(a, c - ch, zb_), (a - ch, c - ch, zb_), (a - ch, c - ch, zt),
+                                       (a, d + ch, zb_), (a - ch, d + ch, zb_), (a - ch, d + ch, zt)])
+        tri_prism(f'chamfer_{k}_xhi', [(b, c - ch, zb_), (b + ch, c - ch, zb_), (b + ch, c - ch, zt),
+                                       (b, d + ch, zb_), (b + ch, d + ch, zb_), (b + ch, d + ch, zt)])
+    # 고무 마찰 재질: 블록 전체 충돌체(바닥 · 벽)에 물리 재질로 묶는다. frictionCombineMode=max → 물체(공구상자·박스)의 기본 재질과 결합해도 고무 값이 쓰임
+    mat = UsdShade.Material.Define(stage, f'{root}/rubber_mat')
+    pm = UsdPhysics.MaterialAPI.Apply(mat.GetPrim())
+    pm.CreateStaticFrictionAttr(RUBBER_MU_STATIC)
+    pm.CreateDynamicFrictionAttr(RUBBER_MU_DYNAMIC)
+    pm.CreateRestitutionAttr(0.0)
+    if PhysxSchema is not None:
+        PhysxSchema.PhysxMaterialAPI.Apply(mat.GetPrim()).CreateFrictionCombineModeAttr('max')
+    else:
+        mat.GetPrim().CreateAttribute('physxMaterial:frictionCombineMode', Sdf.ValueTypeNames.Token).Set('max')
+    UsdShade.MaterialBindingAPI.Apply(stage.GetPrimAtPath(root)).Bind(mat, UsdShade.Tokens.strongerThanDescendants, 'physics')
+    rubber_c = (0.03, 0.03, 0.035)
+    for k, (a, b, c, d, dep) in layout.items():           # 홈 바닥 표시판 (시각 전용) · 슬롯 기준 Xform
+        box(f'floor_{k}', a, b, c, d, z1 - dep, z1 - dep + 0.001, rubber_c, coll=False)         # 고무 바닥 표시(시각)
+        slot = UsdGeom.Xform.Define(stage, f'{root}/slot_{k}')
+        slot.AddTranslateOp().Set(Gf.Vec3d((a + b) / 2, (c + d) / 2, z1 - dep))
+        slot.GetPrim().SetCustomDataByKey('tray:size_m', Gf.Vec3d(b - a, d - c, dep))
+    if keep is not None:                                   # j1 쓸림 영역 표시 (시각 전용 · 블록 윤곽으로 자름)
+        ring = [(ARM_SWEEP_R * math.cos(2 * math.pi * i / 64), ARM_SWEEP_R * math.sin(2 * math.pi * i / 64)) for i in range(64)]
+        ring = _clip_poly(ring, hull)
+        if len(ring) >= 3:
+            prism('sweep_zone', ring, z1, z1 + 0.0006, (0.62, 0.22, 0.20), coll=False)
+    cyl_r = 0.10                                           # UR 베이스 받침 플랜지 (블록 윗면)
+    g = UsdGeom.Cylinder.Define(stage, f'{root}/top_flange')
+    g.CreateRadiusAttr(cyl_r)
+    g.CreateHeightAttr(0.002)
+    g.CreateAxisAttr('Z')
+    UsdGeom.Xformable(g.GetPrim()).AddTranslateOp().Set(Gf.Vec3d(0, 0, z1 + 0.001))
+    g.CreateDisplayColorAttr([Gf.Vec3f(0.13, 0.13, 0.15)])
+    return {
+        'path': root,
+        'kind': f'integrated pedestal + tray ({variant})',
+        'block_m': [round(x1 - x0, 3), round(y1 - y0, 3), round(H, 3)],
+        'block_x_range_m': [round(x0, 3), round(x1, 3)],
+        'outline_pts': len(hull),
+        'slots': {k: {'prim': f'{root}/slot_{k}', 'size_m': [round(v[1] - v[0], 3), round(v[3] - v[2], 3), v[4]]}
+                  for k, v in layout.items()},
+        'parts_count': len(parts),
+    }
+
+
+def install_suction_tool(stage, robot_prim: str, tool_len: float = 0.137, cup_xy: float = 0.045) -> dict:
+    """2F-140 손가락을 끄고 tool0 에 4컵 흡착 툴(+ 가능하면 Isaac Surface Gripper)을 단다 (세션 레이어).
+
+    ~/ws_suction suction_box_demo.py 의 툴 구성과 같다 (VGC10 급 · 컵 끝면 = tool0 +z 0.137 m).
+    """
+    off = []
+    with Usd.EditContext(stage, stage.GetSessionLayer()):
+        rp = stage.GetPrimAtPath(robot_prim)
+        for p in list(rp.GetChildren()) + list(stage.GetPrimAtPath(f'{robot_prim}/joints').GetChildren()):
+            n = p.GetName()
+            if (n.startswith(('gripper_left', 'gripper_right', 'gripper_robotiq_140', 'gripper_finger'))
+                    or n == 'robotiq_140_to_gripper_center'):
+                p.SetActive(False)
+                off.append(n)
+        tool = f'{robot_prim}/ur_tool0/SuctionTool'
+        UsdGeom.Xform.Define(stage, tool)
+
+        def part(name, kind, pos, size, color):
+            if kind == 'cyl':
+                g = UsdGeom.Cylinder.Define(stage, f'{tool}/{name}')
+                g.CreateRadiusAttr(size[0])
+                g.CreateHeightAttr(size[1])
+                g.CreateAxisAttr('Z')
+            else:
+                g = UsdGeom.Cube.Define(stage, f'{tool}/{name}')
+                g.CreateSizeAttr(1.0)
+            xf = UsdGeom.Xformable(g.GetPrim())
+            xf.AddTranslateOp().Set(Gf.Vec3d(*pos))
+            if kind != 'cyl':
+                xf.AddScaleOp().Set(Gf.Vec3f(*size))
+            g.CreateDisplayColorAttr([Gf.Vec3f(*color)])
+            UsdPhysics.CollisionAPI.Apply(g.GetPrim())
+            UsdPhysics.MassAPI.Apply(g.GetPrim()).CreateMassAttr(0.3)
+        part('body', 'cyl', (0, 0, 0.056), (0.05, 0.088), (0.15, 0.15, 0.17))
+        part('plate', 'box', (0, 0, 0.106), (0.15, 0.15, 0.012), (0.2, 0.2, 0.22))
+        for i, (sx, sy) in enumerate(((1, 1), (1, -1), (-1, 1), (-1, -1))):
+            part(f'cup{i}', 'cyl', (sx * cup_xy, sy * cup_xy, tool_len - 0.0125), (0.02, 0.025), (0.1, 0.35, 0.75))
+        # 컵 끝면 중앙 TCP 기준점
+        tcp = UsdGeom.Xform.Define(stage, f'{robot_prim}/ur_tool0/suction_center')
+        tcp.ClearXformOpOrder()
+        tcp.AddTranslateOp().Set(Gf.Vec3d(0, 0, tool_len))
+    return {'tool': f'{robot_prim}/ur_tool0/SuctionTool', 'tcp': f'{robot_prim}/ur_tool0/suction_center',
+            'disabled_2f140_prims': len(off), 'surface_gripper': 'NOT INSTALLED (형상만 · 흡착 물리는 ws_suction 검증 후 이식)'}
 
 
 def deinstance_link_visuals(stage, robot_prim: str) -> int:
