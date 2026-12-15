@@ -27,7 +27,8 @@ def return_mode(node):
 
 
 NEW_ITEM_STOCK = dict.fromkeys(
-    (names.TOOL_SET_A, names.TOOL_SET_B, names.BULB_BOX, names.ENGINE_OIL, names.WASHER_FLUID), 0,
+    (names.TOOL_SET_A, names.TOOL_SET_B, names.BULB_BOX, names.ENGINE_OIL, names.WASHER_FLUID,
+     names.STOCK_BOX_S, names.STOCK_BOX_L), 0,
 )
 
 

@@ -10,3 +10,5 @@ inventory:
   bulb_box: {location: stock, count: 0, min: 0}
   engine_oil: {location: stock, count: 0, min: 0}
   washer_fluid: {location: stock, count: 0, min: 0}
+  stock_box_s: {location: stock, count: 0, min: 0}
+  stock_box_l: {location: stock, count: 0, min: 0}

@@ -57,6 +57,8 @@ TOOL_SET_B = 'toolbox_B'
 BULB_BOX = 'bulb_box'
 ENGINE_OIL = 'engine_oil'
 WASHER_FLUID = 'washer_fluid'
+STOCK_BOX_S = 'stock_box_s'   # 흡착 로봇 전용
+STOCK_BOX_L = 'stock_box_l'   # 흡착 로봇 전용
 
 
 def ns(robot_id: str, name: str) -> str:
