@@ -14,6 +14,8 @@
 | RMF waypoint · lane (모든 정차 장소) | `repair_common/config/rmf_topology.yaml` |
 | RMF 허용 목적지 | `rmf.launch.py` 가 topology 에서 생성 (`rmf_allowed_waypoints`) |
 | RMF 협동 stage · route_zones | `repair_common/config/rmf_policy.yaml` |
+| 자동 대피 refuge · 작업별 경로 구역 | `locations.yaml` (`refuge_*` · zones `bumper_route_*` `waste_route`) · `rmf_policy.yaml` `cooperative.tasks` |
+| 시험용 품목 UI 제외 | `locations.yaml` items `legacy: true` |
 | Isaac 프림 · 파지 · 놓기 위치 | `isaacpjt/repair_shop/sim_config.yaml` (관제 수정 금지) |
 
 ## 시연 재고 반영

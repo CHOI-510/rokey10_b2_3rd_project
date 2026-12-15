@@ -16,4 +16,13 @@ dispatcher:
 # L3-C (rmf.launch.py cooperative:=true): 협동 운반 · RMF 가 두 대를 집결 지점까지 보내고, 그 뒤는 협동 실행기
 cooperative:
   stages: {leader: coop_stage_leader, follower: coop_stage_follower}   # locations.yaml · 실행기 BUMPER_STAGE_* 와 같은 좌표
+  # 작업별 stage · route_zones (provisional · 위 stages/route_zones 는 BUMPER_SUPPLY 기본값으로 유지)
+  #   route_zones: 작업장별 잠글 구역 (locations.yaml zones) · 잠그기 전에 구역 안 로봇은 refuge 로 대피
+  tasks:
+    BUMPER_SUPPLY:  {stages: {leader: coop_stage_leader, follower: coop_stage_follower},
+                      route_zones: {lift_1: [bumper_route_lift_1], lift_2: [bumper_route_lift_2]}}
+    BUMPER_DISPOSE: {stages: {leader: waste_stage_leader, follower: waste_stage_follower},
+                      route_zones: {lift_1: [bumper_route_lift_1, waste_route], lift_2: [bumper_route_lift_2, waste_route]}}
+    ASSIST:         {stages: {leader: assist_stage_gripper, follower: assist_stage_suction}, route_zones: {}}   # leader=gripper · follower=suction
+  allow: [BUMPER_SUPPLY, BUMPER_DISPOSE, ASSIST]    # 협동 허용 작업 (ASSIST 포함)
   route_zones: []     # 운반 경로 구역 (locations.yaml zones 이름) · rect 좌표가 정해지면 zones 에 추가하고 여기 이름만 넣는다

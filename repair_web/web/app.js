@@ -46,14 +46,23 @@ const SRV = {
   stock: ['/inventory/adjust', 'repair_interfaces/srv/InventoryAdjust'],
   estop: ['/control/estop', 'std_srvs/srv/SetBool'],
   equip: ['/equipment/command', 'repair_interfaces/srv/EquipmentCommand'],
+  ops: ['/ops/command', 'repair_interfaces/srv/OpsCommand'],
 };
+// 운영 명령 버튼 · need = capabilities 이름 (없으면 항상 가능) · 준비 안 된 기능은 status.capabilities 로 비활성 + 사유 표시 (하드코딩 없음)
+const OPS_BTN = [
+  ['대기', 'WAIT', [], ''], ['정리(CLEANUP)', 'CLEANUP', [], 'feature.cleanup'], ['복귀', 'RETURN_HOME', [], ''],
+  ['범퍼 공급', 'REQUEST', ['front_bumper'], 'feature.cooperative_transport'],
+  ['범퍼 폐기', 'CLEANUP', ['front_bumper'], 'feature.bumper_dispose'],
+  ['워셔액 보충', 'ASSIST', ['WASHER_REFILL'], 'feature.assist'], ['엔진오일 보충', 'ASSIST', ['ENGINE_OIL_REFILL'], 'feature.assist'],
+  ['정비 완료', 'DONE', [], '']];
+const LEVEL_RANK = { info: 0, warn: 1, error: 2 };
 function call(key, req) {
   if (DEMO) { toast(`[demo] ${key} ${JSON.stringify(req)}`); return; }
   if (!ros || !ros.isConnected) { toast('관제 연결 안 됨'); return; }
   const [name, type] = SRV[key];
   new ROSLIB.Service({ ros, name, serviceType: type }).callService(
     new ROSLIB.ServiceRequest(req),
-    (res) => (key === 'equip' && res.accepted === false ? popup : toast)(res.message || (res.success ? '완료' : '응답')),
+    (res) => (res.accepted === false ? popup : toast)(res.message || (res.success ? '완료' : '응답')),
     (err) => toast(`오류: ${err}`));
 }
 
@@ -111,7 +120,7 @@ function buildForms() {
   $('wpSeg').onclick = (e) => { const b = e.target.closest('button'); if (b) { ui.workplace = b.dataset.wp; markSeg(); } };
 
   const robots = Object.keys(cfg.robots);
-  const items = Object.entries(cfg.locations.items).filter(([, c]) => c.pick_from !== 'workplace');
+  const items = Object.entries(cfg.locations.items).filter(([, c]) => c.pick_from !== 'workplace' && !c.legacy && c.supply_skill !== 'coop_transport');   // 시험용(legacy) · 범퍼(운영 명령)는 목록 제외
   $('itemList').innerHTML = items.map(([id, c]) => `
     <label class="item" data-item="${esc(id)}">
       <input type="checkbox" value="${esc(id)}">
@@ -152,6 +161,15 @@ function buildForms() {
     call(b.dataset.act, { task_id: b.dataset.id });
   };
   buildEquip();
+  $('cmdBtns').innerHTML = OPS_BTN.map(([t, cmd, items, need], i) => `<button type="button" data-i="${i}" title="${esc(need)}">${esc(t)}</button>`).join('');
+  $('cmdBtns').onclick = (e) => {
+    const b = e.target.closest('button[data-i]'); if (!b || b.disabled) return;
+    const [t, cmd, items] = OPS_BTN[+b.dataset.i];
+    if (cmd === 'DONE') { call('done', { task_id: ui.workplace }); return; }       // 작업장 ID → 세션 정비 완료
+    if (cmd === 'RETURN_HOME' && !confirm(`${wpLabel(ui.workplace)} 대기 로봇을 복귀시킬까요?`)) return;
+    call('ops', { command: cmd, workplace: ui.workplace, items, robot_ids: [], params: '' });
+  };
+  ['fLevel', 'fRobot', 'fCat', 'fPause'].forEach((id) => { $(id).onchange = () => renderEvents(); });
   $('invTable').onclick = (e) => {
     const b = e.target.closest('button[data-item]'); if (b) call('stock', { item: b.dataset.item, delta: Number(b.dataset.d) });
   };
@@ -262,6 +280,7 @@ function render() {
   $('cTasks').innerHTML = `진행 작업 <b>${active.length}</b>`;
   const low = inv.filter((i) => i.count <= i.min_count);
   $('cStock').hidden = !low.length; $('cStock').textContent = `재고 경고 ${low.length}`;
+  renderOps(s);
   $('estop').classList.toggle('on', !!s.estop); $('estop').textContent = s.estop ? '비상정지 해제' : '비상정지';
   $('estopBanner').style.display = s.estop ? 'block' : 'none';
   const moving = moveBanner(s.equipment);
@@ -327,11 +346,60 @@ function render() {
   // 통계 · 알림
   $('stats').innerHTML = `<div><b>${s.tasks_done ?? 0}</b>끝난 작업</div><div><b>${Math.round((s.success_rate || 0) * 100)}%</b>성공률</div>`
     + `<div><b>${s.tasks_failed ?? 0}</b>실패</div><div><b>${Math.round(s.avg_task_sec || 0)}s</b>평균 소요</div>`;
-  $('events').innerHTML = [...(s.events || [])].reverse().map((e) => {
+  renderEvents();
+}
+// 로그: 최근 많은 이벤트 · 수준/로봇/구분 필터 · 일시정지(스크롤 위치 유지)
+function renderEvents() {
+  if (!status || $('fPause').checked) return;
+  const evs = status.events || [];
+  const fill = (id, label, vals) => {
+    const sel = $(id), cur = sel.value, ex = new Set([...sel.options].map((o) => o.value));
+    vals.filter((v) => v && !ex.has(v)).forEach((v) => sel.add(new Option(v, v)));
+    sel.value = cur;
+  };
+  fill('fRobot', '', [...new Set(evs.map((e) => e.robot_id))].sort());
+  fill('fCat', '', [...new Set(evs.map((e) => e.category))].sort());
+  const lv = $('fLevel').value, rb = $('fRobot').value, ct = $('fCat').value;
+  const rows = [...evs].reverse().filter((e) => (!lv || (LEVEL_RANK[e.level] ?? 0) >= LEVEL_RANK[lv])
+    && (!rb || e.robot_id === rb) && (!ct || e.category === ct));
+  $('evCount').textContent = `${rows.length} / ${evs.length}건`;
+  $('events').innerHTML = rows.map((e) => {
     const tm = hms(new Date(e.stamp * 1000));
     const tag = [e.robot_id, e.task_id].filter(Boolean).join(' ');
-    return `<div class="${e.level}"><span class="tm">${tm}</span> ${esc(tag)} ${esc(e.message)}</div>`;
+    return `<div class="${esc(e.level)}"><span class="tm">${tm}</span> ${e.category ? `<span class="cat">[${esc(e.category)}]</span> ` : ''}${esc(tag)} ${esc(e.message)}</div>`;
   }).join('');
+}
+// 운영 명령 활성 · 세션 · 대기열 · 제어권 · 협동 · 대피 · 구역 잠금 · 기능 준비
+function renderOps(s) {
+  const caps = Object.fromEntries((s.capabilities || []).map((c) => [c.name, c]));
+  const unsupported = [];
+  document.querySelectorAll('#cmdBtns button').forEach((b) => {
+    const need = OPS_BTN[+b.dataset.i][3], c = need && caps[need];
+    b.disabled = !!(c && !c.enabled); b.title = b.disabled ? `준비 안 됨 (${need})` : '';
+    if (b.disabled) unsupported.push(OPS_BTN[+b.dataset.i][0]);
+  });
+  $('cmdWp').textContent = wpLabel(ui.workplace);
+  $('cmdHint').textContent = unsupported.length ? `준비 안 된 기능: ${[...new Set(unsupported)].join(', ')}` : '모든 기능 사용 가능';
+  document.querySelectorAll('#itemList .item').forEach((l) => {                  // 품목 공급 기술 준비 여부
+    const c = cfg.locations.items[l.dataset.item] || {}, sk = c.supply_skill && caps[`skill.${c.supply_skill}`];
+    const off = !!(sk && !sk.enabled);
+    l.querySelector('input').disabled = off; l.style.opacity = off ? 0.5 : 1; l.title = off ? `실행부 미준비: ${c.supply_skill}` : '';
+  });
+  const sess = (s.sessions || []).map((x) => `<div><b>${esc(wpLabel(x.workplace))}</b> ${esc(x.state)}${x.maintenance_done ? ' · 정비 완료' : ''} · 로봇 ${esc((x.robots || []).join(', ') || '-')}`
+    + `${(x.handoffs || []).length ? ` · 인계 ${esc(x.handoffs.join(', '))}` : ''}</div>`);
+  const que = (s.queue || []).map((q) => `<div class="bad">대기 ${esc(q.task_id)} ${esc(q.command)} @${esc(wpLabel(q.workplace))} · ${esc(q.reason)}</div>`);
+  $('sessions').innerHTML = [...sess, ...que].join('') || '<div class="off">세션 · 대기열 없음</div>';
+  const robots = s.robots || [];
+  const ctl = robots.map((r) => `${esc(r.robot_id)} ${esc(r.control || '-')}${r.role ? `(${esc(r.role)})` : ''}`);
+  const rows = [`<div><b>제어권</b> ${ctl.join(' · ')}</div>`,
+    `<div><b>협동</b> ${esc((s.coop_pairs || []).join(' / ') || '없음')}</div>`,
+    `<div class="${(s.evacuations || []).length ? 'bad' : 'off'}"><b>대피</b> ${esc((s.evacuations || []).join(' / ') || '없음')}</div>`,
+    `<div><b>구역 잠금</b> ${esc((s.zone_locks || []).join(' · ') || '없음')}</div>`];
+  const prov = (s.locations || []).filter((l) => l.provisional).map((l) => l.name);
+  if (prov.length) rows.push(`<div class="off"><b>임시 좌표</b> ${esc(prov.join(', '))}</div>`);
+  const bad = Object.values(caps).filter((c) => !c.enabled).map((c) => c.name);
+  rows.push(`<div class="off"><b>미준비</b> ${esc(bad.join(', ') || '없음')}</div>`);
+  $('opsState').innerHTML = rows.join('');
 }
 function progIndex(t) {
   switch (t.state) {

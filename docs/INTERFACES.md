@@ -48,6 +48,10 @@ MoveTo의 mode는 `TRANSIT`(Nav2 도착), `WAIT`(Nav2 도착 후 필터 오도�
 `SystemStatus` + `sessions[] queue[] capabilities[]` · `EventEntry` + `category` · `LocationState` + `provisional`.
 PickPlace · Detect 는 그대로.
 
+C단계 추가: `SystemStatus` + `zone_locks[]`("구역=보유자") `evacuations[]`("로봇: 원래자리 → 대피처 (작업)") `coop_pairs[]`("작업: robotN(role) + …") ·
+`/ops/command` 는 `REQUEST front_bumper`(범퍼 공급) · `CLEANUP front_bumper`(범퍼 폐기) · `ASSIST WASHER_REFILL|ENGINE_OIL_REFILL` 까지 구현.
+rosbridge 화이트리스트에 `/ops/command` 추가 (작업자 웹).
+
 ## Open-RMF 연동 (`move_backend:=rmf`)
 
 `rmf.launch.py` 로 켤 때만 쓰인다. 관제 쪽은 `repair_control/rmf_backend.py`, 반대편은 별도 저장소 `repair_rmf`(adapter · task_state_relay)다. 단계와 실행법은 [RMF 실행](RMF_RUNBOOK.md).

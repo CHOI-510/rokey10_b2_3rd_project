@@ -23,8 +23,11 @@ PHASES = {
 
 
 class CooperativeRunner:
-    def __init__(self, node, task, pair, pickup, receiving):
+    def __init__(self, node, task, pair, pickup, receiving, task_type='BUMPER_SUPPLY', reserve=False):
         self.node, self.task, self.pair = node, task, pair
+        self.task_type = task_type
+        self.reserve = reserve          # True: 대피 · 예약을 이 실행기가 직접 한다 (Ops 경로)
+        self.supply = self.task_type == 'BUMPER_SUPPLY'
         leader, follower = pair
         self.goal = CooperativeTransport.Goal(
             task_id=task.id, leader_id=leader.id, follower_id=follower.id,
@@ -76,11 +79,16 @@ class CooperativeRunner:
         실행기의 집결 단계는 같은 자리 MoveTo 라 바로 끝난다. 실패하면 작업을 닫고 False."""
         n, t, mover = self.node, self.task, self.rmf
         t.step = '집결 (RMF)'
-        ok, why = mover.gather(self.pair, self._check)
+        extra = () if self.task_type == 'BUMPER_SUPPLY' else (self.task_type,)      # 기본 협동은 기존 호출 모양 그대로
+        ok, why = mover.gather(self.pair, self._check, *extra)
+        zones = (mover.route_zones_for(self.task_type, t.workplace) if hasattr(mover, 'route_zones_for')
+                 else mover.cooperative['route_zones'])
+        if ok:
+            ok, why = self._evacuate(zones)
         if ok:
             with n.lock:
                 ok = n.reservations.acquire_transport(t.id, self.pickup, self.receiving, self.pair,
-                                                      n.robots.values(), mover.cooperative['route_zones'])
+                                                      n.robots.values(), zones)
             why = '' if ok else '협동 픽업·수령 구역 또는 복귀 장소 사용 중'
         if ok and not mover.wait_lanes_closed():
             ok, why = False, 'RMF lane 닫힘 확인 실패'
@@ -91,6 +99,30 @@ class CooperativeRunner:
             self._finish(state, f'RMF 집결 실패 · {why}', restock=True)
         return False
 
+    def _evacuate(self, zones):
+        """경로 구역 안 다른 로봇을 refuge 로 대피 (켜져 있을 때) → (ok, 이유)."""
+        n = self.node
+        evac = getattr(n, 'evac', None)
+        if evac is None or not evac.enabled() or not zones:
+            return True, ''
+        return evac.clear(zones, self.task.id, exclude={r.id for r in self.pair})
+
+    def _reserve(self) -> bool:
+        """Ops 경로(reservations 백엔드): 대피 → 픽업 · 수령 · 경로 구역 예약. 실패하면 작업을 닫는다."""
+        n, t = self.node, self.task
+        policy = getattr(n, 'policy', {}).get('cooperative', {}).get('tasks', {}).get(self.task_type, {})
+        zones = list((policy.get('route_zones') or {}).get(t.workplace, []))
+        ok, why = self._evacuate(zones)
+        if ok:
+            with n.lock:
+                ok = n.reservations.acquire_transport(t.id, self.pickup, self.receiving, self.pair,
+                                                      n.robots.values(), zones)
+            why = '' if ok else '협동 픽업·수령 구역 또는 복귀 장소 사용 중'
+        if not ok:
+            with n.lock:
+                self._finish(TaskState.FAILED, f'협동 준비 실패 · {why}', restock=self.supply)
+        return ok
+
     def run(self):
         n, t = self.node, self.task
         client = n.cooperative_client
@@ -98,6 +130,8 @@ class CooperativeRunner:
         response = None
         try:
             if self.rmf is not None and not self._rmf_prepare():
+                return
+            if self.rmf is None and self.reserve and not self._reserve():
                 return
             with n.lock:
                 if t.cancel_event.is_set() or n.estop:
@@ -181,7 +215,7 @@ class CooperativeRunner:
     def _finish(self, state, note, restock=False, returned_home=False, places=None):
         """places: L3-C 위치 재동기화 결과 {robot_id: 장소 · 모르면 ''} · 있으면 실행기 보고 대신 이걸 따른다."""
         n, t = self.node, self.task
-        if restock:
+        if restock and self.supply:
             n.inventory.put(FRONT_BUMPER, persist=lambda stock: n.db.finish_task(t, STATE_NAME[state], note, stock))
         else:
             n.db.finish_task(t, STATE_NAME[state], note)
@@ -191,6 +225,9 @@ class CooperativeRunner:
                 n.events.warn(f'실행기는 복귀 완료를 알렸지만 실제 위치 {away}', task_id=t.id)
             returned_home = returned_home and not away
         n.reservations.release_transport(t.id, self.pair, returned_home)
+        evac = getattr(n, 'evac', None)
+        if evac is not None:
+            threading.Thread(target=evac.restore, args=(t.id,), daemon=True).start()   # 구역 해제 뒤 대피 로봇 복귀 · 작업 재개
         for r in self.pair:
             if places is not None:
                 r.location = places.get(r.id, '')

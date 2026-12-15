@@ -142,9 +142,15 @@ class EquipmentManager:
                 e.message = why
                 return False, f'{e.label}: {why}'
             why = self._lock_route(e, op, target)
+            pending = False
+            if why and why.startswith('로봇이 동선에') and self._evac_ok(e, op, target):
+                why, pending = None, True                      # 구역 안 로봇은 자동 대피 뒤 잠근다 (스레드에서)
+            elif why and why.startswith('로봇이 동선에') and self._evac_on():
+                why = f'{why} · 자동 대피 불가: {self._evac_reason(e, op, target)}'
             if why:
                 e.message = why
                 return False, f'{e.label}: {why}'
+            e.pending_evac = pending
             e.state, e.op, e.target = EquipmentState.BUSY, op, target
             getattr(e.client, 'begin', lambda: None)()   # 이 순간부터 들어온 정지는 이 명령의 것
             e.command = f'{op} {target}'.strip()
@@ -207,6 +213,29 @@ class EquipmentManager:
             return f'로봇이 동선에 있어 {verb}할 수 없습니다 [{why[4:]}] · 해당 로봇을 옮긴 뒤 다시 눌러 주세요'
         return why
 
+    def _evac_on(self) -> bool:
+        evac = getattr(self.node, 'evac', None)
+        return bool(evac and evac.enabled())
+
+    def _evac_reason(self, e, op, target):
+        return self.node.evac.check(self.route_zones(e, op, target))[1]
+
+    def _evac_ok(self, e, op, target) -> bool:
+        return self._evac_on() and self.node.evac.check(self.route_zones(e, op, target))[0]
+
+    def _evacuate_and_lock(self, e, op, target, on_phase) -> tuple:
+        """자동 대피 → 이탈 · 정지 확인 → 구역 잠금. 실패하면 대피시킨 로봇을 되돌린다."""
+        on_phase('로봇 대피 중')
+        zones = self.route_zones(e, op, target)
+        ok, why = self.node.evac.clear(zones, e.id, on_phase)
+        if ok:
+            with self.lock:
+                why = self._lock_route(e, op, target)
+            ok = why is None
+        if not ok:
+            self.node.evac.restore(e.id)
+        return ok, why or ''
+
     def _unlock_route(self, e):
         res = getattr(self.node, 'reservations', None)
         if res is not None and hasattr(res, 'unlock_zones'):
@@ -229,13 +258,21 @@ class EquipmentManager:
             e.phase = p
         t0 = time.time()
         try:
-            if self._lanes_closed(e, op, target):
+            pre_ok, pre_msg = True, ''
+            if getattr(e, 'pending_evac', False):
+                pre_ok, pre_msg = self._evacuate_and_lock(e, op, target, on_phase)
+            if not pre_ok:
+                ok, msg = False, pre_msg
+            elif self._lanes_closed(e, op, target):
                 ok, msg = e.client.send(op, target, on_phase)
             else:
                 ok, msg = False, 'RMF lane 닫힘 확인 실패 · 장비 명령 보내지 않음'
         except Exception as ex:                       # 장비 문제로 관제가 멈추면 안 된다
             ok, msg = False, f'내부 오류: {ex}'
         self._unlock_route(e)                         # 성공 · 실패 · 정지 모두 (실패로 멈춘 차는 로봇 LiDAR 가 피함)
+        if getattr(e, 'pending_evac', False):
+            self.node.evac.restore(e.id)              # 구역 해제 · 정지 확인 뒤 원래 자리로 복귀 → 작업 재개
+            e.pending_evac = False
         db = getattr(self.node, 'db', None)
         if db is not None:
             result = 'SUCCESS' if ok else ('STOPPED' if msg in ('stopped', 'CANCELED', 'FAKE_CANCELED') else 'FAILED')

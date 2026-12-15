@@ -4,9 +4,10 @@ import time
 
 from repair_interfaces.msg import RobotState
 
-from repair_common.config_loader import load_capabilities, load_inventory, load_locations, load_robots
+from repair_common.config_loader import load_capabilities, load_inventory, load_locations, load_policy, load_robots
 from repair_control.allocator import Allocator
 from repair_control.capabilities import Capabilities
+from repair_control.evacuation import Evacuation
 from repair_control.inventory import Inventory
 from repair_control.move_backend import ReservationBackend
 from repair_control.ops import Ops, SessionManager
@@ -32,6 +33,9 @@ class FakeRobot:
         self.fail = set(fail)
         self.arm_safe = True
         self.control_override = ''
+        self.yield_req = False
+        self.in_step = False
+        self.holding = ''
         self.role = ''
         self.session_id = ''
         self.script = {}                 # skill → [(code, items, stopped)] 순서대로 소비
@@ -40,7 +44,7 @@ class FakeRobot:
         self._cancel = threading.Event()
 
     def available(self):
-        return self.task_id == '' and self.state in (RobotState.CHARGING, RobotState.WAITING)
+        return self.task_id == '' and self.state in (RobotState.CHARGING, RobotState.WAITING) and not self.yield_req
 
     def cancel(self):
         self._cancel.set()
@@ -123,7 +127,9 @@ class FakeNode:
         self.battery_safe_min = 0.0
         self.table_retry_sec = 0.01
         self.sessions = SessionManager(self)
+        self.policy = load_policy()
         self.ops = Ops(self)
+        self.evac = Evacuation(self)
         self._log = _Log()
         self.events = self._log
 

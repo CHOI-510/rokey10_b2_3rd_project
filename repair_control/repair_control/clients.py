@@ -74,6 +74,9 @@ class RobotHandle:
         self.control_override = ''     # QUARANTINED | COOPERATIVE … (관제가 명시한 제어권 · 비면 상태에서 유도)
         self.role = ''
         self.session_id = ''
+        self.yield_req = False         # 자동 대피 요청 (작업 스레드는 다음 단계 경계에서 멈춘다)
+        self.in_step = False           # 작업 단계 실행 중
+        self.holding = ''              # 물체 · 보닛을 잡고 있음 (대피 · 강제 이동 금지)
 
     # ── 상태
     def online(self) -> bool:
@@ -82,7 +85,7 @@ class RobotHandle:
 
     def available(self) -> bool:
         return (self.task_id == '' and self.state in (RobotState.CHARGING, RobotState.WAITING)
-                and self.online())
+                and not self.yield_req and self.online())
 
     def to_msg(self) -> RobotState:
         m = RobotState()

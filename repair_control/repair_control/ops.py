@@ -10,7 +10,10 @@ import time
 
 from repair_interfaces.msg import QueueEntry, RobotState, SessionState, TaskState
 
+from repair_common import names
+
 from .allocator import run_bid
+from .assist import KINDS, AssistRunner
 from .scenario_fsm import Aborted, Cancelled, ScenarioRunner, wait_estop_clear
 from .task_manager import Step
 
@@ -179,6 +182,11 @@ class Ops:
     def release_quarantine(self, robot):
         if robot.control_override == 'QUARANTINED':
             robot.control_override = ''
+            holder = getattr(robot, 'hold_holder', '')
+            if holder:                       # 보닛 유지 중 격리였다면 잠가 둔 구역도 함께 푼다
+                self.node.reservations.unlock_zones(holder)
+                robot.hold_holder = ''
+                robot.holding = ''
             self.node.events.warn('작업자 확인 → 격리 해제', robot_id=robot.id, category='control')
 
     # ── 로봇 선택: 같은 작업장 대기 로봇 우선
@@ -209,21 +217,26 @@ class Ops:
             return [QueueEntry(task_id=k, command=v['command'], workplace=v['workplace'], reason=v['reason'],
                                since=v['since']) for k, v in self.queue.items()]
 
-    def enqueue(self, task, command, requirement, start):
+    def enqueue(self, task, command, requirement, start, count=1):
         """로봇이 날 때까지 기다렸다가 start(robots). 취소하면 재고를 되돌리고 CANCELED."""
         with self._qlock:
             self.queue[task.id] = {'command': command, 'workplace': task.workplace, 'since': time.time(),
-                                   'reason': f'{requirement or "any"} 로봇 부족'}
+                                   'reason': f'{requirement or "any"} 로봇 부족' + (' (동시 확보)' if count > 1 else '')}
         task.state, task.step = TaskState.ALLOCATING, '대기열 (로봇 부족)'
         self.node.events.info(f'{command} 대기열 등록: {task.id}', task_id=task.id, category='task')
 
         def loop():
             while not task.cancel_event.is_set():
                 with self.node.lock:
-                    robots = self.pick(task.workplace, requirement)
+                    if count == 1:
+                        robots = self.pick(task.workplace, requirement)
+                    else:                          # 2대 작업은 동시 확보 (부분 배정 금지)
+                        robots = self.node.allocator.pick(
+                            {k: r for k, r in self.node.robots.items() if r.arm_safe}, count, requirements=requirement)
                     if robots:
-                        robots[0].task_id = task.id
-                        task.robot_ids.append(robots[0].id)
+                        for r in robots:
+                            r.task_id = task.id
+                            task.robot_ids.append(r.id)
                         break
                 time.sleep(QUEUE_POLL)
             else:
@@ -231,8 +244,9 @@ class Ops:
             with self._qlock:
                 self.queue.pop(task.id, None)
             if robots is None:
-                for i in task.items:
-                    self.node.inventory.put(i)
+                if task.task_type in ('SUPPLY', 'BUMPER_SUPPLY', 'ASSIST'):
+                    for i in task.items:
+                        self.node.inventory.put(i)
                 ScenarioRunner(self.node, task, [])._finish(TaskState.CANCELED, '대기열에서 취소')
                 return
             start(robots)
@@ -251,6 +265,8 @@ class Ops:
         if workplace not in n.locs['workplaces']:
             return False, '', 'INVALID', f'없는 작업장: {workplace}'
         if command == 'CLEANUP':
+            if list(items) == [names.FRONT_BUMPER]:
+                return self._coop(workplace, list(robot_ids), dispose=True)
             return self._cleanup(workplace, list(robot_ids))
         if command == 'WAIT':
             return self._wait(workplace, list(robot_ids))
@@ -260,8 +276,9 @@ class Ops:
             ok, msg = n.summon(robot_ids[0] if robot_ids else '', workplace if not items else items[0])
             return ok, '', 'OK' if ok else 'FAILED', msg
         if command == 'ASSIST':
-            why = n.capabilities.check_feature('assist')
-            return False, '', 'UNSUPPORTED', why or 'ASSIST 는 C단계에서 구현'
+            return self._assist(workplace, items[0] if items else '', list(robot_ids))
+        if list(items) == [names.FRONT_BUMPER]:
+            return self._coop(workplace, list(robot_ids), dispose=False)
         return self._request(workplace, list(items), list(robot_ids))
 
     def _request(self, workplace, items, robot_ids):
@@ -275,8 +292,6 @@ class Ops:
             if len(items) != 1:
                 return False, '', 'REJECTED', 'REQUEST 는 품목 1종씩'
             item = items[0]
-            if item == 'front_bumper':
-                return False, '', 'REJECTED', '범퍼는 기존 /work/request 협동 흐름 (C단계에서 통합)'
             req = n.locs['items'][item].get('requires')
             bid = self._bid(req, robot_ids)
             robots = [] if bid else self.pick(workplace, req, robot_ids[0] if robot_ids else None)
@@ -332,6 +347,98 @@ class Ops:
             else:
                 self.enqueue(task, 'CLEANUP', 'gripper', lambda rs: CleanupRunner(n, task, rs).start())
                 msg = f'{task.id} 정리 대기열 · gripper 로봇 부족'
+        n.events.info(msg, task_id=task.id, category='task')
+        return True, task.id, 'OK', msg
+
+    # ── 협동: 범퍼 운반(BUMPER_SUPPLY) · 폐기(BUMPER_DISPOSE = bumper_rack_N → waste) · CooperativeTransport 재사용
+    def _coop(self, workplace, robot_ids, dispose):
+        n = self.node
+        kind = 'BUMPER_DISPOSE' if dispose else 'BUMPER_SUPPLY'
+        why = n.capabilities.check_feature('bumper_dispose' if dispose else 'cooperative_transport')
+        if why:
+            n.events.warn(f'{kind} 거절: {why}', category='task')
+            return False, '', 'UNSUPPORTED', why
+        client = getattr(n, 'cooperative_client', None)
+        if client is None or not client.server_is_ready():
+            return False, '', 'REJECTED', '협동 실행기 사용 불가'
+        rmf = getattr(n.mover, 'cooperative', None)
+        if getattr(n.mover, 'name', '') == 'rmf' and (not rmf or kind not in rmf.get('allow', ['BUMPER_SUPPLY'])):
+            return False, '', 'UNSUPPORTED', f'RMF 협동 허용 작업 아님: {kind}'
+        from .cooperative_transport import CooperativeRunner     # rclpy · action_msgs 가 필요해 지연 import
+        item = names.FRONT_BUMPER
+        wp = n.locs['workplaces'][workplace]
+        with n.lock:
+            if n.tasks.active_in(workplace):
+                return False, '', 'REJECTED', f'{workplace} 에 진행 중 작업 · 끝난 뒤 요청'
+            if not dispose and n.inventory.lacking([item]):
+                return False, '', 'REJECTED', f'재고 부족: {item}'
+            pickup = wp['bumper_rack'] if dispose else n.locs['items'][item]['pick_from']
+            receiving = 'waste' if dispose else n.tasks.tray(type('T', (), {'workplace': workplace})())
+            if getattr(n, 'real_mode', False) and {pickup, receiving} & set(getattr(n, 'provisional', ())):
+                return False, '', 'REJECTED', '임시(provisional) 좌표는 real_mode 에서 이동 불가'
+            cand = {k: r for k, r in n.robots.items() if r.arm_safe}
+            pair = n.allocator.pick(cand, 2, robot_ids, ['gripper', 'gripper'])
+            task = n.tasks.create([item], workplace, pair or [])
+            task.task_type = kind
+            if not dispose:
+                n.inventory.take_all([item], persist=lambda c: n.db.task_created(task, task.seq, stock=c))
+            else:
+                n.db.task_created(task, task.seq)
+            n.db.task_meta(task.id, kind, '', None)
+
+            def start(robots):
+                for r, role in zip(robots, ('leader', 'follower')):
+                    r.role, r.state = role, RobotState.MOVING
+                    n.db.robot_role(task.id, r.id, role)
+                CooperativeRunner(n, task, robots, pickup, receiving, kind, reserve=True).start()
+            if pair:
+                for r in pair:
+                    r.task_id = task.id
+                start(pair)
+                msg = f'{task.id} {kind} 접수 · Leader={pair[0].id} Follower={pair[1].id}'
+            else:
+                self.enqueue(task, kind, ['gripper', 'gripper'], start, count=2)
+                msg = f'{task.id} {kind} 대기열 · gripper 2대 동시 확보 필요'
+        n.events.info(msg, task_id=task.id, category='task')
+        return True, task.id, 'OK', msg
+
+    # ── ASSIST: gripper + suction 동시 확보
+    def _assist(self, workplace, kind, robot_ids):
+        n = self.node
+        why = n.capabilities.check_feature('assist')
+        for skill in ('shelf_search_pick', 'bonnet_open', 'bonnet_close', 'pour'):
+            why = why or (None if n.capabilities.skill_ok(skill) else f'UNSUPPORTED: {skill} 실행부 미준비')
+        if why:
+            n.events.warn(f'ASSIST 거절: {why}', category='task')
+            return False, '', 'UNSUPPORTED', why
+        item = KINDS.get(kind)
+        if item is None:
+            return False, '', 'INVALID', f'ASSIST 종류: {", ".join(KINDS)}'
+        with n.lock:
+            err = n._validate([item], workplace, allow_session=True)
+            if err:
+                return False, '', 'UNSUPPORTED' if err.startswith('UNSUPPORTED') else 'REJECTED', err
+            pair = n.allocator.pick({k: r for k, r in n.robots.items() if r.arm_safe}, 2, robot_ids,
+                                    ['gripper', 'suction'])
+            task = n.tasks.create([item], workplace, pair or [])
+            task.task_type = 'ASSIST'
+            n.inventory.take_all([item], persist=lambda c: n.db.task_created(task, task.seq, stock=c))
+            n.db.task_meta(task.id, 'ASSIST', '', None)
+            n.notify_low_stock([item])
+
+            def start(robots):
+                for r, role in zip(robots, ('assist_gripper', 'assist_suction')):
+                    r.role = role
+                    n.db.robot_role(task.id, r.id, role)
+                AssistRunner(n, task, robots).start()
+            if pair:
+                for r in pair:
+                    r.task_id = task.id
+                start(pair)
+                msg = f'{task.id} ASSIST {kind} · gripper={pair[0].id} suction={pair[1].id}'
+            else:
+                self.enqueue(task, 'ASSIST', ['gripper', 'suction'], start, count=2)
+                msg = f'{task.id} ASSIST 대기열 · gripper+suction 동시 확보 필요'
         n.events.info(msg, task_id=task.id, category='task')
         return True, task.id, 'OK', msg
 
@@ -431,21 +538,9 @@ class CleanupRunner(ScenarioRunner):
             robot.guard = None
             robot.task_id = ''
 
-    def _manip_call(self, robot, skill, item, loc):
-        """ManipTask 1건 → (code, items). 제어권 begin/end 포함."""
-        t = self.task
-        if not self.node.ops.begin(robot, skill, loc, t.id):
-            raise Aborted(f'{skill} 시작 불가 (제어권 · 정지 확인)')
-        stopped = False
-        try:
-            code, items, stopped, msg = robot.manip(skill, item, loc, '', t.id)
-        finally:
-            self.node.ops.end(robot, stopped, t.id)
-        return code, items
-
     def _scan(self, robot, tray):
         self._check()
-        code, items = self._manip_call(robot, 'table_scan', '', tray)
+        code, items = self.manip_call(robot, 'table_scan', '', tray)
         if code == 'NO_ITEMS':
             return 'OK', []
         if code != 'OK':
@@ -460,11 +555,11 @@ class CleanupRunner(ScenarioRunner):
             n.events.warn(f'{item}: 정리 대상 아님 (cleanup_to 없음 · 장착 불일치)', robot_id=robot.id, task_id=t.id,
                           category='task')
             return
-        code, _ = self._manip_call(robot, 'cleanup_pick', item, tray)
+        code, _ = self.manip_call(robot, 'cleanup_pick', item, tray)
         if code != 'OK':
             raise Aborted(f'{item} 집기 실패 ({code})')
         self._exec(robot, Step('move', dest))
-        code, _ = self._manip_call(robot, 'drop', item, dest)
+        code, _ = self.manip_call(robot, 'drop', item, dest)
         if code != 'OK':
             raise Aborted(f'{item} 놓기 실패 ({code})')
         if dest != 'waste':
