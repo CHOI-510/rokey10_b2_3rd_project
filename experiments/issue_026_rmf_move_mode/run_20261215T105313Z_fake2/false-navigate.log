@@ -1,0 +1,6 @@
+[adapter-3] [INFO] [1797331882.597142500] [repair_rmf_bridge.robot2]: NAVIGATE task=repair-control-8a8ce50d-815a-443a-8c95-59e96a086b04 target=(-14.5, -5.0, 1.5707963267948966) name='t_west_south' final=None mode=''
+[adapter-3] [INFO] [1797331886.996971077] [repair_rmf_bridge.robot2]: NAVIGATE task=repair-control-8a8ce50d-815a-443a-8c95-59e96a086b04 target=(-14.5, 0.0, 0.0) name='t_west' final=None mode=''
+[adapter-3] [INFO] [1797331893.397007694] [repair_rmf_bridge.robot2]: NAVIGATE task=repair-control-8a8ce50d-815a-443a-8c95-59e96a086b04 target=(0.0, 0.0, -1.5707963267948966) name='t_central' final=None mode=''
+[adapter-3] [INFO] [1797331911.696946452] [repair_rmf_bridge.robot2]: NAVIGATE task=repair-control-8a8ce50d-815a-443a-8c95-59e96a086b04 target=(0.0, -5.5, -1.7681918866447774) name='t_tool' final=None mode=''
+[adapter-3] [INFO] [1797331918.696960778] [repair_rmf_bridge.robot2]: NAVIGATE task=repair-control-8a8ce50d-815a-443a-8c95-59e96a086b04 target=(-0.3, -7.0, -1.5707963267948966) name='t_tool_wait_dock' final=None mode=''
+[adapter-3] [INFO] [1797331920.797035939] [repair_rmf_bridge.robot2]: NAVIGATE task=repair-control-8a8ce50d-815a-443a-8c95-59e96a086b04 target=(-0.3, -7.84, -1.5707963267948966) name='tool_rack_wait' final=None mode=''

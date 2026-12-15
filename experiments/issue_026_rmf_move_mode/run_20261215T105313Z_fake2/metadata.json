@@ -1,0 +1,1 @@
+{"run_id":"run_20261215T105313Z_fake2","issue":26,"base":"origin/main bf15de0","adapter":"repair_rmf c388eb3","image":"repair-rmf:jazzy 9b04c567fa22 --network none","ROS_DOMAIN_ID":152,"time":"wall clock 2026-12-15 UTC, Fake(MoveTo 모형)","exit_code":0,"dirty":"변경 3파일(launch 인자, fake 로그, RUNBOOK) 적용 상태","command":"inside.sh (move_mode:=true, false 순서)"}

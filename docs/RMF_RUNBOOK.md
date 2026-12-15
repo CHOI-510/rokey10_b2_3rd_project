@@ -40,6 +40,7 @@ ros2 launch repair_bringup rmf.launch.py                      # 실주행: TF �
 | `db_path` | `~/.ros/repair.db` | 관제와 adapter 가 같은 파일을 씁니다 |
 | `gui` · `web` · `control` | true · false · true | `control:=false` 면 RMF 만 |
 | `robots` | `robot1,robot2` | RMF fleet 로봇. PC A 의 `robots:=` 와 같게. 충전소가 서로 달라야 함 (`robot1,robot2,robot3,robot4` 가능) |
+| `move_mode` | `false` | `true` 면 adapter 가 MoveTo.mode 를 채운다 (경유 TRANSIT · 최종 FINAL, WAIT 없음). 꺼지면 빈 mode |
 | `zone_lanes` | `false` | L3-A. 차량이 동선 구역을 잠그면 그 구역의 RMF lane 을 닫는다 (아래) |
 | `rmf_timeout_sec` | `600` | 관제가 RMF 도착을 기다리는 한도(초 · wall clock). 3대 이상은 교통 대기·우회로 300 s 가 부족해 600 으로 올림. 걸리면 이동이 취소됨. (`rmf_backend` 기본 300 은 그대로 → `pc_b.launch.py` 단독 경로 무영향) |
 | `allocator` | `own` | `rmf_bid` 면 L3-B. `rmf_task_dispatcher` 를 함께 띄운다 (아래) |

@@ -1,0 +1,6 @@
+[fake_move_to_server-3] [INFO] [1797331882.597722579] [robot2.fake_move_to_server]: [fake] MoveTo goal mode='' x=-14.50 y=-5.00
+[fake_move_to_server-3] [INFO] [1797331886.997395149] [robot2.fake_move_to_server]: [fake] MoveTo goal mode='' x=-14.50 y=0.00
+[fake_move_to_server-3] [INFO] [1797331893.397425341] [robot2.fake_move_to_server]: [fake] MoveTo goal mode='' x=0.00 y=0.00
+[fake_move_to_server-3] [INFO] [1797331911.697570353] [robot2.fake_move_to_server]: [fake] MoveTo goal mode='' x=0.00 y=-5.50
+[fake_move_to_server-3] [INFO] [1797331918.697421584] [robot2.fake_move_to_server]: [fake] MoveTo goal mode='' x=-0.30 y=-7.00
+[fake_move_to_server-3] [INFO] [1797331920.797522120] [robot2.fake_move_to_server]: [fake] MoveTo goal mode='' x=-0.30 y=-7.84
