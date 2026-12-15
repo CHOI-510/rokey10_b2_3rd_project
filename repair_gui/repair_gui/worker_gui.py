@@ -33,6 +33,8 @@ from repair_common import names
 from repair_common.config_loader import load_equipment, load_locations, load_robots
 
 from . import ops_view
+from .db_view import DbDashboard
+from .map_widget import ShopMap
 
 # ── 색 (한 곳에서만 정의)
 C_OK, C_BLUE, C_PURPLE, C_WARN, C_BAD, C_MUTED = '#1f8a4c', '#2563b8', '#6d4bc2', '#b7791f', '#c2382f', '#6b7a8c'
@@ -86,6 +88,8 @@ QPushButton:disabled {{ color:#a7b0bc; background:#f4f6f9; border-color:#e1e6ec;
 QPushButton#primary {{ background:{C_BLUE}; color:white; border:none; font-weight:700; }}
 QPushButton#primary:hover {{ background:#1d4f94; }}
 QPushButton#danger {{ color:{C_BAD}; }}
+QPushButton#pagebtn {{ border-radius:14px; padding:5px 14px; font-weight:700; color:{C_SUB}; }}
+QPushButton#pagebtn:checked {{ background:{C_TEXT}; color:white; border-color:{C_TEXT}; }}
 QPushButton#estop {{ background:{C_BAD}; color:white; border:none; font-weight:800; font-size:15px;
                      padding:8px 26px; border-radius:8px; }}
 QPushButton#estop:checked {{ background:#6e1a15; }}
@@ -134,6 +138,8 @@ class GuiNode(Node):
         self.messages = deque(maxlen=50)          # 서비스 응답 → 화면 스레드로 전달
         self.popups = deque(maxlen=10)            # 거절된 장비 · 운영 명령 → 팝업 (로봇이 동선에 있음 등)
         self.create_subscription(SystemStatus, names.SYSTEM_STATUS, self._on_status, 10)
+        # DB 화면은 관제와 같은 PC 의 SQLite 를 읽기 전용으로 (pc_b.launch.py 의 db_path 와 같게)
+        self.db_path = str(self.declare_parameter('db_path', '').value or '') if hasattr(self, 'declare_parameter') else ''
         self.cam_subs = {}                         # robot_id → (topic, subscription) · 작동 중인 로봇만
         self.cam_frames = {}                       # topic → 최신 Image
         self.cli = {
@@ -359,9 +365,14 @@ class MainWindow(QtWidgets.QMainWindow):
         self.move_banner.hide()
         v.addWidget(self.move_banner)
 
+        self.pages = QtWidgets.QStackedWidget()
+        v.addWidget(self.pages, 1)
         split = QtWidgets.QSplitter(QtCore.Qt.Horizontal)
         split.setChildrenCollapsible(False)
-        v.addWidget(split, 1)
+        self.pages.addWidget(split)
+        self.db_page = DbDashboard(node.db_path or None,
+                                   {k: c.get('name', k) for k, c in (self.locs.get('items') or {}).items()})
+        self.pages.addWidget(self.db_page)
 
         # 가운데: 로봇 카드 → (탭 | 로그)
         center = QtWidgets.QWidget()
@@ -407,6 +418,16 @@ class MainWindow(QtWidgets.QMainWindow):
             self.chips[key] = c
             top.addWidget(c)
         top.addStretch()
+        self.page_btns = []
+        for i, text in enumerate(('관제', 'DB · 통계')):        # 화면 전환 (카메라 없는 표 · 차트 화면)
+            b = QtWidgets.QPushButton(text)
+            b.setCheckable(True)
+            b.setChecked(i == 0)
+            b.setObjectName('pagebtn')
+            b.clicked.connect(lambda _, i=i: self.show_page(i))
+            self.page_btns.append(b)
+            top.addWidget(b)
+        top.addSpacing(10)
         self.conn = QtWidgets.QLabel('● 연결 대기')
         self.conn.setStyleSheet(f'color:{C_MUTED};font-weight:700')
         top.addWidget(self.conn)
@@ -420,6 +441,9 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _status_tabs(self):
         tabs = QtWidgets.QTabWidget()
+        # 지도 (RMF lane · 닫힌 lane · 구역 잠금 · 대피 자리 · 로봇)
+        self.shop_map = ShopMap(robot_color=lambda r: ROBOT_STATE.get(r.state, ('', C_MUTED))[1])
+        tabs.addTab(self.shop_map, '지도')
         # 작업
         w = QtWidgets.QWidget()
         lay = QtWidgets.QVBoxLayout(w)
@@ -593,6 +617,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self.control_tabs = tabs
         return tabs
 
+    def show_page(self, i):
+        self.pages.setCurrentIndex(i)
+        for k, b in enumerate(self.page_btns):
+            b.setChecked(k == i)
+        if i == 1:
+            self.db_page.reload()
+
     @staticmethod
     def _scroll(w):
         s = QtWidgets.QScrollArea()
@@ -687,6 +718,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.conn.setStyleSheet(f'color:{C_OK};font-weight:700')
 
         self._refresh_summary(s)
+        self.shop_map.update_status(s)
         self._refresh_robots(s)
         self._refresh_tables(s)
         self._refresh_ops(s)

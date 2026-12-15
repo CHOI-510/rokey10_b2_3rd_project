@@ -259,24 +259,37 @@ function markSeg() {
 // ── 맵 (locations.yaml 좌표 → SVG)
 let mapT = null;
 function drawMapBase() {
-  const L = cfg.locations.locations;
-  const xs = Object.values(L).map((p) => p.x), ys = Object.values(L).map((p) => p.y);
-  const pad = 1.5, minX = Math.min(...xs) - pad, maxX = Math.max(...xs) + pad, minY = Math.min(...ys) - pad, maxY = Math.max(...ys) + pad;
+  // cfg.map(web.launch 가 map_layout.build() 로 생성) 이 있으면 RMF lane · 구역까지, 없으면 장소만
+  const M = cfg.map || { points: Object.fromEntries(Object.entries(cfg.locations.locations).map(([n, p]) => [n, [p.x, p.y]])), kind: {}, edges: [], zones: {}, zone_edges: {} };
+  const P = Object.values(M.points), pad = 1.5;
+  const [bx0, by0, bx1, by1] = M.bounds || [Math.min(...P.map((p) => p[0])), Math.min(...P.map((p) => p[1])), Math.max(...P.map((p) => p[0])), Math.max(...P.map((p) => p[1]))];
+  const minX = bx0 - pad, maxX = bx1 + pad, minY = by0 - pad, maxY = by1 + pad;
   const W = 100, H = Math.max(40, W * (maxY - minY) / (maxX - minX));
   mapT = { minX, maxY, s: W / (maxX - minX), W, H };
   $('map').setAttribute('viewBox', `0 0 ${W} ${H.toFixed(1)}`);
-  const waits = new Set(Object.values(L).map((p) => p.wait).filter(Boolean));
-  Object.values(cfg.locations.workplaces || {}).forEach((w) => (w.park || []).forEach((p) => waits.add(p)));   // 작업장 옆 대기 칸도 점선 원
   const parts = [];
-  for (const [name, p] of Object.entries(L)) {
-    const [x, y] = toMap(p.x, p.y);
-    if (waits.has(name)) {
-      parts.push(`<circle cx="${x}" cy="${y}" r="1.1" fill="none" stroke="#9fb0c8" stroke-dasharray="0.6 0.5" stroke-width="0.3"/>`);
+  for (const [z, c] of Object.entries(M.zones || {})) {
+    if (!c.rect) continue;
+    const [ax, ay] = toMap(c.rect[0], c.rect[1]), [bx, by] = toMap(c.rect[2], c.rect[3]);
+    parts.push(`<g class="zone" id="zone-${esc(z)}"><rect x="${Math.min(ax, bx)}" y="${Math.min(ay, by)}" width="${Math.abs(bx - ax)}" height="${Math.abs(by - ay)}" rx="0.8"/>`
+      + `<text x="${Math.min(ax, bx) + 0.6}" y="${Math.min(ay, by) + 2.2}">${esc(c.label)}</text></g>`);
+  }
+  (M.edges || []).forEach(([a, b], k) => {
+    const [x1, y1] = toMap(...M.points[a]), [x2, y2] = toMap(...M.points[b]);
+    parts.push(`<line class="lane" id="lane-${k}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+  });
+  const waits = new Set(Object.values(cfg.locations.locations).map((p) => p.wait).filter(Boolean));
+  Object.values(cfg.locations.workplaces || {}).forEach((w) => (w.park || []).forEach((p) => waits.add(p)));
+  for (const [name, [px, py]] of Object.entries(M.points)) {
+    const [x, y] = toMap(px, py), kind = M.kind[name] || (name.startsWith('charge') ? 'charge' : name.includes('tray') ? 'tray' : 'place');
+    if (kind === 'transit') continue;
+    if (waits.has(name) || ['wait', 'park', 'stage'].includes(kind)) {
+      parts.push(`<circle cx="${x}" cy="${y}" r="0.8" fill="#fff" stroke="#9fb0c8" stroke-dasharray="0.5 0.4" stroke-width="0.25"/>`);
       continue;
     }
-    const kind = name.startsWith('charge') ? ['#eef8f1', '#b6dcc5', '#1e6b3f'] : name.includes('tray') ? ['#fffdf5', '#f2b705', '#13284a'] : ['#e6edf7', '#c4d3e8', '#13284a'];
-    parts.push(`<rect id="loc-${esc(name)}" x="${x - 5}" y="${y - 3}" width="10" height="6" rx="1" fill="${kind[0]}" stroke="${kind[1]}" stroke-width="0.4" ${name.includes('tray') ? 'stroke-dasharray="1 0.6"' : ''}/>`);
-    parts.push(`<text x="${x}" y="${y - 3.6}" text-anchor="middle" font-size="2.1" font-weight="700" fill="${kind[2]}">${esc(name)}</text>`);
+    const col = { charge: ['#eef8f1', '#1e8a4c'], tray: ['#fffdf5', '#d29a00'], refuge: ['#fff1e0', '#d97706'] }[kind] || ['#e6edf7', '#1f5fbf'];
+    parts.push(`<circle id="loc-${esc(name)}" cx="${x}" cy="${y}" r="1.3" fill="${col[0]}" stroke="${col[1]}" stroke-width="0.35"/>`);
+    parts.push(`<text class="pl" x="${x}" y="${y + 3}" text-anchor="middle">${esc(name)}</text>`);
   }
   $('map').innerHTML = `<g id="base">${parts.join('')}</g><g id="robots"></g>`;
 }
@@ -323,7 +336,11 @@ function render() {
       <text x="${x}" y="${y + 0.9}" text-anchor="middle" font-size="2.4" font-weight="900" fill="#fff">${esc(label)}</text></g>`;
   }).join('');
   const occ = new Map((s.locations || []).filter((l) => l.robot_id).map((l) => [l.name, l.robot_id]));
-  document.querySelectorAll('#base rect').forEach((rc) => rc.setAttribute('stroke-width', occ.has(rc.id.slice(4)) ? '0.9' : '0.4'));
+  document.querySelectorAll('#base [id^="loc-"]').forEach((el) => el.setAttribute('stroke-width', occ.has(el.id.slice(4)) ? '0.8' : '0.35'));
+  const locked = new Set((s.zone_locks || []).map((z) => String(z).split('=')[0]));
+  const closed = new Set([...locked].flatMap((z) => ((cfg.map || {}).zone_edges || {})[z] || []));
+  document.querySelectorAll('#base .lane').forEach((el) => el.classList.toggle('closed', closed.has(+el.id.slice(5))));
+  document.querySelectorAll('#base .zone').forEach((el) => el.classList.toggle('locked', locked.has(el.id.slice(5))));
 
   // 작업
   tasks.forEach((t) => { if (t.state === 2) seenAssist.add(t.task_id); });
@@ -459,6 +476,17 @@ const DEMO_CFG = {
   },
   routes: { vehicle: { lift_1: ['vehicle_entrance', 'vehicle_route_lift1', 'lane_lift_1'], lift_2: ['vehicle_entrance', 'vehicle_route_lift2', 'lane_lift_2'] } },
 };
+// 데모 지도: 실제는 web.launch 가 map_layout.build() 로 config.json 에 넣는다
+DEMO_CFG.map = (() => {
+  const L = DEMO_CFG.locations.locations, points = Object.fromEntries(Object.entries(L).map(([n, p]) => [n, [p.x, p.y]]));
+  Object.assign(points, { t_w: [-6, 0], t_c: [0, 0], t_e: [6, 0], refuge_east: [9, 0] });
+  const kind = { t_w: 'transit', t_c: 'transit', t_e: 'transit', refuge_east: 'refuge' };
+  const edges = [['t_w', 't_c'], ['t_c', 't_e'], ['t_e', 'refuge_east'], ['t_w', 'stock_wait'], ['stock_wait', 'stock'], ['t_w', 'tool_rack_wait'],
+    ['tool_rack_wait', 'tool_rack'], ['t_c', 'lift_1_wait'], ['lift_1_wait', 'lift_1_tray'], ['t_e', 'lift_2_wait'], ['lift_2_wait', 'lift_2_tray'],
+    ['t_e', 'waste_wait'], ['waste_wait', 'waste'], ['t_c', 'charge_B'], ['charge_A', 'charge_B'], ['charge_B', 'charge_C'], ['charge_C', 'charge_D']];
+  return { points, kind, edges, zones: { lane_lift_2: { label: '정비구역 2 진입로', rect: [4.5, 1.2, 7.5, 4.5] }, lane_lift_1: { label: '정비구역 1 진입로', rect: [-0.5, 1.2, 2.5, 4.5] } },
+    zone_edges: { lane_lift_2: [9, 10], lane_lift_1: [7, 8] }, bounds: [-8, -6, 9, 4] };
+})();
 function demoLoop() {
   setConn(true);
   const now = Date.now() / 1000;
