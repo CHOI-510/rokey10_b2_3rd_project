@@ -1,0 +1,12 @@
+#!/bin/bash
+# 흡착 박스 시험 실행 래퍼 · 인자는 suction_box_carry_test.py 로 전달 · 출력: $OUT (기본 /tmp/suction_box_carry_run)
+ISAAC=${ISAAC:-$HOME/Documents/Codex/2026-12-12/new-chat-2/isaacsim}
+HERE=$(cd "$(dirname "$0")" && pwd)
+OUT=${OUT:-/tmp/suction_box_carry_run}
+mkdir -p "$OUT"
+env -u PYTHONPATH -u AMENT_PREFIX_PATH -u ROS_DISTRO -u CMAKE_PREFIX_PATH "$ISAAC/python.sh" "$HERE/suction_box_carry_test.py" --out "$OUT" "$@" \
+  > "$OUT/stdout.log" 2> "$OUT/stderr.log"
+code=$?
+grep -E "^\[carry\]|Traceback|Error" "$OUT/stdout.log" "$OUT/stderr.log" | grep -v -i warning | tail -60
+echo "exit=$code"
+exit $code
