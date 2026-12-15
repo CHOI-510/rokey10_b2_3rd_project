@@ -1,0 +1,295 @@
+{
+ "gt_bumper_track": {
+  "ref": {
+   "stage": "gather_drive",
+   "p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "tilt_deg": 0.194
+  },
+  "gather_drive": {
+   "max_disp_mm": 0.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "at_sim_t": 4.48,
+   "end_p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "base_ref": {
+   "L": [
+    -15.500482559204102,
+    -7.692647933959961
+   ],
+   "F": [
+    -12.500533103942871,
+    -7.692746639251709
+   ]
+  },
+  "survey_move": {
+   "max_disp_mm": 0.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "at_sim_t": 30.13,
+   "end_p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "survey_capture": {
+   "max_disp_mm": 0.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "at_sim_t": 31.22,
+   "end_p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "observe_move": {
+   "max_disp_mm": 682.4,
+   "max_tilt_deg": 116.074,
+   "disp_xyz_mm": [
+    598.8,
+    -326.1,
+    -26.6
+   ],
+   "at_sim_t": 38.91,
+   "end_p": [
+    -12.6011,
+    9.0739,
+    0.426
+   ],
+   "end_tilt_deg": 116.041
+  },
+  "observe_capture": {
+   "max_disp_mm": 682.1,
+   "max_tilt_deg": 116.041,
+   "disp_xyz_mm": [
+    598.9,
+    -325.4,
+    -26.6
+   ],
+   "at_sim_t": 39.04,
+   "end_p": [
+    -12.6004,
+    9.1341,
+    0.4171
+   ],
+   "end_tilt_deg": 107.227
+  }
+ },
+ "bumper_seg": {
+  "conf": 0.972,
+  "mask_px": 84710,
+  "wall_s": 2.75,
+  "meta": {
+   "cls": "front_bumper",
+   "weights": "/home/dbwlghks321/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt",
+   "views": [
+    {
+     "view": "full",
+     "box": [
+      0,
+      0,
+      1280,
+      806
+     ],
+     "all_classes": [
+      {
+       "cls": "radiator_core",
+       "conf": 0.733
+      },
+      {
+       "cls": "front_left_door",
+       "conf": 0.667
+      }
+     ],
+     "best_conf": 0.0
+    },
+    {
+     "view": "center_crop",
+     "box": [
+      243,
+      153,
+      793,
+      499
+     ],
+     "all_classes": [
+      {
+       "cls": "front_bumper",
+       "conf": 0.972
+      },
+      {
+       "cls": "front_left_door",
+       "conf": 0.824
+      },
+      {
+       "cls": "radiator_core",
+       "conf": 0.675
+      },
+      {
+       "cls": "socket_wrench",
+       "conf": 0.331
+      }
+     ],
+     "best_conf": 0.972
+    }
+   ],
+   "chosen_view": "center_crop"
+  },
+  "cc_dropped_px": 47,
+  "n_points": 5698,
+  "length_seen_m": 1.313,
+  "prior_root": [
+   -13.2879,
+   9.2939,
+   0.6016
+  ],
+  "prior_yaw_deg": -93.55,
+  "eval_prior_err_xyz_mm": [
+   -87.9,
+   -106.1,
+   141.6
+  ],
+  "eval_prior_yaw_err_deg": -3.55
+ },
+ "marker_prior_source": "seg13_ai",
+ "marker_observe": {
+  "L": {
+   "q_hi": null,
+   "prior": [
+    -13.8841,
+    9.3739,
+    0.9103
+   ],
+   "dist": 0.42,
+   "cam_axis_in_tcp": [
+    0.309,
+    0.0,
+    0.951
+   ],
+   "cam_offset_in_tcp_m": [
+    -0.0904,
+    0.0114,
+    -0.1457
+   ],
+   "side": "neg"
+  },
+  "F": {
+   "q_hi": null,
+   "prior": [
+    -12.6864,
+    9.2996,
+    0.9103
+   ],
+   "dist": 0.42,
+   "cam_axis_in_tcp": [
+    0.309,
+    0.0,
+    0.951
+   ],
+   "cam_offset_in_tcp_m": [
+    -0.0905,
+    0.0114,
+    -0.1457
+   ],
+   "side": "pos"
+  }
+ },
+ "marker_settle": {
+  "joint_err_rad": 0.00047,
+  "wait_s": 0.56
+ },
+ "marker_detect_pass1": {
+  "per_cam": {
+   "L": {
+    "side": "neg",
+    "found": true,
+    "img_shape": [
+     806,
+     1280,
+     4
+    ],
+    "reproj_px": 1.093,
+    "pnp_z_m": 0.5184,
+    "depth_z_m": 0.4991
+   },
+   "F": {
+    "side": "pos",
+    "found": true,
+    "img_shape": [
+     806,
+     1280,
+     4
+    ],
+    "reproj_px": 1.295,
+    "pnp_z_m": 0.5373,
+    "depth_z_m": 0.531
+   }
+  },
+  "marker_center_px": {
+   "L": [
+    521.8,
+    246.2
+   ],
+   "F": [
+    812.9,
+    556.6
+   ]
+  },
+  "centers_w": {
+   "neg": [
+    -13.7866,
+    9.4464,
+    0.7828
+   ],
+   "pos": [
+    -12.5996,
+    9.441,
+    0.7618
+   ]
+  }
+ },
+ "marker_detect": {
+  "L": {
+   "side": "neg",
+   "found": false,
+   "img_shape": [
+    806,
+    1280,
+    4
+   ]
+  },
+  "F": {
+   "side": "pos",
+   "found": false,
+   "img_shape": [
+    806,
+    1280,
+    4
+   ]
+  }
+ }
+}
