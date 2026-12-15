@@ -1,0 +1,16 @@
+task_id,booking_id,robot,assign_wall_s
+T001,compose.dispatch-0,robot2,2.33
+T002,compose.dispatch-1,robot2,2.42
+T003,compose.dispatch-2,robot1,2.52
+T005,compose.dispatch-3,robot2,1.79
+T005,compose.dispatch-4,robot1,4.11
+T006,compose.dispatch-5,robot2,2.43
+T007,compose.dispatch-6,robot2,2.53
+T008,compose.dispatch-7,robot2,2.43
+T009,compose.dispatch-8,robot2,2.52
+T010,compose.dispatch-9,robot2,2.52
+T011,compose.dispatch-10,robot2,2.32
+T012,compose.dispatch-11,robot2,2.42
+T013,compose.dispatch-12,robot2,2.52
+T014,compose.dispatch-13,robot2,2.33
+T015,compose.dispatch-14,robot2,2.52

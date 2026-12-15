@@ -34,7 +34,7 @@ wait(lambda: done(a.task_id) or getattr(task(a.task_id), 'state', None) == TaskS
 delivered = getattr(task(a.task_id), 'state', None) == TaskState.ASSISTING
 if delivered: call(WorkDone, '/work/done', WorkDone.Request(task_id=a.task_id))
 ok = wait(lambda: done(a.task_id), 600)
-log(case='complete', mode=mode, accepted=a.accepted, message=a.message, robot=first, assign_s=round(time.monotonic() - t, 1),
+log(case='complete', mode=mode, accepted=a.accepted, message=a.message, robot=first, total_s=round(time.monotonic() - t, 1),
     final=getattr(task(a.task_id), 'state', None), step=getattr(task(a.task_id), 'step', ''), delivered=delivered, finished=ok)
 if mode == 'rmf_bid':
     # 2. 작업 중인 로봇은 배정되지 않음: 앞 배정 확정 뒤(after_assign) · 0.5 s 간격(gap_0.5s)
