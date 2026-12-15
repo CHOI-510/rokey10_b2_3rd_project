@@ -88,6 +88,8 @@ class Probe:
         task = self.control.tasks.get(resp.task_id)
         assert task.robot_ids == ['robot2', 'robot1']
         assert self.count() == 0
+        # 접수는 GUI 와 같은 길(ops._coop) · 구역 예약은 실행 스레드가 한다
+        wait_for(lambda: self.control.reservations.snapshot().get('coop_stage_leader') == task.id, 'reserve')
         self.assert_held(task)
         return task
 
@@ -96,7 +98,7 @@ class Probe:
         assert not task.finished()
         assert all(r.task_id == task.id and not r.available() for r in node.robots.values())
         snap = node.reservations.snapshot()
-        assert snap['stock'] == snap['lift_1_tray'] == task.id
+        assert snap['coop_stage_leader'] == snap['lift_1_tray'] == task.id
         assert node.reservations.zone_snapshot()['lane_lift_1'] == task.id
         assert not node.reservations.try_acquire('bumper_rack_park_1', 'other_robot')
         assert not node.reservations.lock_zones(['lane_lift_1'], 'lift', node.robots.values())[0]

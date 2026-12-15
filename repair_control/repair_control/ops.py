@@ -372,6 +372,27 @@ class Ops:
         return True, task.id, 'OK', msg
 
     # ── 협동: 범퍼 운반(BUMPER_SUPPLY) · 폐기(BUMPER_DISPOSE = bumper_rack_N → waste) · CooperativeTransport 재사용
+    def bumper_request(self, workplace, robot_ids):
+        """/work/request(CLI)의 front_bumper → _coop 과 같은 길. 두 대가 지금 없으면 대기열 대신 거절(기존 계약)."""
+        n = self.node
+        if n.estop:
+            return False, '', 'ESTOP', '비상정지 중 · 협동 작업 요청 불가'
+        if workplace not in n.locs['workplaces']:
+            return False, '', 'INVALID', f'없는 작업장: {workplace}'
+        off = [r for r in robot_ids if r and r not in n.robots]
+        if off:
+            return False, '', 'REJECTED', f'가동 중이 아닌 로봇 지정: {off}'
+        if len(robot_ids) > 2:
+            return False, '', 'REJECTED', '협동 작업은 Leader와 Follower 두 대만 지정 가능'
+        for rid in robot_ids:
+            if rid and not n.allocator.matches(n.robots[rid], 'gripper'):
+                return False, '', 'REJECTED', f'{rid} 배정 불가: {names.FRONT_BUMPER}에 gripper 필요'
+        with n.lock:
+            ready = {k: r for k, r in n.robots.items() if r.arm_safe}
+            if n.allocator.pick(ready, 2, robot_ids, ['gripper', 'gripper']) is None:
+                return False, '', 'REJECTED', '협동 작업에 배정 가능한 로봇 두 대 필요'
+            return self._coop(workplace, robot_ids, dispose=False)
+
     def _coop(self, workplace, robot_ids, dispose):
         n = self.node
         kind = 'BUMPER_DISPOSE' if dispose else 'BUMPER_SUPPLY'
@@ -397,6 +418,9 @@ class Ops:
             receiving = 'waste' if dispose else n.tasks.tray(type('T', (), {'workplace': workplace})())
             if getattr(n, 'real_mode', False) and {pickup, receiving} & set(getattr(n, 'provisional', ())):
                 return False, '', 'REJECTED', '임시(provisional) 좌표는 real_mode 에서 이동 불가'
+            if (not dispose and (n.locs.get('scenario') or {}).get('require_vehicle')
+                    and not n.equipment.bay_vehicle(workplace)):
+                return False, '', 'REJECTED', f'{workplace} 에 차량 없음 · 먼저 입고'
             cand = {k: r for k, r in n.robots.items() if r.arm_safe}
             pair = n.allocator.pick(cand, 2, robot_ids, ['gripper', 'gripper'])
             task = n.tasks.create([item], workplace, pair or [])
@@ -486,13 +510,25 @@ class Ops:
         threading.Thread(target=run, daemon=True).start()
         return True, '', 'OK', f'{r.id} → {workplace} 대기'
 
+    def _in_use(self, r) -> str:
+        """다른 흐름이 이 로봇을 움직이고 있는 이유 · 없으면 ''. WAITING 은 '작업 중 대기' 일 수도 있다."""
+        task = self.node.tasks.get(r.task_id) if r.task_id else None
+        if r.task_id and (task is None or not task.finished()):
+            return f'{r.task_id} 작업 중'
+        if r.control_override:
+            return f'제어권 {r.control_override}'
+        return '구역 대피 중' if r.yield_req else ''
+
     def _return_home(self, workplace, robot_ids):
         n = self.node
         with n.lock:
-            targets = [n.robots[r] for r in robot_ids if r in n.robots] or n.sessions.waiting(workplace)
-            targets = [r for r in targets if r.available() or r.state == RobotState.WAITING]
+            asked = [n.robots[r] for r in robot_ids if r in n.robots] or n.sessions.waiting(workplace)
+            busy = [(r, self._in_use(r)) for r in asked]
+            why = ', '.join(f'{r.id}({w})' for r, w in busy if w)
+            targets = [r for r, w in busy if not w and (r.available() or r.state == RobotState.WAITING)]
             if not targets:
-                return False, '', 'REJECTED', '복귀시킬 대기 로봇 없음'
+                msg = f'복귀 불가: {why} · 작업을 끝내거나 취소한 뒤 다시 요청' if why else '복귀시킬 대기 로봇 없음'
+                return False, '', 'REJECTED', msg
             for r in targets:
                 r.state = RobotState.MOVING
 
@@ -505,7 +541,7 @@ class Ops:
                 r.state = RobotState.FAILED
         for r in targets:
             threading.Thread(target=one, args=(r,), daemon=True).start()
-        return True, '', 'OK', f'{", ".join(r.id for r in targets)} 복귀'
+        return True, '', 'OK', f'{", ".join(r.id for r in targets)} 복귀' + (f' · 제외: {why}' if why else '')
 
 
 class CleanupRunner(ScenarioRunner):

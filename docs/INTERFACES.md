@@ -6,7 +6,7 @@
 
 | 이름 | 타입 | 호출자 → 서버 / 입력 → 출력 |
 |---|---|---|
-| `/work/request` | WorkRequest | GUI·웹·CLI → 관제 / 품목 배열, 작업장, 품목 순서의 지정 로봇 → 수락, 작업 ID, 메시지 |
+| `/work/request` | WorkRequest | GUI·웹·CLI → 관제 / 품목 배열, 작업장, 품목 순서의 지정 로봇 → 수락, 작업 ID, 메시지 · `front_bumper` 단독이면 `/ops/command REQUEST` 와 같은 협동 접수로 넘긴다 (두 대가 지금 없으면 대기열 없이 거절) |
 | `/work/done` | WorkDone | GUI·웹·CLI → 관제 / 작업 ID → 수락, 메시지 |
 | `/work/cancel` | TaskCancel | GUI·웹·CLI → 관제 / 작업 ID → 수락, 메시지 |
 | `/robot/summon` | Summon | GUI·웹·CLI → 관제 / 로봇 ID, 장소 이름 → 수락, 메시지 |
@@ -39,7 +39,7 @@ MoveTo의 mode는 `TRANSIT`(Nav2 도착), `WAIT`(Nav2 도착 후 필터 오도�
 | `/robotN/arm_result` | String | 실행부 → 번역 서버. `"<id> ok [품목,…]"` 또는 `"<id> fail <CODE> [이유]"` |
 | `/robotN/wrist_cam/observe` | Bool | 기존 토픽 재사용. ManipTask 동안 번역 서버가 true 유지. `camera_ready` = `wrist_cam/rgb` 수신 |
 | `/robotN/nav_cam/{rgb,depth,camera_info}` | Image · Image · CameraInfo | 주행 카메라 창구 (전방 장착, 프레임 `nav_camera_optical_frame`). 관제는 발행자가 보이면 capabilities `sensor.nav_camera` 활성 표시만 한다. 회피 로직 없음 — [센서 입력 계약](SENSOR_INPUT_CONTRACT.md) |
-| `/ops/command` | OpsCommand(srv) | `SUMMON REQUEST WAIT CLEANUP ASSIST RETURN_HOME` (B단계에서 구현) |
+| `/ops/command` | OpsCommand(srv) | `SUMMON REQUEST WAIT CLEANUP ASSIST RETURN_HOME` (B단계에서 구현) · `RETURN_HOME` 은 끝나지 않은 작업 · 제어권 · 대피 중인 로봇을 거절한다 |
 | `/inventory/apply_demo` | std_srvs/Trigger | 시연 재고 1회 반영 (`cli inventory apply-demo`) |
 | `/sim/item_state` | String | 관제 → Isaac 에셋 전환 `"<item> <state>"` (이름 예약 · 발행은 후속) |
 
