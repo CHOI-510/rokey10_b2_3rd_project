@@ -11,6 +11,8 @@ __pycache__/
 # 장면 · 에셋 USD 는 git 에 올린다 (12/12 결정 · 파일 하나 100 MB 이하 · 상대경로)
 # clone_spawn.py 가 실행할 때마다 새로 만드는 복제 장면만 제외
 *_spawn.usda
+*_derived_*_gripper_official.usd
+*_derived_*_front_arm.usd
 # 모델은 드라이브 공유
 repair_vision/models/*
 !repair_vision/models/.gitkeep

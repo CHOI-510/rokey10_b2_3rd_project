@@ -1,0 +1,13 @@
+[move_to_server-7] [WARN] [1797332489.624189572] [robot1.move_to_server]: Drive blocked: waiting for Isaac drive_mode
+[move_to_server-7] [WARN] [1797332490.753951823] [robot1.move_to_server]: Drive blocked: simulation clock unavailable or stalled
+[move_to_server-7] [WARN] [1797332490.812802007] [robot1.move_to_server]: Drive blocked: imu missing or stale
+[move_to_server-7] [WARN] [1797332490.863176831] [robot1.move_to_server]: Drive blocked: localization or IMU TF unavailable
+[component_container_isolated-1] [INFO] [1797332516.978617927] [robot1.bt_navigator]: Begin navigating from current location (-8.50, -6.00) to (-8.50, -6.00)
+[move_to_server-7] [INFO] [1797332518.231174170] [robot1.move_to_server]: Terminal pose held for at least 1.0 s: position error=0.067 m, yaw error=0.000 rad, speed=0.000 m/s, yaw speed=0.000 rad/s
+[component_container_isolated-1] [INFO] [1797332523.306990820] [robot1.bt_navigator]: Begin navigating from current location (-8.50, -6.00) to (2.20, -6.85)
+[move_to_server-7] [WARN] [1797332559.222351454] [robot1.move_to_server]: Automatic recovery: Pose is outside the terminal correction envelope
+[component_container_isolated-1] [INFO] [1797332566.363890503] [robot1.bt_navigator]: Begin navigating from current location (2.32, -6.72) to (2.20, -6.85)
+[move_to_server-7] [INFO] [1797332589.414034860] [robot1.move_to_server]: Terminal pose held for at least 1.0 s: position error=0.083 m, yaw error=0.012 rad, speed=0.006 m/s, yaw speed=0.003 rad/s
+[component_container_isolated-1] [INFO] [1797332594.485006411] [robot1.bt_navigator]: Begin navigating from current location (2.23, -6.83) to (6.00, 2.80)
+[move_to_server-7] [WARN] [1797332629.915676205] [robot1.move_to_server]: Automatic recovery: Terminal pose unavailable for 0.35 seconds: LiDAR registration rejected: solver=2, at_bound=False, conditioning=0.619, median_error=0.068 m
+[move_to_server-7] [WARN] [1797332635.723536377] [robot1.move_to_server]: Insufficient recovery matches

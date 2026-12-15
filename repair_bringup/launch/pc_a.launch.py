@@ -28,7 +28,8 @@ def generate_launch_description():
                                     'launch', 'fake_equipment.launch.py')
     args = ('use_fake', 'fake_nav', 'fake_manip', 'encounter_yield',
             'sensor_odom', 'wheel_kinematics_file', 'use_sim_time', 'scan_refine',
-            'require_sim_mode', 'sensor_freshness_sec')
+            'require_sim_mode', 'sensor_freshness_sec', 'lidar_icp',
+            'nav2_params_file', 'move_to_params_file')
 
     def robots(context):
         all_ids = list(load_robots()['robots'])
@@ -46,7 +47,9 @@ def generate_launch_description():
                         or LaunchConfiguration('use_fake').perform(context)).lower() == 'true'
             if not verified or fake_nav or len(selected) != 2:
                 raise RuntimeError('양보 기능에는 안전 검증과 실제 Nav2 로봇 2대가 필요합니다.')
-            params_path = Path(get_package_share_directory('repair_navigation')) / 'params/nav2_params.yaml'
+            override = LaunchConfiguration('nav2_params_file').perform(context)
+            params_path = (Path(override) if override else
+                           Path(get_package_share_directory('repair_navigation')) / 'params/nav2_params.yaml')
             params = yaml.safe_load(params_path.read_text(encoding='utf-8'))
             monitor = params['collision_monitor']['ros__parameters']
             if not monitor['Stop']['enabled'] or not monitor['scan']['enabled'] or monitor['source_timeout'] <= 0:
@@ -74,6 +77,9 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('scan_refine', default_value='false'),
+        DeclareLaunchArgument('lidar_icp', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('nav2_params_file', default_value=''),
+        DeclareLaunchArgument('move_to_params_file', default_value=''),
         DeclareLaunchArgument('use_fake', default_value='false'),
         DeclareLaunchArgument('fake_nav', default_value=''),
         DeclareLaunchArgument('fake_manip', default_value=''),

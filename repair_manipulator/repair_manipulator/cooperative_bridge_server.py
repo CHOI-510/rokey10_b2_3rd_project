@@ -3,7 +3,7 @@
 동작 구조:
   1. Nav2 집결 (PHASE_GATHERING):
      /<leader>/move_to, /<follower>/move_to (Nav2+AMCL) 액션 클라이언트로 두 로봇을 동시에
-     범퍼 픽업 거치대 전면 집결 지점((-14.44, 7.20, +90°), (-11.96, 7.20, +90°))까지 자율주행시킨다.
+     locations.yaml의 범퍼 픽업 거치대 전면 집결 지점까지 자율주행시킨다.
   2. 폐쇄 사슬 파지·운반·안착 (PHASE_TRANSPORTING ~ PHASE_RETREATING):
      Isaac Sim 240Hz CoopTaskRunner 에 "<cid> start_nav2 ..." 를 전달하여
      측면 정밀 도킹 → 42mm 날개 파지(0.620 rad 예압) → +18cm 부양 → 폐쇄사슬 운반 → 수령 거치대 안착 → 중앙 복도 이탈을 수행한다.
@@ -32,11 +32,6 @@ from repair_common import names
 from repair_common.config_loader import load_locations, location_xyyaw
 
 Feedback = CooperativeTransport.Feedback
-
-# 범퍼 픽업 거치대([-13.20, 9.40], yaw=+90°) 전면 Nav2 집결 목표 (벽·선반 2.6m 이상 여유, 로봇 간 2.48m 간격)
-BUMPER_STAGE_LEADER = (-14.44, 7.20, math.pi / 2.0)
-BUMPER_STAGE_FOLLOWER = (-11.96, 7.20, math.pi / 2.0)
-
 
 def _b(token: str) -> bool:
     return token.strip().lower() in ('1', 'true', 'yes', 'ok')
@@ -271,11 +266,14 @@ class CooperativeBridgeServer(Node):
         if nav2_ready:
             # 1단계: Nav2 병렬 집결 주행
             gh.publish_feedback(Feedback(phase=Feedback.GATHERING, leader_stopped=False, follower_stopped=False))
+            locations = load_locations()
+            leader_stage = location_xyyaw(locations, 'coop_stage_leader')
+            follower_stage = location_xyyaw(locations, 'coop_stage_follower')
             self.get_logger().info(
-                f'Nav2 협동 집결 시작: {g.leader_id}->{BUMPER_STAGE_LEADER[:2]}, {g.follower_id}->{BUMPER_STAGE_FOLLOWER[:2]}'
+                f'Nav2 협동 집결 시작: {g.leader_id}->{leader_stage[:2]}, {g.follower_id}->{follower_stage[:2]}'
             )
             ok_gather, msg_gather, st_L, st_F = self._drive_pair_nav2(
-                gh, g.leader_id, g.follower_id, BUMPER_STAGE_LEADER, BUMPER_STAGE_FOLLOWER, nav_timeout=240.0
+                gh, g.leader_id, g.follower_id, leader_stage, follower_stage, nav_timeout=240.0
             )
             if not ok_gather:
                 if gh.is_cancel_requested or msg_gather == 'canceled':

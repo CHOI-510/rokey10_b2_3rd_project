@@ -1,0 +1,993 @@
+{
+  "public_destinations": [
+    "charge_A",
+    "charge_B",
+    "charge_C",
+    "charge_D",
+    "coop_stage_follower",
+    "coop_stage_leader",
+    "lift_1_park_1",
+    "lift_1_park_2",
+    "lift_1_tray",
+    "lift_1_wait",
+    "lift_2_park_1",
+    "lift_2_park_2",
+    "lift_2_tray",
+    "lift_2_wait",
+    "stock",
+    "stock_wait",
+    "tool_rack",
+    "tool_rack_socket",
+    "tool_rack_socket_wait",
+    "tool_rack_wait",
+    "tool_rack_wrench",
+    "tool_rack_wrench_wait",
+    "waste",
+    "waste_wait"
+  ],
+  "provisional_wait_park": [],
+  "fixed_heading_only": [
+    "stock",
+    "waste"
+  ],
+  "live_allowlist": [
+    "charge_A",
+    "charge_B",
+    "charge_C",
+    "charge_D",
+    "coop_stage_follower",
+    "coop_stage_leader",
+    "lift_1_park_1",
+    "lift_1_park_2",
+    "lift_1_tray",
+    "lift_1_wait",
+    "lift_2_park_1",
+    "lift_2_park_2",
+    "lift_2_tray",
+    "lift_2_wait",
+    "stock_wait",
+    "tool_rack",
+    "tool_rack_socket",
+    "tool_rack_socket_wait",
+    "tool_rack_wait",
+    "tool_rack_wrench",
+    "tool_rack_wrench_wait",
+    "waste_wait"
+  ],
+  "robot": "robot1",
+  "circumscribed_radius_m": 0.6884,
+  "costmap_inflation_radius_m": 0.75,
+  "adapter": {
+    "repository": "https://github.com/CHOI-510/repair_rmf.git",
+    "revision": "c388eb398faa7c73dae57dc5ccd96a979b3b572d",
+    "ros_distro": "jazzy"
+  },
+  "lanes": [
+    {
+      "from": "charge_A",
+      "to": "charge_B",
+      "center_clearance_m": 1.5,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "charge_A",
+      "to": "charge_C",
+      "center_clearance_m": 1.5,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "charge_B",
+      "to": "charge_D",
+      "center_clearance_m": 3.0,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "charge_B",
+      "to": "t_west_south",
+      "center_clearance_m": 2.0,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_west_south",
+      "to": "h_west",
+      "center_clearance_m": 2.0,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_west_south",
+      "to": "t_west",
+      "center_clearance_m": 1.503,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_west",
+      "to": "t_west_north",
+      "center_clearance_m": 1.5,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_west_north",
+      "to": "coop_stage_leader",
+      "center_clearance_m": 1.45,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_bay23",
+      "to": "t_stock",
+      "center_clearance_m": 2.6,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_stock",
+      "to": "stock",
+      "center_clearance_m": 1.25,
+      "mode": "fixed_heading_candidate",
+      "live_lane": false
+    },
+    {
+      "from": "t_stock",
+      "to": "stock_wait",
+      "center_clearance_m": 2.723,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "coop_stage_leader",
+      "to": "coop_stage_follower",
+      "center_clearance_m": 1.45,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_west",
+      "to": "t_central",
+      "center_clearance_m": 1.503,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_central",
+      "to": "h_central",
+      "center_clearance_m": 5.22,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_central",
+      "to": "t_tool",
+      "center_clearance_m": 2.594,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_tool",
+      "to": "t_tool_dock",
+      "center_clearance_m": 1.8,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_tool_dock",
+      "to": "tool_rack",
+      "center_clearance_m": 0.95,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_tool",
+      "to": "t_tool_wait_dock",
+      "center_clearance_m": 2.486,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_tool_wait_dock",
+      "to": "tool_rack_wait",
+      "center_clearance_m": 2.6,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_tool",
+      "to": "t_bay23",
+      "center_clearance_m": 2.35,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_bay23",
+      "to": "tool_rack_wrench_wait",
+      "center_clearance_m": 2.6,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_bay23",
+      "to": "tool_rack_socket_wait",
+      "center_clearance_m": 2.6,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_bay23",
+      "to": "t_bay23_dock",
+      "center_clearance_m": 1.8,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_bay23_dock",
+      "to": "tool_rack_wrench",
+      "center_clearance_m": 0.95,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_bay23_dock",
+      "to": "tool_rack_socket",
+      "center_clearance_m": 0.95,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_central",
+      "to": "t_lift_1",
+      "center_clearance_m": 5.15,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_1",
+      "to": "t_lift_1_entry",
+      "center_clearance_m": 2.804,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_1_entry",
+      "to": "t_lift_1_dock",
+      "center_clearance_m": 1.131,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_1_entry",
+      "to": "lift_1_wait",
+      "center_clearance_m": 2.532,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_1_entry",
+      "to": "lift_1_park_1",
+      "center_clearance_m": 1.55,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_1_entry",
+      "to": "lift_1_park_2",
+      "center_clearance_m": 1.6,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_1_dock",
+      "to": "lift_1_tray",
+      "center_clearance_m": 0.8,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_1",
+      "to": "t_lift_2",
+      "center_clearance_m": 4.3,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_2",
+      "to": "t_lift_2_entry",
+      "center_clearance_m": 2.56,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_2_entry",
+      "to": "t_lift_2_dock",
+      "center_clearance_m": 1.131,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_2_entry",
+      "to": "lift_2_wait",
+      "center_clearance_m": 1.1,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_2_entry",
+      "to": "lift_2_park_1",
+      "center_clearance_m": 1.55,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_2_entry",
+      "to": "lift_2_park_2",
+      "center_clearance_m": 1.612,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_2_dock",
+      "to": "lift_2_tray",
+      "center_clearance_m": 0.8,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_lift_2",
+      "to": "t_east",
+      "center_clearance_m": 3.95,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_east",
+      "to": "t_waste",
+      "center_clearance_m": 0.8,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_waste",
+      "to": "t_waste_dock",
+      "center_clearance_m": 1.097,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_waste_dock",
+      "to": "waste_wait",
+      "center_clearance_m": 1.1,
+      "mode": "circumscribed",
+      "live_lane": true
+    },
+    {
+      "from": "t_waste_dock",
+      "to": "waste",
+      "center_clearance_m": 1.0,
+      "mode": "fixed_heading_candidate",
+      "live_lane": false
+    }
+  ],
+  "zone_lanes": {
+    "live": {
+      "vehicle_entrance": [
+        [
+          "t_bay23",
+          "t_stock"
+        ],
+        [
+          "t_stock",
+          "stock_wait"
+        ],
+        [
+          "t_west",
+          "t_central"
+        ],
+        [
+          "t_central",
+          "h_central"
+        ],
+        [
+          "t_central",
+          "t_tool"
+        ],
+        [
+          "t_tool",
+          "t_tool_dock"
+        ],
+        [
+          "t_tool_dock",
+          "tool_rack"
+        ],
+        [
+          "t_tool",
+          "t_tool_wait_dock"
+        ],
+        [
+          "t_tool_wait_dock",
+          "tool_rack_wait"
+        ],
+        [
+          "t_tool",
+          "t_bay23"
+        ],
+        [
+          "t_bay23",
+          "tool_rack_wrench_wait"
+        ],
+        [
+          "t_bay23",
+          "tool_rack_socket_wait"
+        ],
+        [
+          "t_bay23",
+          "t_bay23_dock"
+        ],
+        [
+          "t_bay23_dock",
+          "tool_rack_wrench"
+        ],
+        [
+          "t_bay23_dock",
+          "tool_rack_socket"
+        ],
+        [
+          "t_central",
+          "t_lift_1"
+        ],
+        [
+          "t_lift_1",
+          "t_lift_1_entry"
+        ],
+        [
+          "t_lift_1",
+          "t_lift_2"
+        ],
+        [
+          "t_lift_2",
+          "t_lift_2_entry"
+        ],
+        [
+          "t_lift_2",
+          "t_east"
+        ],
+        [
+          "t_east",
+          "t_waste"
+        ]
+      ],
+      "vehicle_route_lift1": [
+        [
+          "charge_A",
+          "charge_C"
+        ],
+        [
+          "charge_B",
+          "charge_D"
+        ],
+        [
+          "t_bay23",
+          "t_stock"
+        ],
+        [
+          "t_west",
+          "t_central"
+        ],
+        [
+          "t_central",
+          "h_central"
+        ],
+        [
+          "t_central",
+          "t_tool"
+        ],
+        [
+          "t_tool",
+          "t_tool_dock"
+        ],
+        [
+          "t_tool_dock",
+          "tool_rack"
+        ],
+        [
+          "t_tool",
+          "t_tool_wait_dock"
+        ],
+        [
+          "t_tool_wait_dock",
+          "tool_rack_wait"
+        ],
+        [
+          "t_tool",
+          "t_bay23"
+        ],
+        [
+          "t_bay23",
+          "tool_rack_wrench_wait"
+        ],
+        [
+          "t_bay23",
+          "tool_rack_socket_wait"
+        ],
+        [
+          "t_bay23",
+          "t_bay23_dock"
+        ],
+        [
+          "t_bay23_dock",
+          "tool_rack_wrench"
+        ],
+        [
+          "t_bay23_dock",
+          "tool_rack_socket"
+        ],
+        [
+          "t_central",
+          "t_lift_1"
+        ],
+        [
+          "t_lift_1",
+          "t_lift_1_entry"
+        ],
+        [
+          "t_lift_1_entry",
+          "t_lift_1_dock"
+        ],
+        [
+          "t_lift_1_entry",
+          "lift_1_wait"
+        ],
+        [
+          "t_lift_1_entry",
+          "lift_1_park_1"
+        ],
+        [
+          "t_lift_1_entry",
+          "lift_1_park_2"
+        ],
+        [
+          "t_lift_1_dock",
+          "lift_1_tray"
+        ],
+        [
+          "t_lift_1",
+          "t_lift_2"
+        ]
+      ],
+      "vehicle_route_lift2": [
+        [
+          "t_bay23",
+          "t_stock"
+        ],
+        [
+          "t_stock",
+          "stock_wait"
+        ],
+        [
+          "t_lift_1_entry",
+          "lift_1_wait"
+        ],
+        [
+          "t_lift_1",
+          "t_lift_2"
+        ],
+        [
+          "t_lift_2",
+          "t_lift_2_entry"
+        ],
+        [
+          "t_lift_2_entry",
+          "t_lift_2_dock"
+        ],
+        [
+          "t_lift_2_entry",
+          "lift_2_wait"
+        ],
+        [
+          "t_lift_2_entry",
+          "lift_2_park_1"
+        ],
+        [
+          "t_lift_2_entry",
+          "lift_2_park_2"
+        ],
+        [
+          "t_lift_2_dock",
+          "lift_2_tray"
+        ],
+        [
+          "t_lift_2",
+          "t_east"
+        ],
+        [
+          "t_east",
+          "t_waste"
+        ],
+        [
+          "t_waste",
+          "t_waste_dock"
+        ],
+        [
+          "t_waste_dock",
+          "waste_wait"
+        ]
+      ],
+      "lane_lift_1": [
+        [
+          "t_lift_1_entry",
+          "t_lift_1_dock"
+        ],
+        [
+          "t_lift_1_entry",
+          "lift_1_park_1"
+        ],
+        [
+          "t_lift_1_entry",
+          "lift_1_park_2"
+        ],
+        [
+          "t_lift_1_dock",
+          "lift_1_tray"
+        ]
+      ],
+      "lane_lift_2": [
+        [
+          "t_lift_2_entry",
+          "t_lift_2_dock"
+        ],
+        [
+          "t_lift_2_entry",
+          "lift_2_park_1"
+        ],
+        [
+          "t_lift_2_entry",
+          "lift_2_park_2"
+        ],
+        [
+          "t_lift_2_dock",
+          "lift_2_tray"
+        ],
+        [
+          "t_east",
+          "t_waste"
+        ],
+        [
+          "t_waste",
+          "t_waste_dock"
+        ],
+        [
+          "t_waste_dock",
+          "waste_wait"
+        ]
+      ]
+    },
+    "fake": {
+      "vehicle_entrance": [
+        [
+          "t_bay23",
+          "t_stock"
+        ],
+        [
+          "t_stock",
+          "stock"
+        ],
+        [
+          "t_stock",
+          "stock_wait"
+        ],
+        [
+          "t_west",
+          "t_central"
+        ],
+        [
+          "t_central",
+          "h_central"
+        ],
+        [
+          "t_central",
+          "t_tool"
+        ],
+        [
+          "t_tool",
+          "t_tool_dock"
+        ],
+        [
+          "t_tool_dock",
+          "tool_rack"
+        ],
+        [
+          "t_tool",
+          "t_tool_wait_dock"
+        ],
+        [
+          "t_tool_wait_dock",
+          "tool_rack_wait"
+        ],
+        [
+          "t_tool",
+          "t_bay23"
+        ],
+        [
+          "t_bay23",
+          "tool_rack_wrench_wait"
+        ],
+        [
+          "t_bay23",
+          "tool_rack_socket_wait"
+        ],
+        [
+          "t_bay23",
+          "t_bay23_dock"
+        ],
+        [
+          "t_bay23_dock",
+          "tool_rack_wrench"
+        ],
+        [
+          "t_bay23_dock",
+          "tool_rack_socket"
+        ],
+        [
+          "t_central",
+          "t_lift_1"
+        ],
+        [
+          "t_lift_1",
+          "t_lift_1_entry"
+        ],
+        [
+          "t_lift_1",
+          "t_lift_2"
+        ],
+        [
+          "t_lift_2",
+          "t_lift_2_entry"
+        ],
+        [
+          "t_lift_2",
+          "t_east"
+        ],
+        [
+          "t_east",
+          "t_waste"
+        ]
+      ],
+      "vehicle_route_lift1": [
+        [
+          "charge_A",
+          "charge_C"
+        ],
+        [
+          "charge_B",
+          "charge_D"
+        ],
+        [
+          "t_bay23",
+          "t_stock"
+        ],
+        [
+          "t_west",
+          "t_central"
+        ],
+        [
+          "t_central",
+          "h_central"
+        ],
+        [
+          "t_central",
+          "t_tool"
+        ],
+        [
+          "t_tool",
+          "t_tool_dock"
+        ],
+        [
+          "t_tool_dock",
+          "tool_rack"
+        ],
+        [
+          "t_tool",
+          "t_tool_wait_dock"
+        ],
+        [
+          "t_tool_wait_dock",
+          "tool_rack_wait"
+        ],
+        [
+          "t_tool",
+          "t_bay23"
+        ],
+        [
+          "t_bay23",
+          "tool_rack_wrench_wait"
+        ],
+        [
+          "t_bay23",
+          "tool_rack_socket_wait"
+        ],
+        [
+          "t_bay23",
+          "t_bay23_dock"
+        ],
+        [
+          "t_bay23_dock",
+          "tool_rack_wrench"
+        ],
+        [
+          "t_bay23_dock",
+          "tool_rack_socket"
+        ],
+        [
+          "t_central",
+          "t_lift_1"
+        ],
+        [
+          "t_lift_1",
+          "t_lift_1_entry"
+        ],
+        [
+          "t_lift_1_entry",
+          "t_lift_1_dock"
+        ],
+        [
+          "t_lift_1_entry",
+          "lift_1_wait"
+        ],
+        [
+          "t_lift_1_entry",
+          "lift_1_park_1"
+        ],
+        [
+          "t_lift_1_entry",
+          "lift_1_park_2"
+        ],
+        [
+          "t_lift_1_dock",
+          "lift_1_tray"
+        ],
+        [
+          "t_lift_1",
+          "t_lift_2"
+        ]
+      ],
+      "vehicle_route_lift2": [
+        [
+          "t_bay23",
+          "t_stock"
+        ],
+        [
+          "t_stock",
+          "stock"
+        ],
+        [
+          "t_stock",
+          "stock_wait"
+        ],
+        [
+          "t_lift_1_entry",
+          "lift_1_wait"
+        ],
+        [
+          "t_lift_1",
+          "t_lift_2"
+        ],
+        [
+          "t_lift_2",
+          "t_lift_2_entry"
+        ],
+        [
+          "t_lift_2_entry",
+          "t_lift_2_dock"
+        ],
+        [
+          "t_lift_2_entry",
+          "lift_2_wait"
+        ],
+        [
+          "t_lift_2_entry",
+          "lift_2_park_1"
+        ],
+        [
+          "t_lift_2_entry",
+          "lift_2_park_2"
+        ],
+        [
+          "t_lift_2_dock",
+          "lift_2_tray"
+        ],
+        [
+          "t_lift_2",
+          "t_east"
+        ],
+        [
+          "t_east",
+          "t_waste"
+        ],
+        [
+          "t_waste",
+          "t_waste_dock"
+        ],
+        [
+          "t_waste_dock",
+          "waste_wait"
+        ],
+        [
+          "t_waste_dock",
+          "waste"
+        ]
+      ],
+      "lane_lift_1": [
+        [
+          "t_lift_1_entry",
+          "t_lift_1_dock"
+        ],
+        [
+          "t_lift_1_entry",
+          "lift_1_park_1"
+        ],
+        [
+          "t_lift_1_entry",
+          "lift_1_park_2"
+        ],
+        [
+          "t_lift_1_dock",
+          "lift_1_tray"
+        ]
+      ],
+      "lane_lift_2": [
+        [
+          "t_lift_2_entry",
+          "t_lift_2_dock"
+        ],
+        [
+          "t_lift_2_entry",
+          "lift_2_park_1"
+        ],
+        [
+          "t_lift_2_entry",
+          "lift_2_park_2"
+        ],
+        [
+          "t_lift_2_dock",
+          "lift_2_tray"
+        ],
+        [
+          "t_east",
+          "t_waste"
+        ],
+        [
+          "t_waste",
+          "t_waste_dock"
+        ],
+        [
+          "t_waste_dock",
+          "waste_wait"
+        ],
+        [
+          "t_waste_dock",
+          "waste"
+        ]
+      ]
+    }
+  },
+  "sha256": {
+    "shop_collision.yaml": "f457cfdd935ec976b2f2034c82651415a31e1a80ff40ab1875d5d7c2b454c828",
+    "shop_collision.pgm": "f963e64d0cfd97ff1c5a87a7f3bf49a5966cf2353e25810c4fb2279a820e3e74",
+    "nav2_params.yaml": "60c426cefb582fd3f54c597a31af8b67f64b41fc790e05bedc3c47196a30f0de",
+    "locations.yaml": "6f7150111a1dbcbcadb23050ff9bd5c8c2995a5be1f4122960d1115b98e25f43",
+    "robots.yaml": "dbb738b81f274bdaec629097b9159ab6c9f38c3daef7e6974c466ffd845b0e9e",
+    "rmf_topology.yaml": "a6804278a2395f622dd05d3757c621985f705017c07562321ed9f37e899862fb",
+    "rmf_policy.yaml": "105f59f53d332186cc86c7729bc7d97b8b65ca1d6bb6265a232ca57f72dcab14",
+    "rmf_fleet.yaml": "f3f1a4abb1e2f53bf2fbd629ca4f0259cc4e0b2f35cbde61167a56463b72442b"
+  },
+  "robots": {
+    "robot1": "charge_A",
+    "robot2": "charge_B",
+    "robot3": "charge_C",
+    "robot4": "charge_D"
+  }
+}

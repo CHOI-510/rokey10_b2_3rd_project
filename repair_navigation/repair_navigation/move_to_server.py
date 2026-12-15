@@ -52,6 +52,22 @@ class MoveToServer(Node):
             from .encounter_move import EncounterMove
 
             self._encounter = EncounterMove(self, self.nav, group, wait_for_result)
+
+        self._recovery = None
+
+        if self.declare_parameter(
+            "terminal_recovery", False
+        ).value:
+            if not sensor or not self._alignment.refine:
+                raise ValueError(
+                    "Recovery requires sensor scan refinement"
+                )
+
+            from .terminal_recovery import TerminalRecovery
+            self._recovery = TerminalRecovery(
+                self, self._alignment, group
+            )
+
         self._server = ActionServer(
             self, MoveTo, names.MOVE_TO, execute_callback=self._execute,
             goal_callback=self._accept, cancel_callback=lambda _: CancelResponse.ACCEPT,
@@ -135,7 +151,68 @@ class MoveToServer(Node):
                     raise RuntimeError(f"Nav2 approach ended with status {approach.status}")
 
             if target.mode in ('', 'FINAL'):
-                self._alignment.settle(goal_handle, goal.pose.pose, check)
+                try:
+                    self._alignment.settle(
+                        goal_handle, goal.pose.pose, check
+                    )
+                except RuntimeError as error:
+                    message = str(error)
+
+                    recoverable = (
+                        message.startswith(
+                            "Pose is outside the terminal correction envelope"
+                        )
+                        or (
+                            message.startswith("Terminal pose unavailable")
+                            and any(s in message for s in (
+                                "Too few scan-to-map correspondences",
+                                "LiDAR registration rejected"
+                            ))
+                        )
+                    )
+
+                    if self._recovery is None or not recoverable:
+                        raise
+
+                    self.get_logger().warning(
+                        f"Automatic recovery: {error}"
+                    )
+
+                    self._recovery.run(goal_handle, check)
+
+                    if check:
+                        check()
+
+                    if goal_handle.is_cancel_requested:
+                        raise RuntimeError("Recovery canceled")
+
+                    goal.pose.header.stamp = (
+                        self.get_clock().now().to_msg()
+                    )
+
+                    submission = self.nav.send_goal_async(goal)
+
+                    nav_goal = wait_for_result(
+                        submission, goal_handle, 5.0, check
+                    )
+
+                    if not nav_goal.accepted:
+                        raise RuntimeError("Retry rejected")
+                    self.get_logger().info("Automatic reapproach accepted")
+
+                    approach = wait_for_result(
+                        nav_goal.get_result_async(),
+                        goal_handle, 240.0, check
+                    )
+
+                    submission = None
+
+                    if approach.status != GoalStatus.STATUS_SUCCEEDED:
+                        raise RuntimeError("Retry navigation failed")
+
+                    self._alignment.settle(
+                        goal_handle, goal.pose.pose, check
+                    )
             elif target.mode == 'WAIT':
                 self._alignment.wait_until_stopped(goal_handle, check)
             if check:
