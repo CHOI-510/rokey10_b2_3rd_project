@@ -1,0 +1,78 @@
+[
+  {
+    "goal": "charge_A",
+    "target": [
+      -8.5,
+      -6.0,
+      1.570796
+    ],
+    "status": 4,
+    "action_end_sample": 340,
+    "hold_end_sample": 404,
+    "hold_sim_s": 3.533333517999999,
+    "max_position_error_m": 0.0012687399379886246,
+    "max_yaw_error_deg": 0.02456362175243745,
+    "max_drift_m": 3.9320999389816864e-05,
+    "passed": true,
+    "distance_m": 0.0003621908371429512,
+    "recovery_attempts": 0,
+    "automatic_reapproaches": 0,
+    "result_position_error_m": 0.0012506195149067372,
+    "result_yaw_error_deg": 0.023028119241933712
+  },
+  {
+    "goal": "tool_rack",
+    "target": [
+      2.2,
+      -6.85,
+      -1.570796
+    ],
+    "status": 4,
+    "action_end_sample": 1006,
+    "hold_end_sample": 1066,
+    "hold_sim_s": 3.5000001829999974,
+    "max_position_error_m": 0.06890893889384937,
+    "max_yaw_error_deg": 3.064536505492092,
+    "max_drift_m": 0.0023835004298281563,
+    "passed": false,
+    "distance_m": 11.20126178496745,
+    "recovery_attempts": 0,
+    "automatic_reapproaches": 0,
+    "result_position_error_m": 0.06753429312872994,
+    "result_yaw_error_deg": 2.705135605438376
+  },
+  {
+    "goal": "lift_1_wait",
+    "target": [
+      6.0,
+      2.8,
+      -3.141593
+    ],
+    "status": 4,
+    "action_end_sample": 2319,
+    "hold_end_sample": 2382,
+    "hold_sim_s": 3.5333335169999884,
+    "max_position_error_m": 0.004472137027464742,
+    "max_yaw_error_deg": 2.5118433241781952,
+    "max_drift_m": 0.002130932723516159,
+    "passed": true,
+    "distance_m": 11.266878738053869,
+    "recovery_attempts": 0,
+    "automatic_reapproaches": 0,
+    "result_position_error_m": 0.0045040445018918965,
+    "result_yaw_error_deg": 2.466449612694653
+  },
+  {
+    "goal": "charge_A",
+    "target": [
+      -8.5,
+      -6.0,
+      1.570796
+    ],
+    "distance_m": 19.02656118029211,
+    "recovery_attempts": 0,
+    "automatic_reapproaches": 0,
+    "result_position_error_m": 0.1192797982789959,
+    "result_yaw_error_deg": 1.2666619169017796
+  }
+]

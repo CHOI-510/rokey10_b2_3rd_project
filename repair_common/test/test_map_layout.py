@@ -9,7 +9,7 @@ def test_layout_has_places_transit_and_valid_edges():
     assert set(locs['locations']) <= set(m['points'])
     assert set(topo['transit']) <= set(m['points'])
     assert m['edges'] and all(a in m['points'] and b in m['points'] for a, b in m['edges'])
-    assert m['kind']['charge_A'] == 'charge' and m['kind']['t_central'] == 'transit'
+    assert m['kind']['charge_A'] == 'charge' and all(m['kind'][t] == 'transit' for t in topo['transit'])
     x0, y0, x1, y1 = m['bounds']
     assert all(x0 <= x <= x1 and y0 <= y <= y1 for x, y in m['points'].values())
 

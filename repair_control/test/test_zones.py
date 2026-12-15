@@ -54,7 +54,7 @@ def test_robot_inside_rect_or_heading_there_blocks():
     m, _, node = make([Robot('robot1', 'lift_1_wait', (2.0, 5.0))])   # 장소는 밖인데 몸은 동선 안 (지나가는 중)
     assert not m.command('car_1', 'enter', 'lift_1')[0]
     m2, _, node2 = make([Robot('robot1', 'charge_A')])
-    node2.reservations.try_acquire('lift_1_park_1', 'robot1')         # 대기 칸으로 가는 중 (예약)
+    node2.reservations.try_acquire('bumper_rack_park_1', 'robot1')  # 진입로 안 자리로 가는 중 (예약)
     ok, msg = m2.command('car_1', 'enter', 'lift_1')
     assert not ok and '가는 중' in msg
 
@@ -65,7 +65,7 @@ def test_route_locked_while_moving_robots_wait_then_released():
     res = node.reservations
     assert not res.try_acquire('lift_1_tray', 'robot1')               # 잠긴 동안 예약 불가 → wait 지점 대기
     assert 'car_1' in res.blocker('lift_1_tray')
-    assert res.blocked_places().get('lift_1_park_1') == 'car_1'
+    assert res.blocked_places().get('bumper_rack_park_1') == 'car_1'
     assert res.try_acquire('lift_1_wait', 'robot1')                   # wait 지점은 구역 밖
     ok, msg = m.command('car_2', 'enter', 'lift_2')                   # 출입구 공유 → 차 2 는 기다려야
     assert not ok and '차량 출입구' in msg
@@ -76,7 +76,7 @@ def test_route_locked_while_moving_robots_wait_then_released():
 
 
 def test_exit_uses_current_lift_route():
-    m, _, _ = make([Robot('robot1', 'lift_2_park_1', (5.0, 1.8))])
+    m, _, _ = make([Robot('robot1', 'lift_2_wait', (12.33, 2.6))])
     m.items['car_1'].position = 'lift_1'
     assert m.command('car_1', 'exit', 'parking_1')[0]                 # 리프트 1 동선 → 리프트 2 쪽 로봇은 무관
 

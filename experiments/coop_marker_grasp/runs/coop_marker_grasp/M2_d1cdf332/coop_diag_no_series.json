@@ -1,0 +1,42 @@
+{
+ "bumper_seg": {
+  "conf": 0.257,
+  "mask_px": 163861,
+  "wall_s": 4.32,
+  "meta": {
+   "cls": "front_bumper",
+   "weights": "/home/dbwlghks321/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt",
+   "n_all": 2,
+   "candidates": [
+    {
+     "conf": 0.257,
+     "px": 163861
+    }
+   ],
+   "all_classes": [
+    {
+     "cls": "front_left_door",
+     "conf": 0.634
+    },
+    {
+     "cls": "front_bumper",
+     "conf": 0.257
+    }
+   ]
+  },
+  "n_points": 5635,
+  "length_seen_m": 1.287,
+  "prior_root": [
+   -13.2725,
+   9.2501,
+   1.1177
+  ],
+  "prior_yaw_deg": -92.84,
+  "eval_prior_err_xyz_mm": [
+   -72.5,
+   -149.9,
+   657.7
+  ],
+  "eval_prior_yaw_err_deg": -2.84
+ }
+}

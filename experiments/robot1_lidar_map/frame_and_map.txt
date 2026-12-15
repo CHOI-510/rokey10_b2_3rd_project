@@ -1,0 +1,3 @@
+TF base_link laser geometry_msgs.msg.Transform(translation=geometry_msgs.msg.Vector3(x=0.42, y=0.0, z=0.57), rotation=geometry_msgs.msg.Quaternion(x=0.0, y=0.0, z=0.0, w=1.0))
+Map dimensions: (520, 840) origin: geometry_msgs.msg.Point(x=-21.0, y=-13.0, z=0.0) resolution: 0.05000000074505806
+Map occupancy equality: True

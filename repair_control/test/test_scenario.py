@@ -46,15 +46,15 @@ def test_stay_cycle_same_robots_wait_then_collect():
     task, (r1, r2) = start(n, ['part_A', 'driver'])
 
     assert wait_until(lambda: task.state == TaskState.ASSISTING)            # 동기화 ①
-    for r, park in ((r1, 'lift_1_park_1'), (r2, 'lift_1_park_2')):
+    for r, park in ((r1, 'bumper_rack_park_1'), (r2, 'bumper_rack_park_2')):
         assert r.location == park and r.state == RobotState.WAITING and r.task_id == task.id
         assert not r.available()                                            # 대기 중엔 다른 작업에 안 잡힘
-    assert n.reservations.snapshot()['lift_1_park_1'] == r1.id
+    assert n.reservations.snapshot()['bumper_rack_park_1'] == r1.id
     assert '작업장 대기' in task.step
 
     task.done_event.set()
     assert wait_until(lambda: task.state == TaskState.SUCCESS)              # 동기화 ②
-    assert r1.log[r1.log.index(('move', 'lift_1_park_1')) + 1] == ('move', 'lift_1_tray')   # 같은 로봇이 회수
+    assert r1.log[r1.log.index(('move', 'bumper_rack_park_1')) + 1] == ('move', 'lift_1_tray')   # 같은 로봇이 회수
     assert ('place', 'waste', 'bin') in r1.log and ('place', 'driver', 'rack') in r2.log
     for r in n.robots.values():
         if r not in (r1, r2):
@@ -67,7 +67,7 @@ def test_stay_cancel_while_assisting_sends_parked_robots_home():
     n = FakeNode()
     task, (r1,) = start(n, ['part_A'])
     assert wait_until(lambda: task.state == TaskState.ASSISTING)
-    assert r1.location == 'lift_1_park_1'
+    assert r1.location == 'bumper_rack_park_1'
     task.cancel_event.set()
     assert wait_until(lambda: task.state == TaskState.CANCELED)
     assert wait_until(lambda: all_home(n))
@@ -78,7 +78,7 @@ def test_stay_delivery_failure_sends_parked_robot_home():
     task, (r1, r2) = start(n, ['part_A', 'driver'])
     assert wait_until(lambda: task.state in FINAL)
     assert task.state == TaskState.FAILED
-    assert ('move', 'lift_1_park_1') in r1.log                              # 먼저 대기 칸에 갔다가
+    assert ('move', 'bumper_rack_park_1') in r1.log                              # 먼저 대기 칸에 갔다가
     assert wait_until(lambda: r1.state == RobotState.CHARGING and r1.task_id == '')   # 충전소로
     assert r2.state == RobotState.FAILED
 

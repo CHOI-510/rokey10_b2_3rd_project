@@ -11,7 +11,7 @@ from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
 from sensor_msgs.msg import Imu, JointState
 from std_msgs.msg import String
-from std_srvs.srv import Empty
+from std_srvs.srv import Empty, Trigger
 from tf2_ros import TransformException
 
 
@@ -80,6 +80,14 @@ class DriveGate:
             node.create_subscription(Odometry, 'odometry/filtered', self.odom, qos_profile_sensor_data)
         # A stalled simulation clock must not stall the watchdog.
         self.timer = node.create_timer(0.05, self.tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
+        node.create_service(Trigger, '~/drive_ready', self.ready)
+
+    def ready(self, _request, response):
+        with self.lock:
+            reason = self.fault or self._reason()
+            response.success = not reason and not self.active
+            response.message = reason or ('Drive goal active' if self.active else 'Drive Gate ready')
+            return response
 
     def receive_mode(self, msg):
         with self.lock:

@@ -529,7 +529,7 @@ function demoLoop() {
     sessions: [{ workplace: 'lift_1', state: 'ACTIVE', maintenance_done: false, robots: ['robot1'], handoffs: ['toolbox_A'] }],
     queue: [{ task_id: 'T014', command: 'REQUEST', workplace: 'lift_2', reason: 'suction 로봇 배터리 부족 → 충전 후 배정' }],
     capabilities: [{ name: 'feature.assist', enabled: false }, { name: 'feature.bumper_dispose', enabled: false }, { name: 'feature.cleanup', enabled: true }],
-    zone_locks: ['vehicle_entrance=car_2', 'lane_lift_2=car_2'], evacuations: ['robot1: lift_2_park_1 → refuge_east (T012)'], coop_pairs: [],
+    zone_locks: ['vehicle_entrance=car_2', 'lane_lift_2=car_2'], evacuations: ['robot1: lift_2_wait → refuge_east (T012)'], coop_pairs: [],
   };
   render();
 }

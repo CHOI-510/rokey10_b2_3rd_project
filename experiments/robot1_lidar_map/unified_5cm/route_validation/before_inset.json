@@ -1,0 +1,56 @@
+[
+  {
+    "goal": "charge_A",
+    "target": [
+      -8.5,
+      -6.0,
+      1.570796
+    ],
+    "status": 4,
+    "action_end_sample": 374,
+    "hold_end_sample": 433,
+    "hold_sim_s": 3.533333516999999,
+    "max_position_error_m": 0.0012687399379886246,
+    "max_yaw_error_deg": 0.02459259307438111,
+    "max_drift_m": 4.502766998110495e-05,
+    "passed": true,
+    "distance_m": 0.0003869652940436599,
+    "automatic_reapproaches": 0,
+    "result_position_error_m": 0.0012617677955556487,
+    "result_yaw_error_deg": 0.024196656580426426
+  },
+  {
+    "goal": "tool_rack",
+    "target": [
+      2.2,
+      -6.85,
+      -1.570796
+    ],
+    "status": 4,
+    "action_end_sample": 1451,
+    "hold_end_sample": 1512,
+    "hold_sim_s": 3.5000001829999974,
+    "max_position_error_m": 0.020847153336038454,
+    "max_yaw_error_deg": 0.7614028710890569,
+    "max_drift_m": 0.002491208431913171,
+    "passed": true,
+    "distance_m": 11.263342901014571,
+    "automatic_reapproaches": 1,
+    "result_position_error_m": 0.018987345344792045,
+    "result_yaw_error_deg": 0.7487501946605802
+  },
+  {
+    "goal": "lift_1_wait",
+    "target": [
+      6.0,
+      2.8,
+      -3.141593
+    ],
+    "status": 6,
+    "action_end_sample": 2156,
+    "distance_m": 10.577427968819773,
+    "automatic_reapproaches": 1,
+    "result_position_error_m": 0.04101579808429981,
+    "result_yaw_error_deg": 3.1373049150530465
+  }
+]

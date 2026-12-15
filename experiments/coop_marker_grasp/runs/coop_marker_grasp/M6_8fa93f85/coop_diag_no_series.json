@@ -1,0 +1,77 @@
+{
+ "bumper_seg": {
+  "conf": 0.976,
+  "mask_px": 85286,
+  "wall_s": 2.72,
+  "meta": {
+   "cls": "front_bumper",
+   "weights": "/home/dbwlghks321/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt",
+   "views": [
+    {
+     "view": "full",
+     "box": [
+      0,
+      0,
+      1280,
+      806
+     ],
+     "all_classes": [
+      {
+       "cls": "radiator_core",
+       "conf": 0.579
+      },
+      {
+       "cls": "front_left_door",
+       "conf": 0.567
+      },
+      {
+       "cls": "front_left_door",
+       "conf": 0.267
+      }
+     ],
+     "best_conf": 0.0
+    },
+    {
+     "view": "center_crop",
+     "box": [
+      243,
+      153,
+      793,
+      499
+     ],
+     "all_classes": [
+      {
+       "cls": "front_bumper",
+       "conf": 0.976
+      },
+      {
+       "cls": "front_left_door",
+       "conf": 0.938
+      },
+      {
+       "cls": "radiator_core",
+       "conf": 0.811
+      }
+     ],
+     "best_conf": 0.976
+    }
+   ],
+   "chosen_view": "center_crop"
+  },
+  "cc_dropped_px": 1,
+  "n_points": 5803,
+  "length_seen_m": 1.265,
+  "prior_root": [
+   -13.2645,
+   9.2937,
+   0.6017
+  ],
+  "prior_yaw_deg": -92.83,
+  "eval_prior_err_xyz_mm": [
+   -64.5,
+   -106.3,
+   141.7
+  ],
+  "eval_prior_yaw_err_deg": -2.83
+ }
+}

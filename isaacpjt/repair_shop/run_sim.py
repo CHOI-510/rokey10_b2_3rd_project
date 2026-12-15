@@ -21,6 +21,7 @@ import yaml
 from spawn import load_config, select_robots
 
 parser = argparse.ArgumentParser(description='Run the Isaac repair shop scene')
+parser.add_argument('--nav-camera', action='store_true', help='Publish front D455 RGB for each active robot')
 parser.add_argument('--headless', action='store_true', help='Run without opening the Isaac GUI')
 parser.add_argument('--wrist-camera', action='store_true', help='Publish RGB-D from a preconfigured wrist D455')
 parser.add_argument('--scene-usd', help='Use a separate, preconfigured scene USD')
@@ -34,6 +35,7 @@ parser.add_argument('--sensor-odom', action='store_true',
 parser.add_argument('--sensor-config', help='YAML mapping robot names to verified SensorInput arguments')
 parser.add_argument('--physics-lidar', action='store_true',
                     help='Use PhysX planar scans with the USD scene delegate')
+parser.add_argument('--export-collision-maps', help='Write 5 cm collision maps and exit without motion')
 parser.add_argument('--physics-lidar-noise-sigma', type=float, default=0.0,
                     help='Gaussian distance noise sigma in meters (PhysX lidar only; default: 0)')
 parser.add_argument('--play-on-start', action='store_true',
@@ -260,6 +262,22 @@ def main(resources):
     world.reset()
     for sensor in sensors:
         sensor.reset()
+    if args.export_collision_maps:
+        if not args.physics_lidar or not args.sensor_odom or not sensors:
+            raise ValueError('Map export requires the sensor-mode PhysX LiDAR scene')
+        try:
+            from collision_map_export import export
+
+            world.play()
+            world.step(render=False)
+            export(cfg['robots'], args.export_collision_maps)
+        except Exception:
+            import traceback
+
+            traceback.print_exc()
+            sys.stderr.flush()
+            raise
+        return
 
     arms = []
     arms_by_name = {}
@@ -315,6 +333,17 @@ def main(resources):
             runner = EquipmentRunner(eid, ec)
             resources.callback(runner.link.close)
             equipment.append(runner)
+    if args.nav_camera:
+        if args.no_render:
+            print('[run_sim] --nav-camera requires rendering', flush=True)
+        else:
+            try:
+                from nav_camera import enable_rgb
+
+                enable_rgb(cfg['robots'], load_config())
+            except Exception as exc:
+                print(f'[run_sim] Front camera setup failed: {exc}', flush=True)
+
     print(f'[run_sim] 로봇 {[r["name"] for r in cfg["robots"]]} · grasp_mode={cfg.get("grasp_mode", "attach")}')
 
     if args.play_on_start:
@@ -358,6 +387,9 @@ def main(resources):
                 if bp is not None:
                     ps = PoseStamped()
                     ps.header.frame_id = 'map'
+                    capture_time = float(world.current_time)
+                    ps.header.stamp.sec = int(capture_time)
+                    ps.header.stamp.nanosec = int((capture_time % 1.0) * 1e9)
                     ps.pose.position.x = float(bp[0][0])
                     ps.pose.position.y = float(bp[0][1])
                     ps.pose.position.z = float(bp[0][2])

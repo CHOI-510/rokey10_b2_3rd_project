@@ -38,21 +38,21 @@ def place_robot(node, rid, loc, state=RobotState.WAITING):
 def test_policy_has_stages_and_route_zones_per_task_and_gather_uses_them():
     node, b = backend()
     b.enable_cooperative(load_config('rmf_policy.yaml'))
-    assert b.stages_for('BUMPER_DISPOSE') == ('waste_stage_leader', 'waste_stage_follower')
-    assert b.stages_for('ASSIST') == ('assist_stage_gripper', 'assist_stage_suction')
+    assert b.stages_for('BUMPER_DISPOSE') == ('bumper_rack_park_1', 'bumper_rack_park_2')
+    assert b.stages_for('ASSIST') == ('lift_1_wait', 'lift_2_wait')
     assert b.stages_for(None) == ('coop_stage_leader', 'coop_stage_follower')
-    assert b.route_zones_for('BUMPER_DISPOSE', 'lift_2') == ['bumper_route_lift_2', 'waste_route']
+    assert b.route_zones_for('BUMPER_DISPOSE', 'lift_2') == ['bumper_route_rack', 'waste_route']
     calls = []
     b.go = lambda robot, loc, check: calls.append((robot.id, loc)) or True
     pair = [node.robots['robot1'], node.robots['robot3']]
     assert b.gather(pair, lambda: None, 'ASSIST') == (True, '')
-    assert sorted(calls) == [('robot1', 'assist_stage_gripper'), ('robot3', 'assist_stage_suction')]
+    assert sorted(calls) == [('robot1', 'lift_1_wait'), ('robot3', 'lift_2_wait')]
 
 
 # ── 자동 대피
 def test_evacuation_moves_waiting_robot_to_refuge_and_restores_it():
     node = make()
-    r = place_robot(node, 'robot2', 'lift_1_park_1')
+    r = place_robot(node, 'robot2', 'bumper_rack_park_1')
     zones = ['lane_lift_1']
     assert node.evac.targets(zones)[0][0] is r
     ok, why = node.evac.clear(zones, 'car_1')
@@ -63,14 +63,14 @@ def test_evacuation_moves_waiting_robot_to_refuge_and_restores_it():
     assert ok                                                          # 이탈 확인 후라서 잠금 성공
     node.reservations.unlock_zones('car_1')
     node.evac.restore('car_1')
-    assert r.location == 'lift_1_park_1' and r.state == RobotState.WAITING and not r.yield_req
+    assert r.location == 'bumper_rack_park_1' and r.state == RobotState.WAITING and not r.yield_req
     assert any('동선 대피' in m for m in node._log.lines)
 
 
 @pytest.mark.parametrize('setup', ['holding', 'bonnet', 'quarantine', 'manip'])
 def test_evacuation_refuses_unsafe_robot_and_names_it(setup):
     node = make()
-    r = place_robot(node, 'robot2', 'lift_1_park_1')
+    r = place_robot(node, 'robot2', 'bumper_rack_park_1')
     if setup == 'holding':
         r.holding = 'bulb_box'
     elif setup == 'bonnet':
@@ -81,7 +81,7 @@ def test_evacuation_refuses_unsafe_robot_and_names_it(setup):
         r.state = RobotState.PICKING
     ok, why = node.evac.clear(['lane_lift_1'], 'car_1')
     assert not ok and 'robot2' in why
-    assert r.location == 'lift_1_park_1' and not r.yield_req          # 강제 이동 없음
+    assert r.location == 'bumper_rack_park_1' and not r.yield_req          # 강제 이동 없음
 
 
 def test_evacuation_waits_for_running_step_then_pauses_task_thread():
@@ -96,13 +96,13 @@ def test_evacuation_waits_for_running_step_then_pauses_task_thread():
     assert ok, why
     assert robot.location.startswith('refuge')
     node.evac.restore('car_1')
-    assert robot.location.startswith('lift_1_park') and not robot.yield_req and robot.available()
+    assert robot.location.startswith('bumper_rack_park') and not robot.yield_req and robot.available()
 
 
 def test_equipment_vehicle_command_evacuates_robots_before_locking(monkeypatch):
     from repair_control.equipment import EquipmentManager
     node = make()
-    r = place_robot(node, 'robot2', 'lift_1_park_1')
+    r = place_robot(node, 'robot2', 'bumper_rack_park_1')
 
     class Client:
         def __init__(self):
@@ -125,13 +125,13 @@ def test_equipment_vehicle_command_evacuates_robots_before_locking(monkeypatch):
     assert wait_until(lambda: clients['car_1'].calls and em.items['car_1'].state != 1, 5)
     op, target, zones, where = clients['car_1'].calls[0]
     assert zones == {'lane_lift_1': 'car_1'} and where.startswith('refuge')
-    assert wait_until(lambda: r.location == 'lift_1_park_1' and not r.yield_req)   # 해제 뒤 원래 자리로
+    assert wait_until(lambda: r.location == 'bumper_rack_park_1' and not r.yield_req)   # 해제 뒤 원래 자리로
 
 
 def test_equipment_vehicle_command_held_back_when_robot_cannot_evacuate():
     from repair_control.equipment import EquipmentManager
     node = make()
-    r = place_robot(node, 'robot2', 'lift_1_park_1')
+    r = place_robot(node, 'robot2', 'bumper_rack_park_1')
     r.holding = 'bonnet'
     clients = {}
 

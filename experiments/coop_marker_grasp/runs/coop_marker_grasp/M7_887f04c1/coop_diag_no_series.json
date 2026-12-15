@@ -1,0 +1,408 @@
+{
+ "bumper_seg": {
+  "conf": 0.973,
+  "mask_px": 86577,
+  "wall_s": 2.65,
+  "meta": {
+   "cls": "front_bumper",
+   "weights": "/home/dbwlghks321/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt",
+   "views": [
+    {
+     "view": "full",
+     "box": [
+      0,
+      0,
+      1280,
+      806
+     ],
+     "all_classes": [
+      {
+       "cls": "radiator_core",
+       "conf": 0.651
+      },
+      {
+       "cls": "front_left_door",
+       "conf": 0.558
+      }
+     ],
+     "best_conf": 0.0
+    },
+    {
+     "view": "center_crop",
+     "box": [
+      243,
+      153,
+      793,
+      499
+     ],
+     "all_classes": [
+      {
+       "cls": "front_bumper",
+       "conf": 0.973
+      },
+      {
+       "cls": "front_left_door",
+       "conf": 0.925
+      },
+      {
+       "cls": "radiator_core",
+       "conf": 0.848
+      },
+      {
+       "cls": "socket_wrench",
+       "conf": 0.413
+      }
+     ],
+     "best_conf": 0.973
+    }
+   ],
+   "chosen_view": "center_crop"
+  },
+  "n_points": 5780,
+  "length_seen_m": 1.263,
+  "prior_root": [
+   -13.2631,
+   9.2921,
+   0.6021
+  ],
+  "prior_yaw_deg": -92.87,
+  "eval_prior_err_xyz_mm": [
+   -63.1,
+   -107.9,
+   142.1
+  ],
+  "eval_prior_yaw_err_deg": -2.87
+ },
+ "marker_prior_source": "seg13_ai",
+ "marker_observe": {
+  "L": {
+   "prior": [
+    -13.8602,
+    9.365,
+    0.9108
+   ],
+   "dist": 0.42,
+   "cam_axis_in_tcp": [
+    0.309,
+    0.0,
+    0.951
+   ],
+   "cam_offset_in_tcp_m": [
+    -0.0902,
+    0.0115,
+    -0.1456
+   ],
+   "side": "neg"
+  },
+  "F": {
+   "prior": [
+    -12.6618,
+    9.3049,
+    0.9108
+   ],
+   "dist": 0.42,
+   "cam_axis_in_tcp": [
+    0.309,
+    -0.0,
+    0.951
+   ],
+   "cam_offset_in_tcp_m": [
+    -0.0904,
+    0.0116,
+    -0.1457
+   ],
+   "side": "pos"
+  }
+ },
+ "marker_settle": {
+  "joint_err_rad": 0.00028,
+  "wait_s": 0.77
+ },
+ "marker_detect_pass1": {
+  "per_cam": {
+   "L": {
+    "side": "neg",
+    "found": true,
+    "img_shape": [
+     806,
+     1280,
+     4
+    ],
+    "reproj_px": 0.912,
+    "pnp_z_m": 0.5739,
+    "depth_z_m": 0.5595
+   },
+   "F": {
+    "side": "pos",
+    "found": true,
+    "img_shape": [
+     806,
+     1280,
+     4
+    ],
+    "reproj_px": 1.129,
+    "pnp_z_m": 0.5577,
+    "depth_z_m": 0.5405
+   }
+  },
+  "marker_center_px": {
+   "L": [
+    514.3,
+    384.7
+   ],
+   "F": [
+    735.9,
+    525.5
+   ]
+  },
+  "centers_w": {
+   "neg": [
+    -13.8106,
+    9.4658,
+    0.7484
+   ],
+   "pos": [
+    -12.6017,
+    9.3812,
+    0.7614
+   ]
+  }
+ },
+ "marker_detect": {
+  "per_cam": {
+   "L": {
+    "side": "neg",
+    "found": true,
+    "img_shape": [
+     806,
+     1280,
+     4
+    ],
+    "reproj_px": 1.214,
+    "pnp_z_m": 0.4433,
+    "depth_z_m": 0.42
+   },
+   "F": {
+    "side": "pos",
+    "found": true,
+    "img_shape": [
+     806,
+     1280,
+     4
+    ],
+    "reproj_px": 1.29,
+    "pnp_z_m": 0.4416,
+    "depth_z_m": 0.4201
+   },
+   "marker_center_px": {
+    "L": [
+     643.0,
+     415.6
+    ],
+    "F": [
+     650.7,
+     399.9
+    ]
+   }
+  },
+  "span_err_mm": 18.1,
+  "xaxis_vs_u_deg": [
+   35.33,
+   2.02
+  ],
+  "origin_disagree_mm": 28.0,
+  "neck_est": {
+   "neg": [
+    -13.8159,
+    9.3404,
+    0.8223
+   ],
+   "pos": [
+    -12.6173,
+    9.2828,
+    0.8223
+   ]
+  },
+  "eval_neck_err_mm": {
+   "neg": 14.1,
+   "pos": 12.5
+  },
+  "eval_neck_err_xyz_mm": {
+   "neg": [
+    -7.7,
+    -6.3,
+    -10.1
+   ],
+   "pos": [
+    -7.3,
+    0.3,
+    -10.1
+   ]
+  },
+  "eval_yaw_err_deg": 0.318,
+  "note": "eval_* 는 시뮬 GT 와의 비교 (평가 전용, 계획에 미사용)"
+ },
+ "handle_plan": {
+  "pL": [
+   -13.8159,
+   9.3404,
+   0.8323
+  ],
+  "pF": [
+   -12.6173,
+   9.2828,
+   0.8323
+  ],
+  "close_sign": -1.0,
+  "span_m": 1.2
+ },
+ "plan": {
+  "reason": "ok_handle",
+  "pL_uvw": [
+   -0.6002,
+   -0.0733,
+   0.39
+  ],
+  "pF_uvw": [
+   0.5998,
+   -0.0767,
+   0.39
+  ],
+  "thickness_mm": [
+   34.6,
+   32.9
+  ],
+  "span_m": 1.6878,
+  "bumper_gt_xyz": [
+   -13.213,
+   9.3865,
+   0.4423
+  ],
+  "frame_origin": [
+   -13.213,
+   9.3865,
+   0.4423
+  ],
+  "shoulder_L": [
+   -14.4247,
+   9.0115,
+   0.733
+  ],
+  "shoulder_F": [
+   -11.9644,
+   9.0091,
+   0.7334
+  ]
+ },
+ "slide_end": {
+  "err_L_mm": 0.2,
+  "err_F_mm": 1.9,
+  "tcpL_uvw": [
+   -0.6,
+   -0.0732,
+   0.3901
+  ],
+  "tcpF_uvw": [
+   0.5998,
+   -0.0766,
+   0.3881
+  ]
+ },
+ "stall": {
+  "L": {
+   "finger_rad": 0.5299,
+   "pad_center_gap_m": 0.0445,
+   "pad_L_uvw": [
+    -0.6002,
+    -0.052,
+    0.389
+   ],
+   "pad_R_uvw": [
+    -0.6002,
+    -0.0965,
+    0.3896
+   ],
+   "tcp_uvw": [
+    -0.6002,
+    -0.0731,
+    0.3904
+   ],
+   "close_axis_dot_v": -1.0,
+   "close_axis_dot_w": -0.001,
+   "approach_axis_dot_v": 0.001
+  },
+  "F": {
+   "finger_rad": 0.529,
+   "pad_center_gap_m": 0.0448,
+   "pad_L_uvw": [
+    0.6001,
+    -0.0553,
+    0.387
+   ],
+   "pad_R_uvw": [
+    0.6,
+    -0.1002,
+    0.3877
+   ],
+   "tcp_uvw": [
+    0.6,
+    -0.0765,
+    0.3885
+   ],
+   "close_axis_dot_v": -1.0,
+   "close_axis_dot_w": 0.001,
+   "approach_axis_dot_v": -0.001
+  },
+  "finger_close_limit_rad": 0.7
+ },
+ "lift_end": {
+  "dz_mm": 186.6,
+  "pitch_deg": -0.236,
+  "roll_deg": -0.075,
+  "L": {
+   "finger_rad": 0.5924,
+   "pad_center_gap_m": 0.0325,
+   "pad_L_uvw": [
+    -0.6,
+    -0.059,
+    0.5661
+   ],
+   "pad_R_uvw": [
+    -0.6,
+    -0.0914,
+    0.5667
+   ],
+   "tcp_uvw": [
+    -0.6004,
+    -0.0729,
+    0.5691
+   ],
+   "close_axis_dot_v": -1.0,
+   "close_axis_dot_w": -0.001,
+   "approach_axis_dot_v": 0.001
+  },
+  "F": {
+   "finger_rad": 0.5919,
+   "pad_center_gap_m": 0.0326,
+   "pad_L_uvw": [
+    0.6003,
+    -0.0606,
+    0.5633
+   ],
+   "pad_R_uvw": [
+    0.6003,
+    -0.0932,
+    0.5638
+   ],
+   "tcp_uvw": [
+    0.5999,
+    -0.0755,
+    0.5653
+   ],
+   "close_axis_dot_v": -1.0,
+   "close_axis_dot_w": 0.001,
+   "approach_axis_dot_v": -0.001
+  }
+ },
+ "hold_end_pitch_deg": -0.506
+}

@@ -13,7 +13,7 @@ def rotation(angle):
 
 
 class ScanRefinement:
-    def __init__(self, occupancy, additional_surface=None):
+    def __init__(self, occupancy, additional_surface=None, *, boundary_inset_m=0.0):
         info = occupancy.info
         self.resolution = info.resolution
         p, q = info.origin.position, info.origin.orientation
@@ -25,6 +25,11 @@ class ScanRefinement:
         self.field = self.resolution * (
             distance_transform_edt(~occupied) - distance_transform_edt(occupied)
         )
+        # PhysX overlap maps include cell width outside physical surfaces.
+        # An opt-in inset calibrates scan registration only, never the costmap.
+        if not math.isfinite(boundary_inset_m) or not 0 <= boundary_inset_m <= self.resolution + 1e-8:
+            raise ValueError("Scan boundary inset must be between zero and one map cell")
+        self.field += boundary_inset_m
         if additional_surface is not None:
             bounds = np.asarray(additional_surface, dtype=float)
             if bounds.shape != (4,) or not np.isfinite(bounds).all():

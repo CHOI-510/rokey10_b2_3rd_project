@@ -20,9 +20,9 @@ cooperative:
   #   route_zones: 작업장별 잠글 구역 (locations.yaml zones) · 잠그기 전에 구역 안 로봇은 refuge 로 대피
   tasks:
     BUMPER_SUPPLY:  {stages: {leader: coop_stage_leader, follower: coop_stage_follower},
-                      route_zones: {lift_1: [bumper_route_lift_1], lift_2: [bumper_route_lift_2]}}
-    BUMPER_DISPOSE: {stages: {leader: waste_stage_leader, follower: waste_stage_follower},
-                      route_zones: {lift_1: [bumper_route_lift_1, waste_route], lift_2: [bumper_route_lift_2, waste_route]}}
-    ASSIST:         {stages: {leader: assist_stage_gripper, follower: assist_stage_suction}, route_zones: {}}   # leader=gripper · follower=suction
+                      route_zones: {lift_1: [bumper_route_west, bumper_route_road, bumper_route_rack], lift_2: [bumper_route_west, bumper_route_road, bumper_route_rack]}}   # 거치대 1 · 2 공용
+    BUMPER_DISPOSE: {stages: {leader: bumper_rack_park_1, follower: bumper_rack_park_2},   # 폐범퍼 행선(쓰레기통 · 밖) 미정 · 거치대에서 집결
+                      route_zones: {lift_1: [bumper_route_rack, waste_route], lift_2: [bumper_route_rack, waste_route]}}
+    ASSIST:         {stages: {leader: lift_1_wait, follower: lift_2_wait}, route_zones: {}}   # leader=gripper · follower=suction · 전용 집결 자리 없이 정비구역 대기 자리
   allow: [BUMPER_SUPPLY, BUMPER_DISPOSE, ASSIST]    # 협동 허용 작업 (ASSIST 포함)
   route_zones: []     # 운반 경로 구역 (locations.yaml zones 이름) · rect 좌표가 정해지면 zones 에 추가하고 여기 이름만 넣는다

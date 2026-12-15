@@ -99,7 +99,7 @@ def test_equipment_command_sent_after_lane_ack():
     assert m.command('car_1', 'enter', 'lift_1')[0]
     assert wait_until(lambda: m.items['car_1'].state == EquipmentState.IDLE)
     assert clients['car_1'].calls == [('enter', 'lift_1')]
-    assert sent[0] == {'vehicle_entrance': 'car_1', 'vehicle_route_lift1': 'car_1', 'lane_lift_1': 'car_1'} and sent[-1] == {}
+    assert sent[0] == {'vehicle_entrance': 'car_1', 'vehicle_route_lift1': 'car_1', 'vehicle_arc_lift1': 'car_1', 'lane_lift_1': 'car_1'} and sent[-1] == {}
 
 
 def test_equipment_command_not_sent_without_lane_ack(monkeypatch):

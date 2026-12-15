@@ -39,5 +39,5 @@ def test_operating_items_are_consistent():
     for k in ('driver', 'wrench', 'socket_wrench', 'part_A'):      # 테스트용 품목 보존
         assert k in locs['items'] and k in inv['inventory']
     assert all(d.get('wait') in places for n, d in locs['locations'].items() if d.get('wait'))
-    assert {n for n, d in locs['locations'].items() if d.get('status') == 'provisional'} >= {'retail_shelf', 'refuge_west', 'lift_1_bonnet'}
+    assert {n for n, d in locs['locations'].items() if d.get('status') == 'provisional'} >= {'retail_shelf_wait', 'refuge_west', 'lift_1_bonnet'}
     assert _y(COMMON / 'robots.yaml')['active'] == ['robot1', 'robot2', 'robot3']
