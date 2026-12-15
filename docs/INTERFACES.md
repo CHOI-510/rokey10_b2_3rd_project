@@ -13,7 +13,7 @@
 | `/inventory/adjust` | InventoryAdjust | GUI·웹·CLI → 관제 / 품목, 증감량 → 수락, 수량, 메시지 |
 | `/control/estop` | std_srvs/SetBool | GUI·웹·CLI → 관제 / 정지 설정 → 결과, 메시지 |
 | `/control/status` | SystemStatus | 관제 → GUI·웹·CLI / 로봇, 작업, 장소, 재고, 이벤트 및 정지 상태 |
-| `/robotN/move_to` | MoveTo | 관제 → 주행 / map 기준 x·y(m), yaw(rad) → success |
+| `/robotN/move_to` | MoveTo | 관제 → 주행 / map 기준 x·y(m), yaw(rad), mode → success |
 | `/robotN/pick_place` | PickPlace | 관제 → 팔 / PICK=0(품목, PoseStamped), PLACE=1(품목, preset) → success, message (취소면 `stopped` = 접힘까지 확인 · `stop_unconfirmed` · `stop_home_failed`, 접기 실패는 `home_failed`) |
 | `/cooperative_transport` | CooperativeTransport | 관제 → 협동 브리지 / 작업 ID, 두 로봇 ID, 픽업·수령·복귀 장소 → 수행 결과와 로봇별 정지 확인 |
 | `/vision/detect` | Detect | 관제 → 비전 / 로봇 ID, 품목 → success, `robotN/base_link` 기준 PoseStamped · 관제 대기 40 s |
@@ -23,7 +23,9 @@
 
 `/control/status` 의 `equipment[]`(EquipmentState)에 장비별 상태·위치·적재·명령이, `bays[]`(BayState)에 정비구역별 차량·리프트·작업이 들어간다. 장비 상세는 [장비 문서](EQUIPMENT.md).
 
-WorkRequest의 작업장이 비어 있으면 첫 번째 작업장을 선택한다. 로봇 지정이 비어 있으면 자동 배정한다. Nav2에는 로봇별 `navigate_to_pose`를 사용한다. 장비 namespace와 명령은 [장비 문서](EQUIPMENT.md)를 참고한다.
+WorkRequest의 작업장이 비어 있으면 첫 번째 작업장을 선택한다. 로봇 지정이 비어 있으면 자동 배정한다. Nav2에는 로봇별 `navigate_to_pose`를 사용한다.
+MoveTo의 mode는 `TRANSIT`(Nav2 도착), `WAIT`(Nav2 도착 후 필터 오도메트리로 연속 1초 정지 확인), `FINAL`(기존 정밀 정렬)이다. 빈 문자열은 `FINAL`과 같고 그 외 값은 거절한다. `WAIT` 후 출발은 다음 관제 요청을 기다린다. 모드와 관계없이 기존 안전 경로를 사용한다. Action 타입 해시가 바뀌므로 사용 노드는 같은 정의로 재빌드·재기동해야 한다.
+ 장비 namespace와 명령은 [장비 문서](EQUIPMENT.md)를 참고한다.
 
 ## Isaac 표준 브리지 계약
 

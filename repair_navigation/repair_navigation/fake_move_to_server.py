@@ -20,6 +20,9 @@ from repair_common import names
 from repair_common.config_loader import load_locations, load_robots, location_xyyaw
 
 
+from .move_to_mode import MOVE_TO_MODES
+
+
 class FakeMoveTo(Node):
     def __init__(self):
         super().__init__('fake_move_to_server')
@@ -35,7 +38,8 @@ class FakeMoveTo(Node):
         self.create_timer(0.1, self._publish, callback_group=cb)
         self._server = ActionServer(
             self, MoveTo, names.MOVE_TO, execute_callback=self._execute,
-            goal_callback=lambda _: GoalResponse.ACCEPT,
+            goal_callback=lambda goal: (GoalResponse.ACCEPT if goal.mode in MOVE_TO_MODES
+                                        else GoalResponse.REJECT),
             cancel_callback=lambda _: CancelResponse.ACCEPT, callback_group=cb)
         self.get_logger().info(f'[fake] {rid} move_to 준비 · 시작 위치 {home}')
 
