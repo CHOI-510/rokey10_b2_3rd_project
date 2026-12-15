@@ -1,3 +1,6 @@
+# links: [a, b] = 양방향 lane · [a, b, oneway] = a → b 한 방향만 (상행 · 하행 · 순환로 · 충전소 앞 통로)
+#   일방통행이 섞이면 모든 목적지는 충전소에서 갔다가 돌아올 수 있어야 한다 (rmf_graph 가 검사).
+#   상행 · 하행 두 줄은 lane 중심 간격 ≥ 약 1.6 m (외접원 0.77 m × 2) · 목적지 진입로는 짧은 양방향 · 충전소는 빗 구조(각자 진입로)
 # Shared map-frame coordinates in metres. Each link is explicitly reviewed
 # against shop.pgm by the graph validator. Public poses come from locations.yaml.
 level: L1

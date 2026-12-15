@@ -276,7 +276,9 @@ function drawMapBase() {
   }
   (M.edges || []).forEach(([a, b], k) => {
     const [x1, y1] = toMap(...M.points[a]), [x2, y2] = toMap(...M.points[b]);
-    parts.push(`<line class="lane" id="lane-${k}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+    const one = (M.oneway || []).includes(k);                  // 일방통행 a → b
+    parts.push(`<line class="lane${one ? ' one' : ''}" id="lane-${k}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+    if (one) parts.push(`<polyline class="lane one" points="${x1},${y1} ${(x1 + x2) / 2},${(y1 + y2) / 2} ${x2},${y2}" fill="none" marker-mid="url(#arw)" stroke-opacity="0"/>`);
   });
   const waits = new Set(Object.values(cfg.locations.locations).map((p) => p.wait).filter(Boolean));
   Object.values(cfg.locations.workplaces || {}).forEach((w) => (w.park || []).forEach((p) => waits.add(p)));
@@ -291,7 +293,8 @@ function drawMapBase() {
     parts.push(`<circle id="loc-${esc(name)}" cx="${x}" cy="${y}" r="1.3" fill="${col[0]}" stroke="${col[1]}" stroke-width="0.35"/>`);
     parts.push(`<text class="pl" x="${x}" y="${y + 3}" text-anchor="middle">${esc(name)}</text>`);
   }
-  $('map').innerHTML = `<g id="base">${parts.join('')}</g><g id="robots"></g>`;
+  const defs = '<defs><marker id="arw" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#7a8ca3"/></marker></defs>';
+  $('map').innerHTML = `${defs}<g id="base">${parts.join('')}</g><g id="robots"></g>`;
 }
 function toMap(x, y) { return [+((x - mapT.minX) * mapT.s).toFixed(2), +((mapT.maxY - y) * mapT.s).toFixed(2)]; }
 

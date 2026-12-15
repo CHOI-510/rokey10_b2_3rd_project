@@ -47,7 +47,8 @@ def _kind(name, waits, parks):
 
 
 def build(locs=None, topology=None) -> dict:
-    """→ {points: {이름: [x, y]}, kind: {이름: 종류}, edges: [[a, b]], zones: {이름: {label, rect}},
+    """→ {points: {이름: [x, y]}, kind: {이름: 종류}, edges: [[a, b]], oneway: [edge index (a → b 만)],
+          zones: {이름: {label, rect}},
           zone_edges: {구역: [edge index]}, bounds: [xmin, ymin, xmax, ymax]}"""
     locs = locs if locs is not None else load_config('locations.yaml')
     topology = topology if topology is not None else load_config('rmf_topology.yaml')
@@ -59,8 +60,9 @@ def build(locs=None, topology=None) -> dict:
     for n, xy in (topology.get('transit') or {}).items():
         points[n] = [float(xy[0]), float(xy[1])]
         kind[n] = 'transit'
-    edges = [[str(link[0]), str(link[1])] for link in topology.get('links') or []
-             if link[0] in points and link[1] in points]
+    links = [link for link in topology.get('links') or [] if link[0] in points and link[1] in points]
+    edges = [[str(link[0]), str(link[1])] for link in links]
+    oneway = [k for k, link in enumerate(links) if 'oneway' in link[2:]]     # a → b 만 (화살표)
     zones, zone_edges = {}, {}
     for z, c in (locs.get('zones') or {}).items():
         c = c or {}
@@ -74,8 +76,8 @@ def build(locs=None, topology=None) -> dict:
     xs = [p[0] for p in points.values()] + [v for z in zones.values() if z['rect'] for v in z['rect'][0::2]]
     ys = [p[1] for p in points.values()] + [v for z in zones.values() if z['rect'] for v in z['rect'][1::2]]
     bounds = [min(xs), min(ys), max(xs), max(ys)] if xs else [0.0, 0.0, 1.0, 1.0]
-    return {'points': points, 'kind': kind, 'edges': edges, 'zones': zones, 'zone_edges': zone_edges,
-            'bounds': bounds}
+    return {'points': points, 'kind': kind, 'edges': edges, 'oneway': oneway, 'zones': zones,
+            'zone_edges': zone_edges, 'bounds': bounds}
 
 
 def locked(zone_locks) -> dict:
