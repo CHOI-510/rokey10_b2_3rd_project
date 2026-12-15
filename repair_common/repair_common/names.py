@@ -20,7 +20,16 @@ COOPERATIVE_TRANSPORT = '/cooperative_transport'
 COOP_CMD = '/coop_cmd'                   # std_msgs/String         협동 브리지 → Isaac
 COOP_RESULT = '/coop_result'             # std_msgs/String         Isaac → 협동 브리지
 
+OPS_COMMAND = '/ops/command'             # OpsCommand.srv         GUI · 웹 · CLI → 관제
+INVENTORY_APPLY_DEMO = '/inventory/apply_demo'   # std_srvs/Trigger  CLI → 관제 (시연 재고 1회 반영)
+SIM_ITEM_STATE = '/sim/item_state'       # std_msgs/String        관제 → Isaac (에셋 전환 · "<item> <state>")
+
 # ── 로봇별 (namespace 상대 이름)
+MANIP_TASK = 'manip_task'                # ManipTask.action        관제 → 팔 번역 서버
+NAV_CAM_RGB = 'nav_cam/rgb'              # 주행 카메라 (전방 장착) · Image
+NAV_CAM_DEPTH = 'nav_cam/depth'
+NAV_CAM_INFO = 'nav_cam/camera_info'
+NAV_CAM_FRAME = 'nav_camera_optical_frame'
 MOVE_TO = 'move_to'                      # MoveTo.action           관제 → 주행
 PICK_PLACE = 'pick_place'                # PickPlace.action        관제 → 팔
 ROBOT_POSE = 'amcl_pose'                 # PoseWithCovarianceStamped  주행 → 관제 (표준)

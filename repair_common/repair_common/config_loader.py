@@ -45,3 +45,18 @@ def load_equipment() -> dict:
 def location_xyyaw(locs: dict, name: str):
     d = locs['locations'][name]
     return float(d['x']), float(d['y']), float(d['yaw'])
+
+
+def load_capabilities() -> dict:
+    """capabilities.yaml (실행부 준비 여부)"""
+    return _load('capabilities.yaml')
+
+
+def load_task_types() -> dict:
+    """task_types.yaml (작업 유형 · 명령)"""
+    return _load('task_types.yaml')
+
+
+def active_robot_ids(robots_cfg: dict) -> list:
+    """기본 가동 로봇 (robots.yaml active · 없으면 전부)."""
+    return list(robots_cfg.get('active') or robots_cfg['robots'])
