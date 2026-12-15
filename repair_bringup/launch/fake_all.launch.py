@@ -48,6 +48,7 @@ def generate_launch_description():
         DeclareLaunchArgument('db_path', default_value=FAKE_DB),
         DeclareLaunchArgument('cooperative_transport', default_value='false'),
         DeclareLaunchArgument('equipment', default_value='false'),
+        DeclareLaunchArgument('apply_demo_inventory', default_value='false'),
         OpaqueFunction(function=_reset_db),
         # 장비는 아래에서 직접 포함 · GroupAction 으로 equipment:=false 가 밖으로 새지 않게
         GroupAction([inc('pc_a.launch.py', use_fake='true', equipment='false')]),
@@ -58,5 +59,6 @@ def generate_launch_description():
              condition=IfCondition(LaunchConfiguration('cooperative_transport'))),
         inc('pc_b.launch.py', cooperative_transport=LaunchConfiguration('cooperative_transport'), gui=LaunchConfiguration('gui'), web=LaunchConfiguration('web'),
             web_port=LaunchConfiguration('web_port'),
+            apply_demo_inventory=LaunchConfiguration('apply_demo_inventory'), capabilities_profile='fake',
             db_path=LaunchConfiguration('db_path')),                   # fake 기록이 실제 DB 에 섞이지 않게
     ])

@@ -24,6 +24,8 @@ setup(
             'pick_place_server = repair_manipulator.pick_place_server:main',
             'fake_pick_place_server = repair_manipulator.fake_pick_place_server:main',
             'cooperative_bridge_server = repair_manipulator.cooperative_bridge_server:main',
+            'manip_task_server = repair_manipulator.manip_task_server:main',
+            'fake_manip_task_server = repair_manipulator.fake_manip_task_server:main',
         ],
     },
 )

@@ -19,3 +19,8 @@ float64 y
 float64 yaw
 string location     # 마지막으로 도착한 장소 이름 (locations.yaml)
 string task_id      # 없으면 ""
+string hardware     # gripper | suction
+string control      # NAVIGATION | MANIPULATION | COOPERATIVE | STOPPED | QUARANTINED
+string camera       # 보여줄 카메라: nav_cam | wrist_cam | "" (없음)
+string role         # carrier | cleaner | leader | follower | assist_gripper | assist_suction | ""
+string session_id   # 작업장 세션 · 없으면 ""

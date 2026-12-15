@@ -106,3 +106,14 @@ bringup 기본 freshness와 일치한다. 긴 단절 또는 입력 오류 뒤 �
 경우 복구 첫 샘플은 기준으로만 사용한다. 동일 epoch에서 로봇을 재생성하면
 기존 세션을 중지하고 센서 객체를 교체하며, Wheel Odometry 및 EKF/AMCL
 상태도 새 물리 엔티티에 맞춰 초기화한다.
+
+## 주행 카메라 창구 (nav_cam) — 최종 운영 시나리오
+
+| 상대 토픽 | 메시지 | 프레임 |
+|---|---|---|
+| nav_cam/rgb | sensor_msgs/Image | `nav_camera_optical_frame` (전방 장착) |
+| nav_cam/depth | sensor_msgs/Image | 같음 |
+| nav_cam/camera_info | sensor_msgs/CameraInfo | 같음 |
+
+이름은 `names.py` 의 `NAV_CAM_*`. 장착(상엽)·회피(우현)는 실행부 담당이며 관제는 토픽 발행자가 보이면
+capabilities `sensor.nav_camera` 를 활성으로 표시할 뿐 회피 로직을 두지 않는다. 화면(GUI·웹)은 MOVING 일 때만 구독한다.

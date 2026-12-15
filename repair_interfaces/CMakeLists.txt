@@ -16,6 +16,9 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/EventEntry.msg"
   "msg/EquipmentState.msg"
   "msg/BayState.msg"
+  "msg/SessionState.msg"
+  "msg/QueueEntry.msg"
+  "msg/Capability.msg"
   "msg/SystemStatus.msg"
   "srv/WorkRequest.srv"
   "srv/WorkDone.srv"
@@ -24,10 +27,12 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/InventoryAdjust.srv"
   "srv/Detect.srv"
   "srv/EquipmentCommand.srv"
+  "srv/OpsCommand.srv"
   "action/MoveTo.action"
   "action/PickPlace.action"
   "action/EquipmentTask.action"
   "action/CooperativeTransport.action"
+  "action/ManipTask.action"
   DEPENDENCIES builtin_interfaces geometry_msgs action_msgs
 )
 

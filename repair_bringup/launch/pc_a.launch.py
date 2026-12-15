@@ -26,7 +26,7 @@ def generate_launch_description():
     robot_launch = os.path.join(get_package_share_directory('repair_bringup'), 'launch', 'robot.launch.py')
     equipment_launch = os.path.join(get_package_share_directory('repair_equipment'),
                                     'launch', 'fake_equipment.launch.py')
-    args = ('use_fake', 'fake_nav', 'fake_manip', 'encounter_yield',
+    args = ('use_fake', 'fake_nav', 'fake_manip', 'manip_task', 'encounter_yield',
             'sensor_odom', 'wheel_kinematics_file', 'use_sim_time', 'scan_refine',
             'require_sim_mode', 'sensor_freshness_sec')
 
@@ -38,7 +38,7 @@ def generate_launch_description():
             raise RuntimeError(f'robots.yaml 에 없는 로봇: {unknown}')
         if len(want) != len(set(want)):
             raise RuntimeError(f'중복 로봇 ID: {want}')
-        selected = want or all_ids
+        selected = want or list(load_robots().get('active') or all_ids)
         out = []
         if LaunchConfiguration('encounter_yield').perform(context).lower() == 'true':
             verified = LaunchConfiguration('encounter_safety_verified').perform(context).lower() == 'true'
@@ -77,6 +77,7 @@ def generate_launch_description():
         DeclareLaunchArgument('use_fake', default_value='false'),
         DeclareLaunchArgument('fake_nav', default_value=''),
         DeclareLaunchArgument('fake_manip', default_value=''),
+        DeclareLaunchArgument('manip_task', default_value='false'),
         DeclareLaunchArgument('encounter_yield', default_value='false'),
         DeclareLaunchArgument('encounter_safety_verified', default_value='false'),
         DeclareLaunchArgument('require_sim_mode', default_value='true'),
@@ -86,7 +87,7 @@ def generate_launch_description():
             'wheel_kinematics_file',
             default_value=str(Path(get_package_share_directory('repair_navigation'))
                               / 'params/wheel_kinematics.yaml')),
-        DeclareLaunchArgument('robots', default_value='', description='쉼표로 구분 · 비우면 robots.yaml 전체'),
+        DeclareLaunchArgument('robots', default_value='', description='쉼표로 구분 · 비우면 robots.yaml active (robot1,2,3)'),
         DeclareLaunchArgument('cooperative_transport', default_value='false',
                               description='두 로봇 범퍼 협동 운반 브리지 서버 실행 여부'),
         DeclareLaunchArgument('equipment', default_value='true', description='장비 서버(Isaac bridge) 함께 실행'),

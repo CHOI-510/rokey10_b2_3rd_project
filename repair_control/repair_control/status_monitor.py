@@ -46,8 +46,14 @@ class StatusMonitor:
         msg.inventory = n.inventory.to_msgs()
         msg.equipment = n.equipment.to_msgs()
         msg.bays = n.equipment.bay_msgs()
+        msg.sessions, msg.queue = [], []
+        caps = getattr(n, 'capabilities', None)
+        if caps is not None:
+            self._sense_nav_camera(caps)
+            msg.capabilities = caps.to_msgs()
         msg.events = [EventEntry(stamp=float(e['ts']), level=e['level'], robot_id=e['robot_id'] or '',
-                                 task_id=e['task_id'] or '', message=e['message']) for e in list(n.events.recent)]
+                                 task_id=e['task_id'] or '', message=e['message'],
+                                 category=e.get('category') or '') for e in list(n.events.recent)]
         st = self._get_stats()
         if st:
             msg.tasks_done = int(st['success'] + st['failed'])
@@ -56,6 +62,11 @@ class StatusMonitor:
             msg.success_rate = float(st['success_rate'])
             msg.avg_task_sec = float(st['avg_total_sec'])
         self.pub.publish(msg)
+
+    def _sense_nav_camera(self, caps):
+        """주행 카메라 토픽에 발행자가 보이면 nav_camera 활성으로 표시 (구독하지 않음 · 대역폭 0)."""
+        seen = any(self.node.count_publishers(names.ns(rid, names.NAV_CAM_RGB)) > 0 for rid in self.node.robots)
+        (caps.live_sensors.add if seen else caps.live_sensors.discard)('nav_camera')
 
     def _get_stats(self):
         db = getattr(self.node, 'db', None)
@@ -80,6 +91,7 @@ class StatusMonitor:
         for name in self.node.locs['locations']:
             m = LocationState()
             m.name = name
+            m.provisional = name in self.node.provisional
             m.robot_id = occupied.get(name, '')
             m.state = LocationState.OCCUPIED if m.robot_id else LocationState.EMPTY
             out.append(m)

@@ -1,0 +1,17 @@
+# control_node → 팔 번역 서버 · /<robot_id>/manip_task
+# skill: rack_pick · shelf_search_pick · stock_pick · table_place · table_scan · cleanup_pick · drop · bonnet_open · bonnet_close · pour
+string task_id
+string skill
+string item
+string location
+string params        # JSON 문자열 (예: {"zone": "retail_shelf_search_start"}) · 없으면 ""
+---
+bool success
+# OK | NOT_FOUND | TABLE_FULL | NO_ITEMS | UNSUPPORTED | FAILED | CANCELED
+string code
+string[] items       # table_scan 결과 · 인식한 품목 ID
+bool stopped         # 취소 · 실패 뒤 팔이 안전 자세로 정지했음을 확인했는지
+string message
+---
+string phase
+bool camera_ready    # wrist_cam/rgb 수신 확인

@@ -1,0 +1,13 @@
+# 작업 유형 · 로봇 수 · 단계별 하드웨어 · RMF 입찰(L3-B) 가능 여부 · 필요한 기능(capabilities.yaml)
+#   hw: 단계별 필요 하드웨어. item.requires / item.cleanup_requires 는 품목 정의를 따른다는 뜻.
+#   rmf_bid: 로봇 1대 작업만 true (2대 작업 입찰 금지)
+#   route_zones: 경로 구역을 잠그는 작업 (자동 대피 대상) · rmf_policy.yaml 의 stages 와 같은 이름
+task_types:
+  SUPPLY:         {robots: 1, hw: [item.requires],                   rmf_bid: true,  command: REQUEST}
+  CLEANUP:        {robots: 1, hw: [item.cleanup_requires],           rmf_bid: true,  command: CLEANUP, feature: cleanup}
+  BUMPER_SUPPLY:  {robots: 2, hw: [gripper, gripper],                rmf_bid: false, command: REQUEST, feature: cooperative_transport, route_zones: true}
+  BUMPER_DISPOSE: {robots: 2, hw: [gripper, gripper],                rmf_bid: false, command: CLEANUP, feature: bumper_dispose, route_zones: true}
+  ASSIST:         {robots: 2, hw: [gripper, suction],                rmf_bid: false, command: ASSIST, feature: assist}
+# 명령 → 작업 유형 · ASSIST 변형
+commands: [SUMMON, REQUEST, WAIT, CLEANUP, ASSIST, RETURN_HOME]
+assist_kinds: [WASHER_REFILL, ENGINE_OIL_REFILL]

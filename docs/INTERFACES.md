@@ -28,6 +28,26 @@ WorkRequest는 품목의 `requires`(gripper · suction)와 로봇의 `hardware`�
 MoveTo의 mode는 `TRANSIT`(Nav2 도착), `WAIT`(Nav2 도착 후 필터 오도메트리로 연속 1초 정지 확인), `FINAL`(기존 정밀 정렬)이다. 빈 문자열은 `FINAL`과 같고 그 외 값은 거절한다. `WAIT` 후 출발은 다음 관제 요청을 기다린다. 모드와 관계없이 기존 안전 경로를 사용한다. Action 타입 해시가 바뀌므로 사용 노드는 같은 정의로 재빌드·재기동해야 한다. 현재 관제는 mode 를 비워 보내므로(=`FINAL`) 다른 모드는 직접 호출 · 시험용이다. RMF adapter(`repair_rmf`)도 `move_mode_enabled` 가 꺼진 기본값에서는 mode 를 보내지 않는다.
 장비 namespace와 명령은 [장비 문서](EQUIPMENT.md)를 참고한다.
 
+## 최종 운영 시나리오 인터페이스 (A단계 · PR #84 스택)
+
+머지 후 **전 PC 클린 빌드 필요** (`repair_interfaces` 메시지·액션 변경 → `colcon build --symlink-install` 을 repair_interfaces 부터 전부).
+
+| 이름 | 타입 | 내용 |
+|---|---|---|
+| `/robotN/manip_task` | ManipTask(action) | 관제 → 팔 번역 서버. goal `{task_id, skill, item, location, params(json)}` · feedback `{phase, camera_ready}` · result `{success, code, items[], stopped, message}`. code ∈ `OK NOT_FOUND TABLE_FULL NO_ITEMS UNSUPPORTED FAILED CANCELED`. skill ∈ `rack_pick shelf_search_pick stock_pick table_place table_scan cleanup_pick drop bonnet_open bonnet_close pour` |
+| `/robotN/arm_cmd` | String | 번역 서버 → 실행부. `"<세션-번호> <skill> <item> <location>"` (빈 칸은 `-`) · 취소는 `"<id> stop"` (pick_place_server 와 같은 세션 id · stop 규칙) |
+| `/robotN/arm_result` | String | 실행부 → 번역 서버. `"<id> ok [품목,…]"` 또는 `"<id> fail <CODE> [이유]"` |
+| `/robotN/wrist_cam/observe` | Bool | 기존 토픽 재사용. ManipTask 동안 번역 서버가 true 유지. `camera_ready` = `wrist_cam/rgb` 수신 |
+| `/robotN/nav_cam/{rgb,depth,camera_info}` | Image · Image · CameraInfo | 주행 카메라 창구 (전방 장착, 프레임 `nav_camera_optical_frame`). 관제는 발행자가 보이면 capabilities `sensor.nav_camera` 활성 표시만 한다. 회피 로직 없음 — [센서 입력 계약](SENSOR_INPUT_CONTRACT.md) |
+| `/ops/command` | OpsCommand(srv) | `SUMMON REQUEST WAIT CLEANUP ASSIST RETURN_HOME` (B단계에서 구현) |
+| `/inventory/apply_demo` | std_srvs/Trigger | 시연 재고 1회 반영 (`cli inventory apply-demo`) |
+| `/sim/item_state` | String | 관제 → Isaac 에셋 전환 `"<item> <state>"` (이름 예약 · 발행은 후속) |
+
+상태 확장 (기존 필드·번호 유지, YIELDING=9 그대로 사용): `RobotState` + `hardware control camera role session_id`
+(control = NAVIGATION|MANIPULATION|COOPERATIVE|STOPPED|QUARANTINED, camera = nav_cam|wrist_cam|"") ·
+`SystemStatus` + `sessions[] queue[] capabilities[]` · `EventEntry` + `category` · `LocationState` + `provisional`.
+PickPlace · Detect 는 그대로.
+
 ## Open-RMF 연동 (`move_backend:=rmf`)
 
 `rmf.launch.py` 로 켤 때만 쓰인다. 관제 쪽은 `repair_control/rmf_backend.py`, 반대편은 별도 저장소 `repair_rmf`(adapter · task_state_relay)다. 단계와 실행법은 [RMF 실행](RMF_RUNBOOK.md).

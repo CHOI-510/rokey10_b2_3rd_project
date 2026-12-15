@@ -21,13 +21,15 @@ from rclpy.node import Node
 from repair_interfaces.action import CooperativeTransport
 from repair_interfaces.msg import RobotState, TaskState  # noqa: F401
 from repair_interfaces.srv import EquipmentCommand, InventoryAdjust, Summon, TaskCancel, WorkDone, WorkRequest
-from std_srvs.srv import SetBool
+from std_srvs.srv import SetBool, Trigger
 
 from repair_common import names
-from repair_common.config_loader import load_equipment, load_inventory, load_locations, load_robots
+from repair_common.config_loader import (active_robot_ids, load_capabilities, load_equipment, load_inventory,
+                                         load_locations, load_robots)
 
 from .allocator import Allocator, run_bid
 from .battery_model import BatteryModel
+from .capabilities import Capabilities
 from .clients import DetectClient, RobotHandle
 from .cooperative_transport import CooperativeRunner
 from .equipment import EquipmentClient, EquipmentManager
@@ -87,6 +89,9 @@ class ControlNode(Node):
         if orphans:
             self.events.warn(f'관제 재시작 · 미완료 작업 {len(orphans)}건 취소 처리 ({", ".join(orphans)}) · '
                              '트레이 · 로봇 위치 · 재고를 확인하세요')
+        self.capabilities = Capabilities(load_capabilities(), str(self.declare_parameter('capabilities_profile', 'real').value))
+        self.real_mode = bool(self.declare_parameter('real_mode', False).value)    # True 면 provisional 장소 이동 거절
+        apply_demo = bool(self.declare_parameter('apply_demo_inventory', False).value)
         self.pick_retry_sec = float(self.declare_parameter('pick_retry_sec', 2.0).value)
 
         self.locs = load_locations()
@@ -99,6 +104,8 @@ class ControlNode(Node):
         unknown = [r for r in active if r not in robots_cfg['robots']]
         if unknown:
             raise RuntimeError(f'robots.yaml 에 없는 로봇: {unknown}')
+        self.provisional = {n for n, d in self.locs['locations'].items() if d.get('status') == 'provisional'}
+        active = active or ([] if move_backend == 'rmf' else active_robot_ids(robots_cfg))
         self.robots = {rid: RobotHandle(self, rid, rc, self.locs, self.cb)
                        for rid, rc in robots_cfg['robots'].items() if not active or rid in active}
         self.detector = DetectClient(self, self.cb)
@@ -106,6 +113,9 @@ class ControlNode(Node):
         self.allocator = Allocator(robots_cfg['battery']['assign_min'])
         self.battery = BatteryModel(robots_cfg['battery'])
         self.inventory = Inventory(self.db.load_inventory(load_inventory()), on_change=self.db.save_inventory)
+        self.demo_inventory = load_inventory().get('demo') or {}
+        if apply_demo:
+            self._apply_demo()
         self.reservations = Reservations(self.locs.get('zones'))
         for r in self.robots.values():
             self.reservations.try_acquire(r.home, r.id)
@@ -120,11 +130,25 @@ class ControlNode(Node):
         self.create_service(TaskCancel, names.TASK_CANCEL, self.on_task_cancel, callback_group=self.cb)
         self.create_service(Summon, names.SUMMON, self.on_summon, callback_group=self.cb)
         self.create_service(InventoryAdjust, names.INVENTORY_ADJUST, self.on_inventory_adjust, callback_group=self.cb)
+        self.create_service(Trigger, names.INVENTORY_APPLY_DEMO, self.on_apply_demo, callback_group=self.cb)
         self.create_service(SetBool, names.ESTOP, self.on_estop, callback_group=self.cb)
         self.create_service(EquipmentCommand, names.EQUIPMENT_COMMAND, self.on_equipment, callback_group=self.cb)
 
         self.events.info(f'관제 시작 · 로봇 {len(self.robots)}대({",".join(self.robots)}) · 장비 {len(self.equipment.items)}대 · '
                          f'이동 {self.mover.name} · DB {self.db.path}')
+
+    def _apply_demo(self):
+        """시연 재고 반영 (명시 요청 때만) · 바뀐 품목마다 이벤트."""
+        changes = self.inventory.apply_demo(self.demo_inventory)
+        for item, old, new in changes:
+            self.events.info(f'시연 재고 반영 {item}: {old} → {new}', category='inventory')
+        return changes
+
+    def on_apply_demo(self, req, res):
+        with self.lock:
+            changes = self._apply_demo()
+        res.success, res.message = True, f'시연 재고 {len(changes)}종 반영'
+        return res
 
     def _on_db_error(self, msg):
         """기록 쓰기 실패 (DB 가 던지지 않고 여기로 알린다). 로그는 매번, 알림 창에는 처음 한 번."""
@@ -221,6 +245,11 @@ class ControlNode(Node):
                 return '협동 실행기 사용 불가'
         known = self.locs['items']
         for i in items:
+            if i in known:
+                why = self.capabilities.check_item_supply(known[i]) if known[i].get('supply_skill') else None
+                if why:
+                    return why                      # 배정 · 이동 · 재고 차감 전에 거절
+        for i in items:
             if i not in known or known[i]['pick_from'] == 'workplace':
                 return f'요청할 수 없는 품목: {i}'
             requirement = known[i].get('requires')
@@ -250,6 +279,8 @@ class ControlNode(Node):
             blocked = sorted(loc for loc in destinations if not mover.can_go(loc))
             if blocked:
                 return f'RMF graph 미승인 작업 장소: {", ".join(blocked)}'
+        if self.real_mode and i_blocked(self, items, workplace):
+            return i_blocked(self, items, workplace)
         busy = self.tasks.active_in(workplace)
         if busy:      # 같은 구역 두 건이면 대기 칸 · 트레이를 서로 기다리며 멈춘다 (PR #17 리뷰)
             return f'{workplace} 에 진행 중 작업 {busy} · 정비구역당 1건 (끝난 뒤 요청)'
@@ -305,6 +336,9 @@ class ControlNode(Node):
             res.accepted, res.message = False, '로봇 또는 장소 이름 확인'
             return res
         mover = getattr(self, 'mover', None)
+        if self.real_mode and req.location in self.provisional:
+            res.accepted, res.message = False, f'임시(provisional) 좌표는 real_mode 에서 이동 불가: {req.location}'
+            return res
         if hasattr(mover, 'can_go') and not mover.can_go(req.location):
             res.accepted, res.message = False, 'RMF graph에서 승인되지 않은 목적지'
             return res
@@ -366,6 +400,18 @@ class ControlNode(Node):
         if not res.accepted:
             self.events.warn(f'장비 명령 거절: {res.message}')
         return res
+
+
+def i_blocked(node, items, workplace):
+    """real_mode 에서 작업 경로에 provisional 장소가 있으면 거절 이유."""
+    known, work = node.locs['items'], node.locs['workplaces'][workplace]
+    places = {work['tray'], *work.get('park', ())}
+    for item in items:
+        spec = known[item]
+        places.add(spec['pick_from'])
+        places.add(spec.get('return_to'))
+    bad = sorted(p for p in places if p in node.provisional)
+    return f'임시(provisional) 좌표는 real_mode 에서 이동 불가: {", ".join(bad)}' if bad else None
 
 
 def main():

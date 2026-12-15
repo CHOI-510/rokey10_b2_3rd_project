@@ -1,5 +1,8 @@
 # 로봇 = 주행 + 팔 세트 · namespace = 키 이름 (/robot1/...)
 # 로봇을 늘릴 땐 여기 한 줄 + locations.yaml 충전소 한 줄만 추가
+# 기본 가동 로봇 (robots:= 를 비웠을 때) · robot4 는 설정만 보존 (필요하면 robots:=robot1,robot2,robot3,robot4)
+# 역할: robot1/2 gripper = 공구 · 판매대 · 범퍼 공급 + 모든 정리 · robot3 suction = 부품박스 공급 + ASSIST 보닛 (정리 배정 금지)
+active: [robot1, robot2, robot3]
 robots:
   robot1: {hardware: gripper, label: A, home: charge_A, battery: 95.0}   # battery: 시작 배터리 (가짜 모델)
   robot2: {hardware: gripper, label: B, home: charge_B, battery: 85.0}

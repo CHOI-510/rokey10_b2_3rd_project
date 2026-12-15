@@ -1,0 +1,12 @@
+# GUI · 웹 · CLI → 관제 · /ops/command
+# command: SUMMON | REQUEST | WAIT | CLEANUP | ASSIST | RETURN_HOME
+string command
+string workplace
+string[] items        # REQUEST/CLEANUP 품목 · ASSIST 는 WASHER_REFILL | ENGINE_OIL_REFILL
+string[] robot_ids
+string params         # JSON · 없으면 ""
+---
+bool accepted
+string task_id
+string code           # OK | UNSUPPORTED | ... 거절 이유 분류
+string message

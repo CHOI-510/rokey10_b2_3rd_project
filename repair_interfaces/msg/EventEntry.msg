@@ -4,3 +4,4 @@ string level        # "info" | "warn" | "error"
 string robot_id     # 없으면 ""
 string task_id      # 없으면 ""
 string message
+string category   # control | rmf | inventory | camera | zone | evacuation | task | "" (필터용)

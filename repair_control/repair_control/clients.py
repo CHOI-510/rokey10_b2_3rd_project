@@ -68,6 +68,9 @@ class RobotHandle:
         self.arm_safe = True              # 마지막 팔 동작 뒤 팔이 접혀 있다고 확인됐는지 (아니면 주행 금지)
         self.last_message = ''
         self._pre_estop = None
+        self.control_override = ''     # QUARANTINED | COOPERATIVE … (관제가 명시한 제어권 · 비면 상태에서 유도)
+        self.role = ''
+        self.session_id = ''
 
     # ── 상태
     def online(self) -> bool:
@@ -88,7 +91,27 @@ class RobotHandle:
         m.x, m.y, m.yaw = float(self.x), float(self.y), float(self.yaw)
         m.location = self.location
         m.task_id = self.task_id
+        m.hardware = self.hardware or ''
+        m.control = self.control()
+        m.camera = self.camera()
+        m.role, m.session_id = self.role, self.session_id
         return m
+
+    MANIP_STATES = (RobotState.DETECTING, RobotState.PICKING, RobotState.PLACING)
+
+    def control(self) -> str:
+        """제어권: 베이스(NAVIGATION) · 팔(MANIPULATION) · 협동 · 정지 · 격리."""
+        if self.control_override:
+            return self.control_override
+        if self.state in (RobotState.ESTOP, RobotState.FAILED):
+            return 'STOPPED'
+        return 'MANIPULATION' if self.state in self.MANIP_STATES else 'NAVIGATION'
+
+    def camera(self) -> str:
+        """화면에 보여줄 카메라 (대역폭: 이동=주행 카메라, 팔 작업=손목, 그 밖은 끔)."""
+        if self.state == RobotState.MOVING:
+            return 'nav_cam'
+        return 'wrist_cam' if self.state in self.MANIP_STATES else ''
 
     # ── 명령 (블로킹)
     def move_to(self, location: str, timeout: float = 300.0) -> bool:

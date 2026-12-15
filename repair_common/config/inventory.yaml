@@ -1,14 +1,27 @@
 # 재고 초기값 · 작업 접수 시 출고(-1), 반납형 품목(return_to)은 반납 완료 시 +1
+# 새 DB 를 만들 때만 쓴다 · 기존 DB 재고는 관제를 켜도 덮어쓰지 않는다.
 inventory:
-  front_bumper:  {location: stock,            count: 1, min: 0}
+  front_bumper:  {location: bumper_stock,     count: 1, min: 1}
   part_A:        {location: stock,            count: 5, min: 2}
   driver:        {location: tool_rack,        count: 2, min: 1}
   wrench:        {location: tool_rack_wrench, count: 2, min: 1}
   socket_wrench: {location: tool_rack_socket, count: 2, min: 1}
-  toolbox_A: {location: tool_rack, count: 0, min: 0}
-  toolbox_B: {location: tool_rack, count: 0, min: 0}
-  bulb_box: {location: stock, count: 0, min: 0}
-  engine_oil: {location: stock, count: 0, min: 0}
-  washer_fluid: {location: stock, count: 0, min: 0}
-  stock_box_s: {location: stock, count: 0, min: 0}
-  stock_box_l: {location: stock, count: 0, min: 0}
+  toolbox_A: {location: tool_rack, count: 0, min: 1}
+  toolbox_B: {location: tool_rack, count: 0, min: 1}
+  bulb_box: {location: retail_shelf, count: 0, min: 5}
+  engine_oil: {location: retail_shelf, count: 0, min: 5}
+  washer_fluid: {location: retail_shelf, count: 0, min: 5}
+  stock_box_s: {location: stock, count: 0, min: 5}
+  stock_box_l: {location: stock, count: 0, min: 5}
+
+# 시연용 재고 설정값 · `cli inventory apply-demo` 또는 관제 launch 인자 apply_demo_inventory:=true (기본 false) 로
+# 한 번 반영하고 이벤트(category=inventory)를 남긴다. 목록에 없는 품목(driver · wrench · socket_wrench · part_A)은 그대로.
+demo:
+  toolbox_A:    {location: tool_rack,     count: 2,  min: 1}
+  toolbox_B:    {location: tool_rack,     count: 2,  min: 1}
+  bulb_box:     {location: retail_shelf,  count: 20, min: 5}
+  engine_oil:   {location: retail_shelf,  count: 20, min: 5}
+  washer_fluid: {location: retail_shelf,  count: 20, min: 5}
+  stock_box_s:  {location: stock,         count: 20, min: 5}
+  stock_box_l:  {location: stock,         count: 20, min: 5}
+  front_bumper: {location: bumper_stock,  count: 3,  min: 1}

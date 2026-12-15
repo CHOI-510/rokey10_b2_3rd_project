@@ -1,0 +1,33 @@
+# 실행부(주행 · 팔 · 비전 · Isaac) 준비 여부 · 관제는 여기 꺼진 기능을 배정 · 이동 · 재고 차감 전에 UNSUPPORTED 로 거절한다.
+# 실행부가 준비되면 해당 값을 true 로 바꾼다 (코드 변경 없음). fake 프로필은 전부 켠다 (fake 성공 ≠ 실제 완료).
+# 관제 파라미터 capabilities_profile = real (기본) | fake (fake_all.launch.py 가 지정)
+#
+# manip_task : 팔 서버가 ManipTask 액션(/robotN/manip_task)을 제공하는지. 꺼져 있으면 기존 PickPlace 흐름만 쓴다.
+#              legacy_skills(rack_pick · stock_pick)는 기존 PickPlace 흐름으로 실행되므로 manip_task 없이도 허용.
+capabilities:
+  manip_task: false
+  legacy_skills: [rack_pick, stock_pick]
+  skills:                      # ManipTask.skill 별
+    rack_pick: true
+    stock_pick: true
+    shelf_search_pick: false
+    table_place: false
+    table_scan: false
+    cleanup_pick: false
+    drop: false
+    bonnet_open: false
+    bonnet_close: false
+    pour: false
+  features:                    # 관제 기능 별
+    cooperative_transport: true    # 범퍼 운반 (기존 협동 실행기)
+    bumper_dispose: false          # 범퍼 폐기 (bumper_rack → waste)
+    cleanup: false
+    assist: false
+    evacuation: false
+  sensors:
+    nav_camera: false              # 주행 카메라 · 토픽 수신이 보이면 관제가 활성으로 표시
+    wrist_camera: true
+profiles:
+  fake:
+    manip_task: true
+    all: true
