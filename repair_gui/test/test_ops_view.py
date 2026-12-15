@@ -30,3 +30,25 @@ def test_button_state_reads_capabilities():
     assert v.button_state('feature.assist', caps)[0] is False
     assert v.button_state('feature.cleanup', caps) == (True, '')
     assert v.button_state('', caps) == (True, '')
+
+
+def test_camera_plan_covers_three_robots_and_turns_off_idle():
+    robots = [NS(robot_id='robot1', camera='nav_cam'), NS(robot_id='robot2', camera='wrist_cam'),
+              NS(robot_id='robot3', camera=''), NS(robot_id='robot4', camera='nav_cam')]
+    assert v.camera_plan(robots) == {'robot1': '/robot1/nav_cam/rgb', 'robot2': '/robot2/wrist_cam/rgb', 'robot3': ''}
+    assert v.camera_plan([]) == {'robot1': '', 'robot2': '', 'robot3': ''}   # 상태 전이면 전부 꺼짐
+
+
+def test_event_log_accumulates_beyond_status_window_without_duplicates():
+    log = v.EventLog(maxlen=3)
+    e = [NS(stamp=float(i), level='info', robot_id='', task_id='', message=f'm{i}', category='') for i in range(5)]
+    assert log.add(e[:2]) == 2 and log.add(e[:3]) == 1                # 겹치는 창 → 새것만
+    assert log.add(e[2:]) == 2 and [x.message for x in log.rows] == ['m2', 'm3', 'm4']   # 최대 개수 유지
+    assert log.add([e[0]]) == 1                                         # 밀려난 건 다시 들어올 수 있음
+
+
+def test_event_text_search_matches_message_or_task():
+    events = [NS(level='info', robot_id='r', category='', message='booking 확정', task_id='T1'),
+              NS(level='info', robot_id='r', category='', message='교통 대기', task_id='T2')]
+    assert [e.task_id for e in v.filter_events(events, text='BOOKING')] == ['T1']
+    assert [e.task_id for e in v.filter_events(events, text='t2')] == ['T2']

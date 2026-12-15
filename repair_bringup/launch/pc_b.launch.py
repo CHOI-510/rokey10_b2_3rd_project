@@ -58,6 +58,7 @@ def generate_launch_description():
                               LaunchConfiguration('rmf_allowed_waypoints'), value_type=str),
                           'robots': LaunchConfiguration('robots')}]),
         Node(package='repair_gui', executable='worker_gui', output='screen',
+             parameters=[{'db_path': LaunchConfiguration('db_path')}],     # DB · 통계 화면 (읽기 전용)
              condition=IfCondition(LaunchConfiguration('gui'))),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(web_launch),
                                  launch_arguments={'http_port': LaunchConfiguration('web_port')}.items(),

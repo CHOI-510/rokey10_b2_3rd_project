@@ -20,6 +20,7 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 from repair_common import names
+from repair_common import map_layout
 from repair_common.config_loader import load_equipment, load_locations, load_robots
 
 TOPICS = [names.SYSTEM_STATUS]
@@ -47,7 +48,8 @@ def _setup(context):
     shutil.copytree(src, out)
     cfg = {'locations': load_locations(), 'robots': load_robots()['robots'], 'ws_port': int(ws_port),
            'equipment': load_equipment().get('equipment') or {},
-           'routes': load_equipment().get('routes') or {}}
+           'routes': load_equipment().get('routes') or {},
+           'map': map_layout.build()}            # 지도: RMF lane · 구역 · 닫힌 lane 계산용 (repair_common/map_layout.py)
     with open(os.path.join(out, 'config.json'), 'w', encoding='utf-8') as f:
         json.dump(cfg, f, ensure_ascii=False)
 
