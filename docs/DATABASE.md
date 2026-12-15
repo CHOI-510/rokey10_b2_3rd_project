@@ -1,6 +1,6 @@
 # SQLite 저장과 리포트
 
-> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`) · 스키마 v9. [아키텍처](ARCHITECTURE.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+> 기준: main (2026-12-16 · #93 머지 후) · 스키마 v10 (v9 DB 는 켤 때 하위호환 migration). 관리자 GUI 「DB · 통계」 화면이 같은 파일을 읽기 전용으로 연다. [아키텍처](ARCHITECTURE.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
 
 은정 · PC B. `repair_control`이 `repair_database.db`를 같은 프로세스에서 호출한다. Python 표준 `sqlite3`만 쓰고 별도 ROS 노드나 DB 서버는 없다. 고정값(장소 · 로봇 · 품목 · 장비)은 yaml, 바뀌는 값(재고 · 이력 · 알림 · 대기)만 DB에 둔다.
 
@@ -10,23 +10,25 @@
 | `fake_all.launch.py` | `/tmp/repair_fake.db` | 실행할 때마다 DB 및 WAL/SHM 초기화. `reset_db:=false`로 이어서, `db_path`로 시험 파일 지정 |
 | 단위 테스트 | pytest 임시 파일 또는 `:memory:` | 실제 관제 기록을 건드리지 않음 |
 
-## 테이블 (스키마 v9)
+## 테이블 (스키마 v10)
 
 ![SQLite 구조도](img/database_schema.png)
 
-구조도 그림은 v2 시점 것이라 아래 `rmf_requests` · `rmf_execution_grants` 두 표가 빠져 있다. 표 목록은 이 문서의 표를 기준으로 본다.
+구조도 그림은 v2 시점 것이라 아래 `rmf_requests` · `rmf_execution_grants` · `sessions` · `handoffs` 표와 v10 컬럼이 빠져 있다. 표 목록은 이 문서의 표를 기준으로 본다.
 
 | 테이블 | 키와 필드 | 쓰는 곳 |
 |---|---|---|
 | `inventory` | `item` PK, `location`, `count`, `min_count`, `updated_at` | 접수(출고) · 반납/되돌림(입고) · GUI 조정 |
-| `tasks` | `task_id` PK, `seq`, `workplace`, `items`, `robots`, `state`, `requested_at`, `assisting_at`, `finished_at`, `note` | 접수 · 정비 시작 · 종료 · 재시작 정리 |
+| `tasks` | `task_id` PK, `seq`, `workplace`, `items`, `robots`, `state`, `requested_at`, `assisting_at`, `finished_at`, `note`, v10: `task_type` · `session_id` · `fail_reason` | 접수 · 정비 시작 · 종료 · 재시작 정리 |
 | `task_items` | (`task_id`, `idx`) PK, `item` | 접수 (`tasks.items`를 행으로) |
-| `task_robots` | (`task_id`, `robot_id`) PK | 접수 · 종료 (회수 때 새로 배정된 로봇 포함) |
+| `task_robots` | (`task_id`, `robot_id`) PK, v10: `role` (carrier · cleaner · leader · follower …) | 접수 · 종료 (회수 때 새로 배정된 로봇 포함) |
 | `task_steps` | `id` PK, `task_id`, `robot_id`, `step`, `ok`, `started_at`, `ended_at` | 단계마다 (재시도는 시도마다 한 줄) |
 | `waits` | `id` PK, `task_id`, `robot_id`, `location`, `holder`, `started_at`, `ended_at`, `outcome` | 장소 예약에서 막혔을 때 |
-| `events` | `id` PK, `ts`, `level`, `robot_id`, `task_id`, `message` | 알림 (`EventLog`) |
+| `events` | `id` PK, `ts`, `level`, `robot_id`, `task_id`, `message`, v10: `category` (task · rmf · zone · inventory · evacuation …) | 알림 (`EventLog`) |
 | `equipment_log` | `id` PK, `equipment_id`, `operation`, `target`, `result`(SUCCESS · FAILED · STOPPED), `message`, `started_at`, `ended_at` | 장비 명령 끝날 때 |
 | `rmf_requests` | `request_id` PK, `payload_hash`, `request_type`, `scope`, `wire_request_id` UNIQUE, `robot_id`, `destination`, `created_at`, `submitted_at`, `updated_at`, `phase`, `booking_id`, `final_status`, `response_json`, `error`, `released_at`, `task_id` | `move_backend:=rmf` 일 때만. RMF 로 보낸 이동 · 입찰 요청 원장(중복 전송 · 재시작 뒤 상태 이어받기) |
+| `sessions` | `session_id` PK, `workplace`, `opened_at`, `closed_at`, `state`, `robots`, `maintenance_done`, `note` | v10 · 작업장 세션 (최종 운영 시나리오) |
+| `handoffs` | `id` PK, `session_id`, `task_id`, `kind`, `item`, `robot_id`, `ts`, `status`, `note` | v10 · 공급 · 회수 인계 원장 |
 | `rmf_execution_grants` | `wire_request_id` PK, `x`, `y`, `bounds_json`, `consumed_at` | `move_backend:=rmf` 일 때만. RMF 요청 하나에 허용한 목적지 좌표와 사용 여부 |
 
 인덱스: `tasks(seq)`, `tasks(finished_at)`, `task_steps(task_id)`, `events(task_id)`, `task_items(item)`, `task_robots(robot_id)`, `waits(location)`. 외래 키는 걸지 않는다 (관계는 아래 구조도의 점선).

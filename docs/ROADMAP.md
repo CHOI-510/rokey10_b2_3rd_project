@@ -1,6 +1,6 @@
 # 로드맵 · 현재 상태와 남은 일
 
-> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`, 2026-12-15). [아키텍처](ARCHITECTURE.md) · [RMF 실행](RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+> 기준: main `79bd1a3` (2026-12-16 · #86 ~ #93 머지 후). [아키텍처](ARCHITECTURE.md) · [RMF 실행](RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
 
 ## 지금까지
 
@@ -26,14 +26,25 @@
 | 차량 입출고 (Isaac `VehicleMotion`) | #38 | Isaac 부분: car_1 → lift_1 입고 · 차량 실은 승강 `ok`, car_1 출고 1회 `ok` ([기록](../experiments/vehicle_inout/)) | car_2 입고는 입구 바닥 경계에서 정지, 출고 timeout 실패 기록 있음, 반복 미확인 |
 | PR #51 실행부 (unified 장면 · 손목 RGB-D + YOLO · 물리 파지 · 트레이) | #51 · #54 · #57 · #59 | Isaac robot1 드릴 한 사이클(마지막 rack 반납 timeout → `T001 FAILED`, [기록](../experiments/pr51_integration/run_20261215_teamlead_robot1/report.md)), 2대 팔 응답 구간 PASS · 전체 작업 FAIL ([기록](../experiments/pr51_integration/run_20261215_dual_arm_reply/report.md)) | 2대 전체 사이클 완주 |
 | 지게차 | #64 에서 제거 | — | 최종 구성에서 제외 |
+| 최종 운영 시나리오 관제 A · B · C (설정 · ManipTask 번역 · 세션 · 제어권 · 공급 · 정리 · 대기열 · 범퍼 협동 · ASSIST · 자동 대피) | #86 · #87 · #88 | 단위 (`test_ops*.py` · PR #86 ~ #88 본문 보고) · fake 프로필 | 실행부 ManipTask 스킬 연결 (`capabilities.yaml` real 프로필은 `rack_pick` · `stock_pick` · 협동만 켜짐) · Isaac |
+| 관리자 GUI 카메라 3대 · 지도 · 로그 검색 · DB 통계 화면, 작업자 웹 정리 | #89 | 단위 · 오프스크린 렌더 ([기록](../experiments/gui_web_polish/)) | 실제 GUI · 태블릿 장시간 사용 |
+| P0 안전: ManipTask 시간 초과 stop · `stopped` 기준 arm_safe · 범퍼 `supply_from` · 보닛 점유 · 격리 해제(RELEASE) | #90 | 단위 ([기록](../experiments/control_p0_safety/)) | Isaac 에서 정지 확인 실패 경로 |
+| RMF 일방통행 lane · 왕복 도달 검사 · 구역 lane 번호 | #91 | 단위 ([기록](../experiments/rmf_oneway_lanes/)) | adapter 실경로 계획 |
+| #85 새 지도 기준 장소 27곳 · 가운데 2차선 도로망 · 차량 큰 길 / 회전 구역 · 공용 범퍼 거치대 + #73 · #74 · #85 통합 | #92 | 단위 · `shop_collision` 외접원 0.688 m · 충전소 왕복 검사 ([기록](../experiments/map85_layout/)) | 새 좌표 실주행 정차 (`provisional` 좌표) · 협동 실행기의 공용 거치대 · 공구정리대 2 장면 배치 |
+| 공구상자 몸통 수직 파지 → 트레이 홈 (CV) | #73 | 교육장 GPU 검증 ([기록](../experiments/toolbox_body_grasp/)) | 관제 경유 사이클 |
+| 협동 범퍼: AI 범퍼 포착 → 마커 인식 파지 → 운반 | #74 | Isaac 실행기 (PR 보고) | 관제 → 브리지 → 실행기 전체 사이클 |
+| 최신 정비소 지도 · LiDAR 주행 안정화 · LiDAR ICP + EKF | #85 | Isaac robot1 ([기록](../experiments/robot1_lidar_map/)) | 다로봇 · 반복 · 새 장면 정차 |
+| 멀티 PC 실행 `up.launch.py` · `deploy.yaml` 배치 · Isaac 준비 게이트 | #93 | 단위 (`test_deploy.py`) · 구문 ([기록](../experiments/bringup_up/)) | **실제 `ros2 launch` 실행** · Isaac 동시 기동 · PC 분할 |
 
 ## 남은 일
 
-1. **2대 전체 사이클**: Isaac + Nav2 에서 robot1 · 2 요청 → 하역 → 회수 → 복귀, 협동 범퍼 포함
-2. **RMF 실주행**: L1 · L2 와 L3-A · B · C 를 Isaac 에서 확인. 2대 교차 · 대기 자리 간격 · 정지 확인 ([RMF 실행](RMF_RUNBOOK.md) 「알아둘 동작」)
-3. **신규 품목 실제 경로**: 비전 매핑(또는 고정 위치 인식), Isaac 품목 · 파지 설정, 흡착 파지를 관제 경로에 연결, 시연 재고 입력
-4. **흡착 로봇 관제 작업**: 지금은 Isaac 에서 `suction_grasp_not_implemented` 로 응답
-5. **장비 자동 시나리오**: 리프트 · 차량은 아직 수동 조작만
+0. **멀티 PC 기동 확인**: `up.launch.py` `solo` fake → `two` (GPU A + 관제) → `three` (비전 분리)
+1. **새 지도 정차 확인**: `status: provisional` 좌표 실측 · 공용 범퍼 거치대 · 공구정리대 2 장면 배치
+2. **2대 전체 사이클**: Isaac + Nav2 에서 robot1 · 2 요청 → 하역 → 회수 → 복귀, 협동 범퍼 포함
+3. **RMF 실주행**: L1 · L2 와 L3-A · B · C 를 Isaac 에서 확인. 2대 교차 · 대기 자리 간격 · 정지 확인 ([RMF 실행](RMF_RUNBOOK.md) 「알아둘 동작」)
+4. **신규 품목 · ManipTask 스킬 실행부 연결**: 비전 매핑(또는 고정 위치 인식), Isaac 품목 · 파지 설정, 흡착 파지를 관제 경로에 연결, 시연 재고 입력
+5. **흡착 로봇 관제 작업**: 지금은 Isaac 에서 `suction_grasp_not_implemented` 로 응답
+6. **장비 자동 시나리오**: 리프트 · 차량은 아직 수동 조작만
 
 판단 기준: ● 지금 구조로 바로 됨 · ◐ 하루 ~ 이틀 집중하면 됨 · ○ 시연 전엔 위험 (데모 영상 · 발표 '확장' 으로) · ✕ 이번 과정에선 무리.
 

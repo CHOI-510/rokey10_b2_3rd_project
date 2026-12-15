@@ -1,6 +1,6 @@
 # repair_common · 공통 이름과 설정
 
-> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: main (2026-12-16 · #93 머지 후). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 은정 · PC A/B/C 공통 라이브러리. `names.py`는 절대/상대 ROS 이름, 품목 ID, base frame 생성 규칙을 제공한다. `config_loader.py`는 YAML을 읽어 Python dict 또는 장소의 x·y·yaw를 반환한다.
 

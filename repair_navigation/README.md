@@ -1,6 +1,6 @@
 # repair_navigation · 주행
 
-> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: main (2026-12-16 · #93 머지 후). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 `/robotN/move_to`는 map 기준 x·y(m)와 yaw(rad)를 받는다. 실제 서버는
 Nav2 접근이 성공하면 TF와 필터 odometry를 확인하며 마지막 정차를 보정한다.
@@ -12,7 +12,7 @@ MoveTo 의 `mode` 는 `TRANSIT`(Nav2 도착으로 끝), `WAIT`(Nav2 도착 후 �
 
 ```bash
 ros2 launch repair_bringup robot.launch.py ns:=robot1 fake_nav:=false fake_manip:=true
-ros2 action send_goal /robot1/move_to repair_interfaces/action/MoveTo '{x: -15.5, y: -7.7, yaw: 1.570796}'
+ros2 action send_goal /robot1/move_to repair_interfaces/action/MoveTo '{x: -8.5, y: -6.0, yaw: 1.570796}'   # charge_A
 ```
 
 Isaac은 `odom`과 레이저 정적 TF를 발행한다. EKF는
@@ -32,7 +32,7 @@ launch에 `scan_refine:=true`를 주면 선택형 LiDAR 지도 정합을 사용�
 - [ ] robot1 · robot2 namespace Nav2 · `pc_a.launch.py robots:=robot1,robot2`. AMCL 초기 위치는 `robot.launch.py` 가 로봇마다 충전소(`charge_A~D`)로 넣어 준다 (예전엔 nav2_params 하나라 전부 charge_A) → 복제 로봇 측위 확인
 - [ ] robot1 · robot2 **동시 주행** · 서로 회피 (장소 겹침은 관제 `reservations` 가 막고, 통로 회피는 Nav2)
 - [ ] `locations.yaml` 의 `stock` · `waste` · `*_wait` 실제 좌표 (지금 임시값) → `./test.sh`
-- [ ] 작업장 **대기 칸** `lift_1_park_1` · `lift_1_park_2` 실제 좌표 (지금 임시값 · 트레이 옆 · 통로 안 막게 · 회수하러 트레이로 갈 때 다른 로봇과 안 엉키게)
+- [ ] 새 지도 정차 지점 실측 (`locations.yaml` 의 `status: provisional` · 작업장 대기 칸은 `bumper_rack_park_1/2` · `lift_N_wait`)
 - [ ] 라이다 자기 팔 필터 → collision_monitor 재활성 (0.5차 임시로 끔)
 - [ ] 작업장 출발 버벅임 · tool_rack 정차 거리
 - [ ] (상엽님과) 차량 동선 실제 좌표 → `locations.yaml` 의 `zones.*.rect` · 동선을 가로질러 가는 장소는 `places` 에. 충전소 · `*_wait` 는 구역 밖

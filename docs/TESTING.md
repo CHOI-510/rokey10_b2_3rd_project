@@ -1,6 +1,6 @@
 # 테스트와 완료 기준
 
-> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`). 기능별로 어디까지 검증됐는지는 [로드맵 「지금까지」](ROADMAP.md#지금까지)에 근거와 함께 모은다. [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md) · [PR #51 2026-12-15 실측 결과](../experiments/pr51_integration/run_20261215_teamlead_robot1/report.md)(통합 연결성 확인, 최종 작업 상태 `T001 FAILED`).
+> 기준: main (2026-12-16 · #93 머지 후). 기능별로 어디까지 검증됐는지는 [로드맵 「지금까지」](ROADMAP.md#지금까지)에 근거와 함께 모은다. [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md) · [PR #51 2026-12-15 실측 결과](../experiments/pr51_integration/run_20261215_teamlead_robot1/report.md)(통합 연결성 확인, 최종 작업 상태 `T001 FAILED`).
 
 ## ROS 빌드 전
 

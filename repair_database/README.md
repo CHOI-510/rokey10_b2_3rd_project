@@ -1,6 +1,6 @@
 # repair_database · SQLite 저장과 통계
 
-> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: main (2026-12-16 · #93 머지 후). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 은정 · PC B. ament_python 패키지로 관제와 같은 프로세스에서 쓴다. 의존 라이브러리는 Python 표준 `sqlite3`뿐이다. 관제는 `open_db(path)`로 열고, 리포트는 `RepairDB(path)`로 연다.
 
