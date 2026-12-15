@@ -62,3 +62,12 @@ def test_explicit_empty_requirements_keep_battery_order():
     del n.robots['robot1'].hardware
     chosen = n.allocator.pick(n.robots, 2, requirements=[None, ''])
     assert [r.id for r in chosen] == ['robot1', 'robot2']
+
+
+def test_config_item_requirements_match_demo_split():
+    """투핑거 = 공구 · 공구상자 · 전구박스 · 범퍼 · 그 외, 흡착 = 재고 박스 대 · 소만."""
+    from repair_common.config_loader import load_locations
+    items = load_locations()['items']
+    suction = {k for k, v in items.items() if v.get('requires') == 'suction'}
+    assert suction == {'stock_box_s', 'stock_box_l'}
+    assert all(v.get('requires') in ('gripper', 'suction') for v in items.values())
