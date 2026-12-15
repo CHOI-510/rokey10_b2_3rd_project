@@ -9,8 +9,8 @@
 ```bash
 sudo apt install ros-jazzy-rmf-fleet-adapter ros-jazzy-rmf-fleet-adapter-python \
   ros-jazzy-rmf-traffic-ros2 ros-jazzy-rmf-task-msgs python3-uvicorn python3-wsproto
-cd <ws>/src && git clone -b fix-overlapping-activity-replan https://github.com/CHOI-510/repair_rmf.git
-git -C repair_rmf checkout fddb94b695a27f13ab030271421cc649386cb334   # rmf_policy.yaml 의 pin (fix-overlapping-activity-replan)
+cd <ws>/src && git clone -b feat-move-mode https://github.com/CHOI-510/repair_rmf.git
+git -C repair_rmf checkout 7cef95b2fdfa6e8b3758b96553c6741392a84ce4   # rmf_policy.yaml 의 pin (feat-move-mode)
 cd <ws> && colcon build --symlink-install
 ```
 

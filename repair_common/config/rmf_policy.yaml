@@ -1,7 +1,7 @@
 # move_backend:=rmf (표준 Open-RMF · 두 로봇) · DDS 탐색 범위는 launch 인자(discovery_range)로 정한다
 adapter:
   repository: https://github.com/CHOI-510/repair_rmf.git
-  revision: fddb94b695a27f13ab030271421cc649386cb334   # 브랜치 fix-overlapping-activity-replan (bafe4f9 + 같은 작업 재계획 시 overlapping_activity 취소 수정)
+  revision: 7cef95b2fdfa6e8b3758b96553c6741392a84ce4   # 브랜치 feat-move-mode (fddb94b + MoveTo.mode 채우기, move_mode_enabled 기본 off)
   ros_distro: jazzy
 fleet_name: repair
 robot_id: robot1
