@@ -1,0 +1,3 @@
+REFUSED_not_owned=0
+[adapter-3] [INFO] [1797316135.059946480] [repair_rmf_bridge.robot1]: DIRECT_TASKS enabled DISPATCH disabled robot=robot1
+[adapter-3] [INFO] [1797316135.135259654] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH disabled robot=robot2
