@@ -4,6 +4,30 @@
 
 은정 · PC A/B/C 공통. `pc_a`는 `robots.yaml`을 읽어 주행·팔 서버를 로봇별로 띄운다. `pc_b`는 관제·관리자 GUI와 선택 웹을, `pc_c`는 공용 Detect 서버를 띄운다.
 
+## 한 PC = 터미널 하나 (`up.launch.py`)
+
+`repair_common/config/deploy.yaml` 의 배치(layout)대로 이 PC 의 역할만 켠다. 역할: `sim`(Isaac + 장비 + 협동 브리지) · `nav`(로봇별 Nav2 · EKF · move_to) · `arm`(로봇별 팔 작업 서버) · `vision`(Detect) · `control`(관제 · DB · GUI · 웹 · RMF).
+
+| 배치 | GPU A | GPU B | 관제 노트북 |
+|---|---|---|---|
+| `solo` | 전부 | – | – |
+| `two` (기본) | sim · nav · arm · vision | – | control |
+| `three` | sim · nav · arm | vision | control |
+| `three_nav` | sim · arm | vision · nav | control |
+| `three_split` (4 ~ 6대) | sim · nav · arm (robot1~3) | vision · nav · arm (robot4~6) | control |
+
+```bash
+# 각 PC 에서 (host 는 deploy.yaml hosts 의 IP 로 자동 · 안 맞으면 host:= 지정)
+ros2 launch repair_bringup up.launch.py layout:=three host:=gpu_a     # Isaac 까지 같이 뜸 (isaac:=false 면 따로)
+ros2 launch repair_bringup up.launch.py layout:=three host:=gpu_b     # 비전
+ros2 launch repair_bringup up.launch.py layout:=three host:=ops       # 관제 · move_backend:=rmf 면 RMF 포함
+ros2 launch repair_bringup up.launch.py layout:=solo use_fake:=true isaac:=false   # 노트북 한 대 fake
+```
+
+순서는 launch 가 맞춘다: Isaac · 장비 · 관제는 바로 → `wait_ready` 가 `/clock` 과 이 PC 로봇의 `/robotN/scan` 을 확인한 뒤 Nav2 · 팔 서버 · 비전을 켠다 (Isaac 이 다른 PC 여도 같음 · `ready_timeout` 기본 600 s · 실패하면 다음 단계를 켜지 않고 종료). 모든 PC 가 같은 `robots:=` · `ROS_DOMAIN_ID` 를 써야 한다. 기존 `pc_a` · `pc_b` · `pc_c` · `rmf` launch 는 그대로 쓸 수 있다.
+
+### PC 별 launch (기존)
+
 ```bash
 ros2 launch repair_bringup pc_a.launch.py fake_manip:=true
 ros2 launch repair_bringup pc_b.launch.py web:=true

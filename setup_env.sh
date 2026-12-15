@@ -37,4 +37,5 @@ case "$PC" in
   b) echo "  → ros2 launch repair_bringup pc_b.launch.py" ;;
   c) echo "  → ros2 launch repair_bringup pc_c.launch.py" ;;
 esac
+echo "  또는 한 번에: ros2 launch repair_bringup up.launch.py layout:=two|three|... (repair_common/config/deploy.yaml)"
 echo "  (혼자 테스트: ros2 launch repair_bringup fake_all.launch.py)"

@@ -1,0 +1,38 @@
+# 실행 배치 · 어느 PC 가 무엇을 켜는지 (PC 마다 터미널 하나)
+#   ros2 launch repair_bringup up.launch.py layout:=<배치> host:=<PC>
+#   host 를 비우면 이 PC 의 IP 를 hosts 에서 찾는다
+#
+# 역할 (roles)
+#   sim     : Isaac Sim(run_isaac.sh) + 장비 서버(리프트 · 차량) + 협동 범퍼 브리지
+#   nav     : 로봇별 Nav2 · EKF · move_to (CPU 가 가장 많이 듦)
+#   arm     : 로봇별 팔 작업 서버 (ManipTask 번역 · pick_place · 실제 팔 동작은 Isaac 안)
+#   vision  : 검출 서버 (YOLO · GPU)
+#   control : 관제 + DB + 관리자 GUI + 작업자 웹 (+ RMF · move_backend:=rmf)
+# robots : 이 PC 가 nav · arm 을 맡을 로봇 (비우면 전부 · 4 ~ 6대면 PC 둘로 나눈다)
+# 같은 배치 안에서 sim · vision · control 은 한 PC 만, 로봇마다 nav · arm 은 정확히 한 PC 가 맡아야 한다 (deploy.py 가 검사)
+
+hosts:                       # 유선 IP (fastdds_whitelist.xml 과 같게) · host:= 를 비웠을 때 자동 선택용
+  gpu_a: 10.10.0.1           # GPU 공용 노트북 A
+  gpu_b: 10.10.0.2           # GPU 공용 노트북 B
+  ops:   10.10.0.3           # 관제 노트북 (개인)
+
+default_layout: two
+
+layouts:
+  solo:                      # 노트북 한 대에 전부
+    gpu_a: {roles: [sim, nav, arm, vision, control]}
+  two:                       # 지금까지 테스트한 구성 · GPU A + 관제
+    gpu_a: {roles: [sim, nav, arm, vision]}
+    ops:   {roles: [control]}
+  three:                     # 비전을 GPU B 로 분리
+    gpu_a: {roles: [sim, nav, arm]}
+    gpu_b: {roles: [vision]}
+    ops:   {roles: [control]}
+  three_nav:                 # 비전 + 주행까지 GPU B 로 (GPU A 는 Isaac 렌더 · 팔만)
+    gpu_a: {roles: [sim, arm]}
+    gpu_b: {roles: [vision, nav]}
+    ops:   {roles: [control]}
+  three_split:               # 로봇 4 ~ 6대 · 주행 · 팔을 로봇 단위로 반씩
+    gpu_a: {roles: [sim, nav, arm], robots: [robot1, robot2, robot3]}
+    gpu_b: {roles: [vision, nav, arm], robots: [robot4, robot5, robot6]}
+    ops:   {roles: [control]}
