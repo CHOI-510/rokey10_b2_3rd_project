@@ -6,6 +6,7 @@ from collections import deque
 
 import numpy as np
 import rclpy
+from rclpy.parameter import Parameter
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import OccupancyGrid, Odometry
 from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
@@ -35,6 +36,8 @@ class TerminalAlignment:
         self.node = node
         self.odom = None
         self.refine = node.declare_parameter("scan_refine", False).value
+        self.scan_reference_surface = node.declare_parameter(
+            "scan_reference_surface_xyxy", Parameter.Type.DOUBLE_ARRAY).value
         self.terminal_timeout_sim = node.declare_parameter("terminal_timeout_sim_sec", 0.0).value
         self.scans = deque(maxlen=6)
         self.refiner = None
@@ -68,7 +71,7 @@ class TerminalAlignment:
         from .scan_refinement import ScanRefinement
 
         try:
-            self.refiner = ScanRefinement(msg)
+            self.refiner = ScanRefinement(msg, self.scan_reference_surface)
         except ValueError as error:
             self.refiner = None
             self.node.get_logger().warning(str(error))
@@ -103,6 +106,39 @@ class TerminalAlignment:
         _, seed, fit = self.scan_solution
         return np.r_[fit[:2] + rotation(fit[2]-seed[2]) @ (latest[:2]-seed[:2]),
                     fit[2]+latest[2]-seed[2]]
+
+    def wait_until_stopped(self, goal, check=None):
+        """Confirm fresh odometry hold after Nav2 arrival without map-pose correction."""
+        deadline = time.monotonic() + 16.0
+        first = last_stamp = None
+        while rclpy.ok() and time.monotonic() < deadline:
+            if check is not None:
+                check()
+            if goal.is_cancel_requested:
+                raise RuntimeError("MoveTo canceled while verifying stop")
+            self.stop()
+            measurement = self.odom
+            clock = self.node.get_clock().now().nanoseconds
+            if measurement is not None:
+                received, stamp, motion, pose = measurement
+                speed = math.hypot(motion.linear.x, motion.linear.y)
+                turn_rate = abs(motion.angular.z)
+                if (time.monotonic()-received <= .35 and abs(clock-stamp) <= MAX_SAMPLE_AGE_NS
+                        and all(map(math.isfinite, (*pose, speed, turn_rate)))
+                        and speed <= STOP_SPEED_LIMIT_MPS and turn_rate <= STOP_TURN_LIMIT_RADPS):
+                    if (first is None or not 0 <= stamp-last_stamp <= MAX_SAMPLE_AGE_NS
+                            or math.dist(pose[:2], first[1][:2]) > STOP_DRIFT_M
+                            or abs(math.remainder(pose[2]-first[1][2], math.tau)) > STOP_DRIFT_RAD):
+                        first = max(clock, stamp), pose
+                    last_stamp = stamp
+                    if min(clock, stamp)-first[0] >= STOP_HOLD_NS:
+                        return
+                else:
+                    first = last_stamp = None
+            else:
+                first = last_stamp = None
+            time.sleep(.05)
+        raise RuntimeError("MoveTo WAIT could not verify a continuous odometry stop")
 
     def settle(self, goal, target, check=None):
         deadline = time.monotonic() + (45.0 if self.terminal_timeout_sim else 16.0)

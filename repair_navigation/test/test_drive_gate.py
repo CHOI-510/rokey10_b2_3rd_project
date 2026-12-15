@@ -163,15 +163,25 @@ def test_imu_loss_with_live_clock_wheels_and_ekf(rig):
         gate.require_healthy()
 
 
-def test_collision_monitor_silence_stops_last_forwarded_nonzero(rig):
-    gate, clock, _, _ = rig(False)
-    gate.receive_mode(String(data='ground_truth:startup'))
+@pytest.mark.parametrize(('sensor', 'mode', 'expiry'), [
+    (True, 'sensor', 0.4),
+    (False, 'ground_truth', 2.6),
+])
+def test_collision_monitor_silence_stops_last_forwarded_nonzero(rig, sensor, mode, expiry):
+    gate, clock, feed, _ = rig(sensor)
+    gate.receive_mode(String(data=f'{mode}:startup'))
+    if sensor:
+        feed()
     assert gate.begin()
     command = Twist()
     command.linear.x = 0.25
     gate.command(command)
     gate.publisher.publish.assert_called_with(command)
-    clock.wall += 0.4
+    for _ in range(2):
+        clock.wall += expiry / 2
+        if sensor:
+            clock.ns += round(expiry * 5e8)
+            feed()
     gate.tick()
     gate.publisher.publish.assert_called_with(Twist())
     gate.command(command)

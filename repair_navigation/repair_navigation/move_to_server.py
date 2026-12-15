@@ -15,6 +15,7 @@ from repair_common import names
 from repair_interfaces.action import MoveTo
 from tf2_ros import TransformException
 
+from .move_to_mode import MOVE_TO_MODES
 from .terminal_alignment import TerminalAlignment
 
 
@@ -58,7 +59,7 @@ class MoveToServer(Node):
         )
 
     def _accept(self, goal):
-        if not all(map(math.isfinite, (goal.x, goal.y, goal.yaw))):
+        if goal.mode not in MOVE_TO_MODES or not all(map(math.isfinite, (goal.x, goal.y, goal.yaw))):
             return GoalResponse.REJECT
         if not self._motion_slot.acquire(blocking=False):
             return GoalResponse.REJECT
@@ -133,7 +134,10 @@ class MoveToServer(Node):
                 if approach.status != GoalStatus.STATUS_SUCCEEDED:
                     raise RuntimeError(f"Nav2 approach ended with status {approach.status}")
 
-            self._alignment.settle(goal_handle, goal.pose.pose, check)
+            if target.mode in ('', 'FINAL'):
+                self._alignment.settle(goal_handle, goal.pose.pose, check)
+            elif target.mode == 'WAIT':
+                self._alignment.wait_until_stopped(goal_handle, check)
             if check:
                 check()
             if goal_handle.is_cancel_requested:

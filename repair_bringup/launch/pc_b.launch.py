@@ -33,6 +33,7 @@ def generate_launch_description():
                               description='L3-A · rmf.launch.py zone_lanes:=true 가 채운다 (adapter 가 lane 을 닫을 수 있을 때만)'),
         DeclareLaunchArgument('rmf_timeout_sec', default_value='300.0',
                               description='rmf 전용 · 관제 RMF 대기 한도(초, wall clock) · rmf.launch.py 는 600 을 넘긴다'),
+        DeclareLaunchArgument('rmf_allocator', default_value='own', description='L3-B · rmf.launch.py allocator:= 가 채운다'),
         DeclareLaunchArgument('rmf_cooperative', default_value='false',
                               description='L3-C · rmf.launch.py cooperative:=true 가 채운다 (RMF 집결 → 협동 실행기)'),
         DeclareLaunchArgument('db_path', default_value=os.path.expanduser('~/.ros/repair.db')),
@@ -44,6 +45,7 @@ def generate_launch_description():
                           'rmf_pose_source': LaunchConfiguration('rmf_pose_source'),
                           'rmf_timeout_sec': ParameterValue(LaunchConfiguration('rmf_timeout_sec'), value_type=float),
                           'rmf_zone_lanes': ParameterValue(LaunchConfiguration('rmf_zone_lanes'), value_type=bool),
+                          'rmf_allocator': LaunchConfiguration('rmf_allocator'),
                           'rmf_cooperative': ParameterValue(LaunchConfiguration('rmf_cooperative'), value_type=bool),
                           'rmf_allowed_waypoints': ParameterValue(
                               LaunchConfiguration('rmf_allowed_waypoints'), value_type=str),

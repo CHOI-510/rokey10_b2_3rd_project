@@ -60,6 +60,10 @@ def setup(context):
     policy = load(common / 'rmf_policy.yaml')
     cooperative = 'true' if arg('cooperative').lower() in ('true', '1') else 'false'
     sim = not fake
+    allocator = arg('allocator')
+    if allocator not in ('own', 'rmf_bid'):
+        raise ValueError('allocator 는 own 또는 rmf_bid')
+    bidding = allocator == 'rmf_bid'          # L3-B: Dispatcher 입찰 · adapter 입찰 참가 · 관제 입찰 배정
     pose_source = 'amcl' if fake else 'tf'
     pc_b = Path(get_package_share_directory('repair_bringup')) / 'launch/pc_b.launch.py'
     print(f'[rmf.launch] 허용 목적지 {len(allowed)}곳 · graph {graph_dir} · DB {db_path}\n'
@@ -74,13 +78,16 @@ def setup(context):
             'fleet_file': str(graph_dir / 'fleet.yaml'), 'server_uri': policy['server_uri'],
             'robots': ','.join(robots), 'allow_concurrent_motion': True, 'ownership_db': db_path,
             'pose_source': pose_source, 'use_sim_time': sim, 'goal_timeout_sec': 180.0,
-            'zone_lanes_file': zone_lanes_file}]),
+            'zone_lanes_file': zone_lanes_file, 'accept_dispatched_tasks': bidding}]),
+        *([Node(package='rmf_task_ros2', executable='rmf_task_dispatcher', output='screen', parameters=[{
+            'bidding_time_window': float(policy['dispatcher']['bidding_time_window']), 'use_sim_time': sim}])]
+          if bidding else []),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(pc_b)),
             launch_arguments={'move_backend': 'rmf', 'robots': ','.join(robots), 'db_path': db_path,
                               'rmf_pose_source': pose_source, 'rmf_allowed_waypoints': ','.join(allowed),
                               'rmf_timeout_sec': str(rmf_timeout),
-                              'rmf_zone_lanes': 'true' if zone_lanes_file else 'false',
+                              'rmf_zone_lanes': 'true' if zone_lanes_file else 'false', 'rmf_allocator': allocator,
                               'cooperative_transport': cooperative, 'rmf_cooperative': cooperative,
                               'gui': arg('gui'), 'web': arg('web')}.items(),
             condition=IfCondition(LaunchConfiguration('control'))),
@@ -100,6 +107,8 @@ def generate_launch_description():
                               description='L3-A: 장비 구역 잠금 → RMF lane closure (adapter 매핑 파일 + 관제 발행 · 기본 꺼짐)'),
         DeclareLaunchArgument('rmf_timeout_sec', default_value='600',
                               description='관제가 RMF 도착을 기다리는 한도(초 · wall clock). 3대 이상 교통 대기·우회용 · rmf_backend 기본은 300'),
+        DeclareLaunchArgument('allocator', default_value='own',
+                              description='L3-B: own(관제 Allocator) · rmf_bid(로봇 1대 작업을 RMF Dispatcher 입찰로)'),
         DeclareLaunchArgument('cooperative', default_value='false',
                               description='L3-C: 협동 운반을 RMF 모드에서 허용 (RMF 집결 → 실행기 · PC A cooperative_transport:=true 필요)'),
         DeclareLaunchArgument('control', default_value='true'),

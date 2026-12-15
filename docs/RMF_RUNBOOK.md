@@ -8,9 +8,9 @@
 
 ```bash
 sudo apt install ros-jazzy-rmf-fleet-adapter ros-jazzy-rmf-fleet-adapter-python \
-  ros-jazzy-rmf-traffic-ros2 ros-jazzy-rmf-task-msgs python3-uvicorn python3-wsproto
-cd <ws>/src && git clone -b fix-overlapping-activity-replan https://github.com/CHOI-510/repair_rmf.git
-git -C repair_rmf checkout fddb94b695a27f13ab030271421cc649386cb334   # rmf_policy.yaml 의 pin (fix-overlapping-activity-replan)
+  ros-jazzy-rmf-traffic-ros2 ros-jazzy-rmf-task-msgs ros-jazzy-rmf-task-ros2 python3-uvicorn python3-wsproto
+cd <ws>/src && git clone -b feat-move-mode https://github.com/CHOI-510/repair_rmf.git
+git -C repair_rmf checkout c388eb398faa7c73dae57dc5ccd96a979b3b572d   # rmf_policy.yaml 의 pin (feat-move-mode = feat-26-l3b-dispatch(82793bb) + MoveTo.mode)
 cd <ws> && colcon build --symlink-install
 ```
 
@@ -72,6 +72,20 @@ ros2 launch repair_bringup rmf.launch.py zone_lanes:=true
 - lane closure 는 RMF 경로 계획 제약이다. 물리 충돌 방지는 Nav2 · Collision Monitor 가 맡는다.
 - `vehicle_entrance` 는 rect 가 없어 lane 에 매핑되지 않는다 (차량 상호 배제용). 차량 경로의 lane 은 `vehicle_route_lift1` · `vehicle_route_lift2` 로 닫는다.
 
+## L3-B · RMF Dispatcher 입찰 배정 (`allocator:=rmf_bid`)
+
+```bash
+ros2 launch repair_bringup rmf.launch.py allocator:=rmf_bid        # rmf_task_dispatcher 함께 기동 · adapter accept_dispatched_tasks
+```
+
+- 대상: 로봇을 지정하지 않은 **품목 1개 · 협동 아닌** 요청. 나머지는 지금처럼 관제 Allocator(own).
+- 흐름: 작업 생성(로봇 미정 · ALLOCATING) → 원장 `robot_id='*'` 행 → `dispatch_task_request`(compose go_to_place, 첫 구간 pick_from) → Dispatcher 입찰(`rmf_policy.yaml dispatcher.bidding_time_window`, 2 s) → relay 의 `assigned_to` + `underway` → 관제 기준 대기 로봇이면 원장 배정 · 그 이동을 넘겨받아(adopt) 도착 확인 → 기존 FSM.
+- 입찰은 한 번에 하나. 앞 입찰이 배정 확정되거나 폴백될 때까지 다음 입찰은 기다린다.
+- 바쁜 로봇 제외: 관제가 `/repair_rmf/dispatch_eligible`(latched `{seq, eligible}`)로 대기 중 · 배터리 기준 이상이며 **그 품목의 `requires`(그리퍼 · 흡착, `locations.yaml`)를 만족하는** 로봇만 입찰 직전에 알리고, adapter 가 그 로봇만 `commission.accept_dispatched_tasks=True`.
+- 조건에 맞는 유휴 로봇이 0대면 입찰하지 않고 own 으로 처리한다(own 도 못 정하면 거절).
+- `rmf_bid_timeout_sec`(기본 10 s) 안에 배정이 확정되지 않거나, 관제 기준으로 바쁜 로봇이 뽑히면 booking 취소 → 정지 확인 → own 으로 배정. 정지를 확인하지 못하면 RMF 이동을 보류한다.
+- 관제 재시작 때 남은 `'*'` 행은 격리(모든 RMF 이동 보류)된다. 로봇 · RMF 를 확인하고 다시 시작한다.
+
 ## L3-C · 협동 운반 ↔ RMF (`cooperative:=true`)
 
 ```bash
@@ -82,5 +96,6 @@ ros2 launch repair_bringup rmf.launch.py zone_lanes:=true cooperative:=true     
 - 켜면: 접수 → RMF 로 두 대를 `coop_stage_leader` · `coop_stage_follower` 에 동시에 보냄 → 둘 다 도착 · 정지 확인 → 협동 구역 잠금(`acquire_transport`, L3-A 로 lane 닫힘 · ack 최대 5 s) → 협동 실행기 Action(그대로) → 실행기 정지 확인 → 위치 재동기화(정지 pose 와 가장 가까운 장소) → 구역 해제 · lane 열림.
 - 집결 지점은 실행기의 `BUMPER_STAGE_*` 와 같은 좌표라서 실행기의 집결 단계는 같은 자리 MoveTo 로 바로 끝난다. 두 값이 달라지면 실행기가 다시 Nav2 로 움직인다.
 - 집결 지점 · 운반 경로 구역은 `rmf_policy.yaml` `cooperative` 에서 읽는다. 경로 구역은 `locations.yaml` zones 에 rect 를 넣고 이름만 `route_zones` 에 추가한다.
+- 후속 통합: 집결 및 운반 경로 좌표 검증, 구역 rect 확정 및 `route_zones` 설정.
 - 협동 중 두 로봇의 Nav2 이동은 RMF schedule 에 보이지 않는다. 다른 로봇과의 분리는 구역 잠금(lane closure)과 Nav2 · Collision Monitor 가 맡는다.
 - 협동 후 위치를 장소와 맞추지 못하면 그 로봇을 위치 모름으로 두고 새 RMF 이동을 보류한다. 로봇을 확인하고 관제 · RMF 를 다시 시작한다.

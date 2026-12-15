@@ -26,7 +26,7 @@ from std_srvs.srv import SetBool
 from repair_common import names
 from repair_common.config_loader import load_equipment, load_inventory, load_locations, load_robots
 
-from .allocator import Allocator
+from .allocator import Allocator, run_bid
 from .battery_model import BatteryModel
 from .clients import DetectClient, RobotHandle
 from .cooperative_transport import CooperativeRunner
@@ -139,6 +139,8 @@ class ControlNode(Node):
         items = [r.item for r in req.items for _ in range(max(1, r.count))]
         workplace = req.workplace or self.tasks.default_workplace
         cooperative = items == [names.FRONT_BUMPER]
+        # L3-B: 로봇 1대 · 지정 없음 · 협동 아님이면 RMF Dispatcher 입찰 (allocator:=rmf_bid)
+        bid = bool(getattr(self.mover, 'bid', None)) and not cooperative and len(items) == 1 and not any(req.robot_ids)
         with self.lock:
             off = [r for r in req.robot_ids if r and r not in self.robots]
             err = f'가동 중이 아닌 로봇 지정: {off}' if off else self._validate(items, workplace)
@@ -155,7 +157,9 @@ class ControlNode(Node):
                     if rid and not self.allocator.matches(self.robots[rid], requirement):
                         err = f'{rid} 배정 불가: {item}에 {requirement} 필요'
                         break
-            robots = None if err else self.allocator.pick(
+            # 조건에 맞는 유휴 로봇이 없으면 입찰하지 않고 own (own 도 못 정하면 아래에서 거절)
+            bid = bid and not err and bool(self.mover.eligible(requirements[0]))
+            robots = None if err else [] if bid else self.allocator.pick(
                 candidates, len(assignment_items), req.robot_ids, requirements)
             if not err and robots is None:
                 err = ('협동 작업에 배정 가능한 로봇 두 대 필요' if cooperative else
@@ -188,6 +192,12 @@ class ControlNode(Node):
                     r.state = RobotState.MOVING
                 CooperativeRunner(self, task, robots, pickup, receiving).start()
                 pairs = f'{names.FRONT_BUMPER} → Leader={robots[0].id}, Follower={robots[1].id}'
+            elif bid:
+                task.state, task.step = TaskState.ALLOCATING, 'RMF 입찰 중'
+                threading.Thread(target=run_bid, daemon=True, args=(
+                    self, task, lambda rs: ScenarioRunner(self, task, rs).start(),
+                    lambda note: ScenarioRunner(self, task, [])._finish(TaskState.CANCELED, note))).start()
+                pairs = f'{items[0]} → RMF 입찰'
             else:
                 ScenarioRunner(self, task, robots).start()
                 pairs = ', '.join(f'{i}→{r.id}' for i, r in zip(items, robots))

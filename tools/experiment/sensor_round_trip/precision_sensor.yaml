@@ -1,0 +1,11 @@
+/robot1/move_to_server:
+  ros__parameters:
+    use_sim_time: true
+    drive_gate: true
+    sensor_odom: true
+    require_sim_mode: true
+    sensor_wheel_names: [front_left_wheel, front_right_wheel, rear_left_wheel, rear_right_wheel]
+    sensor_freshness_sec: 0.35
+    scan_refine: true
+    encounter_yield: false
+    scan_reference_surface_xyxy: [-4.097, -11.083, 7.463, -9.151]

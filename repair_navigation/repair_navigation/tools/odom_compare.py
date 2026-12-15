@@ -224,7 +224,7 @@ def collect_ros(namespace, duration, output, plot, ground_truth_topic="odom"):
             from rclpy.clock import JumpThreshold
             from rclpy.duration import Duration
             self.jump = self.get_clock().create_jump_callback(
-                JumpThreshold(None, Duration(nanoseconds=-1), False),
+                JumpThreshold(min_forward=None, min_backward=Duration(nanoseconds=-1), on_clock_change=False),
                 post_callback=self.on_rewind)
 
             self.data = {name: [] for name in SERIES}

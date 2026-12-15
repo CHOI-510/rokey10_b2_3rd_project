@@ -27,6 +27,7 @@ from repair_database.request_ledger import RequestLedger
 from repair_interfaces.msg import RobotState
 
 from . import tf_pose
+from .allocator import Allocator
 from .reservations import go as reservation_go
 
 TERMINAL = ('completed', 'failed', 'canceled', 'killed')
@@ -39,6 +40,7 @@ RESPONSE_SEC = 5.0
 STOP_CONFIRM_SEC = 15.0
 POLL = 0.1
 ORPHAN_WAIT_SEC = 30.0
+ELIGIBLE_SETTLE_SEC = 0.5      # L3-B: 참가 목록 변경 → adapter commission 반영 대기 (adapter tick 0.1 s)
 COOP_LANE_ACK_SEC = 5.0     # L3-C: 협동 구역 잠금 후 RMF lane 닫힘 확인을 기다리는 최대 시간
 
 
@@ -68,6 +70,7 @@ class RmfIo:
         self._responses, self._tasks, self._active, self._poses = {}, {}, {}, {}
         self._goal_status = {}
         self._labels, self._finished = {}, {}
+        self._assigned = {}               # L3-B: booking → RMF 가 배정한 로봇 (task_state assigned_to.name)
         self.on_replay = None             # f(booking_id): 끝난 booking 이 다시 시작됨
         self._cancel = {}
         self._tf = {}
@@ -90,6 +93,21 @@ class RmfIo:
                                          lambda m, r=rid: self._on_pose(r, m), 10, callback_group=node.cb)
             self._cancel[rid] = node.create_client(CancelGoal, move + '/_action/cancel_goal',
                                                    callback_group=node.cb)
+    # ── L3-B: RMF Dispatcher 입찰 참가 로봇 (repair_rmf adapter accept_dispatched_tasks)
+    def assigned(self, task_id):
+        return self._assigned.get(task_id)
+
+    def enable_dispatch(self):
+        from rclpy.qos import DurabilityPolicy, QoSProfile
+        from std_msgs.msg import String
+        self._eligible_type, self._eligible_seq = String, int(time.time() * 1000)
+        self._eligible_pub = self._node.create_publisher(
+            String, '/repair_rmf/dispatch_eligible', QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+
+    def publish_eligible(self, robots):
+        self._eligible_seq += 1
+        self._eligible_pub.publish(self._eligible_type(data=json.dumps({'seq': self._eligible_seq, 'eligible': robots})))
+
     # ── L3-A: 장비 구역 잠금 → repair_rmf adapter 의 lane closure
     def enable_zone_lanes(self):
         from rclpy.qos import DurabilityPolicy, QoSProfile
@@ -134,6 +152,9 @@ class RmfIo:
         task_id, status = data['booking']['id'], data.get('status', '')
         self._tasks[task_id] = status
         self._labels[task_id] = data['booking'].get('labels') or []
+        who = (data.get('assigned_to') or {}).get('name')
+        if who:
+            self._assigned[task_id] = who
         start = data.get('unix_millis_start_time') or 0
         if status in TERMINAL:
             self._finished[task_id] = max(start, self._finished.get(task_id, 0))
@@ -209,6 +230,7 @@ class Pending(str):
 
 class RmfBackend:
     name = 'rmf'
+    bid = None                         # L3-B: {'timeout': s, 'eligible': [...]} · 꺼짐(allocator:=own)이면 None
     cooperative = None                 # L3-C: {'stages': (leader, follower), 'route_zones': [...]} · 꺼짐이면 None
 
     def __init__(self, node, io=None):
@@ -222,7 +244,8 @@ class RmfBackend:
         self._position_lock = Lock()
         self._orphan_lock = Lock()
         self._replays = {}                 # robot_id → 다시 실행된 booking
-        source, use_ledger, zone_lanes, cooperative = 'amcl', True, False, False
+        source, use_ledger, zone_lanes, allocator, bid_timeout = 'amcl', True, False, 'own', 10.0
+        cooperative = False
         self.allowed_waypoints = None
         try:
             declare = getattr(node, 'declare_parameter', None)
@@ -239,6 +262,10 @@ class RmfBackend:
                 source = declare('rmf_pose_source', source).value
                 use_ledger = bool(declare('rmf_request_ledger', True).value)
                 zone_lanes = bool(declare('rmf_zone_lanes', False).value)
+                allocator = declare('rmf_allocator', allocator).value
+                bid_timeout = float(declare('rmf_bid_timeout_sec', bid_timeout).value)
+                if allocator not in ('own', 'rmf_bid') or not bid_timeout > 0:
+                    raise ValueError(f'rmf_allocator 는 own 또는 rmf_bid · 입찰 대기 > 0: {allocator} {bid_timeout}')
                 cooperative = bool(declare('rmf_cooperative', False).value)
                 mode = declare('rmf_transit_mode', 'standard').value
                 if mode != 'standard':
@@ -266,6 +293,8 @@ class RmfBackend:
                 raise ValueError('concurrent RMF requires a persistent ledger')
             if zone_lanes:
                 self._enable_zone_lanes()
+            if allocator == 'rmf_bid':
+                self.enable_bid(bid_timeout)
         except Exception as error:         # RMF 메시지 없음 등 → 이동은 전부 거절 (fail-closed)
             self.io = None
             node.events.error(f'move_backend:=rmf 사용 불가: {error}')
@@ -284,6 +313,161 @@ class RmfBackend:
         res.zone_lanes = True
         self.io.publish_zones(res.zone_snapshot())        # 기동 시 현재 상태 (adapter 가 ack 해야 이동 시작)
         self.node.events.info('L3-A lane closure 켜짐: 장비 구역 잠금 → RMF lane 닫힘 확인 후 장비 명령')
+
+    # ── L3-B: RMF Dispatcher 입찰 배정 (로봇 1대 작업 · 입찰은 한 번에 하나)
+    def enable_bid(self, timeout):
+        self.io.enable_dispatch()
+        self.bid, self._bid_lock = {'timeout': timeout, 'eligible': None, 'requires': None, 'changed': 0.0}, Lock()
+        self._eligible_lock = Lock()
+        if hasattr(self.node, 'create_timer'):
+            self.node.create_timer(0.5, self.publish_eligible)
+        self.node.events.info(f'L3-B RMF 입찰 배정 켜짐 · 배정 대기 {timeout:.0f}s')
+
+    def eligible(self, requires=None):
+        """입찰에 넣을 로봇: Allocator 와 같은 조건 (대기 중 · 배터리 기준 이상 · 품목의 requires)."""
+        need = getattr(getattr(self.node, 'allocator', None), 'assign_min', 0.0)
+        return sorted(r.id for r in self.node.robots.values()
+                      if r.available() and r.battery >= need and Allocator.matches(r, requires))
+
+    def publish_eligible(self):
+        with self._eligible_lock:
+            now = self.eligible(self.bid['requires'])
+            if now != self.bid['eligible']:
+                self.bid['eligible'], self.bid['changed'] = now, time.monotonic()
+                self.io.publish_eligible(now)
+
+    def dispatch(self, task, loc, check):
+        """loc 까지 로봇을 정하지 않고 입찰. underway 로 배정되면 (로봇, booking), 아니면 취소 · 정지 확인 후 None.
+        품목을 처리할 유휴 로봇이 없으면 입찰하지 않고 False."""
+        with self._bid_lock:                            # 앞 입찰이 확정되거나 폴백될 때까지 기다린다
+            requires = self.node.locs['items'][task.items[0]].get('requires')
+            if not self.eligible(requires):
+                return False
+            self.bid['requires'] = requires                 # 입찰이 끝날 때까지 이 조건의 로봇만 참가
+            try:
+                return self._dispatch(task, loc, check)
+            finally:
+                self.bid['requires'] = None
+
+    def _dispatch(self, task, loc, check):
+        io, res, hold = self.io, self.node.reservations, f'bid:{task.id}'
+        key, booking, who, sent = None, None, None, False
+        try:
+            if io is None or not io.ready() or not self.can_go(loc) or self.ledger is None:
+                raise RuntimeError('RMF 연결 · 허용 목적지 · 원장 확인 불가')
+            while not (res.try_acquire(loc, hold) and res.start_transit(hold)):
+                check()
+                time.sleep(POLL)
+            yaw = location_xyyaw(self.node.locs, loc)[2]
+            payload = {'type': 'dispatch_task_request', 'request': {
+                'category': 'compose', 'fleet_name': self.fleet, 'description': {
+                    'category': 'go_to_place', 'phases': [{'activity': {'category': 'go_to_place', 'description': {
+                        'one_of': [{'waypoint': self.waypoints.get(loc, loc), 'orientation': yaw}]}}}]}}}
+            prefix = f'{task.id}:*:{loc}:'
+            key = f'{prefix}{self.ledger.released_count(prefix)}'
+            if not (self.ledger.register(key, payload, self.scope, '*', loc, task.id)
+                    and self.ledger.claim(key, location_xyyaw(self.node.locs, loc)[:2])):
+                key = None if self.ledger.get(key) is None else key
+                raise RuntimeError('요청 원장 기록 실패 또는 다른 입찰 미종결')
+            wire = self.ledger.get(key)['wire_request_id']
+            self.publish_eligible()
+            while time.monotonic() < self.bid['changed'] + ELIGIBLE_SETTLE_SEC:
+                time.sleep(POLL)
+            check()
+            sent = True
+            io.send({**payload, 'request': {**payload['request'], 'labels': [label_of(wire)]}}, wire)
+            reply = self._wait(lambda: io.response(wire), RESPONSE_SEC)
+            if reply is None:
+                raise RuntimeError('Dispatcher 응답 없음')
+            self.ledger.acknowledge(key, reply)
+            booking = _accepted_booking(reply)
+            if reply.get('success') is False or booking is None:
+                sent = reply.get('success') is not False          # 확정 거절이면 보낸 작업이 없다
+                raise RuntimeError(f'Dispatcher 거절: {reply.get("errors")}')
+            end = time.monotonic() + self.bid['timeout']
+            while True:
+                check()
+                who, status = io.assigned(booking), io.status(booking)
+                if status in TERMINAL:
+                    raise RuntimeError(f'입찰 작업 {booking} {status}')
+                if who and status == 'underway':
+                    break
+                if time.monotonic() > end:
+                    raise TimeoutError(f'{self.bid["timeout"]:.0f}s 안에 배정 확정 안 됨')
+                time.sleep(POLL)
+            robot = self.node.robots.get(who)
+            with self.node.lock:
+                if robot is None or not robot.available() or not Allocator.matches(robot, self.bid['requires']):
+                    raise RuntimeError(f'{who} 는 관제 기준으로 배정 불가 (바쁨 · 장착 도구 · 가동 목록 밖)')
+                if not self.ledger.assign(key, who):
+                    raise RuntimeError(f'{who} 원장 배정 실패 (다른 미종결 요청)')
+                robot.task_id, robot.state = task.id, RobotState.MOVING
+                self._keys[who], self._unconfirmed[who] = key, booking
+                res.rename_transit(hold, who)
+                res.release_all(hold)
+                res.try_acquire(loc, who)
+            self.node.events.info(f'RMF 입찰 {booking} → {who} 배정 ({loc})', robot_id=who, task_id=task.id)
+            return robot, booking
+        except Exception as error:
+            self.node.events.warn(f'RMF 입찰 실패 → own: {error}', task_id=task.id)
+            self._abandon(key, booking, who, hold, sent)
+            return None
+
+    def _abandon(self, key, booking, who, hold, sent):
+        """입찰 취소 → RMF 작업 종결 · 배정 로봇 MoveTo 정지 확인 → 원장 · 예약 해제. 확인 못 하면 보류 유지 (fail-closed)."""
+        io, res = self.io, self.node.reservations
+        if sent and booking is None:                    # 보냈는지 모르는데 booking 도 모름 → 취소할 수 없다
+            if key:
+                self.ledger.uncertain(key, 'no_api_response')
+            res.hold_transit(hold)
+            self.node.events.error('입찰 요청 결과 미확인 · 예약 유지 · RMF 확인 후 재시작', robot_id=hold)
+            return
+        if booking and io.status(booking) not in TERMINAL:
+            io.send({'type': 'cancel_task_request', 'task_id': booking})
+        end = time.monotonic() + STOP_CONFIRM_SEC
+        while booking and time.monotonic() < end:
+            who = who or io.assigned(booking)
+            if io.status(booking) in TERMINAL and not (who in self.node.robots and io.action_active(who)):
+                break
+            time.sleep(POLL)
+        else:
+            if booking:
+                res.hold_transit(hold)
+                self.node.events.error(f'입찰 취소 {booking} 정지 미확인 · RMF 이동 보류', robot_id=who or hold)
+                return
+        row = self.ledger.get(key) if key else None
+        if row is not None and row['released_at'] is None:
+            self.ledger.release(key, row['final_status'] or ('canceled' if booking else 'not_sent'))
+        res.release_all(hold)
+        res.end_transit(hold)
+
+    def adopt(self, robot, loc, booking, check) -> bool:
+        """입찰로 이미 출발한 booking 을 그 로봇의 이동으로 넘겨받아 도착 · 정지를 확인한다 (_drive 뒷부분과 같은 판정)."""
+        io, rid, done = self.io, robot.id, False
+        robot.target = loc
+        try:
+            end = time.monotonic() + self.timeout
+            while time.monotonic() < end and not self.node.estop:
+                check()
+                if not io.standard_traffic_ready():
+                    break
+                status = io.status(booking)
+                if status in TERMINAL:
+                    if status == 'completed' and self._arrived(robot, loc):
+                        done = True
+                        return self._release(rid, 'completed', booking, arrival=loc)
+                    self.node.events.error(f'RMF 입찰 작업 {booking} {status} · 도착 확인 안 됨', robot_id=rid)
+                    break
+                time.sleep(POLL)
+            return False
+        finally:
+            robot.target = ''
+            if not done:
+                self._request_stop(rid, booking)
+                if not self._confirm_stop(robot, booking):
+                    self._unconfirmed[rid] = booking
+                    self.node.reservations.hold_transit(rid)
+                    self.node.events.error('정지 미확인 · 예약과 장비 인터락 유지', robot_id=rid)
 
     # ── L3-C: 협동 운반 (RMF 집결 → 정지 확인 → 구역 잠금 · lane 닫힘 → 실행기 → 위치 재동기화)
     def enable_cooperative(self, policy):
