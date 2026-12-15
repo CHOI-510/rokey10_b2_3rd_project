@@ -1,0 +1,183 @@
+# Isaac 통합 설정 · 이름은 repair_common/config 의 robots.yaml · locations.yaml 과 맞춘다
+# 원본 장면(environment_setting_robot1_nav_05.usd)은 수정하지 않고 런타임/사본으로 통일된 하드웨어와 소품을 조립한다.
+
+env_usd: assets/environment_setting_robot1_nav_05.usd
+spawn_from_config: true             # true = robot1 을 robot2~4 로 복제 (4대 충전소 배치)
+build_graphs: false                 # false = 장면에 저장된 ROS2 그래프 사용
+
+camera:
+  width: 640
+  height: 403
+  rate_hz: 5
+
+robots:                             # locations.yaml charge_A~D 와 일치
+  - name: robot1
+    prim: /World/robot1
+    graph: /World/Robot1ROS2
+    spawn: [-15.5, -7.7, 1.570796]
+    tcp_prim: /World/robot1/gripper_center
+  - {name: robot2, clone_from: robot1, spawn: [-12.5, -7.7, 1.570796]}
+  - {name: robot3, clone_from: robot1, spawn: [-15.5, -10.3, 1.570796]}
+  - {name: robot4, clone_from: robot1, spawn: [-12.5, -10.3, 1.570796]}
+
+# ── 통일 하드웨어 & 소품 · 거치대 환경 (unified_env.py) ───────────────────
+unified_env:
+  enabled: true
+  # ↓ main(#45) 시험 품목·시험 트레이: 명시적 --environment unified 일 때만 생성. 임시값.
+  #   #43 베이스 트레이(build_robot_base_tray)가 있으므로 trial_tray.enabled 기본 false.
+  trial_items:
+    toolbox_A: {support_prim: /World/ToolTable/Top, xy_m: [-2.18, -8.90], placeholder_size_m: [0.14, 0.10, 0.06], placeholder_mass_kg: 0.25, tray_target: tool}
+    toolbox_B: {support_prim: /World/ToolTable/Top, xy_m: [-1.94, -8.90], placeholder_size_m: [0.16, 0.10, 0.07], placeholder_mass_kg: 0.30, tray_target: tool}
+    bulb_box: {support_prim: /World/PartsRack/Shelf1, xy_m: [-8.45, 10.36], placeholder_size_m: [0.10, 0.10, 0.08], placeholder_mass_kg: 0.10, tray_target: cargo}
+    engine_oil: {support_prim: /World/PartsRack/Shelf1, xy_m: [-7.96, 10.36], placeholder_size_m: [0.12, 0.09, 0.18], placeholder_mass_kg: 0.40, tray_target: cargo}
+    washer_fluid: {support_prim: /World/PartsRack/Shelf1, xy_m: [-7.48, 10.36], placeholder_size_m: [0.13, 0.10, 0.20], placeholder_mass_kg: 0.45, tray_target: cargo}
+  trial_tray:
+    enabled: false
+    xy_m: [-0.20, 0.0]
+    size_m: [0.36, 0.48]
+    plate_m: 0.008
+    wall_m: 0.008
+    rim_m: 0.035
+    gap_m: 0.002
+    divider_y_m: -0.08
+    target_y_m: {tool: -0.16, cargo: 0.08}
+  # B 계약. null은 미측정이며 파지 실행 권한을 부여하지 않는다.
+  manipulation_profiles:
+    toolbox_A: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: tool}
+    toolbox_B: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: tool}
+    bulb_box: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: cargo}
+    engine_oil: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: cargo}
+    washer_fluid: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: cargo}
+  arm_forward_m: 0.25               # 차체 전방(+0.25m) 장착 + 손목 WristD455 사본 자동 준비
+  robot_hardware:                   # PR #35 · PR #36 100% 동일 공용 하드웨어 (4대 로봇 전부 적용)
+    arm_raise_m: 0.25               # UR10e 받침대 라이저 (+0.25 m)
+    pad_cap: taper                  # 2F-140 공용 테이퍼 고무패드 (상단 2mm -> 손끝 5mm)
+    cap_layer_m: 0.002
+    cap_taper_m: 0.003
+    mimic_freq: 25000.0
+    mimic_damping: 0.7
+    pad_mu: 3.00
+    pad_torsion_m: 0.14
+  remove_prims:                     # 세션 레이어에서만 비활성화 (원본 USD 불변) · 범퍼 협동 운반 회전 경로 확보
+    - /World/TransferStation        # 부품 이송대(초록 책상, (-10.0, 2.5) 1.6x2.0m)
+  tool_table_items:                 # 긴 테이블 공구함(/World/ToolTable, 상판 z=0.80m) 위 3종 물체 배치
+    driver:
+      prim: /World/items/driver
+      usd: drill.usda               # COBOT3_SEG13_ASSET 내 에셋 (미설치 시 물리 대역 상자 자동 생성)
+      xy: [-1.64, -8.78]            # Bay 1 (상판 앞모서리 -8.668 안쪽 11.2cm · 안전 정차 y=-7.84 기준 전방 0.94m)
+      yaw_deg: 90.0                 # 측면 수평 파지(side grasp) 시 손잡이 목 창이 로봇 정면을 향하도록 배치
+      target_max_len: 0.24
+      yup_to_zup: true
+      mass_kg: 1.30
+      fallback_size: [0.07, 0.16, 0.22]
+    wrench:
+      prim: /World/items/wrench
+      usd: ../../repair_equipment/asset/spanner_Wrench.usda
+      xy: [1.68, -8.81]             # Bay 2 (tool_rack_wrench y=-7.84 정차 시 앞 0.97m · 왼쪽 0.40m)
+      yaw_deg: -46.0                # 기본 grasp_quat 손가락 닫힘축과 수직 정렬
+      mass_kg: 0.45
+      fallback_size: [0.30, 0.06, 0.025]
+    socket_wrench:
+      prim: /World/items/socket_wrench
+      usd: socket_wrench.usda       # COBOT3_SEG13_ASSET 내 에셋
+      xy: [5.42, -8.81]             # Bay 3 (tool_rack_socket y=-7.84 정차 시 앞 0.97m · 왼쪽 0.40m)
+      yaw_deg: 44.0                 # yup_to_zup 회전 후 얇은 손잡이 폭(2.5cm)이 손가락 닫힘축과 수직 정렬
+      target_max_len: 0.16
+      yup_to_zup: true
+      mass_kg: 0.25
+      fallback_size: [0.16, 0.035, 0.025]
+  bumper_transport:
+    enabled: true
+    bumper_prim: /World/coop_bumper
+    bumper_usd: Front_Bumper.usd    # COBOT3_SEG13_ASSET 내 에셋 (미설치 시 실치수 8kg 물리 대역 생성)
+    mass_kg: 8.0
+    pickup_stand:                   # LargeWarehouse~PartsRack 사이 코너 (빨간 표시 구역)
+      prim: /World/items/fixture_bumper_stand
+      xy: [-13.20, 9.40]
+      top_z: 0.25
+      station_yaw_deg: 90.0
+    receiving_stands:               # 차량 리프트 개수(lift_1, lift_2)만큼 작업자 초록 트레이(Tray1, Tray2) 우측 배치
+      lift_1_tray:
+        prim: /World/items/fixture_place_stand_lift_1
+        xy: [4.30, 5.60]
+        top_z: 0.25
+        station_yaw_deg: 90.0
+      lift_2_tray:
+        prim: /World/items/fixture_place_stand_lift_2
+        xy: [15.30, 5.60]
+        top_z: 0.25
+        station_yaw_deg: 90.0
+
+# ── 단일 팔 동작 설정 (arm_link.py · arm_motion.py) ───────────────────────
+grasp_mode: physics                 # physics = 실제 마찰 파지 · attach = 소환 부착 (0.5차 호환)
+pick_to_base_tray: true             # PR #35 검증 구간: 공구함 테이블(0.80m) pick -> 로봇 베이스 트레이 place
+
+items:
+  driver:
+    prim: /World/items/driver
+    approach: side                      # PR #35 · PR #40 전동드릴 수평 측면 손잡이 목 파지
+    grasp_z_offset: 0.082
+  wrench:
+    prim: /World/items/wrench
+    grasp_z_offset: 0.037
+    grasp_local_xy: [-0.02, 0.003]    # PR #35 검증된 스패너 무게중심(SPANNER_REF) 파지점
+  socket_wrench:
+    prim: /World/items/socket_wrench
+    grasp_z_offset: 0.035
+  part_A:
+    prim: /World/items/socket_wrench
+    grasp_z_offset: 0.035
+  waste:
+    prim: /World/items/waste
+    teleport: true
+    pick_offset: [0.63, 0.0, 0.82]
+
+place_targets:
+  tray: {offset: [1.06, 0.0, 0.82], above: 0.04}        # 작업자 옆 초록 책상(Tray1/2 · 안전 정차 x=2.93 대비 1.87m 지점 안전 안착)
+  rack: {offset: [0.97, 0.40, 0.82], above: 0.03}       # 긴 테이블 공구함(/World/ToolTable · 안전 정차 y=-7.84 대비 y=-8.81 상판 안착)
+  bin:  {offset: [0.65, 0.0, 0.85], above: 0.05}        # 폐부품 회수함(/World/ScrapStorage)
+
+arm:
+  approach_height: 0.12
+  lift_height: 0.15
+  grasp_quat: [0.0, 0.927184, 0.374607, 0.0]
+  teleport_drop: 0.03
+  step_timeout: 35.0          # 팔 단계별 sim 초 (wall 90 s 상한)
+
+# ── 차량 경로 · 장비 (equipment_link.py · lift_setup.py) ──────────
+# 키 = repair_common/config/equipment.yaml 의 장비 이름. ROS 쪽: ros2 launch repair_equipment fake_equipment.launch.py real:=lift_1,lift_2
+# 리프트는 Play 전에 상엽 데모 장면(repair_world_12.11.usd)의 설정 끝난 리프트를 Station 자리에 불러온다 (장면 파일은 안 바뀜).
+# 문제 있으면 enabled: false (그 장비만 꺼지고 로봇은 그대로)
+vehicle_defaults: &vehicle_defaults
+  asset: ../../repair_equipment/asset/Sonata_Maintenance_V5.usda
+  route_root: /World/VehicleRoutes
+  outside_yaw_deg: 180.0             # entry 시작 방향; exit은 entry 경로 역순으로 후진
+  wheelbase_m: 2.84
+  max_speed_mps: 0.9
+  acceleration_mps2: 0.4
+  deceleration_mps2: 0.65
+  max_steer_rad: 0.52
+  lookahead_m: 1.4
+  stop_tolerance_m: 0.08
+  settle_time_s: 0.3
+  timeout_s: 180.0
+  lifts:
+    lift_1:
+      turn: Turn1
+      prelift: PreLift1
+      dock: /World/Station1/VehicleDock
+      fixed_body: /World/Equipment/lift_1/Lift/car_lift/car_lift_body
+      dock_yaw_deg: 90.0
+    lift_2:
+      turn: Turn2
+      prelift: PreLift2
+      dock: /World/Station2/VehicleDock
+      fixed_body: /World/Equipment/lift_2/Lift/car_lift/car_lift_body
+      dock_yaw_deg: 90.0
+
+equipment:
+  lift_1: {kind: lift, spawn: {station: /World/Station1, car_placeholder: /World/Car1, driveable: true}}
+  lift_2: {kind: lift, spawn: {station: /World/Station2, car_placeholder: /World/Car2, driveable: true}}
+  # forklift: {kind: forklift}     # 기존 TODO 유지
+  car_1: {<<: *vehicle_defaults, kind: vehicle, prim: /World/VehicleRuntime/car_1, start: parking_1}
+  car_2: {<<: *vehicle_defaults, kind: vehicle, prim: /World/VehicleRuntime/car_2, start: parking_2}

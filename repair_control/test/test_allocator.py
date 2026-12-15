@@ -38,3 +38,27 @@ def test_not_enough_robots_returns_none():
     for r in n.robots.values():
         r.state = RobotState.FAILED
     assert n.allocator.pick(n.robots, 1) is None
+
+
+def test_auto_reserves_gripper_for_required_item():
+    n = FakeNode()
+    chosen = n.allocator.pick(n.robots, 3, requirements=[None, 'gripper', 'gripper'])
+    assert [r.id for r in chosen] == ['robot3', 'robot1', 'robot2']
+
+
+def test_requested_robot_with_wrong_hardware_is_rejected():
+    n = FakeNode()
+    assert n.allocator.pick(n.robots, 1, ['robot3'], ['gripper']) is None
+
+
+def test_no_candidate_with_required_hardware():
+    n = FakeNode()
+    active = {'robot1': n.robots['robot1']}
+    assert n.allocator.pick(active, 1, requirements=['suction']) is None
+
+
+def test_explicit_empty_requirements_keep_battery_order():
+    n = FakeNode()
+    del n.robots['robot1'].hardware
+    chosen = n.allocator.pick(n.robots, 2, requirements=[None, ''])
+    assert [r.id for r in chosen] == ['robot1', 'robot2']

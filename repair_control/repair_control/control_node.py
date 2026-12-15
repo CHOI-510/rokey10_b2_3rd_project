@@ -147,7 +147,16 @@ class ControlNode(Node):
                 candidates = {rid: r for rid, r in candidates.items() if r.arm_safe}
                 if not err and len(req.robot_ids) > 2:
                     err = '협동 작업은 Leader와 Follower 두 대만 지정 가능'
-            robots = None if err else self.allocator.pick(candidates, 2 if cooperative else len(items), req.robot_ids)
+            assignment_items = items * 2 if cooperative else items
+            requirements = []
+            if not err:
+                requirements = [self.locs['items'][item].get('requires') for item in assignment_items]
+                for item, rid, requirement in zip(assignment_items, req.robot_ids, requirements):
+                    if rid and not self.allocator.matches(self.robots[rid], requirement):
+                        err = f'{rid} 배정 불가: {item}에 {requirement} 필요'
+                        break
+            robots = None if err else self.allocator.pick(
+                candidates, len(assignment_items), req.robot_ids, requirements)
             if not err and robots is None:
                 err = ('협동 작업에 배정 가능한 로봇 두 대 필요' if cooperative else
                        '배정 가능한 로봇 없음 (대기 중 · 배터리 기준 확인)')
@@ -202,6 +211,10 @@ class ControlNode(Node):
         for i in items:
             if i not in known or known[i]['pick_from'] == 'workplace':
                 return f'요청할 수 없는 품목: {i}'
+            requirement = known[i].get('requires')
+            if requirement and not any(self.allocator.matches(r, requirement) for r in self.robots.values()):
+                label = {'gripper': '그리퍼', 'suction': '흡착'}.get(requirement, requirement)
+                return f'{label} 로봇 없음: {i}'
         if workplace not in self.locs['workplaces']:
             return f'없는 작업장: {workplace}'
         if items == [names.FRONT_BUMPER]:

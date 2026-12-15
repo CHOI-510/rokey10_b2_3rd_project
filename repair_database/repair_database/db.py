@@ -201,7 +201,12 @@ class RepairDB:
         now = time.time()
         with self.transaction():
             rows = {r['item'] for r in self._all('SELECT item FROM inventory')}
+            legacy_items = {'toolbox_A': 'tool_set_a', 'toolbox_B': 'tool_set_b'}
             for item, d in (yaml_cfg.get('inventory') or {}).items():
+                legacy = legacy_items.get(item)
+                if item not in rows and legacy in rows:
+                    self._exec('UPDATE inventory SET item=? WHERE item=?', (item, legacy))
+                    rows.add(item)
                 if item not in rows:
                     self._exec('INSERT INTO inventory VALUES (?,?,?,?,?)',
                                (item, d.get('location', ''), int(d['count']), int(d.get('min', 0)), now))
