@@ -10,7 +10,7 @@
 sudo apt install ros-jazzy-rmf-fleet-adapter ros-jazzy-rmf-fleet-adapter-python \
   ros-jazzy-rmf-traffic-ros2 ros-jazzy-rmf-task-msgs ros-jazzy-rmf-task-ros2 python3-uvicorn python3-wsproto
 cd <ws>/src && git clone -b feat-move-mode https://github.com/CHOI-510/repair_rmf.git
-git -C repair_rmf checkout 98892962e92b518354669780123b5770bea9c071   # rmf_policy.yaml 의 pin (feat-move-mode = feat-26-l3b-dispatch(82793bb) + MoveTo.mode)
+git -C repair_rmf checkout dc41d56c57889231b78e1a76cc1f4c7af86827d8   # rmf_policy.yaml 의 pin (feat-move-mode = feat-26-l3b-dispatch(82793bb) + MoveTo.mode)
 cd <ws> && colcon build --symlink-install
 ```
 
