@@ -61,13 +61,38 @@ class Raster:
         return bool(self.free[cells].all()), nearest
 
 
-def reachable(edges, root):
+def directions(edge):
+    """edge (a, b) · (a, b, oneway) → 실제 lane 방향 목록. 일방통행은 a → b 하나, 아니면 양방향."""
+    a, b = edge[0], edge[1]
+    return [(a, b)] if is_oneway(edge) else [(a, b), (b, a)]
+
+
+def is_oneway(edge):
+    return len(edge) > 2 and bool(edge[2])
+
+
+def parse_link(link):
+    """rmf_topology.yaml links 한 줄 → (a, b, oneway). [a, b] = 양방향 · [a, b, oneway] = a → b 만."""
+    a, b, *opt = link
+    if any(o != 'oneway' for o in opt):
+        raise ValueError(f'링크 옵션은 oneway 만: {link}')
+    return (a, b, bool(opt))
+
+
+def reachable(edges, root, reverse=False):
+    """root 에서 lane 방향대로 갈 수 있는 곳 (reverse=True 면 root 로 돌아올 수 있는 곳)."""
+    arcs = [d[::-1] if reverse else d for e in edges for d in directions(e)]
     seen = {root}
     while True:
-        more = seen | {b for a, b in edges if a in seen} | {a for a, b in edges if b in seen}
+        more = seen | {b for a, b in arcs if a in seen}
         if more == seen:
             return seen
         seen = more
+
+
+def round_trip(edges, root):
+    """충전소에서 갔다가 다시 돌아올 수 있는 곳 (일방통행이 섞여도 왕복 가능해야 목적지)."""
+    return reachable(edges, root) & reachable(edges, root, reverse=True)
 
 
 def _segment_hits_rect(a, b, rect):
@@ -94,20 +119,24 @@ def _segment_hits_rect(a, b, rect):
 def zone_lane_map(zones, positions, edges):
     """구역(locations.yaml zones) → 그 구역에 걸리는 RMF lane index.
 
-    lane index 는 graph() 와 같은 순서: edges 의 k 번째 (a, b) → 2k (a→b), 2k+1 (b→a).
+    lane index 는 graph() 와 같은 순서: edges 를 차례로 펼친 lane 번호 (양방향 = 2개 · 일방통행 = 1개).
     걸리는 조건: 끝점이 구역 places 에 있음 · 선분이 rect 와 만남.
     걸리는 lane 이 없는 구역은 뺀다 (repair_rmf ZoneLanes 는 빈 목록을 거부한다).
     """
+    first, n = [], 0
+    for e in edges:
+        first.append(n)
+        n += len(directions(e))
     lanes, pairs = {}, {}
     for zone, cfg in (zones or {}).items():
         cfg = cfg or {}
         places, rect = set(cfg.get('places') or []), cfg.get('rect')
-        hit = [k for k, (a, b) in enumerate(edges)
-               if {a, b} & places or (rect and len(rect) == 4
-                                      and _segment_hits_rect(positions[a], positions[b], rect))]
+        hit = [k for k, e in enumerate(edges)
+               if {e[0], e[1]} & places or (rect and len(rect) == 4
+                                            and _segment_hits_rect(positions[e[0]], positions[e[1]], rect))]
         if hit:
-            lanes[zone] = [i for k in hit for i in (2 * k, 2 * k + 1)]
-            pairs[zone] = [list(edges[k]) for k in hit]
+            lanes[zone] = [first[k] + j for k in hit for j in range(len(directions(edges[k])))]
+            pairs[zone] = [[edges[k][0], edges[k][1]] for k in hit]
     return lanes, pairs
 
 
@@ -139,7 +168,7 @@ def generate(common, map_path, nav_path, out, visualize=False, *, robot_ids=None
             or not holds <= topology['transit'].keys()):
         raise ValueError('Topology roles or charger do not match Common')
     all_edges, live_edges, details = [], [], []
-    for a, b in topology['links']:
+    for a, b, oneway in map(parse_link, topology['links']):
         docking = fixed & {a, b}
         if len(docking) > 1:
             raise ValueError('A docking lane must have one fixed-heading endpoint')
@@ -147,27 +176,29 @@ def generate(common, map_path, nav_path, out, visualize=False, *, robot_ids=None
         free, clearance = raster.lane(positions[a], positions[b], radius, half, heading)
         if not free:
             raise ValueError(f'{a} → {b} crosses occupied/unknown space or lacks footprint clearance ({clearance:.3f} m)')
-        all_edges.append((a, b))
+        edge = (a, b, oneway)
+        all_edges.append(edge)
         if not (temporary | fixed) & {a, b}:
-            live_edges.append((a, b))
-        details.append({'from': a, 'to': b, 'center_clearance_m': round(clearance, 3),
+            live_edges.append(edge)
+        details.append({'from': a, 'to': b, 'oneway': oneway, 'center_clearance_m': round(clearance, 3),
                         'mode': 'fixed_heading_candidate' if docking else 'circumscribed',
-                        'live_lane': (a, b) in live_edges})
+                        'live_lane': edge in live_edges})
 
-    if not locs.keys() <= reachable(all_edges, charger):
-        raise ValueError('A Common destination is missing from the CPU candidate topology')
-    eligible = sorted(locs.keys() & reachable(live_edges, charger))
+    if not locs.keys() <= round_trip(all_edges, charger):
+        raise ValueError('A Common destination is missing from the CPU candidate topology '
+                         '(일방통행이면 충전소에서 갔다가 돌아올 수 있어야 함)')
+    eligible = sorted(locs.keys() & round_trip(live_edges, charger))
     if not set(chargers.values()) <= set(eligible) or len(set(chargers.values())) != len(chargers):
         raise ValueError('Fleet robots require distinct chargers connected to the Live Graph')
     names = list(positions)
     indexes = {name: i for i, name in enumerate(names)}
     def graph(edges):
-        linked = reachable(edges, charger)
+        linked = round_trip(edges, charger)
         vertices = [[*positions[name], {'name': name,
                     **({'is_charger': True} if name in chargers.values() else {}),
                     **({'is_holding_point': True} if name in holds & linked else {})}]
                     for name in names]
-        lanes = [[indexes[a], indexes[b], {}] for edge in edges for a, b in (edge, edge[::-1])]
+        lanes = [[indexes[a], indexes[b], {}] for edge in edges for a, b in directions(edge)]
         return {'building_name': 'repair_shop', 'doors': {},
                 'levels': {topology['level']: {'vertices': vertices, 'lanes': lanes}}}
 
@@ -218,9 +249,12 @@ def plot(raster, points, locs, temporary, fixed, edges, live, out):
     transform = Affine2D().rotate(raster.yaw).translate(raster.x, raster.y) + ax.transData
     ax.imshow(raster.pixels, cmap='gray', extent=(0, width*raster.res, 0, height*raster.res),
               transform=transform)
-    for a, b in edges:
-        ax.plot(*zip(points[a], points[b]), color='#117966' if (a, b) in live else '#cc6600',
-                linestyle='-' if (a, b) in live else '--', linewidth=1.8)
+    for e in edges:
+        a, b = e[0], e[1]
+        ax.plot(*zip(points[a], points[b]), color='#117966' if e in live else '#cc6600',
+                linestyle='-' if e in live else '--', linewidth=1.8)
+        if is_oneway(e):                                   # 일방통행 화살표
+            ax.annotate('', points[b], points[a], arrowprops={'arrowstyle': '->', 'color': '#0b5a4b', 'lw': 1.4})
     for name in locs:
         color = '#c44800' if name in temporary | fixed else '#064b8d'
         ax.scatter(*points[name], s=22, c=color, zorder=4)

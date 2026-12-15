@@ -77,3 +77,48 @@ def test_segment_rect_hit():
     assert _segment_hits_rect((0.0, 5.0), (6.0, 5.0), rect)           # 관통 (끝점 둘 다 밖)
     assert not _segment_hits_rect((0.0, 0.0), (13.68, 0.0), rect)     # y=0 corridor
     assert not _segment_hits_rect((5.0, 0.0), (5.0, 10.0), rect)      # 옆을 지나감
+
+
+# ── 일방통행 lane (상행 · 하행 · 충전소 빗 구조용)
+def _common_copy(tmp_path):
+    for source in COMMON.glob('*.yaml'):
+        (tmp_path / source.name).write_bytes(source.read_bytes())
+    return tmp_path / 'rmf_topology.yaml'
+
+
+def test_oneway_link_makes_single_lane_and_keeps_zone_indexes(tmp_path):
+    path = _common_copy(tmp_path)
+    topo = load(path)
+    loop = [['t_lift_1', 't_lift_2'], ['t_lift_2', 't_east']]          # 동쪽 순환을 한 방향으로
+    topo['links'] = [l for l in topo['links'] if sorted(l[:2]) not in map(sorted, loop)]
+    topo['links'] += [l + ['oneway'] for l in loop] + [['t_east', 't_central', 'oneway']]
+    path.write_text(yaml.safe_dump(topo))
+    report = generate(tmp_path, MAP, NAV, tmp_path / 'out', robot_ids=['robot1', 'robot2'])
+    graph = load(tmp_path / 'out' / 'fake.graph.yaml')['levels']['L1']
+    lanes = _lane_names(graph)
+    assert ('t_lift_1', 't_lift_2') in lanes and ('t_lift_2', 't_lift_1') not in lanes
+    ones = sum(1 for l in topo['links'] if 'oneway' in l[2:])
+    assert len(lanes) == 2 * (len(topo['links']) - ones) + ones
+    mapping = load(tmp_path / 'out' / 'fake.zone_lanes.yaml')
+    for zone, ids in mapping.items():                                       # 번호가 실제 lane 과 맞아야 함
+        hit = {lanes[i] for i in ids}
+        assert {tuple(sorted(l)) for l in hit} == {tuple(sorted(p)) for p in report['zone_lanes']['fake'][zone]}
+    assert any(d['oneway'] for d in report['lanes'])
+
+
+def test_oneway_dead_end_is_rejected(tmp_path):
+    path = _common_copy(tmp_path)
+    topo = load(path)
+    topo['links'] = [l + ['oneway'] if l[:2] == ['t_waste_dock', 'waste_wait'] else l for l in topo['links']]
+    path.write_text(yaml.safe_dump(topo))
+    with pytest.raises(ValueError, match='돌아올 수'):
+        generate(tmp_path, MAP, NAV, tmp_path / 'bad')
+
+
+def test_unknown_link_option_is_rejected(tmp_path):
+    path = _common_copy(tmp_path)
+    topo = load(path)
+    topo['links'][0] = topo['links'][0] + ['oneway_typo']
+    path.write_text(yaml.safe_dump(topo))
+    with pytest.raises(ValueError, match='oneway'):
+        generate(tmp_path, MAP, NAV, tmp_path / 'bad')

@@ -65,6 +65,7 @@ class ShopMap(QtWidgets.QWidget):
         m, pts = self.m, self.m['points']
         locked = map_layout.locked(self.zone_locks)
         closed = map_layout.closed_edges(m, self.zone_locks)
+        oneway = set(m.get('oneway') or [])
         small = QtGui.QFont(self.font())
         small.setPixelSize(10 if s > 12 else 9)
 
@@ -95,7 +96,10 @@ class ShopMap(QtWidgets.QWidget):
                 pen = QtGui.QPen(QtGui.QColor('#c4cfdc'), 2)
             pen.setCapStyle(QtCore.Qt.RoundCap)
             p.setPen(pen)
-            p.drawLine(tf(*pts[a]), tf(*pts[b]))
+            qa, qb = tf(*pts[a]), tf(*pts[b])
+            p.drawLine(qa, qb)
+            if k in oneway:                              # 일방통행: 가운데 화살표 (a → b)
+                _arrow(p, qa, qb, pen.color())
 
         # 장소
         p.setFont(small)
@@ -139,3 +143,16 @@ class ShopMap(QtWidgets.QWidget):
             x += 30 + p.fontMetrics().horizontalAdvance(text)
         p.end()
 
+
+def _arrow(p, qa, qb, color):
+    dx, dy = qb.x() - qa.x(), qb.y() - qa.y()
+    d = math.hypot(dx, dy)
+    if d < 14:
+        return
+    ux, uy = dx / d, dy / d
+    mid = QtCore.QPointF(qa.x() + dx / 2 + ux * 4, qa.y() + dy / 2 + uy * 4)
+    left = QtCore.QPointF(mid.x() - ux * 8 - uy * 4.5, mid.y() - uy * 8 + ux * 4.5)
+    right = QtCore.QPointF(mid.x() - ux * 8 + uy * 4.5, mid.y() - uy * 8 - ux * 4.5)
+    p.setPen(QtCore.Qt.NoPen)
+    p.setBrush(QtGui.QColor(color).darker(140))
+    p.drawPolygon(QtGui.QPolygonF([mid, left, right]))
