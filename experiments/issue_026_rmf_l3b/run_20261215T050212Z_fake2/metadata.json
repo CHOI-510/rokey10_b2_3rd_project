@@ -29,5 +29,6 @@
   "timebase": "wall",
   "sample_count": 1,
   "storage": "jeong:~/rmf_1215/l3b_fake_20261215T050212Z/ (로컬, 공유되지 않음)",
-  "bytes": 1025655
+  "bytes": 1025655,
+  "commit_note": "7c3fffd 은 main rebase 로 브랜치에서 사라짐 → 같은 코드 7c0f1c6 (rebase 전 main 2cada84 기준 시험)"
 }

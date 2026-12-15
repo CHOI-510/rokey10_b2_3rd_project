@@ -27,5 +27,6 @@
   "timebase": "wall",
   "sample_count": 1,
   "storage": "jeong:~/rmf_1215/l3b_hw_20261215T053119Z/ (로컬, 공유되지 않음)",
-  "bytes": 567486
+  "bytes": 567486,
+  "commit_note": "3a3c693 은 main rebase 로 브랜치에서 사라짐 → 같은 코드 44a42ab (rebase 전 main 2cada84 기준 시험)"
 }

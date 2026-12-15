@@ -1,0 +1,9 @@
+RESULT {"case": "mixed", "i": 0, "first": ["robot1"], "second_accepted": false, "second_message": "배정 가능한 로봇 없음 (대기 중 · 배터리 기준 확인)"}
+RESULT {"case": "mixed_cancel", "i": 0, "idle": true}
+RESULT {"case": "mixed", "i": 1, "first": ["robot1"], "second_accepted": false, "second_message": "배정 가능한 로봇 없음 (대기 중 · 배터리 기준 확인)"}
+RESULT {"case": "mixed_cancel", "i": 1, "idle": true}
+RESULT {"case": "mixed", "i": 2, "first": ["robot1"], "second_accepted": false, "second_message": "배정 가능한 로봇 없음 (대기 중 · 배터리 기준 확인)"}
+RESULT {"case": "mixed_cancel", "i": 2, "idle": true}
+RESULT {"case": "mixed_gap", "first": ["robot1"], "second_accepted": true, "second": [], "second_ended": true, "second_step": "배정 가능한 로봇 없음: wrench"}
+RESULT {"case": "mixed_gap_cancel", "idle": true}
+RESULT {"case": "db", "ledger": [["robot1", "dispatch_task_request"], ["robot1", "dispatch_task_request"], ["robot1", "dispatch_task_request"], ["robot1", "dispatch_task_request"]]}
