@@ -242,7 +242,12 @@ class _RuntimeCoopRobot:
         tgt = np.asarray(q_target, dtype=float)
         cur = self.art.get_dof_position_targets(dof_indices=self.arm_idx).numpy()[0].astype(float)
         vmax = min(max_speed_rad_s * getattr(self, 'arm_scale', 1.0), 3.0)   # UR10e 관절 한계 3.14 rad/s 미만으로 제한
-        step = np.clip(tgt - cur, -vmax * step_dt, vmax * step_dt)
+        # 관절별로 따로 클립하면 짧게 움직일 관절은 먼저 도착하고 긴 관절은 늦게 도착해 중간 자세가 비틀린다.
+        # 가장 멀리 가는 관절 기준으로 전체를 같은 비율로 줄여 모든 관절이 동시에 도착하게 한다.
+        delta = tgt - cur
+        dmax = float(np.max(np.abs(delta)))
+        lim = vmax * step_dt
+        step = delta * (lim / dmax) if dmax > lim else delta
         self.art.set_dof_position_targets(cur + step, dof_indices=self.arm_idx)
         meas = self.get_arm_q()
         return bool(np.max(np.abs(tgt - meas)) < np.deg2rad(2.5))
@@ -279,9 +284,18 @@ class _RuntimeCoopRobot:
         if not ok:
             return seed, False
         lim = self.limits[self.arm_idx]
-        q_arr = np.asarray(q_sol, dtype=float)
+        q_arr = np.array(q_sol, dtype=float)
         if not (np.all(q_arr >= lim[:, 0] - 1e-3) and np.all(q_arr <= lim[:, 1] + 1e-3)):
             return seed, False
+        # 회전 관절은 2π 주기라 같은 자세에 여러 각이 있다. 시드에 가장 가까운 등가각을 고른다
+        # (IK 가 J6 을 +204° 로 돌려놓고 다음 단계에서 -220° 로 되돌리는 불필요한 회전 방지).
+        for j in range(q_arr.shape[0]):
+            best_j = q_arr[j]
+            for k in (-1, 1):
+                cand = q_arr[j] + k * 2.0 * math.pi
+                if lim[j, 0] - 1e-3 <= cand <= lim[j, 1] + 1e-3 and abs(cand - seed[j]) < abs(best_j - seed[j]):
+                    best_j = cand
+            q_arr[j] = best_j
         return np.clip(q_arr, lim[:, 0], lim[:, 1]), True
 
 
@@ -705,6 +719,16 @@ class CoopTaskRunner:
                 't_stage': time.monotonic(),
                 'sim_t0': float(self.world.current_time),
             }
+            if os.environ.get('COOP_FAST_START', '0') == '1' and not use_nav2:
+                # 시험 시간 단축용: 주행(gather_drive)을 건너뛰고 집결 최종 자세로 순간 이동한 뒤 시작한다
+                for _rb, _goal in ((L, gather_wps[-1][0]), (F, gather_wps[-1][1])):
+                    self._teleport_base(_rb, np.asarray(_goal[:2], float), float(_goal[2]))
+                self._active['wp_idx'] = len(gather_wps) - 1
+                gL, gF = gather_wps[-1]
+                self._active['drv_L'] = MecanumFormationDriver(gL[:2], gL[2], v_max=0.45, w_max=0.85, pos_tol_m=0.025)
+                self._active['drv_F'] = MecanumFormationDriver(gF[:2], gF[2], v_max=0.45, w_max=0.85, pos_tol_m=0.025)
+                self._active['_fast_wait'] = 120     # 순간 이동 후 텐서 자세가 갱신될 때까지 대기할 물리 스텝
+                print('[coop_runner] COOP_FAST_START: 주행 생략, 집결 최종 자세로 이동', flush=True)
             if not use_nav2:
                 self._emit_phase(cid, PHASE_GATHERING)
             return
@@ -819,6 +843,30 @@ class CoopTaskRunner:
         return (self.perception == 'marker' and h.get('enabled', False) and os.environ.get('COOP_HANDLES', '1') != '0'
                 and bool((h.get('marker') or {}).get('enabled', True)) and 'marker_layout' in h)
 
+    def _cam_rp(self, robot):
+        """카메라 prim 별 렌더 프로덕트·어노테이터를 한 번만 만들어 재사용한다.
+        촬영마다 만들고 부수면 RTX 가 그때마다 새 뷰를 구성해 뷰포트 조명이 깜빡인다."""
+        import omni.replicator.core as rep
+        from pxr import UsdGeom as _UsdGeom
+        cache = self.__dict__.setdefault('_rp_cache', {})
+        path = self._cam_prim(robot)
+        if path not in cache:
+            cam = _UsdGeom.Camera(self._cam_pose(robot)[2])
+            f_mm = float(cam.GetFocalLengthAttr().Get())
+            hap = float(cam.GetHorizontalApertureAttr().Get())
+            vap = float(cam.GetVerticalApertureAttr().Get())
+            W = 1280
+            H = int(round(W * vap / hap))
+            fx = W * f_mm / hap
+            K = np.array([[fx, 0, W / 2.0], [0, fx, H / 2.0], [0, 0, 1.0]])
+            rp = rep.create.render_product(path, (W, H))
+            a_rgb = rep.AnnotatorRegistry.get_annotator('rgb')
+            a_dep = rep.AnnotatorRegistry.get_annotator('distance_to_image_plane')
+            a_rgb.attach(rp)
+            a_dep.attach(rp)
+            cache[path] = (rp, a_rgb, a_dep, K)
+        return cache[path]
+
     @staticmethod
     def _cam_prim(robot) -> str:
         return f'{robot.prim_path}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color'
@@ -891,19 +939,7 @@ class CoopTaskRunner:
         sv = ctx['survey']
         L = ctx['L']
         if 'rp' not in sv:
-            cam = _UsdGeom.Camera(self._cam_pose(L)[2])
-            f_mm = float(cam.GetFocalLengthAttr().Get())
-            hap = float(cam.GetHorizontalApertureAttr().Get())
-            vap = float(cam.GetVerticalApertureAttr().Get())
-            W = 1280
-            H = int(round(W * vap / hap))
-            fx = W * f_mm / hap
-            sv['K'] = np.array([[fx, 0, W / 2.0], [0, fx, H / 2.0], [0, 0, 1.0]])
-            sv['rp'] = rep.create.render_product(self._cam_prim(L), (W, H))
-            sv['a_rgb'] = rep.AnnotatorRegistry.get_annotator('rgb')
-            sv['a_dep'] = rep.AnnotatorRegistry.get_annotator('distance_to_image_plane')
-            sv['a_rgb'].attach(sv['rp'])
-            sv['a_dep'].attach(sv['rp'])
+            sv['rp'], sv['a_rgb'], sv['a_dep'], sv['K'] = self._cam_rp(L)
             sv['tick'] = self._tick
             return None
         if 'proc' not in sv:
@@ -923,15 +959,6 @@ class CoopTaskRunner:
                 [self.seg_python, str(COOP_DIR / 'seg_bumper_infer.py'), '--rgb', sv['rgb_path'], '--out', sv['mask_path']],
                 env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             sv['t_proc'] = time.monotonic()
-            for k in ('a_rgb', 'a_dep'):
-                try:
-                    sv[k].detach()
-                except Exception:  # noqa: BLE001
-                    pass
-            try:
-                sv['rp'].destroy()
-            except Exception:  # noqa: BLE001
-                pass
             return None
         if sv['proc'].poll() is None:
             if time.monotonic() - sv['t_proc'] > 60.0:
@@ -1072,11 +1099,13 @@ class CoopTaskRunner:
                 Rt = robot.tcp_rot_for_canonical_grasp(np.column_stack([x_g, np.cross(z_g, x_g), z_g]))
                 zc = (Rt @ Rc_in_t)[:, 2]
                 p_tcp = (m - D * zc) - Rt @ r_cam
-                q, ok = robot.solve_ik_tcp(p_tcp, Rt, warm_start=robot.get_arm_q())
-                if ok:
-                    cost = float(np.abs(q - robot.get_arm_q()).sum())
-                    if best is None or cost < best[0]:
-                        best = (cost, q, D, sgn)
+                for seed_q in (robot.get_arm_q(), _GRASP_SEED_Q):
+                    q, ok = robot.solve_ik_tcp(p_tcp, Rt, warm_start=seed_q)
+                    if ok:
+                        # 손목 분기(J5 부호)를 통일: J5>0 분기는 q_hi(J5<0)·파지 자세와 달라 하강 중 손목이 통째로 뒤집힌다
+                        cost = float(np.abs(q - robot.get_arm_q()).sum()) + (6.0 if q[4] > 0.0 else 0.0)
+                        if best is None or cost < best[0]:
+                            best = (cost, q, D, sgn)
             if best is not None:
                 break
         if best is None:
@@ -1118,23 +1147,7 @@ class CoopTaskRunner:
             ctx['obs_tick'] = self._tick     # 정지 확인 후부터 렌더 수렴 대기
             self.diag.setdefault('marker_settle', obs['settled'])
         if 'rp' not in obs:
-            obs['rp'] = {}
-            for slot in ('L', 'F'):
-                robot = ctx[slot]
-                cam = _UsdGeom.Camera(self._cam_pose(robot)[2])
-                f_mm = float(cam.GetFocalLengthAttr().Get())
-                hap = float(cam.GetHorizontalApertureAttr().Get())
-                vap = float(cam.GetVerticalApertureAttr().Get())
-                W = 1280
-                H = int(round(W * vap / hap))
-                fx = W * f_mm / hap
-                K = np.array([[fx, 0, W / 2.0], [0, fx, H / 2.0], [0, 0, 1.0]])
-                rp = rep.create.render_product(self._cam_prim(robot), (W, H))
-                a_rgb = rep.AnnotatorRegistry.get_annotator('rgb')
-                a_dep = rep.AnnotatorRegistry.get_annotator('distance_to_image_plane')
-                a_rgb.attach(rp)
-                a_dep.attach(rp)
-                obs['rp'][slot] = (rp, a_rgb, a_dep, K)
+            obs['rp'] = {slot: self._cam_rp(ctx[slot]) for slot in ('L', 'F')}
             ctx['obs_tick'] = self._tick
             return False
         if self._tick - ctx['obs_tick'] < 240:          # 렌더 30Hz 기준 약 30프레임 (RTX 수렴)
@@ -1204,14 +1217,6 @@ class CoopTaskRunner:
             ctx['sim_t0'] = float(self.world.current_time)
             return False
         info['marker_center_px'] = px_off
-        for slot in ('L', 'F'):          # 최종 측정 후에만 렌더 프로덕트 해제 (1·2차 공용)
-            rp, a_rgb, a_dep, _ = obs['rp'][slot]
-            try:
-                a_rgb.detach()
-                a_dep.detach()
-                rp.destroy()
-            except Exception:  # noqa: BLE001
-                pass
         del obs['rp']
         est = estimate_bumper(det, lay)
         R_rb, p_rb = rb_pose_from_root(est['R_root'], est['p_root'], np.asarray(lay['root_in_rb'], float))
@@ -1477,6 +1482,24 @@ class CoopTaskRunner:
             flush=True,
         )
 
+    def _teleport_base(self, robot, goal_xy: np.ndarray, goal_yaw: float):
+        """(시험 전용) 로봇 베이스를 목표 xy·yaw 로 순간 이동하고 속도를 0 으로 만든다. base_link 기준으로 목표를 맞춘다."""
+        pos, ori = robot.art.get_world_poses()
+        pos = np.asarray(pos.numpy() if hasattr(pos, 'numpy') else pos, float).reshape(-1, 3)[0]
+        ori = np.asarray(ori.numpy() if hasattr(ori, 'numpy') else ori, float).reshape(-1, 4)[0]   # wxyz
+        b_xy, b_yaw = robot.base_xy_yaw()
+        dth = goal_yaw - b_yaw
+        c, sn = math.cos(dth), math.sin(dth)
+        off = pos[:2] - b_xy                                   # 루트 - base_link 오프셋 (베이스 둘레로 회전)
+        new_xy = goal_xy + np.array([c * off[0] - sn * off[1], sn * off[0] + c * off[1]])
+        yaw_root = _yaw_from_quat(ori) + dth
+        new_pos = np.array([[new_xy[0], new_xy[1], pos[2]]])
+        new_ori = np.array([[math.cos(yaw_root / 2.0), 0.0, 0.0, math.sin(yaw_root / 2.0)]])
+        robot.art.set_world_poses(positions=new_pos, orientations=new_ori)
+        n_dof = len(list(robot.art.dof_names))
+        robot.art.set_dof_velocities(np.zeros((1, n_dof)))
+        robot.stop_wheels()
+
     def _enter_pregrasp(self, ctx: dict, sim_now: float):
         L: _RuntimeCoopRobot = ctx['L']
         F: _RuntimeCoopRobot = ctx['F']
@@ -1547,6 +1570,8 @@ class CoopTaskRunner:
         sim_now = float(self.world.current_time)
         _sc = self.free_scale if st in ('stopping', 'gather_drive', 'survey_move', 'observe_move', 'high_transit', 'over_bumper',
                                         'pregrasp', 'retreating', 'returning') else 1.0
+        if st == 'pregrasp' and os.environ.get('COOP_SKIP_TRANSIT', '1') == '1':
+            _sc = 1.0
         L.arm_scale = F.arm_scale = _sc
         self._gt_bumper_track(ctx, st)
 
@@ -1564,6 +1589,14 @@ class CoopTaskRunner:
                 at_pickup = ctx['at_pickup']
                 self._cleanup_active(ctx)
                 self._emit_done(cid, False, True, True, False, at_pickup, '취소/정지 요청 · 양쪽 정지 확인')
+            return
+
+        if st == 'gather_drive' and ctx.get('_fast_wait', 0) > 0:
+            ctx['_fast_wait'] -= 1
+            L.stop_wheels()
+            F.stop_wheels()
+            L.set_arm_q_smooth(_TRAVEL_Q, 1.6, dt)
+            F.set_arm_q_smooth(_TRAVEL_Q, 1.6, dt)
             return
 
         if st == 'gather_drive':
@@ -1649,8 +1682,13 @@ class CoopTaskRunner:
             F.set_arm_q_smooth(ctx['obs']['F']['q'], 1.0, dt)
             if self._observe_capture(ctx):
                 self._plan_wing_grasp(ctx)
-                ctx['stage_name'] = 'high_transit'
-                ctx['sim_t0'] = sim_now
+                if os.environ.get('COOP_SKIP_TRANSIT', '1') == '1':
+                    # 마커 방식: 팔이 이미 범퍼 위(관측 자세)에 있어 옛 경유 자세(high_transit/over_bumper)로 갈 필요가 없다.
+                    # 현재 관절을 시드로 푼 pregrasp 로 바로 간다 (J6 도 한 번만 회전).
+                    self._enter_pregrasp(ctx, sim_now)
+                else:
+                    ctx['stage_name'] = 'high_transit'
+                    ctx['sim_t0'] = sim_now
             return
 
         if st == 'high_transit':
@@ -1682,8 +1720,9 @@ class CoopTaskRunner:
         if st == 'pregrasp':
             L.stop_wheels()
             F.stop_wheels()
-            dL = L.set_arm_q_smooth(ctx['qL_pre'], 1.3, dt)
-            dF = F.set_arm_q_smooth(ctx['qF_pre'], 1.3, dt)
+            _pre_spd = self.observe_descent_speed if os.environ.get('COOP_SKIP_TRANSIT', '1') == '1' else 1.3
+            dL = L.set_arm_q_smooth(ctx['qL_pre'], _pre_spd, dt)
+            dF = F.set_arm_q_smooth(ctx['qF_pre'], _pre_spd, dt)
             if (dL and dF) or (sim_now - ctx['sim_t0'] > 4.0):
                 ctx['qL_hold'] = L.get_arm_q()
                 ctx['qF_hold'] = F.get_arm_q()
