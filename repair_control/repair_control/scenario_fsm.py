@@ -18,6 +18,8 @@ import time
 
 from repair_interfaces.msg import RobotState, TaskState
 
+TABLE_RETRY_MAX = 5        # TABLE_FULL: 안전 대기 후 재시도 횟수
+TABLE_RETRY_SEC = 5.0
 MAX_PICK_RETRY = 2
 PICK_RETRY_SEC = 2.0      # 재시도 전 기다림 (1회차 · 2회차는 2배) · 관제 파라미터 pick_retry_sec
 POLL = 0.2
@@ -45,6 +47,7 @@ class ScenarioRunner:
         self.log = node.events
         self.db = getattr(node, 'db', None)
         self._unparked = set()        # 대기 칸이 남의 것이라 복귀한 로봇 → 회수는 재배정
+        self._low_told = False
 
     def start(self):
         self.task.state = TaskState.WORKING
@@ -65,13 +68,18 @@ class ScenarioRunner:
         owners = self.node.reservations.snapshot()
         mine = set(r.id for r in self.robots)
         slots = iter([p for p in (tm.parks(t) if stay else []) if owners.get(p) in (None, *mine)])
+        session_robots = []
         jobs, stayers, rest = [], [], []         # stayers: (로봇, 회수 품목) · rest: 새로 배정할 회수 품목
-        for r, item in zip(self.robots, t.items):
-            ret = tm.return_item_of(item)
-            park = next(slots, None) if (stay and ret) else None   # 대기 칸이 모자라면 그 로봇은 복귀
-            jobs.append((r, item, tm.plan_deliver(t, item, r, park), True, park is not None))
+        manip = [self._manip_item(i) for i in t.items]
+        for (r, item), use_manip in zip(zip(self.robots, t.items), manip):
+            ret = None if use_manip else tm.return_item_of(item)      # ManipTask 공급은 정리가 별도 명령 → 회수 단계 없음
+            park = next(slots, None) if (stay and (ret or use_manip)) else None   # 대기 칸이 모자라면 그 로봇은 복귀
+            plan = tm.plan_deliver_manip(t, item, r, park) if use_manip else tm.plan_deliver(t, item, r, park)
+            jobs.append((r, item, plan, True, park is not None))
             if park:
                 stayers.append((r, ret))
+                if use_manip:
+                    session_robots.append(r)
             elif ret:
                 rest.append(ret)
 
@@ -85,6 +93,15 @@ class ScenarioRunner:
             self._release([r for r, _ in parked], '운반 실패')
             return self._finish(TaskState.FAILED, '운반 실패 · 확인 필요')
 
+        if manip and all(manip):                  # 공급 완료 = 작업 SUCCESS · 대기 로봇은 작업장 세션에 남는다
+            sessions = getattr(self.node, 'sessions', None)
+            for r in [r for r in session_robots if r.id not in self._unparked]:
+                if sessions is not None:
+                    sessions.join(t.workplace, r, t.id)
+                r.task_id = ''
+            if sessions is not None:
+                sessions.handoff(t.workplace, t.id, t.items, [r.id for r in self.robots])
+            return self._finish(TaskState.SUCCESS, '공급 완료 · 작업장 대기' if session_robots else '공급 완료')
         t.state = TaskState.ASSISTING
         t.step = '작업자 정비 중 (로봇 작업장 대기)' if parked else '작업자 정비 중 (로봇 복귀)'
         self.log.info('운반 완료 · 정비 시작' + (f' · {len(parked)}대 작업장 대기' if parked else ''), task_id=t.id)
@@ -166,7 +183,7 @@ class ScenarioRunner:
         try:
             for s in steps:
                 self._exec(robot, s)
-                if s.kind == 'detect_pick':
+                if s.kind in ('detect_pick', 'supply'):
                     picked = True
             results[robot.id] = True
         except Cancelled:
@@ -195,9 +212,30 @@ class ScenarioRunner:
         else:
             robot.state = RobotState.FAILED
 
+    def _manip_item(self, item) -> bool:
+        """이 품목을 ManipTask(supply_skill) 흐름으로 공급하는가 (manip_task 기능이 켜졌고 협동 품목이 아닐 때)."""
+        caps = getattr(self.node, 'capabilities', None)
+        spec = self.node.locs['items'].get(item, {})
+        return bool(caps and caps.manip_task and spec.get('supply_skill') and spec['supply_skill'] != 'coop_transport')
+
     def _check(self):
         if self.task.cancel_event.is_set():
             raise Cancelled()
+        if self._battery_low():
+            raise Cancelled()
+
+    def _battery_low(self) -> bool:
+        """작업 중 배터리 부족 → 지금 단계가 끝난 경계에서 안전 종료 후 충전 (취소와 같은 복귀 경로)."""
+        floor = float(getattr(self.node, 'battery_safe_min', 0.0))
+        low = [r for r in self.robots if floor and r.battery < floor]
+        if not low:
+            return False
+        if not self._low_told:
+            self._low_told = True
+            self.log.warn(f'배터리 {low[0].battery:.0f}% < {floor:.0f}% · 안전 종료 후 충전', robot_id=low[0].id,
+                          task_id=self.task.id, category='task')
+            self.task.cancel_event.set()
+        return True
 
     def _exec(self, robot, step):
         while True:
@@ -242,12 +280,48 @@ class ScenarioRunner:
             return ok
         if k == 'detect_pick':
             return self._detect_pick(robot, s.target)
+        if k in ('supply', 'manip'):
+            return self._manip(robot, s)
         if k == 'place':
             return robot.place(s.target, s.arg)
         if k == 'restock':
             self.node.inventory.put(s.target)
             return True
         raise Aborted(f'알 수 없는 단계 {k}')
+
+    def _manip(self, robot, s) -> bool:
+        """ManipTask 1건: 도착 · 정지 확인 → 제어권(MANIPULATION) → ManipTask → 정지 확인 → 제어권 반환.
+        TABLE_FULL 은 안전 대기 + 알림 + 재시도. 취소 · 비상정지는 가장 먼저 본다."""
+        ops = getattr(self.node, 'ops', None)
+        skill, item, loc = s.arg, s.target, s.loc
+        for attempt in range(1 + TABLE_RETRY_MAX):
+            if self.node.estop or self.task.cancel_event.is_set():
+                return False
+            if ops is not None and not ops.begin(robot, skill, loc, self.task.id):
+                return False
+            stopped = False
+            try:
+                code, items, stopped, msg = robot.manip(skill, item, loc, self._params(skill), self.task.id)
+            finally:
+                if ops is not None:
+                    ops.end(robot, stopped, self.task.id)
+            if code in ('OK', 'NO_ITEMS'):
+                return True
+            if code == 'TABLE_FULL':
+                robot.state = RobotState.WAITING            # 안전 대기 (팔은 접힘 · 트레이 앞)
+                self.log.warn(f'{loc} 트레이 가득 참(TABLE_FULL) → 안전 대기 후 재시도 {attempt + 1}/{TABLE_RETRY_MAX}',
+                              robot_id=robot.id, task_id=self.task.id, category='task')
+                if self._pause(float(getattr(self.node, 'table_retry_sec', TABLE_RETRY_SEC))):
+                    return False
+                continue
+            robot.last_message = f'{code}: {msg}'
+            self.log.warn(f'{skill} {item} 실패 {code} {msg}', robot_id=robot.id, task_id=self.task.id, category='task')
+            return False
+        return False
+
+    def _params(self, skill) -> str:
+        """탐색 범위는 zone 하나로 잠근 판매대 구역 (retail_shelf)."""
+        return '{"zone": "shelf_search"}' if skill == 'shelf_search_pick' else ''
 
     def _detect_pick(self, robot, item) -> bool:
         """인식 → 집기. 실패하면 잠깐 기다렸다가 '다시 인식부터' (물체가 밀렸을 수 있으므로 이전 좌표 재사용 안 함).

@@ -45,10 +45,11 @@ def _install_stubs():
 
     mod('repair_interfaces')
     mod('repair_interfaces.msg', RobotState=RobotState, TaskState=TaskState, LocationState=LocationState,
-        EquipmentState=EquipmentState, BayState=BayState, ItemRequest=Msg, InventoryItem=Msg, SystemStatus=Msg, EventEntry=Msg)
-    mod('repair_interfaces.action', MoveTo=Msg, PickPlace=Msg, EquipmentTask=Msg)
+        EquipmentState=EquipmentState, BayState=BayState, ItemRequest=Msg, InventoryItem=Msg, SystemStatus=Msg, EventEntry=Msg,
+        QueueEntry=Msg, SessionState=Msg, Capability=Msg)
+    mod('repair_interfaces.action', MoveTo=Msg, PickPlace=Msg, EquipmentTask=Msg, ManipTask=Msg)
     mod('repair_interfaces.srv', Detect=Msg, WorkRequest=Msg, WorkDone=Msg, Summon=Msg, InventoryAdjust=Msg, TaskCancel=Msg,
-        EquipmentCommand=Msg)
+        EquipmentCommand=Msg, OpsCommand=Msg)
     if 'rclpy' not in sys.modules:
         try:
             import rclpy  # noqa: F401

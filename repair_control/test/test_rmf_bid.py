@@ -290,3 +290,14 @@ def test_run_bid_without_eligible_robot_rejects_like_own():
     run_bid(node, node.tasks.create(['driver'], 'lift_1', []), started.append, failed.append)
     assert not started and len(failed) == 1                                 # 기다리지 않고 거절
     assert node.inventory.items['driver']['count'] == before + 1
+
+
+def test_cleanup_bid_uses_task_type_requirement_gripper_only(tmp_path):
+    """작업유형(CLEANUP=cleanup_requires) 기준 입찰 · suction 로봇은 입찰 참가자에 없다."""
+    node, io = make_bid(tmp_path)
+    task = node.tasks.create([], 'lift_1', [])
+    task.bid_requires = 'gripper'
+    got = node.mover.dispatch(task, 'lift_1_tray', lambda: None)
+    assert got and got[0].hardware == 'gripper'
+    assert io.eligible and all(node.robots[r].hardware == 'gripper' for r in io.eligible[-1])
+    assert 'robot3' not in io.eligible[-1]

@@ -20,7 +20,8 @@ from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from repair_interfaces.action import CooperativeTransport
 from repair_interfaces.msg import RobotState, TaskState  # noqa: F401
-from repair_interfaces.srv import EquipmentCommand, InventoryAdjust, Summon, TaskCancel, WorkDone, WorkRequest
+from repair_interfaces.srv import (EquipmentCommand, InventoryAdjust, OpsCommand, Summon, TaskCancel, WorkDone,
+                                   WorkRequest)
 from std_srvs.srv import SetBool, Trigger
 
 from repair_common import names
@@ -37,6 +38,7 @@ from repair_database.db import default_path, open_db
 from .events import EventLog
 from .inventory import Inventory
 from .move_backend import make_backend
+from .ops import Ops, SessionManager
 from .reservations import Reservations
 from .scenario_fsm import ScenarioRunner
 from .status_monitor import StatusMonitor
@@ -112,6 +114,10 @@ class ControlNode(Node):
         self.tasks = TaskManager(self.locs, start_seq=self.db.next_task_seq())
         self.allocator = Allocator(robots_cfg['battery']['assign_min'])
         self.battery = BatteryModel(robots_cfg['battery'])
+        self.battery_safe_min = float(robots_cfg['battery'].get('safe_min', 0.0))
+        self.table_retry_sec = float(self.declare_parameter('table_retry_sec', 5.0).value)
+        self.sessions = SessionManager(self)
+        self.ops = Ops(self)
         self.inventory = Inventory(self.db.load_inventory(load_inventory()), on_change=self.db.save_inventory)
         self.demo_inventory = load_inventory().get('demo') or {}
         if apply_demo:
@@ -130,6 +136,7 @@ class ControlNode(Node):
         self.create_service(TaskCancel, names.TASK_CANCEL, self.on_task_cancel, callback_group=self.cb)
         self.create_service(Summon, names.SUMMON, self.on_summon, callback_group=self.cb)
         self.create_service(InventoryAdjust, names.INVENTORY_ADJUST, self.on_inventory_adjust, callback_group=self.cb)
+        self.create_service(OpsCommand, names.OPS_COMMAND, self.on_ops_command, callback_group=self.cb)
         self.create_service(Trigger, names.INVENTORY_APPLY_DEMO, self.on_apply_demo, callback_group=self.cb)
         self.create_service(SetBool, names.ESTOP, self.on_estop, callback_group=self.cb)
         self.create_service(EquipmentCommand, names.EQUIPMENT_COMMAND, self.on_equipment, callback_group=self.cb)
@@ -229,7 +236,7 @@ class ControlNode(Node):
         self.events.info(res.message, task_id=task.id)
         return res
 
-    def _validate(self, items, workplace):
+    def _validate(self, items, workplace, allow_session=False):
         if not items:
             return '품목 없음'
         if names.FRONT_BUMPER in items:
@@ -282,6 +289,9 @@ class ControlNode(Node):
         if self.real_mode and i_blocked(self, items, workplace):
             return i_blocked(self, items, workplace)
         busy = self.tasks.active_in(workplace)
+        if busy and allow_session:       # 세션: 정비 중(ASSISTING) 작업장에는 추가 요청 허용 · 운반 중이면 대기
+            task = self.tasks.get(busy)
+            busy = busy if task.state != TaskState.ASSISTING else ''
         if busy:      # 같은 구역 두 건이면 대기 칸 · 트레이를 서로 기다리며 멈춘다 (PR #17 리뷰)
             return f'{workplace} 에 진행 중 작업 {busy} · 정비구역당 1건 (끝난 뒤 요청)'
         lack = self.inventory.lacking(items)
@@ -293,6 +303,13 @@ class ControlNode(Node):
 
     @safe
     def on_work_done(self, req, res):
+        if req.task_id in self.locs['workplaces']:          # 세션 단위 정비 완료 (작업장 ID)
+            ok = self.sessions.maintenance_done(req.task_id)
+            res.accepted = ok
+            res.message = f'{req.task_id} 정비 완료 (정리 대기)' if ok else f'{req.task_id} 세션 없음'
+            if ok:
+                self.events.info(res.message, category='task')
+            return res
         task = self.tasks.get(req.task_id)
         if task is None or task.finished():
             res.accepted, res.message = False, f'진행 중인 작업 아님: {req.task_id}'
@@ -331,36 +348,49 @@ class ControlNode(Node):
     # ── 소환
     @safe
     def on_summon(self, req, res):
-        r = self.robots.get(req.robot_id)
-        if r is None or req.location not in self.locs['locations']:
-            res.accepted, res.message = False, '로봇 또는 장소 이름 확인'
-            return res
+        res.accepted, res.message = self.summon(req.robot_id, req.location)
+        return res
+
+    def summon(self, robot_id, location):
+        """→ (accepted, message). 소환 · OpsCommand SUMMON 공용."""
+        r = self.robots.get(robot_id)
+        if r is None or location not in self.locs['locations']:
+            return False, '로봇 또는 장소 이름 확인'
+        if self.real_mode and location in self.provisional:
+            return False, f'임시(provisional) 좌표는 real_mode 에서 이동 불가: {location}'
         mover = getattr(self, 'mover', None)
-        if self.real_mode and req.location in self.provisional:
-            res.accepted, res.message = False, f'임시(provisional) 좌표는 real_mode 에서 이동 불가: {req.location}'
-            return res
-        if hasattr(mover, 'can_go') and not mover.can_go(req.location):
-            res.accepted, res.message = False, 'RMF graph에서 승인되지 않은 목적지'
-            return res
+        if hasattr(mover, 'can_go') and not mover.can_go(location):
+            return False, 'RMF graph에서 승인되지 않은 목적지'
         with self.lock:
             if getattr(mover, 'name', '') == 'rmf' and self.estop:
-                res.accepted, res.message = False, '비상정지 중 · 해제 후 다시 소환'
-                return res
+                return False, '비상정지 중 · 해제 후 다시 소환'
             if not r.online():
-                res.accepted, res.message = False, f'{r.id} 주행 · 팔 서버 없음 (PC A 에서 안 띄움)'
-                return res
+                return False, f'{r.id} 주행 · 팔 서버 없음 (PC A 에서 안 띄움)'
             if not (r.available() or (r.task_id == '' and r.state == RobotState.FAILED)):
-                res.accepted, res.message = False, f'{r.id} 작업 중 · 소환 불가'
-                return res
+                return False, f'{r.id} 작업 중 · 소환 불가'
             if not r.arm_safe:
                 self.events.warn('팔 상태 확인 필요였던 로봇을 작업자가 소환 → 확인한 것으로 처리', robot_id=r.id)
                 r.arm_safe = True        # 작업자가 장면을 보고 소환 = 팔이 접혀 있음을 확인한 것
+            self.ops.release_quarantine(r)
+            self.sessions.leave(r) if location == r.home else None
             r.state = RobotState.MOVING
-            runner = TimedSummonRunner(self, r, req.location)      # lock 안에서 생성 (비상정지 순번)
+            runner = TimedSummonRunner(self, r, location)      # lock 안에서 생성 (비상정지 순번)
         runner.start()
-        res.accepted, res.message = True, f'{r.id} → {req.location}'
-        self.events.info(f'소환 {res.message}', robot_id=r.id)
+        self.events.info(f'소환 {r.id} → {location}', robot_id=r.id)
+        return True, f'{r.id} → {location}'
+
+    @safe
+    def on_ops_command(self, req, res):
+        res.accepted, res.task_id, res.code, res.message = self.ops.command(
+            req.command, req.workplace, list(req.items), list(req.robot_ids), req.params)
         return res
+
+    def notify_low_stock(self, items):
+        """접수로 재고가 min 이하가 되면 알림 (GUI · 웹 로그 · 재고 표시)."""
+        for item in set(items):
+            spec = self.inventory.items.get(item)
+            if spec and spec.get('min', 0) > 0 and spec['count'] <= spec['min']:
+                self.events.warn(f'재고 부족 알림: {item} {spec["count"]}개 (최소 {spec["min"]})', category='inventory')
 
     # ── 재고
     @safe

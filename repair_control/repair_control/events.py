@@ -30,7 +30,7 @@ class EventLog:
         self.recent.append(e)
         if self.db is not None:
             try:
-                self.db.event(level, message, robot_id, task_id)
+                self.db.event(level, message, robot_id, task_id, category)
             except Exception as ex:                     # DB 문제로 관제가 멈추면 안 된다
                 self.logger.error(f'DB 기록 실패: {ex}')
 
