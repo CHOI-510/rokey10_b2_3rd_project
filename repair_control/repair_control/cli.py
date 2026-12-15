@@ -7,6 +7,7 @@
   ros2 run repair_control cli summon robot3 lift_1_wait
   ros2 run repair_control cli estop on | off
   ros2 run repair_control cli stock part_A 3          # 재고 +3 (음수면 출고)
+  ros2 run repair_control cli ops REQUEST --workplace lift_1 --items bulb_box   # SUMMON REQUEST WAIT CLEANUP ASSIST RETURN_HOME
   ros2 run repair_control cli inventory apply-demo     # 시연 재고 1회 반영 (자동 덮어쓰기 없음)
   ros2 run repair_control cli smoke [--timeout 300]   # 요청 → 정비 완료 → SUCCESS 까지 자동, 실패 시 exit 1
   ros2 run repair_control cli equip lift_1 raise      # 장비 조작 (equipment.yaml)
@@ -20,7 +21,8 @@ import time
 import rclpy
 from rclpy.node import Node
 from repair_interfaces.msg import EquipmentState, ItemRequest, RobotState, SystemStatus, TaskState
-from repair_interfaces.srv import EquipmentCommand, InventoryAdjust, Summon, TaskCancel, WorkDone, WorkRequest
+from repair_interfaces.srv import (EquipmentCommand, InventoryAdjust, OpsCommand, Summon, TaskCancel, WorkDone,
+                                   WorkRequest)
 from std_srvs.srv import SetBool, Trigger
 
 from repair_common import names
@@ -155,6 +157,11 @@ def main(argv=None):
     q.add_argument('equipment_id')
     q.add_argument('operation')
     q.add_argument('target', nargs='?', default='')
+    o = sub.add_parser('ops')
+    o.add_argument('command')
+    o.add_argument('--workplace', default='')
+    o.add_argument('--items', default='')
+    o.add_argument('--robots', default='')
     iv = sub.add_parser('inventory')
     iv.add_argument('action', choices=['apply-demo'])
     m = sub.add_parser('smoke')
@@ -194,6 +201,13 @@ def main(argv=None):
             res = cli.call(InventoryAdjust, names.INVENTORY_ADJUST,
                            InventoryAdjust.Request(item=args.item, delta=args.delta))
             print(res.message)
+            code = 0 if res.accepted else 1
+        elif args.cmd == 'ops':
+            req = OpsCommand.Request(command=args.command, workplace=args.workplace,
+                                     items=[i for i in args.items.split(',') if i],
+                                     robot_ids=[r for r in args.robots.split(',') if r])
+            res = cli.call(OpsCommand, names.OPS_COMMAND, req)
+            print(f'{res.code} {res.task_id} {res.message}')
             code = 0 if res.accepted else 1
         elif args.cmd == 'inventory':
             res = cli.call(Trigger, names.INVENTORY_APPLY_DEMO, Trigger.Request())

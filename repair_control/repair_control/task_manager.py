@@ -20,9 +20,10 @@ from repair_interfaces.msg import ItemRequest, TaskState
 
 @dataclass
 class Step:
-    kind: str          # move | detect_pick | place | restock | home | park
+    kind: str          # move | detect_pick | place | restock | home | park | supply | manip
     target: str = ''   # 장소 이름 또는 품목 ID
-    arg: str = ''      # place preset
+    arg: str = ''      # place preset · manip 이면 skill
+    loc: str = ''      # manip 이면 ManipTask.location
 
     def describe(self) -> str:
         return {
@@ -32,6 +33,8 @@ class Step:
             'restock': f'{self.target} 반납 기록',
             'home': '충전소 복귀',
             'park': f'작업장 옆 대기 ({self.target})',
+            'supply': f'{self.target} 공급 ({self.arg})',
+            'manip': f'{self.arg} {self.target}'.strip(),
         }.get(self.kind, self.kind)
 
 
@@ -46,6 +49,9 @@ class Task:
     done_event: threading.Event = field(default_factory=threading.Event)
     cancel_event: threading.Event = field(default_factory=threading.Event)
     seq: int = 0
+    task_type: str = 'SUPPLY'
+    session_id: str = ''
+    bid_requires: str = ''     # RMF 입찰 하드웨어 조건 (작업유형 기준 · 비면 품목 requires)
 
     def finished(self) -> bool:
         return self.state in (TaskState.SUCCESS, TaskState.FAILED, TaskState.CANCELED)
@@ -116,6 +122,18 @@ class TaskManager:
             Step('detect_pick', item),
             Step('move', self.tray(task)),
             Step('place', item, c['place_preset']),
+            Step('park', park) if park else Step('home', robot.home),
+        ]
+
+    def plan_deliver_manip(self, task: Task, item: str, robot, park: str = None) -> list:
+        """ManipTask 공급: 공급처 skill → 트레이 적재(table_place) → 작업장 대기 칸. (정리는 별도 명령)"""
+        c = self.locs['items'][item]
+        src = c['pick_from']
+        return [
+            Step('move', src),
+            Step('supply', item, c['supply_skill'], src),
+            Step('move', self.tray(task)),
+            Step('manip', item, 'table_place', self.tray(task)),
             Step('park', park) if park else Step('home', robot.home),
         ]
 

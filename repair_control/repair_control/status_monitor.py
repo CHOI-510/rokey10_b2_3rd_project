@@ -46,7 +46,7 @@ class StatusMonitor:
         msg.inventory = n.inventory.to_msgs()
         msg.equipment = n.equipment.to_msgs()
         msg.bays = n.equipment.bay_msgs()
-        msg.sessions, msg.queue = [], []
+        msg.sessions, msg.queue = n.sessions.to_msgs(), n.ops.queue_msgs()
         caps = getattr(n, 'capabilities', None)
         if caps is not None:
             self._sense_nav_camera(caps)

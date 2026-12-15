@@ -228,6 +228,25 @@ class Pending(str):
     """응답을 못 받은 RMF 요청 id. task_id 와 구분한다."""
 
 
+class _RmfEvents:
+    """관제 이벤트에 category='rmf' 를 붙이는 얇은 래퍼 (GUI/웹 로그 필터 · RMF 상황 로그)."""
+
+    def __init__(self, node):
+        self.node = node
+
+    def _log(self, level, message, **kw):
+        return getattr(self.node.events, level)(message, category='rmf', **kw)
+
+    def info(self, message, **kw):
+        return self._log('info', message, **kw)
+
+    def warn(self, message, **kw):
+        return self._log('warn', message, **kw)
+
+    def error(self, message, **kw):
+        return self._log('error', message, **kw)
+
+
 class RmfBackend:
     name = 'rmf'
     bid = None                         # L3-B: {'timeout': s, 'eligible': [...]} · 꺼짐(allocator:=own)이면 None
@@ -235,6 +254,7 @@ class RmfBackend:
 
     def __init__(self, node, io=None):
         self.node = node
+        self.ev = _RmfEvents(node)
         self._unconfirmed = {}             # robot_id → task_id (정지가 확인 안 된 이전 이동)
         self.fleet, self.waypoints, self.timeout = 'repair', {}, 300.0
         self.ledger, self.scope = None, ''
@@ -312,7 +332,7 @@ class RmfBackend:
         res.on_zones_changed = self.io.publish_zones
         res.zone_lanes = True
         self.io.publish_zones(res.zone_snapshot())        # 기동 시 현재 상태 (adapter 가 ack 해야 이동 시작)
-        self.node.events.info('L3-A lane closure 켜짐: 장비 구역 잠금 → RMF lane 닫힘 확인 후 장비 명령')
+        self.ev.info('L3-A lane closure 켜짐: 장비 구역 잠금 → RMF lane 닫힘 확인 후 장비 명령')
 
     # ── L3-B: RMF Dispatcher 입찰 배정 (로봇 1대 작업 · 입찰은 한 번에 하나)
     def enable_bid(self, timeout):
@@ -321,7 +341,7 @@ class RmfBackend:
         self._eligible_lock = Lock()
         if hasattr(self.node, 'create_timer'):
             self.node.create_timer(0.5, self.publish_eligible)
-        self.node.events.info(f'L3-B RMF 입찰 배정 켜짐 · 배정 대기 {timeout:.0f}s')
+        self.ev.info(f'L3-B RMF 입찰 배정 켜짐 · 배정 대기 {timeout:.0f}s')
 
     def eligible(self, requires=None):
         """입찰에 넣을 로봇: Allocator 와 같은 조건 (대기 중 · 배터리 기준 이상 · 품목의 requires)."""
@@ -340,7 +360,7 @@ class RmfBackend:
         """loc 까지 로봇을 정하지 않고 입찰. underway 로 배정되면 (로봇, booking), 아니면 취소 · 정지 확인 후 None.
         품목을 처리할 유휴 로봇이 없으면 입찰하지 않고 False."""
         with self._bid_lock:                            # 앞 입찰이 확정되거나 폴백될 때까지 기다린다
-            requires = self.node.locs['items'][task.items[0]].get('requires')
+            requires = getattr(task, 'bid_requires', None) or self.node.locs['items'][task.items[0]].get('requires')
             if not self.eligible(requires):
                 return False
             self.bid['requires'] = requires                 # 입찰이 끝날 때까지 이 조건의 로봇만 참가
@@ -406,10 +426,10 @@ class RmfBackend:
                 res.rename_transit(hold, who)
                 res.release_all(hold)
                 res.try_acquire(loc, who)
-            self.node.events.info(f'RMF 입찰 {booking} → {who} 배정 ({loc})', robot_id=who, task_id=task.id)
+            self.ev.info(f'RMF 입찰 {booking} → {who} 배정 ({loc})', robot_id=who, task_id=task.id)
             return robot, booking
         except Exception as error:
-            self.node.events.warn(f'RMF 입찰 실패 → own: {error}', task_id=task.id)
+            self.ev.warn(f'RMF 입찰 실패 → own: {error}', task_id=task.id)
             self._abandon(key, booking, who, hold, sent)
             return None
 
@@ -420,7 +440,7 @@ class RmfBackend:
             if key:
                 self.ledger.uncertain(key, 'no_api_response')
             res.hold_transit(hold)
-            self.node.events.error('입찰 요청 결과 미확인 · 예약 유지 · RMF 확인 후 재시작', robot_id=hold)
+            self.ev.error('입찰 요청 결과 미확인 · 예약 유지 · RMF 확인 후 재시작', robot_id=hold)
             return
         if booking and io.status(booking) not in TERMINAL:
             io.send({'type': 'cancel_task_request', 'task_id': booking})
@@ -433,7 +453,7 @@ class RmfBackend:
         else:
             if booking:
                 res.hold_transit(hold)
-                self.node.events.error(f'입찰 취소 {booking} 정지 미확인 · RMF 이동 보류', robot_id=who or hold)
+                self.ev.error(f'입찰 취소 {booking} 정지 미확인 · RMF 이동 보류', robot_id=who or hold)
                 return
         row = self.ledger.get(key) if key else None
         if row is not None and row['released_at'] is None:
@@ -456,7 +476,7 @@ class RmfBackend:
                     if status == 'completed' and self._arrived(robot, loc):
                         done = True
                         return self._release(rid, 'completed', booking, arrival=loc)
-                    self.node.events.error(f'RMF 입찰 작업 {booking} {status} · 도착 확인 안 됨', robot_id=rid)
+                    self.ev.error(f'RMF 입찰 작업 {booking} {status} · 도착 확인 안 됨', robot_id=rid)
                     break
                 time.sleep(POLL)
             return False
@@ -467,7 +487,7 @@ class RmfBackend:
                 if not self._confirm_stop(robot, booking):
                     self._unconfirmed[rid] = booking
                     self.node.reservations.hold_transit(rid)
-                    self.node.events.error('정지 미확인 · 예약과 장비 인터락 유지', robot_id=rid)
+                    self.ev.error('정지 미확인 · 예약과 장비 인터락 유지', robot_id=rid)
 
     # ── L3-C: 협동 운반 (RMF 집결 → 정지 확인 → 구역 잠금 · lane 닫힘 → 실행기 → 위치 재동기화)
     def enable_cooperative(self, policy):
@@ -480,7 +500,7 @@ class RmfBackend:
         if unknown:
             raise ValueError(f'운반 경로 구역이 locations.yaml zones 에 없음: {unknown}')
         self.cooperative = {'stages': stages, 'route_zones': zones}
-        self.node.events.info(f'L3-C 협동 운반 켜짐: RMF 집결 {stages[0]} · {stages[1]} · 경로 구역 {zones or "없음"}')
+        self.ev.info(f'L3-C 협동 운반 켜짐: RMF 집결 {stages[0]} · {stages[1]} · 경로 구역 {zones or "없음"}')
 
     def gather(self, pair, check):
         """두 로봇을 각 집결 지점으로 동시에 RMF 이동. 둘 다 도착 · 정지가 확인되면 (True, '')."""
@@ -508,8 +528,10 @@ class RmfBackend:
         end = time.monotonic() + (COOP_LANE_ACK_SEC if timeout is None else timeout)
         while not res.lanes_synced():
             if self.node.estop or time.monotonic() > end:
+                self.ev.error('lane closure ACK 시간 초과')
                 return False
             time.sleep(POLL)
+        self.ev.info('lane closure ACK 확인')
         return True
 
     def resync_external(self, robot) -> str:
@@ -526,9 +548,10 @@ class RmfBackend:
             dist, name = min((math.dist(pose[:2], location_xyyaw(self.node.locs, n)[:2]), n)
                              for n in self.node.locs['locations'])
             if dist <= ARRIVE_TOL_M:
+                self.ev.info(f'위치 재동기화 {robot.id} → {name} ({dist:.2f} m)', robot_id=robot.id)
                 return name
         self.node.reservations.hold_transit(f'{robot.id}:coop')
-        self.node.events.error('협동 후 위치를 장소와 맞추지 못함 → 새 RMF 이동 보류 · 로봇 확인 후 재시작',
+        self.ev.error('협동 후 위치를 장소와 맞추지 못함 → 새 RMF 이동 보류 · 로봇 확인 후 재시작',
                                robot_id=robot.id)
         return ''
 
@@ -548,7 +571,7 @@ class RmfBackend:
             self._unconfirmed[rid] = row['booking_id'] or Pending(row['wire_request_id'])
             self._keys[rid] = key
             self._orphans.add(rid)
-            self.node.events.error(f'RMF 미종결 요청 {key} ({row["phase"]}) → {rid} 격리 · 취소 · 정지 확인 필요',
+            self.ev.error(f'RMF 미종결 요청 {key} ({row["phase"]}) → {rid} 격리 · 취소 · 정지 확인 필요',
                                    robot_id=rid)
         for rid, row in self.ledger.last_bookings(self.scope).items():
             if (rid in self.node.robots and rid not in self._unconfirmed
@@ -608,7 +631,7 @@ class RmfBackend:
         rid = row['robot_id']
         self._replays[rid] = booking
         self.node.reservations.hold_transit(f'{rid}:replay')
-        self.node.events.error(f'RMF 작업 재실행 감지 {booking} (원장 밖의 같은 id 전송) → 취소 · 격리', robot_id=rid)
+        self.ev.error(f'RMF 작업 재실행 감지 {booking} (원장 밖의 같은 id 전송) → 취소 · 격리', robot_id=rid)
         self.io.send({'type': 'cancel_task_request', 'task_id': booking})
         self.io.cancel_motion(rid)
 
@@ -649,12 +672,12 @@ class RmfBackend:
             try:
                 self.io.send({'type': 'cancel_task_request', 'task_id': booking})
             except Exception as error:
-                self.node.events.error(f'RMF 취소 요청 실패: {error}', robot_id=rid)
+                self.ev.error(f'RMF 취소 요청 실패: {error}', robot_id=rid)
         if self.io.action_active(rid) or not booking or self.io.status(booking) != 'completed':
             try:
                 self.io.cancel_motion(rid)
             except Exception as error:
-                self.node.events.error(f'MoveTo 취소 요청 실패: {error}', robot_id=rid)
+                self.ev.error(f'MoveTo 취소 요청 실패: {error}', robot_id=rid)
 
     def _claim(self, robot, loc, payload):
         """(보낼 payload, 요청 id). 원장이 없으면 (payload, None)."""
@@ -679,7 +702,7 @@ class RmfBackend:
         try:
             getattr(self.ledger, method)(key, *args)
         except Exception as error:
-            self.node.events.error(f'RMF 요청 원장 갱신 실패: {error}', robot_id=rid)
+            self.ev.error(f'RMF 요청 원장 갱신 실패: {error}', robot_id=rid)
 
     def can_go(self, loc):
         return self.allowed_waypoints is None or loc in self.allowed_waypoints
@@ -697,7 +720,7 @@ class RmfBackend:
         if not self.can_go(loc):
             return self._refuse(robot, f'{loc}: RMF graph에서 승인되지 않은 목적지')
         if self.io is None:
-            self.node.events.error(f'RMF 사용 불가 → {loc} 이동 거절', robot_id=robot.id)
+            self.ev.error(f'RMF 사용 불가 → {loc} 이동 거절', robot_id=robot.id)
             return False
         if robot.id in self._position_recovery:
             self.recover_positions()
@@ -712,7 +735,7 @@ class RmfBackend:
         return reservation_go(self.node, robot, loc, check, drive=lambda dest: self._drive(robot, dest, check))
 
     def _refuse(self, robot, why) -> bool:
-        self.node.events.error(f'RMF 이동 거절: {why}', robot_id=robot.id, task_id=robot.task_id)
+        self.ev.error(f'RMF 이동 거절: {why}', robot_id=robot.id, task_id=robot.task_id)
         return False
 
     def _drive(self, robot, loc, check) -> bool:
@@ -724,6 +747,8 @@ class RmfBackend:
             return False
         if not getattr(robot, 'arm_safe', True):
             return self._refuse(robot, '팔 상태 확인 필요')
+        if getattr(robot, 'control_override', '') in ('MANIPULATION', 'QUARANTINED'):
+            return self._refuse(robot, f'제어권 {robot.control_override} · 베이스 이동 금지')
         for other in list(self._replays):     # 어느 로봇의 재실행이든 정지 확인 전에는 보류
             if not self._confirm_replay(self.node.robots[other]):
                 return self._refuse(robot, f'{other} 의 재실행 작업 정지가 확인되지 않음')
@@ -746,7 +771,7 @@ class RmfBackend:
                     return False
                 robot.state = RobotState.WAITING
             if not told:
-                self.node.events.info(f'잠긴 구역 또는 다른 로봇의 RMF 이동 → {loc} RMF 요청 보류', robot_id=rid, task_id=robot.task_id)
+                self.ev.info(f'잠긴 구역 또는 다른 로봇의 RMF 이동 → {loc} RMF 요청 보류', robot_id=rid, task_id=robot.task_id)
                 told = True
             time.sleep(POLL)
         task_id, done, request, final = None, False, None, 'completed'
@@ -800,7 +825,7 @@ class RmfBackend:
                 io.cancel_motion(rid)
                 return self._refuse(robot, 'RMF booking 미확인 · 예약 유지')
             task_id = self._unconfirmed[rid] = booking
-            self.node.events.info(f'RMF 작업 {task_id} → {loc}', robot_id=rid, task_id=robot.task_id)
+            self.ev.info(f'RMF 작업 {task_id} → {loc}', robot_id=rid, task_id=robot.task_id)
             end = time.monotonic() + self.timeout
             while time.monotonic() < end and not self.node.estop:
                 check()                    # 작업 취소면 예외 → finally 에서 정지
@@ -814,7 +839,7 @@ class RmfBackend:
                             self._unconfirmed[rid] = Pending(request) if request else task_id
                             return False
                         return True
-                    self.node.events.error(f'RMF 작업 {task_id} {status} · 도착 확인 안 됨', robot_id=rid)
+                    self.ev.error(f'RMF 작업 {task_id} {status} · 도착 확인 안 됨', robot_id=rid)
                     break
                 time.sleep(POLL)
             return False
@@ -826,7 +851,7 @@ class RmfBackend:
                 self._request_stop(rid, task_id)
                 if not self._confirm_stop(robot, task_id):
                     self._unconfirmed[rid] = task_id
-                    self.node.events.error('정지 미확인 · 예약과 장비 인터락 유지', robot_id=rid)
+                    self.ev.error('정지 미확인 · 예약과 장비 인터락 유지', robot_id=rid)
             elif not done and rid not in self._unconfirmed:
                 self._unconfirmed[rid] = Pending(request) if request else None
             if rid in self._unconfirmed:
@@ -886,7 +911,7 @@ class RmfBackend:
             row = self.ledger.get(key)
             return row is not None and row['booking_id'] == booking
         except Exception as error:
-            self.node.events.error(f'RMF booking 조회 실패: {error}', robot_id=rid)
+            self.ev.error(f'RMF booking 조회 실패: {error}', robot_id=rid)
             return False
 
     def _rejection_recorded(self, rid):
@@ -910,7 +935,7 @@ class RmfBackend:
                 if not self.ledger.release(key, outcome):
                     return False
             except Exception as error:
-                self.node.events.error(f'RMF 요청 원장 해제 실패: {error}', robot_id=rid)
+                self.ev.error(f'RMF 요청 원장 해제 실패: {error}', robot_id=rid)
                 return False
         if arrival is not None:
             self._publish_arrival(self.node.robots[rid], arrival)
@@ -919,7 +944,7 @@ class RmfBackend:
         self._keys.pop(rid, None)
         self._orphans.discard(rid)
         if outcome in ('completed', 'stopped'):
-            self.node.events.info('RMF 정지 확인 · 이동 예약 해제', robot_id=rid)
+            self.ev.info('RMF 정지 확인 · 이동 예약 해제', robot_id=rid)
         return True
 
     def _confirm_stop(self, robot, task_id, timeout=None) -> bool:

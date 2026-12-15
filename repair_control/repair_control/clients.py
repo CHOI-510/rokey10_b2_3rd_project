@@ -12,7 +12,7 @@ import threading
 import time
 
 from rclpy.action import ActionClient
-from repair_interfaces.action import MoveTo, PickPlace
+from repair_interfaces.action import ManipTask, MoveTo, PickPlace
 from repair_interfaces.msg import RobotState
 from repair_interfaces.srv import Detect
 
@@ -58,6 +58,9 @@ class RobotHandle:
 
         self._move_name = names.ns(robot_id, names.MOVE_TO)
         self._pp_name = names.ns(robot_id, names.PICK_PLACE)
+        self._manip_name = names.ns(robot_id, names.MANIP_TASK)
+        self._manip = ActionClient(node, ManipTask, self._manip_name, callback_group=cb)
+        self.last_result = None
         self._move = ActionClient(node, MoveTo, self._move_name, callback_group=cb)
         self._pp = ActionClient(node, PickPlace, self._pp_name, callback_group=cb)
         self._goal = None
@@ -115,6 +118,10 @@ class RobotHandle:
 
     # ── 명령 (블로킹)
     def move_to(self, location: str, timeout: float = 300.0) -> bool:
+        if self.control_override in ('MANIPULATION', 'QUARANTINED'):    # 베이스 명령 상호 배제
+            self.node.events.error(f'{location} 이동 거부 · 제어권 {self.control_override}', robot_id=self.id,
+                                   category='control')
+            return False
         if not self.arm_safe:                            # 팔이 펴진 채일 수 있음 → 주행 거부 (작업자 확인 후 소환으로 해제)
             self.node.events.error(f'{location} 이동 거부 · 팔 상태 확인 필요', robot_id=self.id)
             return False
@@ -144,6 +151,28 @@ class RobotHandle:
         goal.preset = preset
         self.state = RobotState.PLACING
         return self._arm(goal, timeout)
+
+    STATE_OF_SKILL = {'table_scan': RobotState.DETECTING, 'rack_pick': RobotState.PICKING,
+                      'shelf_search_pick': RobotState.PICKING, 'stock_pick': RobotState.PICKING,
+                      'cleanup_pick': RobotState.PICKING}
+
+    def manip(self, skill: str, item: str = '', location: str = '', params: str = '', task_id: str = '',
+              timeout: float = 270.0):
+        """ManipTask 1건 (블로킹) → (code, items, stopped, message). 서버가 없으면 UNSUPPORTED (움직이지 않음)."""
+        if not self._manip.server_is_ready():
+            return 'UNSUPPORTED', [], True, 'manip_task 서버 없음'
+        goal = ManipTask.Goal(task_id=task_id, skill=skill, item=item, location=location, params=params)
+        self.state = self.STATE_OF_SKILL.get(skill, RobotState.PLACING)
+        self.last_result = None
+        ok = self._run(self._manip, self._manip_name, goal, timeout)
+        r = self.last_result
+        if r is None:                                   # 응답 없음 · 시간 초과 → 팔 상태 불확실
+            self.arm_safe = False
+            return 'FAILED', [], False, self.last_message or 'no_result'
+        code = r.code if r.code in ('OK', 'NOT_FOUND', 'TABLE_FULL', 'NO_ITEMS', 'UNSUPPORTED', 'CANCELED') else (
+            'OK' if ok else 'FAILED')
+        self.arm_safe = bool(r.stopped) or ok
+        return code, list(r.items), bool(r.stopped) or ok, r.message
 
     UNSAFE_ARM = ('stop_unconfirmed', 'stop_home_failed', 'home_failed', 'timeout', 'no_result')
 
@@ -220,6 +249,7 @@ class RobotHandle:
                 gh.cancel_goal_async()
                 self.last_message = 'no_result'
                 return False
+            self.last_result = res.result
             self.last_message = getattr(res.result, 'message', '') or ''
             return bool(res.result.success) and not pending
         finally:

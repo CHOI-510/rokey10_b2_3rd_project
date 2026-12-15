@@ -4,10 +4,12 @@ import time
 
 from repair_interfaces.msg import RobotState
 
-from repair_common.config_loader import load_inventory, load_locations, load_robots
+from repair_common.config_loader import load_capabilities, load_inventory, load_locations, load_robots
 from repair_control.allocator import Allocator
+from repair_control.capabilities import Capabilities
 from repair_control.inventory import Inventory
 from repair_control.move_backend import ReservationBackend
+from repair_control.ops import Ops, SessionManager
 from repair_control.reservations import Reservations
 from repair_control.task_manager import TaskManager
 
@@ -29,6 +31,10 @@ class FakeRobot:
         self.location = self.home
         self.fail = set(fail)
         self.arm_safe = True
+        self.control_override = ''
+        self.role = ''
+        self.session_id = ''
+        self.script = {}                 # skill → [(code, items, stopped)] 순서대로 소비
         self.move_time = move_time
         self.log = []
         self._cancel = threading.Event()
@@ -40,6 +46,8 @@ class FakeRobot:
         self._cancel.set()
 
     def move_to(self, loc):
+        if self.control_override in ('MANIPULATION', 'QUARANTINED'):
+            return False
         self.state = RobotState.MOVING
         self._cancel.clear()
         end = time.monotonic() + self.move_time
@@ -59,6 +67,13 @@ class FakeRobot:
         self.state = RobotState.PICKING
         self.log.append(('pick', item))
         return ('pick', item) not in self.fail
+
+    def manip(self, skill, item='', location='', params='', task_id=''):
+        self.log.append(('manip', skill, item, location))
+        queue = self.script.get(skill)
+        code, items, stopped = queue.pop(0) if queue else ('NO_ITEMS' if skill == 'table_scan' else 'OK', [], True)
+        self.arm_safe = stopped
+        return code, items, stopped, ''
 
     def place(self, item, preset):
         self.state = RobotState.PLACING
@@ -86,7 +101,7 @@ class _Detector:
 
 
 class FakeNode:
-    def __init__(self, fail=None, detect_fail=(), move_time=0.005, db=None):
+    def __init__(self, fail=None, detect_fail=(), move_time=0.005, db=None, profile='real'):
         fail = fail or {}
         self.locs = load_locations()
         rc = load_robots()
@@ -104,8 +119,28 @@ class FakeNode:
             self.reservations.try_acquire(r.home, r.id)
         self.mover = ReservationBackend(self)
         self.detector = _Detector(detect_fail)
+        self.capabilities = Capabilities(load_capabilities(), profile)
+        self.battery_safe_min = 0.0
+        self.table_retry_sec = 0.01
+        self.sessions = SessionManager(self)
+        self.ops = Ops(self)
         self._log = _Log()
         self.events = self._log
+
+    def _validate(self, items, workplace, allow_session=False):
+        """ControlNode._validate 의 시험용 축소판 (능력 · 재고 · 작업장)."""
+        known = self.locs['items']
+        for i in items:
+            if i not in known:
+                return f'요청할 수 없는 품목: {i}'
+            why = self.capabilities.check_item_supply(known[i]) if known[i].get('supply_skill') else None
+            if why:
+                return why
+        lack = self.inventory.lacking(items)
+        return f'재고 부족: {lack}' if lack else None
+
+    def notify_low_stock(self, items):
+        pass
 
     def get_logger(self):
         return self._log
