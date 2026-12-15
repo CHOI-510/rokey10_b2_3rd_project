@@ -179,6 +179,25 @@ class Ops:
             else:
                 ev.error('위치 재동기화 실패 → RMF 이동 보류', robot_id=robot.id, task_id=task_id, category='control')
 
+    def summon_block(self, robot) -> str:
+        """소환으로 움직이면 안 되는 이유 · 없으면 ''. 보닛 등을 잡고 있으면 소환 대신 RELEASE(작업자 확인)가 먼저."""
+        if getattr(robot, 'holding', ''):
+            return (f'{robot.id} {robot.holding} 유지 중 · 실행부 안전 확인 후 운영 명령 RELEASE 로 격리 해제한 뒤 소환')
+        return ''
+
+    def _release_cmd(self, robot_ids):
+        n = self.node
+        if not robot_ids or any(r not in n.robots for r in robot_ids):
+            return False, '', 'INVALID', f'해제할 로봇 지정 필요: {robot_ids}'
+        done = []
+        for rid in robot_ids:
+            r = n.robots[rid]
+            if r.control_override == 'QUARANTINED' or getattr(r, 'holding', ''):
+                self.release_quarantine(r)
+                r.holding = ''
+                done.append(rid)
+        return True, '', 'OK', f'격리 해제: {", ".join(done) or "대상 없음"}'
+
     def release_quarantine(self, robot):
         if robot.control_override == 'QUARANTINED':
             robot.control_override = ''
@@ -258,8 +277,10 @@ class Ops:
         n = self.node
         workplace = workplace or n.tasks.default_workplace
         command = command.upper()
-        if command not in ('SUMMON', 'REQUEST', 'WAIT', 'CLEANUP', 'ASSIST', 'RETURN_HOME'):
+        if command not in ('SUMMON', 'REQUEST', 'WAIT', 'CLEANUP', 'ASSIST', 'RETURN_HOME', 'RELEASE'):
             return False, '', 'INVALID', f'알 수 없는 명령: {command}'
+        if command == 'RELEASE':                      # 작업자가 실행부 안전(보닛 닫힘 · 흡착 해제)을 확인한 뒤 격리 해제
+            return self._release_cmd(list(robot_ids))
         if n.estop and command != 'RETURN_HOME':
             return False, '', 'ESTOP', '비상정지 중'
         if workplace not in n.locs['workplaces']:
@@ -372,7 +393,7 @@ class Ops:
                 return False, '', 'REJECTED', f'{workplace} 에 진행 중 작업 · 끝난 뒤 요청'
             if not dispose and n.inventory.lacking([item]):
                 return False, '', 'REJECTED', f'재고 부족: {item}'
-            pickup = wp['bumper_rack'] if dispose else n.locs['items'][item]['pick_from']
+            pickup = wp['bumper_rack'] if dispose else bumper_pickup(n.locs['items'][item])
             receiving = 'waste' if dispose else n.tasks.tray(type('T', (), {'workplace': workplace})())
             if getattr(n, 'real_mode', False) and {pickup, receiving} & set(getattr(n, 'provisional', ())):
                 return False, '', 'REJECTED', '임시(provisional) 좌표는 real_mode 에서 이동 불가'
@@ -566,3 +587,8 @@ class CleanupRunner(ScenarioRunner):
             n.inventory.put(item)                       # waste 품목은 재고에 더하지 않는다
         n.sessions.mark_cleaned(t.workplace, item, t.id, robot.id)
         self._exec(robot, Step('move', tray))
+
+
+def bumper_pickup(item_cfg) -> str:
+    """범퍼 공급 출발지: 전용 보관대(supply_from) 우선 · 없으면 pick_from (부품 창고 stock 과 구분)."""
+    return item_cfg.get('supply_from') or item_cfg['pick_from']

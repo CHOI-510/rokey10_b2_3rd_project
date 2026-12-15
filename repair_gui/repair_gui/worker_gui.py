@@ -590,6 +590,9 @@ class MainWindow(QtWidgets.QMainWindow):
         b = _btn('소환', self.on_summon, 'primary')
         b.setMinimumHeight(38)
         f.addRow(b)
+        b = _btn('격리 해제 (작업자가 보닛 닫힘 · 흡착 해제 확인)', self.on_release, 'danger')
+        b.setToolTip('보닛 유지 중 실패 등으로 격리된 로봇은 소환이 막힌다 · 실행부 안전을 눈으로 확인한 뒤 누른다')
+        f.addRow(b)
         tabs.addTab(w, '소환')
 
         # 장비
@@ -670,6 +673,14 @@ class MainWindow(QtWidgets.QMainWindow):
             self.statusBar().showMessage(f'없는 장소: {loc}')
             return
         self.node.call('summon', Summon.Request(robot_id=self.summon_robot.currentText(), location=loc))
+
+    def on_release(self):
+        rid = self.summon_robot.currentText()
+        if QtWidgets.QMessageBox.question(self, '격리 해제', f'{rid}: 실행부 안전(보닛 닫힘 · 흡착 해제)을 확인했나요?') \
+                == QtWidgets.QMessageBox.Yes:
+            req = OpsCommand.Request()
+            req.command, req.workplace, req.items, req.robot_ids = 'RELEASE', self.workplace.currentText(), [], [rid]
+            self.node.call('ops', req)
 
     def on_inventory(self, delta):
         row = self.inv_table.currentRow()

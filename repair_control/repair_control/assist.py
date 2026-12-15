@@ -48,8 +48,13 @@ class AssistRunner(ScenarioRunner):
             if not ok:
                 raise Aborted(f'구역 잠금 실패 · {why}')
             locked = True
-            self._step(suction, 'bonnet_open', '', wp['bonnet'])
-            suction.holding = 'bonnet'                       # 이 시점부터 흡착 해제 금지
+            self._check()
+            suction.holding = 'bonnet'      # 열기 명령 직전부터 점유 (도중 실패 = 반쯤 열림일 수 있음 → 흡착 해제 금지)
+            code, _ = self.manip_call(suction, 'bonnet_open', '', wp['bonnet'])
+            if code == 'UNSUPPORTED':       # 실행부 없음 = 팔이 움직이지 않음 → 점유 아님
+                suction.holding = ''
+            if code != 'OK':
+                raise Aborted(f'bonnet_open 실패 ({code})')
             self._step(gripper, 'pour', item, wp['pour'])
             gripper.holding = ''
             retreat = n.locs['locations'][wp['tray']].get('wait') or wp['park'][0]     # 잠긴 진입로 밖

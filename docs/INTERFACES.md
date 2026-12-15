@@ -34,7 +34,7 @@ MoveTo의 mode는 `TRANSIT`(Nav2 도착), `WAIT`(Nav2 도착 후 필터 오도�
 
 | 이름 | 타입 | 내용 |
 |---|---|---|
-| `/robotN/manip_task` | ManipTask(action) | 관제 → 팔 번역 서버. goal `{task_id, skill, item, location, params(json)}` · feedback `{phase, camera_ready}` · result `{success, code, items[], stopped, message}`. code ∈ `OK NOT_FOUND TABLE_FULL NO_ITEMS UNSUPPORTED FAILED CANCELED`. skill ∈ `rack_pick shelf_search_pick stock_pick table_place table_scan cleanup_pick drop bonnet_open bonnet_close pour` |
+| `/robotN/manip_task` | ManipTask(action) | 관제 → 팔 번역 서버. goal `{task_id, skill, item, location, params(json)}` · feedback `{phase, camera_ready}` · result `{success, code, items[], stopped, message}`. code ∈ `OK NOT_FOUND TABLE_FULL NO_ITEMS UNSUPPORTED FAILED CANCELED`. skill ∈ `rack_pick shelf_search_pick stock_pick table_place table_scan cleanup_pick drop bonnet_open bonnet_close pour` · **stopped = 팔이 안전 자세로 접히고 정지 확인됨** (정상 완료에도 True · 홈 복귀 실패/정지 미확인이면 False → 관제가 주행 금지). 실행 240 s 초과 시 번역 서버가 stop 전송 후 20 s 정지 확인 |
 | `/robotN/arm_cmd` | String | 번역 서버 → 실행부. `"<세션-번호> <skill> <item> <location>"` (빈 칸은 `-`) · 취소는 `"<id> stop"` (pick_place_server 와 같은 세션 id · stop 규칙) |
 | `/robotN/arm_result` | String | 실행부 → 번역 서버. `"<id> ok [품목,…]"` 또는 `"<id> fail <CODE> [이유]"` |
 | `/robotN/wrist_cam/observe` | Bool | 기존 토픽 재사용. ManipTask 동안 번역 서버가 true 유지. `camera_ready` = `wrist_cam/rgb` 수신 |
