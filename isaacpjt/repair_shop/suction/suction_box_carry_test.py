@@ -5,7 +5,7 @@ main 의 정비소 환경(spawn_world + unified_env)을 그대로 연다. 대형
 세션 레이어에서만 Isaac 공식 Surface Gripper(joint attach)를 컵 4개 위치에 붙인다. 원본 USD/코드는 수정하지 않는다.
 
 순서: 선반 앞 정차 -> 윗면 흡착 -> 들기 -> 베이스 트레이에 내려놓기 -> 팔 접기 -> 주행(선반 앞 -> Tray1 앞) ->
-      트레이에서 다시 흡착 -> 팔 호 이동 -> Tray1(상판 z=0.80) 위에 내려놓기
+      트레이에서 다시 흡착 -> 팔 호 이동 -> Tray1(상판 z=0.45) 위에 내려놓기
 시험용 독립 스크립트이다(ROS · HMI · RMF 를 거치지 않는다). 모든 동작은 물리 콜백 안에서 진행한다.
 """
 from __future__ import annotations
@@ -66,7 +66,7 @@ BOX = f'{SHELF}/{args.box}'
 SG = f'{ROBOT}/ur_tool0/SurfaceGripper'
 CUP_XY = 0.045                    # PR #52 4컵 툴: 컵 중심 ±x, ±y (tool0 프레임)
 TOOL_LEN = 0.137                  # tool0 -> 컵 끝면 (robot_hardware.install_suction_tool)
-TABLE_Z = 0.80                    # 작업자 트레이(Tray1) 상판
+TABLE_Z = 0.45                    # 작업자 트레이(Tray1) 상판 (#76 에서 0.80 → 0.45 m)
 TRAY1 = (0.9, 2.1, 5.2, 6.0)      # Tray1 x_min x_max y_min y_max
 CORRIDOR_Y = 2.93                 # 선반 앞 -> Tray1 앞 주행 통로 (Station1 y>=3.6 · 로봇 폭 0.78 → 비어 있음)
 DROP_X, DROP_Y = 2.9, 5.6         # Tray1 앞 정차 (서쪽을 봄)
