@@ -34,9 +34,17 @@ robot1 은 `charge_A` → `lift_1_wait` (2.93, 2.8), 이동 중에 `car_1 enter 
 | adapter `closed` | 빈 목록만 | [50, 51, 54, 55, 56, 57, 58, 59] (약 90 s 뒤 해제) |
 | 요청 뒤 pose 중 rect 안 표본 | 0 / 26 | 0 / 907 |
 | robot1 도착 (wall s) | 41.7 | 42.0 (차량 이동 중, lane 닫힌 상태) |
-| 판정 | PASS | PASS (수락 · lane 닫힘 · rect 미진입) |
+| 판정 | PASS | 수락 PASS / 재계획 회피 NOT TESTED (경로가 rect를 지나지 않음) |
 
 - **NOT TESTED: RMF 재계획으로 rect 를 피하는 동작.** `lift_1_wait` 로 가는 경로(lane 48 → 53)는 닫힌 lane 을 쓰지 않고 rect 에 닿지 않는다 (robot1 max y 2.8 < 3.5). 닫힌 lane 은 모두 구역 안 장소(park · tray)로 끝나므로, s3b 의 rect 미진입은 lane closure 가 없어도 같았을 결과다.
 - kit 와 다른 조건: 차량 이동 90 s (`s3-inside.sh`, robot1 도착 때까지 lane 을 닫아 두려고), Fake 주행 0.8 m/s 기본값. HEAD `0af4ebc` (코드는 `9b95311` 과 같음), 2026-12-15 04:23~04:27 UTC, exit 0, Docker colcon 12 packages PASS.
 - 재현: 빈 폴더에 adapter 와 `s3-inside.sh`(→ `inside.sh`) · `s3-probe.py`(→ `probe.py`)를 두고 kit README 의 Docker 명령 실행.
 - 증거: `s3-results.log` · `s3{a,b}-key.log` · `s3{a,b}-pose.csv`. 긴 로그 · DB 는 jeong 로컬 `~/rmf_1215/l3a_s3_20261215T042316Z/` (약 1.1M, 공유되지 않음).
+
+## 시나리오 3c: 재계획 회피 · 실행하지 않음 (NOT TESTED)
+
+**현재 graph 에서는 lane closure 가 경로를 바꿀 일이 없다.**
+
+- `vehicle_entrance` 는 `rect` 가 없어 매핑된 lane 이 0개다.
+- `lane_lift_1`(50, 51, 54~59) · `lane_lift_2`(68~73)의 lane 을 지나는 최단 경로는 출발이나 목적지가 구역 안 지점일 때뿐이다. 둘 다 구역 밖인 쌍은 0개다.
+- 점검: `python3 s3c-path-check.py <결과>/on-graph` (이번 3a · 3b 와 같은 `fake` graph) → `s3c-results.log`. `origin/main` `41d4cb8` 은 `locations.yaml` 의 위치 · 구역 rect 를 바꾸지 않았다 (diff 확인).

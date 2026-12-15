@@ -33,7 +33,8 @@
     "exit_code": 0,
     "sample_count": 1,
     "s3a": "PASS",
-    "s3b": "PASS",
+    "s3b": "수락 PASS / 재계획 회피 NOT TESTED (경로가 rect를 지나지 않음)",
+    "s3c": "NOT RUN (구역 밖 지점 쌍 중 닫히는 lane 을 지나는 최단 경로 0개)",
     "replan_avoidance": "NOT TESTED",
     "car_move_duration_s": 90.0,
     "storage": "jeong:~/rmf_1215/l3a_s3_20261215T042316Z/ (로컬, 공유되지 않음)"
