@@ -6,6 +6,7 @@ from collections import deque
 
 import numpy as np
 import rclpy
+from rclpy.parameter import Parameter
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import OccupancyGrid, Odometry
 from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
@@ -35,6 +36,8 @@ class TerminalAlignment:
         self.node = node
         self.odom = None
         self.refine = node.declare_parameter("scan_refine", False).value
+        self.scan_reference_surface = node.declare_parameter(
+            "scan_reference_surface_xyxy", Parameter.Type.DOUBLE_ARRAY).value
         self.terminal_timeout_sim = node.declare_parameter("terminal_timeout_sim_sec", 0.0).value
         self.scans = deque(maxlen=6)
         self.refiner = None
@@ -68,7 +71,7 @@ class TerminalAlignment:
         from .scan_refinement import ScanRefinement
 
         try:
-            self.refiner = ScanRefinement(msg)
+            self.refiner = ScanRefinement(msg, self.scan_reference_surface)
         except ValueError as error:
             self.refiner = None
             self.node.get_logger().warning(str(error))

@@ -1,12 +1,16 @@
 import math
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
+from sensor_msgs.msg import JointState
 
 from repair_navigation.wheel_kinematics import (
     MecanumKinematics, classify_interval, integrate_body_twist, interval_seconds,
     reorder_joint_values,
 )
+from repair_navigation.wheel_odometry import WheelOdometry
 
 
 # Synthetic test matrix only; it is not a robot calibration or runtime default.
@@ -17,6 +21,25 @@ MATRIX = np.asarray([
     [10.0, -10.0, 5.0],
 ])
 KIN = MecanumKinematics(MATRIX)
+
+
+def test_position_odometry_handles_wrapped_encoder_positions():
+    names = ['fl', 'fr', 'rl', 'rr']
+    node = SimpleNamespace(
+        stamp_seconds=WheelOdometry.stamp_seconds,
+        get_parameter=Mock(return_value=SimpleNamespace(value=False)),
+        baseline_valid=True, last_stamp=1.0,
+        last_positions=np.array([math.tau - 0.05, 0.0, 0.0, 0.0]),
+        prefer_position_deltas=True, max_dt=0.5, wheel_names=names,
+        kinematics=KIN, x=0.0, y=0.0, yaw=0.0, publish=Mock(),
+    )
+    msg = JointState(name=names, position=[0.05, 0.1, 0.1, 0.1], velocity=[1.0]*4)
+    msg.header.stamp.sec = 1
+    msg.header.stamp.nanosec = 100_000_000
+
+    WheelOdometry.on_joint_state(node, msg)
+
+    assert node.publish.call_args.args[1:] == pytest.approx((0.1, 0.0, 0.0))
 
 
 @pytest.mark.parametrize('twist', [
