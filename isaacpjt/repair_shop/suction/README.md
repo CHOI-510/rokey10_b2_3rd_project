@@ -60,3 +60,15 @@ Tray1 범위(x 0.9–2.1, y 5.2–6.0) 안, 박스 중심 z = 0.80 + 높이/2 ±
 `tools/experiment/record_run.py run` 으로 감싸 실행해 run ID · 시간 · 호스트/소프트웨어 버전 · Git SHA · 명령 · 종료 코드 ·
 stdout/stderr 를 기록한다(`python3 tools/experiment/record_run.py run --help`). 실패한 실행도 지우지 말고 같이 남긴다.
 렌더 켬/끔, 박스 이름, `--carry`, `--speed`, 힘 한계를 보고서에 적는다.
+
+## 다중 박스 운반 (`suction_multibox.py`)
+
+선반에서 L/S 박스를 CV로 확인해 집고, 로봇 트레이에 적재하고, 작업자 트레이(`Tray1`)에 내려놓는 다중 박스(L+S+S 등) 시퀀스.
+
+- 흐름: 새 박스 정면 확인(`front_cv`) → 접근(`dock`) → 트레이 CV 스캔 후 -Y 구석으로 정리 → 잡을 박스 상공 확인(`top_cv`) → 흡착·적재 → `Tray1` 하역.
+- 트레이 정리(`multibox_workflow.compact_for_incoming`): -Y 쪽에 틈이 있는 박스만 -Y 방향으로 살짝 들어(4 cm) 접촉할 때까지 밀어 붙인다. 박스는 한 번에 한 번만 옮기고, 접촉은 TCP 지연 4 mm로 감지해 멈춘다.
+- J1 회전: 트레이가 팔 바로 뒤(약 180°)라 방향이 흔들려 한 바퀴 도는 문제를 막으려고 +J1 방향으로 고정했다.
+- 테스트: `python3 -m unittest discover -s isaacpjt/repair_shop/suction/tests -v` (CPU). Isaac Sim 실행은 `suction_multibox.py --large 1 --small 2`.
+- `--table-z`(기본 0.80)와 `--lower-tray1`(시험 전용: `Tray1` 프림을 런타임에 내림)은 환경 담당자가 `Tray1` 높이를 확정하기 전의 시험용이다. 기본값은 바꾸지 않았다.
+
+**미완성:** 작업자 트레이(`Tray1`) 위에 마지막 박스를 놓는 하역(`front_hover`/`front_down`)은 아직 구현되지 않았다. 마지막 시험(`--table-z 0.45 --lower-tray1`, L 1 + S 2)은 로봇 트레이 적재 3개까지는 통과했고 `delivered=2/3`에서 `front_hover: TCP 미도달`로 멈췄다. 이 변경(J1 방향 고정)은 재시험하지 않았다.
