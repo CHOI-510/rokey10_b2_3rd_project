@@ -22,7 +22,7 @@ import uuid
 from threading import Lock
 
 from repair_common import names
-from repair_common.config_loader import location_xyyaw
+from repair_common.config_loader import _load as load_config, location_xyyaw
 from repair_database.request_ledger import RequestLedger
 from repair_interfaces.msg import RobotState
 
@@ -39,6 +39,7 @@ RESPONSE_SEC = 5.0
 STOP_CONFIRM_SEC = 15.0
 POLL = 0.1
 ORPHAN_WAIT_SEC = 30.0
+COOP_LANE_ACK_SEC = 5.0     # L3-C: 협동 구역 잠금 후 RMF lane 닫힘 확인을 기다리는 최대 시간
 
 
 def label_of(wire_id) -> str:
@@ -208,6 +209,7 @@ class Pending(str):
 
 class RmfBackend:
     name = 'rmf'
+    cooperative = None                 # L3-C: {'stages': (leader, follower), 'route_zones': [...]} · 꺼짐이면 None
 
     def __init__(self, node, io=None):
         self.node = node
@@ -220,7 +222,7 @@ class RmfBackend:
         self._position_lock = Lock()
         self._orphan_lock = Lock()
         self._replays = {}                 # robot_id → 다시 실행된 booking
-        source, use_ledger, zone_lanes = 'amcl', True, False
+        source, use_ledger, zone_lanes, cooperative = 'amcl', True, False, False
         self.allowed_waypoints = None
         try:
             declare = getattr(node, 'declare_parameter', None)
@@ -237,6 +239,7 @@ class RmfBackend:
                 source = declare('rmf_pose_source', source).value
                 use_ledger = bool(declare('rmf_request_ledger', True).value)
                 zone_lanes = bool(declare('rmf_zone_lanes', False).value)
+                cooperative = bool(declare('rmf_cooperative', False).value)
                 mode = declare('rmf_transit_mode', 'standard').value
                 if mode != 'standard':
                     raise ValueError(f'rmf_transit_mode 는 standard 만 지원: {mode}')
@@ -266,6 +269,11 @@ class RmfBackend:
         except Exception as error:         # RMF 메시지 없음 등 → 이동은 전부 거절 (fail-closed)
             self.io = None
             node.events.error(f'move_backend:=rmf 사용 불가: {error}')
+        if cooperative and self.io is not None:
+            try:
+                self.enable_cooperative(load_config('rmf_policy.yaml'))
+            except Exception as error:     # 설정 오류 → 협동 요청만 거절 (기존 _validate), 나머지 RMF 이동은 그대로
+                node.events.error(f'L3-C 협동 운반 사용 불가: {error}')
 
     def _enable_zone_lanes(self):
         """L3-A: 구역 잠금을 RMF lane closure 로 알리고, 닫힘(ack)이 확인되면 다른 로봇의 RMF 이동을 막지 않는다."""
@@ -276,6 +284,69 @@ class RmfBackend:
         res.zone_lanes = True
         self.io.publish_zones(res.zone_snapshot())        # 기동 시 현재 상태 (adapter 가 ack 해야 이동 시작)
         self.node.events.info('L3-A lane closure 켜짐: 장비 구역 잠금 → RMF lane 닫힘 확인 후 장비 명령')
+
+    # ── L3-C: 협동 운반 (RMF 집결 → 정지 확인 → 구역 잠금 · lane 닫힘 → 실행기 → 위치 재동기화)
+    def enable_cooperative(self, policy):
+        cfg = (policy or {}).get('cooperative') or {}
+        stages = tuple((cfg.get('stages') or {}).get(k) for k in ('leader', 'follower'))
+        zones = list(cfg.get('route_zones') or [])
+        if not all(stages) or stages[0] == stages[1] or not all(map(self.can_go, stages)):
+            raise ValueError(f'집결 지점이 RMF 허용 목적지가 아님: {stages}')
+        unknown = [z for z in zones if z not in (self.node.locs.get('zones') or {})]
+        if unknown:
+            raise ValueError(f'운반 경로 구역이 locations.yaml zones 에 없음: {unknown}')
+        self.cooperative = {'stages': stages, 'route_zones': zones}
+        self.node.events.info(f'L3-C 협동 운반 켜짐: RMF 집결 {stages[0]} · {stages[1]} · 경로 구역 {zones or "없음"}')
+
+    def gather(self, pair, check):
+        """두 로봇을 각 집결 지점으로 동시에 RMF 이동. 둘 다 도착 · 정지가 확인되면 (True, '')."""
+        results = {}
+
+        def run(robot, stage):
+            try:
+                results[robot.id] = (self.go(robot, stage, check), '')
+            except Exception as error:     # check() 의 취소 · 비상정지 등
+                results[robot.id] = (False, str(error) or type(error).__name__)
+
+        threads = [threading.Thread(target=run, args=(r, stage), daemon=True)
+                   for r, stage in zip(pair, self.cooperative['stages'])]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        failed = [f'{r.id}{" " + results[r.id][1] if results[r.id][1] else ""}'
+                  for r in pair if not results.get(r.id, (False,))[0]]
+        return not failed, ', '.join(failed)
+
+    def wait_lanes_closed(self, timeout=None) -> bool:
+        """협동 구역 잠금 스냅샷을 adapter 가 확인(ack)할 때까지. zone_lanes 꺼짐이면 바로 True."""
+        res = self.node.reservations
+        end = time.monotonic() + (COOP_LANE_ACK_SEC if timeout is None else timeout)
+        while not res.lanes_synced():
+            if self.node.estop or time.monotonic() > end:
+                return False
+            time.sleep(POLL)
+        return True
+
+    def resync_external(self, robot) -> str:
+        """RMF 밖(협동 실행기 Nav2)에서 움직인 로봇의 관제 위치를 정지 pose 로 다시 맞춘다 → 가장 가까운 장소 이름.
+        정지 · 장소(ARRIVE_TOL_M 안)를 확인 못 하면 '' · 그 로봇 위치를 모름으로 두고 새 RMF 이동을 보류한다."""
+        end = time.monotonic() + STOP_CONFIRM_SEC
+        pose = None
+        while pose is None and time.monotonic() < end:
+            pose = self._still(robot.id)
+            if pose is None:
+                time.sleep(POLL)
+        if pose is not None:
+            robot.x, robot.y = pose[:2]
+            dist, name = min((math.dist(pose[:2], location_xyyaw(self.node.locs, n)[:2]), n)
+                             for n in self.node.locs['locations'])
+            if dist <= ARRIVE_TOL_M:
+                return name
+        self.node.reservations.hold_transit(f'{robot.id}:coop')
+        self.node.events.error('협동 후 위치를 장소와 맞추지 못함 → 새 RMF 이동 보류 · 로봇 확인 후 재시작',
+                               robot_id=robot.id)
+        return ''
 
     # ── 요청 원장
     def _restore(self):

@@ -8,6 +8,8 @@
 locations:
   stock:          {x: -16.5, y:  5.800000000000001, yaw:  3.141592653589793, wait: stock_wait}       # 부품 창고
   stock_wait:     {x: -14.5, y:  5.8, yaw:  3.141592653589793} # 임시: 맵 빈 셀, stock에서 2m
+  coop_stage_leader:   {x: -14.44, y: 7.20, yaw: 1.570796}  # L3-C 협동 집결 (Leader) · cooperative_bridge_server BUMPER_STAGE_LEADER 와 같은 값
+  coop_stage_follower: {x: -11.96, y: 7.20, yaw: 1.570796}  # L3-C 협동 집결 (Follower) · BUMPER_STAGE_FOLLOWER 와 같은 값
   tool_rack:      {x: -2.04234, y: -7.84, yaw: -1.570796, wait: tool_rack_wait}   # 공구함 긴 테이블 Bay 1 (drill/driver · 상판 돌출 -8.668 대비 차체 36cm/홈그리퍼 28cm 여유)
   tool_rack_wait: {x: -0.3, y: -7.84, yaw: -1.570796} # 임시: 맵 빈 셀, tool_rack에서 약 1.74m
   tool_rack_wrench:      {x:  1.28, y: -7.84, yaw: -1.570796, wait: tool_rack_wrench_wait}  # 공구함 긴 테이블 Bay 2 (spanner/wrench)

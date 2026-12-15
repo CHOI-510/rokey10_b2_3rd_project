@@ -71,3 +71,16 @@ ros2 launch repair_bringup rmf.launch.py zone_lanes:=true
 - 구역 안에 있거나 구역 장소로 가는 로봇, 구역 rect 를 1.5 m 넓힌 범위 안에서 RMF 이동 중인 로봇, 정지 미확인 이동이 있으면 잠금을 거절한다.
 - lane closure 는 RMF 경로 계획 제약이다. 물리 충돌 방지는 Nav2 · Collision Monitor 가 맡는다.
 - `vehicle_entrance` 는 rect 가 없어 lane 에 매핑되지 않는다 (차량 상호 배제용). 차량 경로의 lane 은 `vehicle_route_lift1` · `vehicle_route_lift2` 로 닫는다.
+
+## L3-C · 협동 운반 ↔ RMF (`cooperative:=true`)
+
+```bash
+ros2 launch repair_bringup rmf.launch.py zone_lanes:=true cooperative:=true      # PC A: pc_a.launch.py cooperative_transport:=true
+```
+
+- 꺼져 있으면(기본) rmf 모드의 `front_bumper` 요청은 지금처럼 거절한다.
+- 켜면: 접수 → RMF 로 두 대를 `coop_stage_leader` · `coop_stage_follower` 에 동시에 보냄 → 둘 다 도착 · 정지 확인 → 협동 구역 잠금(`acquire_transport`, L3-A 로 lane 닫힘 · ack 최대 5 s) → 협동 실행기 Action(그대로) → 실행기 정지 확인 → 위치 재동기화(정지 pose 와 가장 가까운 장소) → 구역 해제 · lane 열림.
+- 집결 지점은 실행기의 `BUMPER_STAGE_*` 와 같은 좌표라서 실행기의 집결 단계는 같은 자리 MoveTo 로 바로 끝난다. 두 값이 달라지면 실행기가 다시 Nav2 로 움직인다.
+- 집결 지점 · 운반 경로 구역은 `rmf_policy.yaml` `cooperative` 에서 읽는다. 경로 구역은 `locations.yaml` zones 에 rect 를 넣고 이름만 `route_zones` 에 추가한다.
+- 협동 중 두 로봇의 Nav2 이동은 RMF schedule 에 보이지 않는다. 다른 로봇과의 분리는 구역 잠금(lane closure)과 Nav2 · Collision Monitor 가 맡는다.
+- 협동 후 위치를 장소와 맞추지 못하면 그 로봇을 위치 모름으로 두고 새 RMF 이동을 보류한다. 로봇을 확인하고 관제 · RMF 를 다시 시작한다.
