@@ -90,6 +90,7 @@ def setup(context):
                               'rmf_timeout_sec': str(rmf_timeout),
                               'rmf_zone_lanes': 'true' if zone_lanes_file else 'false', 'rmf_allocator': allocator,
                               'cooperative_transport': cooperative, 'rmf_cooperative': cooperative,
+                              'real_mode': 'false' if fake else 'true', 'capabilities_profile': 'fake' if fake else 'real',
                               'gui': arg('gui'), 'web': arg('web')}.items(),
             condition=IfCondition(LaunchConfiguration('control'))),
     ]

@@ -149,7 +149,10 @@ def _setup(context):
         ])
     if flag('fake_manip'):
         nodes.append(Node(package='repair_manipulator', executable='fake_pick_place_server', output='screen'))
+        nodes.append(Node(package='repair_manipulator', executable='fake_manip_task_server', output='screen'))
     else:
+        if LaunchConfiguration('manip_task').perform(context).lower() == 'true':
+            nodes.append(Node(package='repair_manipulator', executable='manip_task_server', output='screen'))
         nodes.append(Node(package='repair_manipulator', executable='pick_place_server', output='screen'))
     return actions + [GroupAction([PushRosNamespace(ns)] + nodes)]
 
@@ -161,6 +164,7 @@ def generate_launch_description():
         DeclareLaunchArgument('use_fake', default_value='false'),
         DeclareLaunchArgument('fake_nav', default_value=''),
         DeclareLaunchArgument('fake_manip', default_value=''),
+        DeclareLaunchArgument('manip_task', default_value='false', description='ManipTask 번역 서버 실행 (capabilities.yaml manip_task 와 함께 켠다)'),
         DeclareLaunchArgument('scan_refine', default_value='false'),
         DeclareLaunchArgument('nav2_params_file', default_value=''),
         DeclareLaunchArgument('move_to_params_file', default_value=''),

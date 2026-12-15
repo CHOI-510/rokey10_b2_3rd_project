@@ -68,6 +68,25 @@ class Inventory:
             self._set(item, new)
             return new
 
+    def apply_demo(self, demo: dict):
+        """시연 설정값을 반영 (명시 호출 전용 · 시작 시 자동 덮어쓰기 금지). → [(item, 이전, 이후)] 바뀐 것만."""
+        changes = []
+        with self._lock:
+            for item, spec in (demo or {}).items():
+                cur = self.items.setdefault(item, {'location': spec.get('location', ''), 'count': 0, 'min': 0})
+                if 'location' in spec:
+                    cur['location'] = spec['location']
+                if 'min' in spec:
+                    cur['min'] = int(spec['min'])
+                new = int(spec['count'])
+                changes.append((item, cur['count'], new))
+                self._set(item, new)
+        return changes
+
+    def low(self):
+        """min 이하인 품목 (알림 표시용)."""
+        return [k for k, v in self.items.items() if v.get('min', 0) > 0 and v['count'] <= v['min']]
+
     def to_msgs(self):
         return [InventoryItem(item=k, location=v.get('location', ''),
                               count=int(v['count']), min_count=int(v.get('min', 0)))

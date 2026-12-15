@@ -71,7 +71,7 @@ class _Log:
     def __init__(self):
         self.lines = []
 
-    def info(self, m, robot_id='', task_id=''):
+    def info(self, m, robot_id='', task_id='', category=''):
         self.lines.append(m)
 
     warn = error = info

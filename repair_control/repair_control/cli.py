@@ -7,6 +7,7 @@
   ros2 run repair_control cli summon robot3 lift_1_wait
   ros2 run repair_control cli estop on | off
   ros2 run repair_control cli stock part_A 3          # 재고 +3 (음수면 출고)
+  ros2 run repair_control cli inventory apply-demo     # 시연 재고 1회 반영 (자동 덮어쓰기 없음)
   ros2 run repair_control cli smoke [--timeout 300]   # 요청 → 정비 완료 → SUCCESS 까지 자동, 실패 시 exit 1
   ros2 run repair_control cli equip lift_1 raise      # 장비 조작 (equipment.yaml)
   ros2 run repair_control cli equip vehicle enter lift_2
@@ -20,7 +21,7 @@ import rclpy
 from rclpy.node import Node
 from repair_interfaces.msg import EquipmentState, ItemRequest, RobotState, SystemStatus, TaskState
 from repair_interfaces.srv import EquipmentCommand, InventoryAdjust, Summon, TaskCancel, WorkDone, WorkRequest
-from std_srvs.srv import SetBool
+from std_srvs.srv import SetBool, Trigger
 
 from repair_common import names
 from repair_common.config_loader import load_robots
@@ -154,6 +155,8 @@ def main(argv=None):
     q.add_argument('equipment_id')
     q.add_argument('operation')
     q.add_argument('target', nargs='?', default='')
+    iv = sub.add_parser('inventory')
+    iv.add_argument('action', choices=['apply-demo'])
     m = sub.add_parser('smoke')
     m.add_argument('--timeout', type=float, default=300.0)
     args = p.parse_args(argv if argv is not None else rclpy.utilities.remove_ros_args(sys.argv)[1:])
@@ -192,6 +195,10 @@ def main(argv=None):
                            InventoryAdjust.Request(item=args.item, delta=args.delta))
             print(res.message)
             code = 0 if res.accepted else 1
+        elif args.cmd == 'inventory':
+            res = cli.call(Trigger, names.INVENTORY_APPLY_DEMO, Trigger.Request())
+            print(res.message)
+            code = 0 if res.success else 1
         elif args.cmd == 'equip':
             res = cli.call(EquipmentCommand, names.EQUIPMENT_COMMAND,
                            EquipmentCommand.Request(equipment_id=args.equipment_id, operation=args.operation,
