@@ -8,6 +8,9 @@ InventoryItem[] inventory
 EventEntry[] events          # 최근 알림 (오래된 것 → 최신)
 EquipmentState[] equipment   # 리프트 · 차량 (equipment.yaml 순서)
 BayState[] bays              # 정비구역별 차량 · 리프트 · 작업
+SessionState[] sessions      # 작업장 세션
+QueueEntry[] queue           # 로봇 부족 대기열
+Capability[] capabilities    # 실행부 기능 준비 여부
 
 # 누적 통계 (DB 기준 · 끝난 작업만)
 uint32 tasks_done
