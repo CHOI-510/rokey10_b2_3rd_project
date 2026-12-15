@@ -1,6 +1,7 @@
 # rokey10_b2_3rd_project · 정비소 어시스턴트 로봇
 
-> [PR #51 통합 상태](docs/PR51_BASELINE.md) · [실행 매뉴얼](docs/PR51_RUNBOOK.md) · [2026-12-15 실측 결과](experiments/pr51_integration/run_20261215_teamlead_robot1/report.md). 통합 연결성은 확인했으며 최종 작업 상태는 `T001 FAILED`다.
+> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`, 2026-12-15). 기능별 **구현 완료**와 **실제 검증 완료**(근거 포함)는 [로드맵 「지금까지」](docs/ROADMAP.md#지금까지) 표 하나에 모은다.
+> 실제 검증의 최고 수준은 Isaac Sim 시뮬레이션이며 실물 로봇 검증은 없다. PR #51 기준 Isaac robot1 드릴 한 사이클은 마지막 반납에서 `T001 FAILED`로 끝났다([실측](experiments/pr51_integration/run_20261215_teamlead_robot1/report.md) · [PR #51 통합 상태](docs/PR51_BASELINE.md)).
 
 Isaac Sim 디지털 트윈 정비소에서 모바일 매니퓰레이터 4대가 작업자에게 부품·공구를 가져다주고,
 정비가 끝나면 폐부품 회수와 공구 반납까지 하는 다중 로봇 시스템. (ROKEY 10기 B조 2팀 · 협동 3)
@@ -11,25 +12,26 @@ Isaac Sim 디지털 트윈 정비소에서 모바일 매니퓰레이터 4대가 
 |---|---|---|
 | [repair_interfaces](repair_interfaces/README.md) | 은정 · PC A/B/C 공통 | ROS 메시지, 서비스, 액션 |
 | [repair_common](repair_common/README.md) | 은정 · PC A/B/C 공통 | 토픽 이름과 장소·로봇·품목 설정 |
-| [repair_control](repair_control/README.md) | 은정 · PC B | 배정, 재고 정책, 관제 FSM |
-| [repair_database](repair_database/README.md) | 은정 · PC B | 관제 프로세스의 SQLite 저장 및 리포트 |
+| [repair_control](repair_control/README.md) | 은정 · PC B | 배정(품목 장착 조건 = 로봇 장착), 재고 정책, 관제 FSM, 이동 백엔드(reservations · Open-RMF) |
+| [repair_database](repair_database/README.md) | 은정 · PC B | 관제 프로세스의 SQLite 저장(스키마 v9 · RMF 요청 원장 포함) 및 리포트 |
 | [repair_gui](repair_gui/README.md) | 은정 · PC B | 관리자 PyQt 화면 |
 | [repair_web](repair_web/README.md) | 은정 · PC B / 태블릿 브라우저 | 작업자 웹과 rosbridge |
-| [repair_navigation](repair_navigation/README.md) | 우현 · PC A | MoveTo와 Nav2 어댑터 |
+| [repair_navigation](repair_navigation/README.md) | 우현 · PC A | MoveTo(`mode`: TRANSIT · WAIT · FINAL)와 Nav2 어댑터, 선택 센서 기반 오도메트리(`sensor_odom`) |
 | [repair_manipulator](repair_manipulator/README.md) | 지환 · PC A | PickPlace와 팔 제어 (Isaac 팔 코드 `arm_link.py` · `arm_motion.py` 포함) |
 | [repair_vision](repair_vision/README.md) | 지환 · PC C | 로봇 4대 공용 Detect |
 | [repair_equipment](repair_equipment/README.md) | 상엽 · PC A | 리프트 1 · 2 · 차량 서버 (fake · Isaac bridge) · 관제 GUI 에서 수동 조작 |
-| [repair_bringup](repair_bringup/README.md) | 은정 · PC A/B/C | PC별 실행 및 fake 통합 launch |
+| [repair_bringup](repair_bringup/README.md) | 은정 · PC A/B/C | PC별 실행, fake 통합, Open-RMF(`rmf.launch.py`) launch |
 | [isaacpjt](isaacpjt/README.md) | 상엽(장면 · 스폰 · 에셋) · 지환(팔) · 우현(주행 그래프) · PC A GPU | Isaac Sim 장면과 표준 ROS 2 브리지 |
 
 PC A는 Isaac과 주행·팔을 맡고, PC B는 관제·DB·화면을 실행한다. PC C는 비전 서버를 실행한다.
-장비(리프트 1 · 2 · 차량 2대)는 관리자 GUI · 작업자 웹 · CLI 에서 수동 조작한다. 1차 통합에서는 켜고 싶은 장비만 부분 실행 ([장비](docs/EQUIPMENT.md)).
-이동만 Open-RMF 로 바꿔 실행할 수 있다 ([RMF 실행](docs/RMF_RUNBOOK.md)).
+로봇은 robot1 · robot2 가 투핑거 그리퍼, robot3 · robot4 가 흡착(`robots.yaml` `hardware`)이고, 관제는 품목의 `requires`와 맞는 로봇에만 배정한다. 품목은 기존 공구 3종 · 부품A · 폐부품 · 앞 범퍼(2대 협동)에 신규 7종(공구상자 A · B, 전구박스, 엔진오일통, 워셔액통 → 그리퍼 / 재고박스 소 · 대 → 흡착)이 더해졌다. 신규 7종은 관제 · GUI · 웹 · DB 까지 연결됐고 초기 재고 0 이며, 비전 매핑 · Isaac 파지는 아직 없다.
+장비(리프트 1 · 2 · 차량 2대)는 관리자 GUI · 작업자 웹 · CLI 에서 수동 조작한다 ([장비](docs/EQUIPMENT.md)).
+이동은 기본 `reservations` 이고, Open-RMF(L1 · L2 이동 조율, L3-A 구역 lane closure, L3-B 입찰 배정, L3-C 협동 집결)로 바꿔 실행할 수 있다 ([RMF 실행](docs/RMF_RUNBOOK.md)).
 
 **처음이면 [환경 세팅 · 실행](docs/SETUP.md) → 내 할 일은 [MERGE.md 「1차」](docs/MERGE.md) → 큰 그림은 [로드맵](docs/ROADMAP.md).**
 
 [아키텍처](docs/ARCHITECTURE.md) · [인터페이스](docs/INTERFACES.md) · [DB](docs/DATABASE.md) ·
-[장비](docs/EQUIPMENT.md) · [테스트](docs/TESTING.md) · [통합 절차](docs/MERGE.md) · [로드맵](docs/ROADMAP.md)
+[장비](docs/EQUIPMENT.md) · [RMF 실행](docs/RMF_RUNBOOK.md) · [센서 입력](docs/SENSOR_INPUT_CONTRACT.md) · [테스트](docs/TESTING.md) · [통합 절차](docs/MERGE.md) · [로드맵](docs/ROADMAP.md)
 
 ## 빠른 시작 — 노트북 한 대로 전체 흐름 (fake)
 
@@ -65,6 +67,8 @@ ros2 run repair_control cli summon robot3 lift_1_wait # 소환
 ros2 run repair_control cli equip lift_1 raise        # 장비 (equipment.yaml · stop 은 정지)
 ros2 run repair_control cli estop on                  # 해제는 estop off
 ros2 run repair_control cli stock part_A 3            # 재고 +3
+ros2 run repair_control cli stock stock_box_s 1       # 신규 품목은 재고 0 → 보충 후 요청
+ros2 run repair_control cli request stock_box_s       # 흡착 로봇(robot3 · 4)에만 배정
 ros2 run repair_control cli smoke                     # 한 사이클 자동 확인
 ```
 
@@ -76,7 +80,7 @@ fake 통과가 실제 환경 성공을 뜻하지는 않는다 — 접점(이름 
 ## 인터페이스
 
 GUI와 웹은 `/control/status`를 구독하고 `/work/request` 등 관제 서비스를 호출한다.
-관제는 `/robotN/move_to`, `/robotN/pick_place`, `/vision/detect`를 사용한다.
+관제는 `/robotN/move_to`, `/robotN/pick_place`, `/vision/detect`, `/cooperative_transport`, `/<장비>/equipment_task`를 사용한다. RMF 모드에서는 `/task_api_requests` 와 `/repair_rmf/*` 토픽이 더해진다.
 요청·응답 필드, namespace, Isaac 표준 토픽은 [인터페이스 문서](docs/INTERFACES.md)를 참고한다.
 
 ## 협업 · 통합 규칙
@@ -95,7 +99,9 @@ GUI와 웹은 `/control/status`를 구독하고 `/work/request` 등 관제 서�
 8. **차량은 Nav2 없이 정해진 길로 달리고 로봇을 피하지 않는다 → 동선 안전은 관제 책임.** 움직이는 동안 동선 구역(`locations.yaml` `zones`)을 잠그고, 로봇이 있으면 명령을 거절한다 ([장비 · 동선 잠금](docs/EQUIPMENT.md#동선-잠금-차량)).
 9. 장면 · 에셋 USD 는 git 에 올린다 (상대경로 · 파일 하나 100 MB 이하). 장면 USD 는 병합이 안 되니 고치기 전에 공지. 모델(`.pt`) 은 드라이브 공유.
 
-## 지금 목표 · 1차 통합 (12/14 월 오전)
+## 1차 통합 목표 (12/14 기록)
+
+> 12/14 기준 계획이다. 지금 남은 일은 [로드맵 「남은 일」](docs/ROADMAP.md#남은-일).
 
 로봇 4대 spawn · robot1 · robot2 동시 출동 · **진짜 인식 + 실제 파지**로 부품A + 드라이버 운반 → 작업장 옆 대기 → 정비 완료 → 같은 로봇이 회수 → 복귀 한 사이클.
 파트별 할 일 · 완료 기준 · 집 PC 단독 테스트 순서는 **[docs/MERGE.md 「1차」](docs/MERGE.md)** 에 있다. 주말에 각자 본인 PC 에서 완료 기준까지 확인하고 PR.
@@ -134,5 +140,14 @@ GUI와 웹은 `/control/status`를 구독하고 `/work/request` 등 관제 서�
 
 ## Open-RMF
 
-`move_backend:=rmf` 를 고르면 `robot1`·`robot2` 의 이동만 RMF 가 조율하고, 기존 `/robotN/move_to` 로 주행한다. 기본값은 `reservations`.
+`rmf.launch.py`(`move_backend:=rmf`)를 고르면 관제 예약은 그대로이고 이동 요청만 RMF 를 거쳐 기존 `/robotN/move_to` 로 주행한다. 기본 fleet 은 `robot1`·`robot2`(`robots:=` 로 4대까지). 기본값은 `reservations`.
+
+| 단계 | 켜는 법 | 구현 | 검증 |
+|---|---|---|---|
+| L1 · L2 이동 조율 | `rmf.launch.py` | #55 | 단위 · Fake 2대 |
+| L3-A 장비 구역 → lane closure | `zone_lanes:=true` | #60 · #70 | 단위 · Fake 2대 |
+| L3-B Dispatcher 입찰 배정 | `allocator:=rmf_bid` | #62 · #72 | 단위 · Fake 2대 |
+| L3-C 협동 운반 ↔ RMF | `cooperative:=true` | #61 | 단위만 |
+
+Isaac 실주행에서는 아직 어느 단계도 확인하지 않았다.
 실행 · 제한은 [RMF 실행](docs/RMF_RUNBOOK.md), fleet adapter 는 별도 저장소 `repair_rmf`(pin: `repair_common/config/rmf_policy.yaml`).

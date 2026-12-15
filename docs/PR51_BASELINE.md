@@ -1,5 +1,7 @@
 # PR #51 통합 개발 기준
 
+> 이 문서는 PR #51 시점(`d0a411e` · `4991f32`)의 기록이다. 그 뒤에 들어온 RMF L1~L3, 신규 품목 7종 · 이기종 배정, 센서 주행 · MoveTo 모드, 차량 입출고의 현재 상태는 [로드맵 「지금까지」](ROADMAP.md#지금까지), 현재 구성도 · 노드 · 시퀀스는 [아키텍처](ARCHITECTURE.md)를 본다.
+
 PR #43의 `feat/unified-env-integration` 실행부(`4efe26a`)는 PR #51의 `d0a411e`에서 기존 관제·인터페이스·차량/리프트 구조 위에 통합됐다. `4991f32`는 물체 안착 확인, 협동 정지 결과 확인과 Depth fallback 설정을 보강했다. PR #43의 브랜치와 실험 기록은 통합 이전 근거로 보존한다.
 
 | 구분 | 범위 |
@@ -15,19 +17,7 @@ PR #43의 `feat/unified-env-integration` 실행부(`4efe26a`)는 PR #51의 `d0a4
 
 ## 실행 계층
 
-```mermaid
-flowchart LR
-    UI["PC B · GUI / CLI / Web via rosbridge"] --> C["repair_control · FSM / reservations"]
-    C --> DB["repair_database · SQLite"]
-    C --> V["PC C · repair_vision · Detect"]
-    C --> N["PC A · repair_navigation · MoveTo / Nav2"]
-    C --> P["PC A · repair_manipulator · PickPlace / CooperativeTransport"]
-    C --> E["PC A · repair_equipment · EquipmentTask"]
-    I["PC A · Isaac Sim / ROS 2 Bridge"] -->|RGB-D| V
-    N <-->|scan, odom, cmd_vel| I
-    P <-->|arm and coop command/result| I
-    E <-->|equipment command/result| I
-```
+PR #51 당시 실행 계층 구성도는 현재 구성도와 같은 내용이라 [아키텍처 「구성도」](ARCHITECTURE.md#구성도)로 합쳤다.
 
 `repair_bringup` 조합은 각 패키지 실행을 묶는다. `repair_interfaces`가 관제와 ROS 서버의 메시지·서비스·액션 타입을 제공하고 `repair_common`이 이름·로봇·장소·재고 설정을 공유한다. Isaac 경계에서는 표준 메시지와 문자열 브리지를 사용한다. DB는 관제 내부에서 접수·상태와 이벤트를 저장한다. 수동 장비 요청은 장비 관리자 안전 검사와 구역 잠금을 거쳐 액션으로 전달한다.
 

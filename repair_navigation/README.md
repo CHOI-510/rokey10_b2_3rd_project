@@ -1,12 +1,14 @@
 # repair_navigation · 주행
 
-> [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 `/robotN/move_to`는 map 기준 x·y(m)와 yaw(rad)를 받는다. 실제 서버는
 Nav2 접근이 성공하면 TF와 필터 odometry를 확인하며 마지막 정차를 보정한다.
 위치·자세가 정차 범위에 들어오고 저속 상태를 1초 유지한 뒤 성공을 반환한다.
 보정 명령은 Nav2 velocity smoother와 collision monitor를 거친다.
 보정 제한시간 초과, 측위 신호 단절, 취소 시 정지 명령을 보내고 액션을 종료한다.
+
+MoveTo 의 `mode` 는 `TRANSIT`(Nav2 도착으로 끝), `WAIT`(Nav2 도착 후 필터 오도메트리로 연속 1초 정지 확인), `FINAL`(위의 정밀 정차)이다. 빈 값은 `FINAL`, 그 외 값은 거절한다. 관제와 RMF adapter 기본값은 mode 를 비워 보내므로 작업 흐름은 지금 모두 `FINAL` 이다. 검증은 단위 시험(`test/test_move_to_modes.py`)까지이며 실주행 기록은 저장소에 없다.
 
 ```bash
 ros2 launch repair_bringup robot.launch.py ns:=robot1 fake_nav:=false fake_manip:=true
@@ -25,6 +27,8 @@ launch에 `scan_refine:=true`를 주면 선택형 LiDAR 지도 정합을 사용�
 
 ## 1차 목표 (12/14) · 우현
 
+> 12/14 기준 계획 기록이다. 지금 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지).
+
 - [ ] robot1 · robot2 namespace Nav2 · `pc_a.launch.py robots:=robot1,robot2`. AMCL 초기 위치는 `robot.launch.py` 가 로봇마다 충전소(`charge_A~D`)로 넣어 준다 (예전엔 nav2_params 하나라 전부 charge_A) → 복제 로봇 측위 확인
 - [ ] robot1 · robot2 **동시 주행** · 서로 회피 (장소 겹침은 관제 `reservations` 가 막고, 통로 회피는 Nav2)
 - [ ] `locations.yaml` 의 `stock` · `waste` · `*_wait` 실제 좌표 (지금 임시값) → `./test.sh`
@@ -39,7 +43,7 @@ launch에 `scan_refine:=true`를 주면 선택형 LiDAR 지도 정합을 사용�
 ## 1차 이후 · 주행 비전 · RMF
 
 정밀 주차(트레이 앞 마커 · 마지막 30 cm 보정)와 카메라 장애물은 [로드맵 「비전」](../docs/ROADMAP.md#비전--셋으로-나눔). 2차: 관제가 잠근 동선 구역을 **Nav2 Keepout Filter** 마스크로 받아 경로가 구역을 피하게 ([장비 · 동선 잠금](../docs/EQUIPMENT.md#동선-잠금-차량)).
-Open-RMF 는 fleet adapter 가 `/robotN/move_to` 를 그대로 부르므로 이 패키지 변경은 없음.
+Open-RMF(L1~L3)는 fleet adapter 가 `/robotN/move_to` 를 그대로 부르므로 이 패키지 변경은 없음. adapter 의 `move_mode_enabled` 를 켜야 MoveTo `mode` 를 보낸다(기본 꺼짐).
 # Sensor odometry (experimental)
 
 기존 Ground Truth 주행은 기본값으로 유지한다. 센서 경로는 `robot.launch.py`
@@ -57,4 +61,4 @@ ROS 파라미터 배열은 평탄한 12개 row-major 값으로 기록한다(연�
 입력에서 제외하고 비교용으로 남긴다. wheel node는 TF를 발행하지 않는다.
 센서 모드 EKF만 `odom → base_link`를 발행하고 AMCL은 `map → odom`을 유지한다.
 EKF의 초기 covariance와 `max_dt`는 보정 시작점이며 튜닝되지 않았다.
-실제 기구학 계수·IMU·관절 graph 발행·EKF 물리 동작은 GPU_VALIDATION_PENDING이다.
+Isaac 검증은 robot1 한 대의 GUI 왕복 1회(charge_A → lift_1_wait → charge_A)까지다. 시험용 계수 `params/robot1_wheel_kinematics_lateral_validation.yaml` 과 `scan_refine:=true` 로 두 목적지 최대 오차 9.45 cm · 0.19° 였고, 두 목적지 모두 첫 접근은 Scan Refinement 대응점 부족으로 중단돼 재정렬 뒤 끝났다 ([기록](../experiments/robot1_sensor_gui_20261215/README.md) · [재현](../tools/experiment/sensor_round_trip/README.md)). 반복 · 다로봇 · 다른 로봇의 기구학 계수 · smoke 는 미검증이다.

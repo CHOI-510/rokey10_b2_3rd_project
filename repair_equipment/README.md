@@ -1,6 +1,6 @@
 # repair_equipment · 장비 서버
 
-> [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 상엽 · PC A. 리프트 1 · 2 · 차량의 `EquipmentTask` 서버. 관제가 GUI · CLI 명령을 검사한 뒤 부른다. 계약 · 규칙 전체는 [장비 문서](../docs/EQUIPMENT.md).
 
@@ -25,6 +25,8 @@ Isaac Sim 5.1에서 `repair_equipment/repair_world_12.11.usd`를 열고 **Play**
 스테이지와 함께 받은 `asset/` 및 타이어 에셋 폴더의 상대 위치를 유지한다. 리프트와 Sonata의 재현에 필요한 에셋은 포함되어 있다. 배경 소품인 작업대, 드럼통, 스크랩 컨테이너의 일부 원본 재질 파일은 제공본에 없어 해당 소품의 외형이 다를 수 있다.
 
 ## 1차 목표 (12/14) · 상엽
+
+> 12/14 기준 기록이다. 리프트는 Isaac 승강(#22), 차량은 Isaac 입출고 일부(#38)까지 들어왔다. 지금 상태는 [장비 문서](../docs/EQUIPMENT.md) 첫 표.
 
 관제 · GUI · fake · bridge 는 준비돼 있다 (`fake_all.launch.py equipment:=true` 로 버튼까지 동작). Isaac 쪽을 채우면 바로 붙는다.
 
