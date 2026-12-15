@@ -1,0 +1,583 @@
+{
+ "gt_bumper_track": {
+  "ref": {
+   "stage": "gather_drive",
+   "p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "tilt_deg": 0.194
+  },
+  "gather_drive": {
+   "max_disp_mm": 0.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "at_sim_t": 4.48,
+   "end_p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "base_ref": {
+   "L": [
+    -15.499137878417969,
+    -7.694234848022461
+   ],
+   "F": [
+    -12.500293731689453,
+    -7.693355083465576
+   ]
+  },
+  "survey_move": {
+   "max_disp_mm": 0.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "at_sim_t": 30.41,
+   "end_p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "survey_capture": {
+   "max_disp_mm": 0.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "at_sim_t": 31.51,
+   "end_p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "observe_move": {
+   "max_disp_mm": 0.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "at_sim_t": 33.82,
+   "end_p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "observe_capture": {
+   "max_disp_mm": 0.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "at_sim_t": 39.78,
+   "end_p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "high_transit": {
+   "max_disp_mm": 0.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "at_sim_t": 47.6,
+   "end_p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "over_bumper": {
+   "max_disp_mm": 0.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "at_sim_t": 49.01,
+   "end_p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "pregrasp": {
+   "max_disp_mm": 0.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "at_sim_t": 50.3,
+   "end_p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  }
+ },
+ "bumper_seg": {
+  "conf": 0.972,
+  "mask_px": 86957,
+  "wall_s": 2.84,
+  "meta": {
+   "cls": "front_bumper",
+   "weights": "/home/dbwlghks321/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt",
+   "views": [
+    {
+     "view": "full",
+     "box": [
+      0,
+      0,
+      1280,
+      806
+     ],
+     "all_classes": [
+      {
+       "cls": "front_left_door",
+       "conf": 0.55
+      },
+      {
+       "cls": "front_left_door",
+       "conf": 0.544
+      },
+      {
+       "cls": "radiator_core",
+       "conf": 0.286
+      }
+     ],
+     "best_conf": 0.0
+    },
+    {
+     "view": "center_crop",
+     "box": [
+      243,
+      153,
+      793,
+      499
+     ],
+     "all_classes": [
+      {
+       "cls": "front_bumper",
+       "conf": 0.972
+      },
+      {
+       "cls": "front_left_door",
+       "conf": 0.914
+      },
+      {
+       "cls": "radiator_core",
+       "conf": 0.866
+      }
+     ],
+     "best_conf": 0.972
+    }
+   ],
+   "chosen_view": "center_crop"
+  },
+  "n_points": 5832,
+  "length_seen_m": 1.282,
+  "prior_root": [
+   -13.2625,
+   9.2917,
+   0.6019
+  ],
+  "prior_yaw_deg": -92.91,
+  "eval_prior_err_xyz_mm": [
+   -62.5,
+   -108.3,
+   141.9
+  ],
+  "eval_prior_yaw_err_deg": -2.91
+ },
+ "marker_prior_source": "seg13_ai",
+ "marker_observe": {
+  "L": {
+   "q_hi": [
+    -1.1821,
+    -1.3216,
+    0.3651,
+    -0.6188,
+    -1.5725,
+    3.572
+   ],
+   "prior": [
+    -13.8595,
+    9.365,
+    0.9106
+   ],
+   "dist": 0.55,
+   "cam_axis_in_tcp": [
+    0.309,
+    0.0,
+    0.951
+   ],
+   "cam_offset_in_tcp_m": [
+    -0.0904,
+    0.0114,
+    -0.1457
+   ],
+   "side": "neg"
+  },
+  "F": {
+   "q_hi": [
+    0.8972,
+    -1.3755,
+    0.6375,
+    5.4473,
+    -1.5712,
+    -3.7748
+   ],
+   "prior": [
+    -12.6611,
+    9.3041,
+    0.9106
+   ],
+   "dist": 0.55,
+   "cam_axis_in_tcp": [
+    0.309,
+    -0.0,
+    0.951
+   ],
+   "cam_offset_in_tcp_m": [
+    -0.0904,
+    0.0115,
+    -0.1458
+   ],
+   "side": "pos"
+  }
+ },
+ "marker_settle": {
+  "joint_err_rad": 0.00192,
+  "wait_s": 0.05
+ },
+ "marker_detect_pass1": {
+  "per_cam": {
+   "L": {
+    "side": "neg",
+    "found": true,
+    "img_shape": [
+     806,
+     1280,
+     4
+    ],
+    "reproj_px": 1.937,
+    "pnp_z_m": 0.7574,
+    "depth_z_m": 0.7101
+   },
+   "F": {
+    "side": "pos",
+    "found": true,
+    "img_shape": [
+     806,
+     1280,
+     4
+    ],
+    "reproj_px": 0.916,
+    "pnp_z_m": 0.6957,
+    "depth_z_m": 0.6746
+   }
+  },
+  "marker_center_px": {
+   "L": [
+    573.2,
+    397.9
+   ],
+   "F": [
+    764.9,
+    492.2
+   ]
+  },
+  "centers_w": {
+   "neg": [
+    -13.7999,
+    9.4423,
+    0.762
+   ],
+   "pos": [
+    -12.5996,
+    9.4411,
+    0.7615
+   ]
+  }
+ },
+ "marker_detect": {
+  "per_cam": {
+   "L": {
+    "side": "neg",
+    "found": true,
+    "img_shape": [
+     806,
+     1280,
+     4
+    ],
+    "reproj_px": 0.813,
+    "pnp_z_m": 0.5844,
+    "depth_z_m": 0.5524
+   },
+   "F": {
+    "side": "pos",
+    "found": true,
+    "img_shape": [
+     806,
+     1280,
+     4
+    ],
+    "reproj_px": 1.066,
+    "pnp_z_m": 0.5832,
+    "depth_z_m": 0.5528
+   },
+   "marker_center_px": {
+    "L": [
+     645.3,
+     400.2
+    ],
+    "F": [
+     644.4,
+     396.8
+    ]
+   }
+  },
+  "span_err_mm": 2.9,
+  "xaxis_vs_u_deg": [
+   38.07,
+   39.87
+  ],
+  "origin_disagree_mm": 2.9,
+  "neck_est": {
+   "neg": [
+    -13.8002,
+    9.3243,
+    0.8328
+   ],
+   "pos": [
+    -12.6002,
+    9.3234,
+    0.8328
+   ]
+  },
+  "eval_neck_err_mm": {
+   "neg": 1.3,
+   "pos": 0.6
+  },
+  "eval_neck_err_xyz_mm": {
+   "neg": [
+    -0.2,
+    1.2,
+    0.4
+   ],
+   "pos": [
+    -0.2,
+    0.3,
+    0.4
+   ]
+  },
+  "eval_yaw_err_deg": -0.043,
+  "note": "eval_* 는 시뮬 GT 와의 비교 (평가 전용, 계획에 미사용)"
+ },
+ "handle_plan": {
+  "pL": [
+   -13.8002,
+   9.3243,
+   0.8428
+  ],
+  "pF": [
+   -12.6002,
+   9.3234,
+   0.8428
+  ],
+  "close_sign": -1.0,
+  "span_m": 1.2
+ },
+ "plan": {
+  "reason": "ok_handle",
+  "pL_uvw": [
+   -0.6,
+   -0.075,
+   0.39
+  ],
+  "pF_uvw": [
+   0.6,
+   -0.075,
+   0.39
+  ],
+  "thickness_mm": [
+   34.3,
+   34.3
+  ],
+  "span_m": 1.6872,
+  "bumper_gt_xyz": [
+   -13.2002,
+   9.3988,
+   0.4528
+  ],
+  "frame_origin": [
+   -13.2002,
+   9.3988,
+   0.4528
+  ],
+  "shoulder_L": [
+   -14.4325,
+   8.9974,
+   0.7345
+  ],
+  "shoulder_F": [
+   -11.9534,
+   8.9973,
+   0.733
+  ]
+ },
+ "slide_end": {
+  "err_L_mm": 1.9,
+  "err_F_mm": 2.5,
+  "tcpL_uvw": [
+   -0.6011,
+   -0.0755,
+   0.3885
+  ],
+  "tcpF_uvw": [
+   0.6011,
+   -0.0759,
+   0.388
+  ]
+ },
+ "stall": {
+  "L": {
+   "finger_rad": 0.5527,
+   "pad_center_gap_m": 0.0404,
+   "pad_L_uvw": [
+    -0.6012,
+    -0.0563,
+    0.3872
+   ],
+   "pad_R_uvw": [
+    -0.6013,
+    -0.0967,
+    0.3879
+   ],
+   "tcp_uvw": [
+    -0.6012,
+    -0.0753,
+    0.3891
+   ],
+   "close_axis_dot_v": -1.0,
+   "close_axis_dot_w": 0.002,
+   "approach_axis_dot_v": -0.002
+  },
+  "F": {
+   "finger_rad": 0.5507,
+   "pad_center_gap_m": 0.0407,
+   "pad_L_uvw": [
+    0.5998,
+    -0.0562,
+    0.3884
+   ],
+   "pad_R_uvw": [
+    0.5998,
+    -0.0969,
+    0.389
+   ],
+   "tcp_uvw": [
+    0.5998,
+    -0.0753,
+    0.3902
+   ],
+   "close_axis_dot_v": -1.0,
+   "close_axis_dot_w": -0.0,
+   "approach_axis_dot_v": 0.0
+  },
+  "finger_close_limit_rad": 0.7
+ },
+ "route": {
+  "waypoints": [
+   [
+    -13.4,
+    -1.5,
+    90.0
+   ],
+   [
+    -13.4,
+    -1.5,
+    0.0
+   ],
+   [
+    4.3,
+    -1.5,
+    0.0
+   ],
+   [
+    4.3,
+    -1.5,
+    90.0
+   ]
+  ]
+ },
+ "seat_contact": {
+  "t_rel_s": 1.988,
+  "bumper_z": 0.4645,
+  "z_exp": 0.4633,
+  "z_ref": 0.4528
+ },
+ "release_meas": {
+  "L": {
+   "out_mm": 378.7,
+   "up_mm": 378.7,
+   "ik_fail_ticks": 0
+  },
+  "F": {
+   "out_mm": 379.1,
+   "up_mm": 379.1,
+   "ik_fail_ticks": 0
+  }
+ },
+ "released": {
+  "xyz": [
+   4.2997,
+   5.5917,
+   0.4536
+  ]
+ },
+ "place_check": {
+  "ok": true,
+  "dxy_mm": 8.3,
+  "dz_mm": 0.7,
+  "tilt_deg": 0.0,
+  "xyz": [
+   4.2997,
+   5.5917,
+   0.4536
+  ]
+ }
+}

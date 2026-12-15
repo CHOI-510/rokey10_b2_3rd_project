@@ -19,7 +19,7 @@ SETTINGS = {
     'F1': ('seg', 0.55, 1.32, 'yes', 'N/A'), 'F2': ('seg', 0.55, 1.32, 'yes', 'N/A'), 'F3': ('seg', 0.55, 1.32, 'yes', 'N/A'),
     'G1': ('seg', 0.55, 1.32, 'yes', 0.7), 'G2': ('seg', 0.55, 1.32, 'yes', 0.7), 'G3': ('seg', 0.55, 1.32, 'yes', 0.7),
     'H1': ('seg', 0.55, 1.24, 'yes', 0.7), 'H2': ('seg', 0.55, 1.24, 'yes', 0.7), 'H3': ('seg', 0.55, 1.24, 'yes', 0.7),
-    'T1': ('seg', 0.55, 1.24, 'yes', 0.7), 'T2': ('seg', 0.55, 1.24, 'yes', 0.7), 'T3': ('seg', 0.55, 1.24, 'yes', 0.7),
+    'T4': ('seg', 0.55, 1.24, 'yes', 0.7), 'T1': ('seg', 0.55, 1.24, 'yes', 0.7), 'T2': ('seg', 0.55, 1.24, 'yes', 0.7), 'T3': ('seg', 0.55, 1.24, 'yes', 0.7),
 }
 COLS = ['label', 'run_id8', 'experiment', 'status', 'exit_code', 'bumper_prior', 'observe_dist_m', 'half_flank_m',
         'approach_via_above', 'descent_speed_rad_s', 'seg_conf', 'neck_err_neg_mm', 'neck_err_pos_mm', 'span_err_mm',

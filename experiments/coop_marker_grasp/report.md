@@ -17,7 +17,7 @@
 |---|---|
 | 호스트 | `dbwlghks321-MS-7D77`, RTX 4060 Ti 8 GB |
 | 시뮬레이터 | Isaac Sim 5.1 **GUI 모드**(시연과 같은 실행), 물리 240 Hz, 렌더 약 30 Hz |
-| 코드 | 브랜치 `fix/coop-bumper-transport`, Run 당시 기준 `4efe26a` + 작업 트리 수정(dirty). PR 의 커밋이 해당 수정이다. Run 별 `worktree.diff` 는 호스트 로컬에 있다 |
+| 코드 | 브랜치 `fix/coop-bumper-transport`. T1–T3 및 이전 Run 은 기준 `4efe26a` + 작업 트리 수정(dirty), T4 는 rebase 후 커밋 `832c28a`(clean 이 아님: 시험 기록 문서만 미커밋). Run 별 `worktree.diff` 는 호스트 로컬에 있다 |
 | 명령 | `/coop_cmd`에 `c1 start t1 robot1 robot2 bumper_pickup lift_1_tray charge_A charge_B` 직접 발행 (관제·Nav2 없음) |
 | 시간 기준 | 시뮬레이션 시간. 실제(wall) 시간은 같은 GPU 에서 다른 Isaac 시험이 함께 돌아 참고용 |
 | 파지 시험 | `COOP_STOP_AFTER_LIFT=1` (잡고 들기 → 6초 유지 후 일부러 중단, 종료 메시지 "진단 모드: 들기 후 중단"이 정상) |
@@ -44,6 +44,8 @@
 | 손 빼기 (L / F), IK 실패 | 379 / 379 mm, 0회 | 379 / 379 mm, 0회 | 379 / 379 mm, 0회 |
 | 운반 구간 / 전체 (시뮬레이션) | 127.4 s / 231 s | 127.4 s / 231 s | 127.4 s / 231 s |
 | 합격 기준 | 안착 10 cm · 3 cm · 5° | | |
+
+**T4 (rebase 후 회귀 시험)**: `origin/main`(418c6f1)으로 rebase 한 코드(832c28a)에서 같은 시험을 1회 다시 실행했다 → 성공. 안착 8.3 mm / 0.7 mm / 0.0°, 손잡이 위치 오차 1.3 / 0.6 mm, AI 확신도 0.972.
 
 GT 좌표로 잡은 이전 시험(H4, 같은 손잡이·GUI)은 안착 5 mm, 숙임 −2.1…+1.0°였다. 거의 같은 수준이다.
 
