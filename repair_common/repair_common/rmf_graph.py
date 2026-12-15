@@ -70,6 +70,47 @@ def reachable(edges, root):
         seen = more
 
 
+def _segment_hits_rect(a, b, rect):
+    """선분 a–b 가 축 정렬 사각형 [x0, y0, x1, y1] 과 만나는지 (Liang–Barsky)."""
+    x0, y0, x1, y1 = rect
+    xmin, xmax, ymin, ymax = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    lo, hi = 0.0, 1.0
+    for p, q in ((-dx, a[0] - xmin), (dx, xmax - a[0]), (-dy, a[1] - ymin), (dy, ymax - a[1])):
+        if p == 0:
+            if q < 0:
+                return False
+            continue
+        t = q / p
+        if p < 0:
+            lo = max(lo, t)
+        else:
+            hi = min(hi, t)
+        if lo > hi:
+            return False
+    return True
+
+
+def zone_lane_map(zones, positions, edges):
+    """구역(locations.yaml zones) → 그 구역에 걸리는 RMF lane index.
+
+    lane index 는 graph() 와 같은 순서: edges 의 k 번째 (a, b) → 2k (a→b), 2k+1 (b→a).
+    걸리는 조건: 끝점이 구역 places 에 있음 · 선분이 rect 와 만남.
+    걸리는 lane 이 없는 구역은 뺀다 (repair_rmf ZoneLanes 는 빈 목록을 거부한다).
+    """
+    lanes, pairs = {}, {}
+    for zone, cfg in (zones or {}).items():
+        cfg = cfg or {}
+        places, rect = set(cfg.get('places') or []), cfg.get('rect')
+        hit = [k for k, (a, b) in enumerate(edges)
+               if {a, b} & places or (rect and len(rect) == 4
+                                      and _segment_hits_rect(positions[a], positions[b], rect))]
+        if hit:
+            lanes[zone] = [i for k in hit for i in (2 * k, 2 * k + 1)]
+            pairs[zone] = [list(edges[k]) for k in hit]
+    return lanes, pairs
+
+
 def generate(common, map_path, nav_path, out, visualize=False, *, robot_ids=None):
     locs = load(common / 'locations.yaml')['locations']
     topology = load(common / 'rmf_topology.yaml')
@@ -139,13 +180,24 @@ def generate(common, map_path, nav_path, out, visualize=False, *, robot_ids=None
     for name, data in (('live.graph.yaml', graph(live_edges)), ('fake.graph.yaml', graph(all_edges)),
                        ('fleet.yaml', fleet)):
         (out / name).write_text(yaml.safe_dump(data, sort_keys=False))
+    # L3-A: 장비 구역 잠금 → RMF lane closure 매핑 (repair_rmf adapter 의 zone_lanes_file)
+    zones = load(common / 'locations.yaml').get('zones') or {}
+    zone_report = {}
+    for profile, edges in (('live', live_edges), ('fake', all_edges)):
+        lanes, pairs = zone_lane_map(zones, positions, edges)
+        target = out / f'{profile}.zone_lanes.yaml'
+        if lanes:
+            target.write_text(yaml.safe_dump(lanes, sort_keys=False))
+        elif target.exists():
+            target.unlink()
+        zone_report[profile] = pairs
     inputs = [map_path, raster.image_path, nav_path, *(common / name for name in
               ('locations.yaml', 'robots.yaml', 'rmf_topology.yaml', 'rmf_policy.yaml', 'rmf_fleet.yaml'))]
     result = {'public_destinations': sorted(locs), 'provisional_wait_park': sorted(temporary),
               'fixed_heading_only': sorted(fixed), 'live_allowlist': eligible, 'robot': robot,
               'circumscribed_radius_m': round(radius, 4),
               'costmap_inflation_radius_m': shape['inflation_layer']['inflation_radius'],
-              'adapter': policy['adapter'], 'lanes': details,
+              'adapter': policy['adapter'], 'lanes': details, 'zone_lanes': zone_report,
               'sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}}
     if robot_ids is not None:
         result['robots'] = chargers

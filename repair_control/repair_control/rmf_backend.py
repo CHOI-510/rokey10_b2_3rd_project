@@ -70,6 +70,9 @@ class RmfIo:
         self.on_replay = None             # f(booking_id): 끝난 booking 이 다시 시작됨
         self._cancel = {}
         self._tf = {}
+        self._zone_lock = Lock()
+        self._zone_sent, self._zone_acked = 0, 0
+        self._zone_pub = None
         self._pub = node.create_publisher(ApiRequest, '/task_api_requests', latched)
         node.create_subscription(ApiResponse, '/task_api_responses', self._on_response, latched,
                                  callback_group=node.cb)
@@ -86,6 +89,36 @@ class RmfIo:
                                          lambda m, r=rid: self._on_pose(r, m), 10, callback_group=node.cb)
             self._cancel[rid] = node.create_client(CancelGoal, move + '/_action/cancel_goal',
                                                    callback_group=node.cb)
+    # ── L3-A: 장비 구역 잠금 → repair_rmf adapter 의 lane closure
+    def enable_zone_lanes(self):
+        from rclpy.qos import DurabilityPolicy, QoSProfile
+        from std_msgs.msg import String
+        self._String = String
+        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self._zone_seq = int(time.time() * 1000)          # 관제를 다시 켜도 줄지 않게
+        self._zone_pub = self._node.create_publisher(String, '/repair_rmf/zone_locks', latched)
+        self._node.create_subscription(String, '/repair_rmf/lane_ack', self._on_lane_ack, latched,
+                                       callback_group=self._node.cb)
+
+    def publish_zones(self, zones: dict):
+        """지금 잠긴 구역 전체 스냅샷 {구역: 장비} 을 보낸다 (adapter 는 마지막 스냅샷 기준으로 lane 을 닫고 연다)."""
+        with self._zone_lock:
+            self._zone_seq += 1
+            self._zone_sent = self._zone_seq
+            self._zone_pub.publish(self._String(data=json.dumps({'seq': self._zone_seq, 'zones': dict(zones)})))
+
+    def _on_lane_ack(self, msg):
+        try:
+            seq = int(json.loads(msg.data)['seq'])
+        except (ValueError, KeyError, TypeError):
+            return
+        with self._zone_lock:
+            self._zone_acked = max(self._zone_acked, seq)
+
+    def lanes_synced(self) -> bool:
+        with self._zone_lock:
+            return self._zone_sent > 0 and self._zone_acked >= self._zone_sent
+
     def standard_traffic_ready(self):
         return (self._node.count_publishers('/rmf_traffic/schedule_startup') == 1
                 and all(client.service_is_ready()
@@ -187,7 +220,7 @@ class RmfBackend:
         self._position_lock = Lock()
         self._orphan_lock = Lock()
         self._replays = {}                 # robot_id → 다시 실행된 booking
-        source, use_ledger = 'amcl', True
+        source, use_ledger, zone_lanes = 'amcl', True, False
         self.allowed_waypoints = None
         try:
             declare = getattr(node, 'declare_parameter', None)
@@ -203,11 +236,12 @@ class RmfBackend:
                 self.timeout = float(declare('rmf_timeout_sec', self.timeout).value)
                 source = declare('rmf_pose_source', source).value
                 use_ledger = bool(declare('rmf_request_ledger', True).value)
+                zone_lanes = bool(declare('rmf_zone_lanes', False).value)
                 mode = declare('rmf_transit_mode', 'standard').value
                 if mode != 'standard':
                     raise ValueError(f'rmf_transit_mode 는 standard 만 지원: {mode}')
-                if not use_ledger or len(node.robots) != 2 or not self.allowed_waypoints:
-                    raise ValueError('표준 RMF 는 로봇 2대 · 허용 목적지 · 요청 원장이 필요')
+                if not use_ledger or not node.robots or not self.allowed_waypoints:
+                    raise ValueError('표준 RMF 는 로봇 1대 이상 · 허용 목적지 · 요청 원장이 필요')
             if source not in ('amcl', 'tf'):
                 raise ValueError(f'rmf_pose_source 는 amcl 또는 tf: {source}')
             self.io = io or RmfIo(node, source)
@@ -227,9 +261,21 @@ class RmfBackend:
                     node.create_timer(1.0, self.recover_startup)
             if declare and self.ledger is None:
                 raise ValueError('concurrent RMF requires a persistent ledger')
+            if zone_lanes:
+                self._enable_zone_lanes()
         except Exception as error:         # RMF 메시지 없음 등 → 이동은 전부 거절 (fail-closed)
             self.io = None
             node.events.error(f'move_backend:=rmf 사용 불가: {error}')
+
+    def _enable_zone_lanes(self):
+        """L3-A: 구역 잠금을 RMF lane closure 로 알리고, 닫힘(ack)이 확인되면 다른 로봇의 RMF 이동을 막지 않는다."""
+        res = self.node.reservations
+        self.io.enable_zone_lanes()
+        res.lanes_synced = self.io.lanes_synced
+        res.on_zones_changed = self.io.publish_zones
+        res.zone_lanes = True
+        self.io.publish_zones(res.zone_snapshot())        # 기동 시 현재 상태 (adapter 가 ack 해야 이동 시작)
+        self.node.events.info('L3-A lane closure 켜짐: 장비 구역 잠금 → RMF lane 닫힘 확인 후 장비 명령')
 
     # ── 요청 원장
     def _restore(self):

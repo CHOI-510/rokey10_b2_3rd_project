@@ -28,6 +28,11 @@ class Reservations:
         self.place_zones = {}      # 장소 → [구역]
         self.transit = set()       # 경로를 관제가 모르는 이동(RMF) 중 · 정지 미확인 로봇
         self._held = set()         # transit 중 정지 미확인 · 다른 로봇의 새 RMF 이동도 보류
+        # L3-A (기본 꺼짐): 잠긴 구역을 RMF lane closure 로 알리고, 닫힘이 확인되면 다른 로봇은 계속 달린다.
+        self.zone_lanes = False
+        self.lanes_synced = lambda: True       # rmf_backend 가 lane_ack 로 채운다
+        self.on_zones_changed = None           # rmf_backend 가 zone_locks 발행 함수로 채운다 (lock 밖에서 호출)
+        self.lane_margin = 1.5                 # 이동 중 로봇이 rect 를 이만큼 넓힌 범위 안이면 잠금 거절 (m)
         for z, c in self.zones.items():
             for p in c.get('places') or []:
                 self.place_zones.setdefault(p, []).append(z)
@@ -120,10 +125,36 @@ class Reservations:
         """RMF 이동 시작 등록 (lock_zones 와 같은 lock). 로봇 동선 구역이 잠겨 있거나 미확인 이동이 있으면 False.
         정상 이동끼리의 교통 조율은 RMF Schedule 이 맡으므로 함께 달린다."""
         with self._lock:
-            if self._held or any(self.zones[z].get('places') or self.zones[z].get('rect') for z in self.zone_owner):
+            if self.zone_lanes:
+                # 닫힌 lane 은 RMF 가 피해 계획한다 → 닫힘 확인(ack) 전이거나 정지 미확인 이동이 있을 때만 보류
+                if self._held or not self.lanes_synced():
+                    return False
+            elif self._held or any(self.zones[z].get('places') or self.zones[z].get('rect') for z in self.zone_owner):
                 return False
             self.transit.add(robot_id)
             return True
+
+    def _moving_near(self, zone, robots):
+        """RMF 이동 중 로봇 중 구역 rect 를 lane_margin 만큼 넓힌 범위 안에 있는 것 · 없으면 None. lock 안에서."""
+        rect = self.zones.get(zone, {}).get('rect')
+        if not rect or len(rect) != 4:
+            return None
+        x0, y0, x1, y1 = rect
+        m = self.lane_margin
+        for r in robots:
+            if not any(t == r.id or str(t).startswith(f'{r.id}:') for t in self.transit):
+                continue
+            x, y = getattr(r, 'x', None), getattr(r, 'y', None)
+            if x is None or y is None:
+                return r, '위치 모름'
+            if min(x0, x1) - m <= x <= max(x0, x1) + m and min(y0, y1) - m <= y <= max(y0, y1) + m:
+                return r, f'이동 중 · 구역 근처 ({x:.1f}, {y:.1f})'
+        return None
+
+    def _zones_changed(self):
+        cb = self.on_zones_changed
+        if cb is not None:
+            cb(self.zone_snapshot())
 
     def _robot_in(self, zone, robot):
         """로봇이 그 구역에 걸리는 이유 · 없으면 ''. lock 안에서."""
@@ -147,8 +178,17 @@ class Reservations:
         다른 장비가 잠갔거나 로봇이 걸려 있으면 아무것도 잠그지 않는다."""
         zones = [z for z in zones or [] if z in self.zones]
         with self._lock:
+            robot_zones = [z for z in zones if self.zones[z].get('places') or self.zones[z].get('rect')]
+            if self.zone_lanes:
+                # lane 이 닫히면 RMF 가 재계획한다 → 정지 미확인 이동이 있거나 구역 가까이에서 움직이는 로봇만 거절
+                if self._held and robot_zones:
+                    return False, f'로봇: {", ".join(sorted(self._held))} 정지 미확인'
+                for z in robot_zones:
+                    near = self._moving_near(z, robots)
+                    if near:
+                        return False, f'로봇: {near[0].id}({getattr(near[0], "label", near[0].id)}) - {self.label(z)}, {near[1]}'
             # RMF 가 고른 경로는 어느 구역을 지날지 모른다 → 도착 · 정지가 확인될 때까지 로봇 동선 구역은 못 잠근다
-            if self.transit and any(self.zones[z].get('places') or self.zones[z].get('rect') for z in zones):
+            elif self.transit and robot_zones:
                 return False, f'로봇: {", ".join(sorted(self.transit))} RMF 이동 중 또는 정지 미확인'
             for z in zones:
                 h = self.zone_owner.get(z)
@@ -166,12 +206,16 @@ class Reservations:
                 return False, f'로봇: {who}'
             for z in zones:
                 self.zone_owner[z] = holder
-            return True, ''
+        self._zones_changed()
+        return True, ''
 
     def unlock_zones(self, holder: str):
         with self._lock:
-            for z in [k for k, v in self.zone_owner.items() if v == holder]:
+            mine = [k for k, v in self.zone_owner.items() if v == holder]
+            for z in mine:
                 del self.zone_owner[z]
+        if mine:
+            self._zones_changed()
 
     def zone_snapshot(self) -> dict:
         with self._lock:

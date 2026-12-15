@@ -22,6 +22,7 @@ import time
 from repair_interfaces.msg import BayState, EquipmentState
 
 STOP = 'stop'
+LANE_ACK_SEC = 5.0     # L3-A: 구역 잠금 후 RMF lane 닫힘 확인을 기다리는 최대 시간
 
 
 class Equipment:
@@ -220,12 +221,27 @@ class EquipmentManager:
         if res is not None and hasattr(res, 'unlock_zones'):
             res.unlock_zones(e.id)
 
+    def _lanes_closed(self, e, op, target) -> bool:
+        """L3-A: 동선 구역을 RMF lane closure 로 알렸으면 adapter 의 닫힘 확인(ack)을 기다린다. 꺼져 있으면 바로 True."""
+        res = getattr(self.node, 'reservations', None)
+        if res is None or not getattr(res, 'zone_lanes', False) or not self.route_zones(e, op, target):
+            return True
+        deadline = time.monotonic() + LANE_ACK_SEC
+        while not res.lanes_synced():
+            if self.node.estop or time.monotonic() > deadline:
+                return False
+            time.sleep(0.05)
+        return True
+
     def _run(self, e, op, target):
         def on_phase(p):
             e.phase = p
         t0 = time.time()
         try:
-            ok, msg = e.client.send(op, target, on_phase)
+            if self._lanes_closed(e, op, target):
+                ok, msg = e.client.send(op, target, on_phase)
+            else:
+                ok, msg = False, 'RMF lane 닫힘 확인 실패 · 장비 명령 보내지 않음'
         except Exception as ex:                       # 장비 문제로 관제가 멈추면 안 된다
             ok, msg = False, f'내부 오류: {ex}'
         self._unlock_route(e)                         # 성공 · 실패 · 정지 모두 (실패로 멈춘 차는 로봇 LiDAR 가 피함)
