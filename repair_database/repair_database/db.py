@@ -75,6 +75,9 @@ CREATE INDEX IF NOT EXISTS idx_waits_location ON waits(location);
 
 BUSY_TIMEOUT_MS = 5000
 
+# 품목 ID 를 바꾼 경우 새 ID → 예전 ID (4c7f749 · #63). 기존 DB 재고를 새 ID 로 옮긴다.
+LEGACY_ITEMS = {'toolbox_A': 'tool_set_a', 'toolbox_B': 'tool_set_b'}
+
 
 def default_path() -> str:
     return os.path.expanduser('~/.ros/repair.db')
@@ -197,16 +200,22 @@ class RepairDB:
     # ── 재고
     def load_inventory(self, yaml_cfg: dict) -> dict:
         """DB 에 재고가 있으면 그걸, 없으면 inventory.yaml 로 채우고 돌려준다. yaml 에 새로 생긴 품목은 추가.
-        수량은 DB 값 유지, 위치 · 최소 수량은 yaml 값으로 갱신."""
+        수량은 DB 값 유지, 위치 · 최소 수량은 yaml 값으로 갱신.
+        예전 ID(tool_set_a/b) 행은 새 ID(toolbox_A/B)로 옮긴다. 두 행이 같이 있으면(새 ID 를 yaml 수량으로
+        먼저 만든 DB) 같은 물건이므로 큰 수량 하나로 합치고 예전 행은 지운다 (두 번 세지 않게)."""
         now = time.time()
         with self.transaction():
-            rows = {r['item'] for r in self._all('SELECT item FROM inventory')}
-            legacy_items = {'toolbox_A': 'tool_set_a', 'toolbox_B': 'tool_set_b'}
+            counts = {r['item']: r['count'] for r in self._all('SELECT item, count FROM inventory')}
+            rows = set(counts)
             for item, d in (yaml_cfg.get('inventory') or {}).items():
-                legacy = legacy_items.get(item)
+                legacy = LEGACY_ITEMS.get(item)
                 if item not in rows and legacy in rows:
                     self._exec('UPDATE inventory SET item=? WHERE item=?', (item, legacy))
                     rows.add(item)
+                elif item in rows and legacy in rows:
+                    self._exec('UPDATE inventory SET count=?, updated_at=? WHERE item=?',
+                               (max(counts[item], counts[legacy]), now, item))
+                    self._exec('DELETE FROM inventory WHERE item=?', (legacy,))
                 if item not in rows:
                     self._exec('INSERT INTO inventory VALUES (?,?,?,?,?)',
                                (item, d.get('location', ''), int(d['count']), int(d.get('min', 0)), now))

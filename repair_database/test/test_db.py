@@ -204,3 +204,39 @@ def test_open_db_ok_has_no_warning(tmp_path):
     db, warning = open_db(str(tmp_path / 'repair.db'))
     with closing(db):
         assert warning == '' and db.quick_check() == 'ok' and db.schema_version == SCHEMA_VERSION
+
+
+# ── 신규 품목 7종: 기존 DB 반영 · 예전 ID 재고 복구
+_NEW_ITEMS = ('toolbox_A', 'toolbox_B', 'bulb_box', 'engine_oil', 'washer_fluid', 'stock_box_s', 'stock_box_l')
+
+
+def test_existing_db_gets_new_items_without_touching_old_counts(tmp_path):
+    from repair_common.config_loader import load_inventory
+    path = str(tmp_path / 'repair.db')
+    with closing(RepairDB(path)) as db:                       # 7종 추가 전 DB (part_A 를 이미 2개 출고)
+        db.load_inventory({'inventory': {'part_A': {'count': 5, 'location': 'stock', 'min': 2}}})
+        db.save_inventory('part_A', 3)
+    yaml_cfg = load_inventory()
+    with closing(RepairDB(path)) as db:
+        inv = db.load_inventory(yaml_cfg)['inventory']
+    assert inv['part_A']['count'] == 3                        # 기존 수량 유지
+    for item in _NEW_ITEMS:
+        assert inv[item]['count'] == yaml_cfg['inventory'][item]['count']
+        assert inv[item]['location'] == yaml_cfg['inventory'][item]['location']
+
+
+def test_legacy_and_new_tool_rows_merge_once(tmp_path):
+    """새 ID 행을 yaml 수량(0)으로 먼저 만든 DB 에 예전 ID 재고가 남아 있으면 그 수량을 살리고 예전 행은 지운다."""
+    path = str(tmp_path / 'repair.db')
+    with closing(RepairDB(path)) as db:
+        db.load_inventory({'inventory': {'tool_set_a': {'count': 2, 'location': 'tool_rack'},
+                                         'tool_set_b': {'count': 1, 'location': 'tool_rack'},
+                                         'toolbox_A': {'count': 0, 'location': 'tool_rack'},
+                                         'toolbox_B': {'count': 3, 'location': 'tool_rack'}}})
+    cfg = {'inventory': {'toolbox_A': {'count': 0, 'location': 'tool_rack'},
+                         'toolbox_B': {'count': 0, 'location': 'tool_rack'}}}
+    with closing(RepairDB(path)) as db:
+        inv = db.load_inventory(cfg)['inventory']
+        assert inv['toolbox_A']['count'] == 2 and inv['toolbox_B']['count'] == 3   # 두 번 세지 않음 (큰 값)
+        assert 'tool_set_a' not in inv and 'tool_set_b' not in inv
+        assert db.load_inventory(cfg)['inventory'] == inv                          # 다시 열어도 그대로

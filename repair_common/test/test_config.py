@@ -150,3 +150,24 @@ def test_zones_and_routes():
             if rect:
                 x, y = PLACES[h]['x'], PLACES[h]['y']
                 assert not (rect[0] <= x <= rect[2] and rect[1] <= y <= rect[3]), f'{h} 가 {z} 안'
+
+
+ITEM_CONSTANTS = ('PART_A', 'DRIVER', 'WRENCH', 'SOCKET_WRENCH', 'WASTE', 'FRONT_BUMPER', 'TOOL_SET_A', 'TOOL_SET_B',
+                  'BULB_BOX', 'ENGINE_OIL', 'WASHER_FLUID', 'STOCK_BOX_S', 'STOCK_BOX_L')
+
+
+def test_every_item_constant_is_configured():
+    """names.py 품목 ID 는 전부 locations.yaml items 에 있어야 한다 (관제 · GUI · 웹은 items 로 목록을 만든다)."""
+    from repair_common import names
+    for const in ITEM_CONSTANTS:
+        assert getattr(names, const) in LOCS['items'], const
+
+
+def test_requestable_items_have_stock_rows_and_robots():
+    """요청 가능한 품목은 재고 행이 있어야 하고(없으면 재고 검사를 건너뛴다), requires 에 맞는 로봇이 있어야 한다."""
+    hardware = {r.get('hardware') for r in ROBOTS['robots'].values()}
+    for name, c in LOCS['items'].items():
+        if c['pick_from'] == 'workplace':
+            continue
+        assert name in INV['inventory'], f'{name}: inventory.yaml 행 없음'
+        assert not c.get('requires') or c['requires'] in hardware, f'{name}: {c.get("requires")} 로봇 없음'

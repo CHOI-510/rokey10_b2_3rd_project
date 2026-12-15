@@ -1,5 +1,14 @@
 # Open-RMF 이동 (`move_backend:=rmf`) 실행
 
+> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`). [아키텍처 · RMF 시퀀스](ARCHITECTURE.md#이동) · [인터페이스 · RMF 토픽](INTERFACES.md#open-rmf-연동-move_backendrmf)
+
+| 단계 | 구현 | 검증 (자세한 근거는 [로드맵 「지금까지」](ROADMAP.md#지금까지)) |
+|---|---|---|
+| L1 · L2 이동 조율 | #55 | 단위 · Fake 2대 1회. Isaac 실주행 미검증 |
+| L3-A 구역 → lane closure | #60 · #70 | 단위 · Fake 2대 시나리오별 1회. Isaac 미검증 |
+| L3-B Dispatcher 입찰 | #62 · #72 | 단위 · Fake 2대 PASS(혼합 장비 조건 포함). 4대 · Isaac 미검증 |
+| L3-C 협동 ↔ RMF | #61 | 단위 시험만. Fake · Isaac 미검증 |
+
 관제 · 작업 흐름 · 목적지 예약은 그대로이고 **주행 요청만** RMF(Easy Full Control)를 거칩니다.
 `robot1` · `robot2` → RMF Schedule 이 교통 조율 → adapter → 기존 `/robotN/move_to` → Nav2.
 기본값은 `reservations` 입니다.
@@ -30,10 +39,12 @@ ros2 launch repair_bringup rmf.launch.py                      # 실주행: TF �
 | `discovery_range` | 빈 값 | `ROS_AUTOMATIC_DISCOVERY_RANGE`. 한 대에서 격리 시험할 때 `LOCALHOST` |
 | `db_path` | `~/.ros/repair.db` | 관제와 adapter 가 같은 파일을 씁니다 |
 | `gui` · `web` · `control` | true · false · true | `control:=false` 면 RMF 만 |
-
 | `robots` | `robot1,robot2` | RMF fleet 로봇. PC A 의 `robots:=` 와 같게. 충전소가 서로 달라야 함 (`robot1,robot2,robot3,robot4` 가능) |
 | `zone_lanes` | `false` | L3-A. 차량이 동선 구역을 잠그면 그 구역의 RMF lane 을 닫는다 (아래) |
 | `rmf_timeout_sec` | `600` | 관제가 RMF 도착을 기다리는 한도(초 · wall clock). 3대 이상은 교통 대기·우회로 300 s 가 부족해 600 으로 올림. 걸리면 이동이 취소됨. (`rmf_backend` 기본 300 은 그대로 → `pc_b.launch.py` 단독 경로 무영향) |
+| `allocator` | `own` | `rmf_bid` 면 L3-B. `rmf_task_dispatcher` 를 함께 띄운다 (아래) |
+| `cooperative` | `false` | L3-C. rmf 모드에서 협동 운반을 받는다 (아래) |
+| `graph_dir` | `~/.ros/rmf_graph` | 만든 nav graph · zone lane 파일 위치 |
 
 `reservations` 로 돌아가려면 위 launch 를 끄고 `pc_b.launch.py robots:=robot1,robot2` 를 실행합니다.
 전환 전에는 로봇이 정지해 있어야 합니다.
@@ -52,7 +63,8 @@ sqlite3 ~/.ros/repair.db "SELECT step, ok, ROUND(ended_at-started_at,1) AS sec F
 ## 알아둘 동작
 
 - 실주행에서 **`stock` · `waste` 는 거절**합니다(지도 여유 0.65 · 0.60 m < 약 0.771 m). 이 둘이 필요한 작업(`part_A` 등)은 `reservations` 로 돌립니다.
-- 협동 운반(`front_bumper`)은 거절합니다.
+- 협동 운반(`front_bumper`)은 거절합니다. `cooperative:=true`(L3-C)일 때만 받습니다.
+- 품목의 장착 조건(그리퍼 · 흡착)은 rmf 모드에서도 관제 Allocator 가 먼저 거릅니다. 흡착 로봇(robot3 · 4)을 RMF fleet 에 넣으려면 `robots:=` 에 함께 적습니다.
 - RMF 이동 중이거나 정지 미확인이면 장비의 동선 구역 잠금을 거절하고, 구역이 잠겨 있으면 새 이동을 보류합니다.
 - 비상정지로 끊긴 소환은 다시 보내지 않습니다. 해제 후 다시 소환합니다.
 - 응답 유실 · 정지 미확인이면 예약을 유지하고 그 로봇과 다른 로봇의 새 이동을 막습니다. 로봇이 멈춘 것을 확인하고 RMF · 관제를 다시 시작합니다.

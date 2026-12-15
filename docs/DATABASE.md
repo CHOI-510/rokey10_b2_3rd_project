@@ -1,6 +1,6 @@
 # SQLite 저장과 리포트
 
-> [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`) · 스키마 v9. [아키텍처](ARCHITECTURE.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
 
 은정 · PC B. `repair_control`이 `repair_database.db`를 같은 프로세스에서 호출한다. Python 표준 `sqlite3`만 쓰고 별도 ROS 노드나 DB 서버는 없다. 고정값(장소 · 로봇 · 품목 · 장비)은 yaml, 바뀌는 값(재고 · 이력 · 알림 · 대기)만 DB에 둔다.
 
@@ -10,9 +10,11 @@
 | `fake_all.launch.py` | `/tmp/repair_fake.db` | 실행할 때마다 DB 및 WAL/SHM 초기화. `reset_db:=false`로 이어서, `db_path`로 시험 파일 지정 |
 | 단위 테스트 | pytest 임시 파일 또는 `:memory:` | 실제 관제 기록을 건드리지 않음 |
 
-## 테이블 (스키마 v2)
+## 테이블 (스키마 v9)
 
 ![SQLite 구조도](img/database_schema.png)
+
+구조도 그림은 v2 시점 것이라 아래 `rmf_requests` · `rmf_execution_grants` 두 표가 빠져 있다. 표 목록은 이 문서의 표를 기준으로 본다.
 
 | 테이블 | 키와 필드 | 쓰는 곳 |
 |---|---|---|
@@ -24,6 +26,8 @@
 | `waits` | `id` PK, `task_id`, `robot_id`, `location`, `holder`, `started_at`, `ended_at`, `outcome` | 장소 예약에서 막혔을 때 |
 | `events` | `id` PK, `ts`, `level`, `robot_id`, `task_id`, `message` | 알림 (`EventLog`) |
 | `equipment_log` | `id` PK, `equipment_id`, `operation`, `target`, `result`(SUCCESS · FAILED · STOPPED), `message`, `started_at`, `ended_at` | 장비 명령 끝날 때 |
+| `rmf_requests` | `request_id` PK, `payload_hash`, `request_type`, `scope`, `wire_request_id` UNIQUE, `robot_id`, `destination`, `created_at`, `submitted_at`, `updated_at`, `phase`, `booking_id`, `final_status`, `response_json`, `error`, `released_at`, `task_id` | `move_backend:=rmf` 일 때만. RMF 로 보낸 이동 · 입찰 요청 원장(중복 전송 · 재시작 뒤 상태 이어받기) |
+| `rmf_execution_grants` | `wire_request_id` PK, `x`, `y`, `bounds_json`, `consumed_at` | `move_backend:=rmf` 일 때만. RMF 요청 하나에 허용한 목적지 좌표와 사용 여부 |
 
 인덱스: `tasks(seq)`, `tasks(finished_at)`, `task_steps(task_id)`, `events(task_id)`, `task_items(item)`, `task_robots(robot_id)`, `waits(location)`. 외래 키는 걸지 않는다 (관계는 아래 구조도의 점선).
 
@@ -52,7 +56,7 @@
    - **열 수 없음**(권한 · 폴더 없음 · 디스크): 메모리 DB로 시작. 관제 · 로봇은 동작하지만 이번 실행 기록은 남지 않는다. 알림 창에 오류로 뜬다.
 2. 스키마 버전(`PRAGMA user_version`)이 9보다 낮으면 올린다(9: `move_backend:=rmf` 의 `rmf_requests` · `rmf_execution_grants` 표 추가). 12/11까지의 파일(v0)은 링크 테이블 · `waits` · 인덱스를 만들고 쉼표 문자열에서 링크 테이블을 채운다. 이미 최신이면 아무것도 안 한다.
 3. `abort_unfinished()`: 끝나지 않은 작업을 `CANCELED`(「관제 재시작으로 중단」)로, 열린 대기를 `aborted`로 닫는다. 경고 알림 「트레이 · 로봇 위치 · 재고를 확인하세요」. 진행 중 작업의 FSM 재개는 하지 않는다.
-4. 재고: DB 수량 유지, 위치 · 최소 수량은 yaml 값으로 갱신, yaml에 새로 생긴 품목은 추가.
+4. 재고: DB 수량 유지, 위치 · 최소 수량은 yaml 값으로 갱신, yaml에 새로 생긴 품목은 추가(신규 7종은 `inventory.yaml` 초기값 0 으로 들어간다). 품목 ID 가 바뀐 공구상자는 예전 행(`tool_set_a` · `tool_set_b`)을 새 ID(`toolbox_A` · `toolbox_B`)로 옮기고, 두 행이 모두 있으면 큰 수량을 남긴다(`LEGACY_ITEMS`).
 5. 작업 번호: `MAX(seq) + 1`. 최근 알림 30개 복원.
 
 ## 조회

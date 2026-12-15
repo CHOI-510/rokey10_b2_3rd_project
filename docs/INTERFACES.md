@@ -1,6 +1,6 @@
 # ROS 2 인터페이스
 
-> [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`). [아키텍처](ARCHITECTURE.md) · [RMF 실행](RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
 
 정의는 [repair_interfaces](../repair_interfaces/README.md), ROS 이름은 `repair_common/repair_common/names.py`에서 관리한다. `robotN`은 `robots.yaml`에 있는 `robot1`~`robot4`다.
 
@@ -24,8 +24,34 @@
 `/control/status` 의 `equipment[]`(EquipmentState)에 장비별 상태·위치·적재·명령이, `bays[]`(BayState)에 정비구역별 차량·리프트·작업이 들어간다. 장비 상세는 [장비 문서](EQUIPMENT.md).
 
 WorkRequest의 작업장이 비어 있으면 첫 번째 작업장을 선택한다. 로봇 지정이 비어 있으면 자동 배정한다. Nav2에는 로봇별 `navigate_to_pose`를 사용한다.
-MoveTo의 mode는 `TRANSIT`(Nav2 도착), `WAIT`(Nav2 도착 후 필터 오도메트리로 연속 1초 정지 확인), `FINAL`(기존 정밀 정렬)이다. 빈 문자열은 `FINAL`과 같고 그 외 값은 거절한다. `WAIT` 후 출발은 다음 관제 요청을 기다린다. 모드와 관계없이 기존 안전 경로를 사용한다. Action 타입 해시가 바뀌므로 사용 노드는 같은 정의로 재빌드·재기동해야 한다.
- 장비 namespace와 명령은 [장비 문서](EQUIPMENT.md)를 참고한다.
+WorkRequest는 품목의 `requires`(gripper · suction)와 로봇의 `hardware`가 같은 로봇에만 배정한다. 지정 로봇이 맞지 않으면 `<로봇> 배정 불가: <품목>에 <장착> 필요`, 맞는 장착의 로봇이 없으면 `<장착> 로봇 없음: <품목>`으로 `accepted=false`를 돌려준다. 신규 품목 7종(`toolbox_A` · `toolbox_B` · `bulb_box` · `engine_oil` · `washer_fluid` · `stock_box_s` · `stock_box_l`)도 같은 서비스로 요청하며, 초기 재고가 0 이라 재고 보충(InventoryAdjust) 뒤에 접수된다.
+MoveTo의 mode는 `TRANSIT`(Nav2 도착), `WAIT`(Nav2 도착 후 필터 오도메트리로 연속 1초 정지 확인), `FINAL`(기존 정밀 정렬)이다. 빈 문자열은 `FINAL`과 같고 그 외 값은 거절한다. `WAIT` 후 출발은 다음 관제 요청을 기다린다. 모드와 관계없이 기존 안전 경로를 사용한다. Action 타입 해시가 바뀌므로 사용 노드는 같은 정의로 재빌드·재기동해야 한다. 현재 관제는 mode 를 비워 보내므로(=`FINAL`) 다른 모드는 직접 호출 · 시험용이다. RMF adapter(`repair_rmf`)도 `move_mode_enabled` 가 꺼진 기본값에서는 mode 를 보내지 않는다.
+장비 namespace와 명령은 [장비 문서](EQUIPMENT.md)를 참고한다.
+
+## Open-RMF 연동 (`move_backend:=rmf`)
+
+`rmf.launch.py` 로 켤 때만 쓰인다. 관제 쪽은 `repair_control/rmf_backend.py`, 반대편은 별도 저장소 `repair_rmf`(adapter · task_state_relay)다. 단계와 실행법은 [RMF 실행](RMF_RUNBOOK.md).
+
+| 이름 | 타입 | 발행 → 구독 / 내용 | 단계 |
+|---|---|---|---|
+| `/task_api_requests` | rmf_task_msgs/ApiRequest | 관제 → RMF / `robot_task_request`(지정 로봇 이동), `dispatch_task_request`(L3-B 입찰), 취소 | L1 · L2 · L3-B |
+| `/task_api_responses` | rmf_task_msgs/ApiResponse | RMF → 관제 / 요청 수락 · 거절 | L1 · L2 · L3-B |
+| `/repair_rmf/task_states` | String(JSON) | task_state_relay → 관제 / RMF 작업 상태(assigned_to · underway · completed 등) | L1 · L2 · L3-B |
+| `/repair_rmf/zone_locks` | String(JSON, latched) | 관제 → adapter / 잠긴 장비 구역 스냅샷 → lane closure | L3-A (`zone_lanes:=true`) |
+| `/repair_rmf/lane_ack` | String(JSON, latched) | adapter → 관제 / lane 닫힘 확인 (없으면 장비 명령 거절) | L3-A |
+| `/repair_rmf/dispatch_eligible` | String(JSON, latched) | 관제 → adapter / `{seq, eligible}` 입찰 참가 가능 로봇 | L3-B (`allocator:=rmf_bid`) |
+
+이동 자체는 adapter 가 기존 `/robotN/move_to`를 호출하므로 주행 쪽 계약은 바뀌지 않는다. L3-C(`cooperative:=true`)는 위 토픽으로 두 로봇을 집결시킨 뒤 기존 `/cooperative_transport`를 호출한다.
+
+## 센서 기반 주행 (`sensor_odom:=true`)
+
+기본(`sensor_odom:=false`)은 Isaac `odom`을 EKF 에 넣는다. 켜면 로봇 namespace 안에서 아래 연결을 쓴다. 측정 · 시간 · 분산 계약은 [센서 입력 계약](SENSOR_INPUT_CONTRACT.md).
+
+| 방향 | namespace 내부 이름 | 메시지 |
+|---|---|---|
+| Isaac → ROS | `imu`, `wheel_states` | Imu, JointState |
+| `wheel_odometry` → EKF | `wheel/odom` | Odometry |
+| EKF → 주행 | `odometry/filtered` · TF `odom → base_link` | Odometry |
 
 ## Isaac 표준 브리지 계약
 

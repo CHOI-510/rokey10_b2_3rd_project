@@ -51,6 +51,13 @@ TASK_STATE = {
 }
 
 
+def robots_for(item_cfg, robot_cfg):
+    """그 품목을 지정 배정할 수 있는 로봇 ID (locations.yaml items.requires = robots.yaml hardware).
+    관제 Allocator.matches 와 같은 규칙 · requires 가 없으면 전부 (웹 app.js robotsFor 와 같음)."""
+    need = item_cfg.get('requires')
+    return [rid for rid, rc in robot_cfg.items() if not need or rc.get('hardware') == need]
+
+
 def move_banner(equipment, eq_cfg, routes, zones):
     """움직이는 차량 → 경고 문구 목록 (웹 app.js moveBanner 와 같은 규칙)."""
     def zl(ids):
@@ -189,7 +196,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 continue
             chk = QtWidgets.QCheckBox(c.get('name', item))
             rob = QtWidgets.QComboBox()
-            rob.addItems(['자동 배정'] + self.robot_ids)
+            rob.addItems(['자동 배정'] + robots_for(c, self.robot_cfg))   # 품목 requires 에 맞는 로봇만
             f.addRow(chk, rob)
             self.item_rows.append((item, chk, rob))
         btn = QtWidgets.QPushButton('작업 요청')
