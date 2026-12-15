@@ -44,6 +44,7 @@ class RobotHandle:
     def __init__(self, node, robot_id: str, cfg: dict, locs: dict, cb):
         self.node = node
         self.id = robot_id
+        self.hardware = cfg.get('hardware')
         self.label = cfg.get('label', robot_id)
         self.home = cfg['home']
         self.battery = float(cfg.get('battery', 100.0))
