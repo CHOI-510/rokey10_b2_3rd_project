@@ -38,10 +38,13 @@ class FakeMoveTo(Node):
         self.create_timer(0.1, self._publish, callback_group=cb)
         self._server = ActionServer(
             self, MoveTo, names.MOVE_TO, execute_callback=self._execute,
-            goal_callback=lambda goal: (GoalResponse.ACCEPT if goal.mode in MOVE_TO_MODES
-                                        else GoalResponse.REJECT),
+            goal_callback=self._on_goal,
             cancel_callback=lambda _: CancelResponse.ACCEPT, callback_group=cb)
         self.get_logger().info(f'[fake] {rid} move_to 준비 · 시작 위치 {home}')
+
+    def _on_goal(self, goal):
+        self.get_logger().info(f'[fake] MoveTo goal mode={goal.mode!r} x={goal.x:.2f} y={goal.y:.2f}')
+        return GoalResponse.ACCEPT if goal.mode in MOVE_TO_MODES else GoalResponse.REJECT
 
     def _publish(self):
         m = PoseWithCovarianceStamped()

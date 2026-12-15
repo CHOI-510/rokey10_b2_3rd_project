@@ -78,7 +78,8 @@ def setup(context):
             'fleet_file': str(graph_dir / 'fleet.yaml'), 'server_uri': policy['server_uri'],
             'robots': ','.join(robots), 'allow_concurrent_motion': True, 'ownership_db': db_path,
             'pose_source': pose_source, 'use_sim_time': sim, 'goal_timeout_sec': 180.0,
-            'zone_lanes_file': zone_lanes_file, 'accept_dispatched_tasks': bidding}]),
+            'zone_lanes_file': zone_lanes_file, 'accept_dispatched_tasks': bidding,
+            'move_mode_enabled': arg('move_mode').lower() in ('true', '1')}]),
         *([Node(package='rmf_task_ros2', executable='rmf_task_dispatcher', output='screen', parameters=[{
             'bidding_time_window': float(policy['dispatcher']['bidding_time_window']), 'use_sim_time': sim}])]
           if bidding else []),
@@ -103,6 +104,8 @@ def generate_launch_description():
                               description='ROS_AUTOMATIC_DISCOVERY_RANGE · 비우면 터미널 환경 그대로'),
         DeclareLaunchArgument('db_path', default_value=os.path.expanduser('~/.ros/repair.db')),
         DeclareLaunchArgument('graph_dir', default_value=os.path.expanduser('~/.ros/rmf_graph')),
+        DeclareLaunchArgument('move_mode', default_value='false',
+                              description='adapter 가 MoveTo.mode(TRANSIT/FINAL)를 채워 보낸다 · 기본 꺼짐(빈 mode)'),
         DeclareLaunchArgument('zone_lanes', default_value='false',
                               description='L3-A: 장비 구역 잠금 → RMF lane closure (adapter 매핑 파일 + 관제 발행 · 기본 꺼짐)'),
         DeclareLaunchArgument('rmf_timeout_sec', default_value='600',
