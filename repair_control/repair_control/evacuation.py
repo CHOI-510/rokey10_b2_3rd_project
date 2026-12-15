@@ -65,6 +65,11 @@ class Evacuation:
         res = self.node.reservations
         return any(place in (res.zones.get(z, {}).get('places') or []) for z in zones)
 
+    def describe(self) -> list:
+        with self._lock:
+            return [f'{r.id}: {origin} → {r.location} ({holder})'
+                    for holder, items in self.moved.items() for r, origin, _ in items]
+
     def clear(self, zones, holder, on_phase=None, exclude=(), stationary_sec=EVAC_STATIONARY_SEC):
         """구역 안 로봇을 refuge 로 → (ok, 이유). 일부만 옮긴 채 실패하면 호출자가 restore(holder) 한다."""
         n = self.node

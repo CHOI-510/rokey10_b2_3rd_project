@@ -47,13 +47,24 @@ class StatusMonitor:
         msg.equipment = n.equipment.to_msgs()
         msg.bays = n.equipment.bay_msgs()
         msg.sessions, msg.queue = n.sessions.to_msgs(), n.ops.queue_msgs()
+        res = getattr(n, 'reservations', None)
+        if res is not None:
+            msg.zone_locks = [f'{z}={h}' for z, h in sorted(res.zone_snapshot().items())]
+        evac = getattr(n, 'evac', None)
+        if evac is not None:
+            msg.evacuations = evac.describe()
+        pairs = {}
+        for r in n.robots.values():
+            if r.task_id and r.role in ('leader', 'follower', 'assist_gripper', 'assist_suction'):
+                pairs.setdefault(r.task_id, []).append(f'{r.id}({r.role})')
+        msg.coop_pairs = [f'{t}: {" + ".join(v)}' for t, v in pairs.items()]
         caps = getattr(n, 'capabilities', None)
         if caps is not None:
             self._sense_nav_camera(caps)
             msg.capabilities = caps.to_msgs()
         msg.events = [EventEntry(stamp=float(e['ts']), level=e['level'], robot_id=e['robot_id'] or '',
                                  task_id=e['task_id'] or '', message=e['message'],
-                                 category=e.get('category') or '') for e in list(n.events.recent)]
+                                 category=e.get('category') or '') for e in list(n.events.recent)[-100:]]
         st = self._get_stats()
         if st:
             msg.tasks_done = int(st['success'] + st['failed'])

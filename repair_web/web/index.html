@@ -74,7 +74,13 @@ select.big{width:100%;font:inherit;border:1px solid var(--line);border-radius:8p
 .eq .ops button.stop{color:var(--red);border-color:#f1c4c0}
 .eq .ops select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:0 8px;min-height:40px;background:#fff}
 .eq .msg{font-size:12px;color:var(--muted);margin-top:6px}
-.ev{font-size:12px;line-height:1.8;max-height:220px;overflow:auto}
+.ev{font-size:12px;line-height:1.8;max-height:320px;overflow:auto}
+.ev .info{color:var(--ink)}.ev .cat{color:var(--blue);font-size:11px}
+.flt{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.flt select,.flt label{font:inherit;font-size:12px}
+.cmd{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px}
+.cmd button{border:1px solid var(--line);background:#fff;border-radius:8px;min-height:44px;font-weight:700;color:var(--navy)}
+.cmd button:disabled{opacity:.4;cursor:not-allowed}
+.kv{font-size:12px;line-height:1.7}.kv .bad{color:var(--red)}.kv .off{color:var(--muted)}
 .ev .warn{color:var(--amber)}.ev .error{color:var(--red)}.ev .tm{color:var(--muted)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
 .stats div{background:#f6f8fb;border-radius:8px;padding:6px;text-align:center;font-size:11px;color:var(--muted)}
@@ -128,8 +134,14 @@ select.big{width:100%;font:inherit;border:1px solid var(--line);border-radius:8p
       <div class="inv" id="invTable"></div>
     </div>
     <div class="card">
-      <h2>통계 · 알림</h2>
+      <h2>통계 · 알림 <span class="r" id="evCount"></span></h2>
       <div class="stats" id="stats"></div>
+      <div class="flt">
+        <select id="fLevel" aria-label="수준"><option value="">전체 수준</option><option value="warn">경고 이상</option><option value="error">오류만</option></select>
+        <select id="fRobot" aria-label="로봇"><option value="">전체 로봇</option></select>
+        <select id="fCat" aria-label="구분"><option value="">전체 구분</option></select>
+        <label><input type="checkbox" id="fPause"> 일시정지</label>
+      </div>
       <div class="ev" id="events"></div>
     </div>
   </section>
@@ -154,6 +166,19 @@ select.big{width:100%;font:inherit;border:1px solid var(--line);border-radius:8p
       <div id="itemList"></div>
       <div class="hint" id="assignHint">로봇은 배터리 기준 이상 대기 로봇 중 높은 순으로 자동 배정 · 품목마다 지정도 가능</div>
       <button class="primary" id="btnRequest" type="button">작업 요청</button>
+    </div>
+    <div class="card">
+      <h2>운영 명령 <span class="r" id="cmdWp"></span></h2>
+      <div class="cmd" id="cmdBtns"></div>
+      <div class="hint" id="cmdHint">위에서 정비구역을 고른 뒤 누르세요 · 준비 안 된 기능은 비활성</div>
+    </div>
+    <div class="card">
+      <h2>세션 · 대기열</h2>
+      <div class="kv" id="sessions"></div>
+    </div>
+    <div class="card">
+      <h2>관제 상태</h2>
+      <div class="kv" id="opsState"></div>
     </div>
     <div class="card">
       <h2>장비 <span class="r">리프트 · 차량</span></h2>

@@ -112,3 +112,11 @@ ros2 launch repair_bringup rmf.launch.py zone_lanes:=true cooperative:=true     
 - 후속 통합: 집결 및 운반 경로 좌표 검증, 구역 rect 확정 및 `route_zones` 설정.
 - 협동 중 두 로봇의 Nav2 이동은 RMF schedule 에 보이지 않는다. 다른 로봇과의 분리는 구역 잠금(lane closure)과 Nav2 · Collision Monitor 가 맡는다.
 - 협동 후 위치를 장소와 맞추지 못하면 그 로봇을 위치 모름으로 두고 새 RMF 이동을 보류한다. 로봇을 확인하고 관제 · RMF 를 다시 시작한다.
+
+## C단계 · 작업별 협동 · ASSIST · 자동 대피
+
+- `rmf_policy.yaml` `cooperative.tasks` 에 작업(`BUMPER_SUPPLY` `BUMPER_DISPOSE` `ASSIST`)별 `stages`(leader/follower 집결 waypoint)와 `route_zones`(작업장별 구역)를 둔다. `allow` 에 있는 작업만 RMF 모드에서 접수한다. `gather(pair, check, task_type)` 이 작업별 stage 로 두 대를 동시에 보낸다. `tasks` 가 없으면 기존 협동 설정 그대로다.
+- 범퍼 폐기 = `bumper_rack_N` → `waste`, 흐름은 공급과 같다 (`CooperativeRunner` 재사용). 재고는 건드리지 않는다.
+- ASSIST: gripper + suction 동시 확보(부분 배정 없음 · 부족하면 대기열) → gripper 판매대 `shelf_search_pick` → `<작업장>_pour`, suction → `<작업장>_bonnet` → 도착 · 정지 → `lane_<작업장>` 잠금 → `bonnet_open` → `pour` → gripper 퇴각 확인 → `bonnet_close` → 해제. 보닛을 연 채 실패하면 흡착을 풀지 않고 해당 로봇을 QUARANTINED, 구역 잠금 유지 → 실행부 안전 확인 후 `SUMMON` 으로 해제.
+- 자동 대피(`capabilities.features.evacuation`): 차량 입출고 · 범퍼 협동 · ASSIST 구역을 잠그기 전에 구역 안(대기 칸 포함) 로봇을 `refuge_west/east` 로 보내고(YIELDING · 단계 경계에서 일시정지) 정지 확인 뒤 잠근다. 해제 · 정지 확인 후 원래 자리로 돌려 같은 단계를 재개한다. 파지 중 · 협동 중 · 보닛 유지 중 · 격리 로봇은 옮기지 않는다 — 장비 명령은 `대피 불가 (robotN …)` 로 보류된다.
+- 실제 RMF 확인 필요: 지도 재생성(새 waypoint · lane), adapter 충전/idle 동작, 대기 칸이 lane 끝 막다른 칸인지.

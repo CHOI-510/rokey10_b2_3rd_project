@@ -73,7 +73,7 @@ class ControlNode(Node):
         self._db_error_told = False
         self.db, db_warning = open_db(self.declare_parameter('db_path', default_path()).value,
                                       on_error=self._on_db_error)
-        self.events = EventLog(self.get_logger(), self.db)
+        self.events = EventLog(self.get_logger(), self.db, keep=150)
         self.db_warning = db_warning        # DB 를 새로 만들었으면 RMF 이동 거절
         if db_warning:
             self.events.error(db_warning)

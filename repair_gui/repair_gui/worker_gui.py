@@ -18,12 +18,17 @@ import rclpy
 from PyQt5 import QtCore, QtGui, QtWidgets
 from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy
 from repair_interfaces.msg import BayState, EquipmentState, ItemRequest, RobotState, SystemStatus, TaskState
-from repair_interfaces.srv import EquipmentCommand, InventoryAdjust, Summon, TaskCancel, WorkDone, WorkRequest
+from repair_interfaces.srv import (EquipmentCommand, InventoryAdjust, OpsCommand, Summon, TaskCancel, WorkDone,
+                                   WorkRequest)
+from sensor_msgs.msg import Image
 from std_srvs.srv import SetBool
 
 from repair_common import names
 from repair_common.config_loader import load_equipment, load_locations, load_robots
+
+from . import ops_view
 
 ROBOT_STATE = {
     RobotState.CHARGING: ('충전 대기', '#2e9d5b'), RobotState.MOVING: ('이동', '#2f6fb2'),
@@ -84,6 +89,7 @@ class GuiNode(Node):
         self.messages = deque(maxlen=50)          # 서비스 응답 → 화면 스레드로 전달
         self.popups = deque(maxlen=10)            # 거절된 장비 명령 → 팝업 (로봇이 동선에 있음 등)
         self.create_subscription(SystemStatus, names.SYSTEM_STATUS, self._on_status, 10)
+        self.cam_sub, self.cam_topic, self.cam_frame = None, '', None     # 선택 로봇의 카메라 1개만 구독
         self.cli = {
             'work': self.create_client(WorkRequest, names.WORK_REQUEST),
             'done': self.create_client(WorkDone, names.WORK_DONE),
@@ -92,6 +98,7 @@ class GuiNode(Node):
             'inv': self.create_client(InventoryAdjust, names.INVENTORY_ADJUST),
             'estop': self.create_client(SetBool, names.ESTOP),
             'equip': self.create_client(EquipmentCommand, names.EQUIPMENT_COMMAND),
+            'ops': self.create_client(OpsCommand, names.OPS_COMMAND),
         }
 
     def _on_status(self, msg):
@@ -105,10 +112,22 @@ class GuiNode(Node):
         fut = cli.call_async(req)
         fut.add_done_callback(lambda f: self._on_reply(key, f.result()))
 
+    def watch_camera(self, topic: str):
+        """topic 이 ''이면 구독 해제 (대역폭). 같은 토픽이면 그대로."""
+        if topic == self.cam_topic:
+            return
+        if self.cam_sub is not None:
+            self.destroy_subscription(self.cam_sub)
+            self.cam_sub = None
+        self.cam_topic, self.cam_frame = topic, None
+        if topic:
+            qos = QoSProfile(reliability=ReliabilityPolicy.BEST_EFFORT, depth=1)
+            self.cam_sub = self.create_subscription(Image, topic, lambda m: setattr(self, 'cam_frame', m), qos)
+
     def _on_reply(self, key, res):
         msg = getattr(res, 'message', '응답 없음')
         self.messages.append(msg)
-        if key == 'equip' and not getattr(res, 'accepted', True):
+        if key in ('equip', 'ops') and not getattr(res, 'accepted', True):
             self.popups.append(msg)
 
 
@@ -192,8 +211,8 @@ class MainWindow(QtWidgets.QMainWindow):
         f.addRow('정비구역', self.workplace)
         self.item_rows = []
         for item, c in self.locs['items'].items():
-            if c['pick_from'] == 'workplace':
-                continue
+            if c['pick_from'] == 'workplace' or c.get('legacy') or c.get('supply_skill') == 'coop_transport':
+                continue                              # 시험용 · 범퍼는 운영 명령 쪽
             chk = QtWidgets.QCheckBox(c.get('name', item))
             rob = QtWidgets.QComboBox()
             rob.addItems(['자동 배정'] + robots_for(c, self.robot_cfg))   # 품목 requires 에 맞는 로봇만
@@ -203,6 +222,22 @@ class MainWindow(QtWidgets.QMainWindow):
         btn.setMinimumHeight(36)
         btn.clicked.connect(self.on_request)
         f.addRow(btn)
+        left.addWidget(g)
+
+        g = QtWidgets.QGroupBox('운영 명령 (위 정비구역 기준)')
+        gl = QtWidgets.QGridLayout(g)
+        self.ops_btns = []
+        for i, (label, cmd, items, need) in enumerate(ops_view.OPS_BUTTONS):
+            b = QtWidgets.QPushButton(label)
+            b.clicked.connect(lambda _, c=cmd, it=items: self.on_ops(c, list(it)))
+            gl.addWidget(b, i // 2, i % 2)
+            self.ops_btns.append((b, need, label))
+        b = QtWidgets.QPushButton('정비 완료 (세션)')
+        b.clicked.connect(lambda: self.node.call('done', self._done_req(self.workplace.currentText())))
+        gl.addWidget(b, (len(ops_view.OPS_BUTTONS) + 1) // 2, 0, 1, 2)
+        self.ops_hint = QtWidgets.QLabel('')
+        self.ops_hint.setWordWrap(True)
+        gl.addWidget(self.ops_hint, (len(ops_view.OPS_BUTTONS) + 1) // 2 + 1, 0, 1, 2)
         left.addWidget(g)
 
         g = QtWidgets.QGroupBox('로봇 소환')
@@ -295,12 +330,43 @@ class MainWindow(QtWidgets.QMainWindow):
         gl.addLayout(row)
         right.addWidget(g, 1)
 
-        g = QtWidgets.QGroupBox('알림 · 통계')
+        g = QtWidgets.QGroupBox('세션 · 대기열 · 제어권 · 협동 · 대피 · 구역 잠금')
+        gl = QtWidgets.QVBoxLayout(g)
+        self.ops_state = QtWidgets.QPlainTextEdit()
+        self.ops_state.setReadOnly(True)
+        self.ops_state.setMaximumHeight(170)
+        gl.addWidget(self.ops_state)
+        mid.addWidget(g)
+
+        g = QtWidgets.QGroupBox('로봇 카메라 (robot1~3)')
+        gl = QtWidgets.QVBoxLayout(g)
+        self.cam_robot = QtWidgets.QComboBox()
+        self.cam_robot.addItems([r for r in self.robot_ids if r in ops_view.CAMERA_ROBOTS])
+        self.cam_view = QtWidgets.QLabel('카메라 없음')
+        self.cam_view.setAlignment(QtCore.Qt.AlignCenter)
+        self.cam_view.setMinimumHeight(200)
+        self.cam_view.setStyleSheet('background:#10151d;color:#9fb0c8')
+        gl.addWidget(self.cam_robot)
+        gl.addWidget(self.cam_view)
+        mid.addWidget(g)
+
+        g = QtWidgets.QGroupBox('알림 · 통계 · 로그')
         gl = QtWidgets.QVBoxLayout(g)
         self.stats = QtWidgets.QLabel('-')
         self.stats.setStyleSheet('font-weight:700')
+        fr = QtWidgets.QHBoxLayout()
+        self.f_level = QtWidgets.QComboBox()
+        self.f_level.addItems(['전체 수준', 'warn', 'error'])
+        self.f_robot = QtWidgets.QComboBox()
+        self.f_robot.addItem('전체 로봇')
+        self.f_cat = QtWidgets.QComboBox()
+        self.f_cat.addItem('전체 구분')
+        self.f_pause = QtWidgets.QCheckBox('일시정지')
+        for w in (self.f_level, self.f_robot, self.f_cat, self.f_pause):
+            fr.addWidget(w)
         self.alerts = QtWidgets.QListWidget()
         gl.addWidget(self.stats)
+        gl.addLayout(fr)
         gl.addWidget(self.alerts)
         mid.addWidget(g)
 
@@ -357,6 +423,16 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def on_equipment(self, eid, op, target):
         self.node.call('equip', EquipmentCommand.Request(equipment_id=eid, operation=op, target=target))
+
+    def _done_req(self, workplace):
+        req = WorkDone.Request()
+        req.task_id = workplace                      # 작업장 ID → 세션 정비 완료
+        return req
+
+    def on_ops(self, command, items):
+        req = OpsCommand.Request()
+        req.command, req.workplace, req.items = command, self.workplace.currentText(), items
+        self.node.call('ops', req)
 
     def on_estop(self, on):
         self.node.call('estop', SetBool.Request(data=on))
@@ -433,24 +509,102 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.stats.setText(f'끝난 작업 {s.tasks_done} · 성공 {s.tasks_success} · 실패 {s.tasks_failed} · '
                            f'성공률 {s.success_rate * 100:.0f}% · 평균 {s.avg_task_sec:.0f}s')
-        events = list(s.events)
-        key = (len(events), events[-1].stamp if events else 0)
-        if key != getattr(self, '_alert_key', None):
-            self._alert_key = key
-            self.alerts.clear()
-            colors = {'warn': '#b7791f', 'error': '#c8423b'}
-            for e in reversed(events):
-                tag = ' '.join(x for x in (e.robot_id, e.task_id) if x)
-                it = QtWidgets.QListWidgetItem(
-                    f'{time.strftime("%H:%M:%S", time.localtime(e.stamp))}  {tag}  {e.message}')
-                if e.level in colors:
-                    it.setForeground(QtGui.QColor(colors[e.level]))
-                self.alerts.addItem(it)
+        self._refresh_ops(s)
+        self._refresh_log(s)
+        self._refresh_camera(s)
 
         if self.estop_btn.isChecked() != s.estop:
             self.estop_btn.blockSignals(True)
             self.estop_btn.setChecked(s.estop)
             self.estop_btn.blockSignals(False)
+
+
+def _combo_fill(box, first, values):
+    have = {box.itemText(i) for i in range(box.count())}
+    for v in sorted(x for x in values if x and x not in have):
+        box.addItem(v)
+
+
+def _refresh_log(self, s):
+    """최근 이벤트(최대 100) · 수준/로봇/구분 필터 · 일시정지(목록과 스크롤 유지)."""
+    if self.f_pause.isChecked():
+        return
+    events = list(s.events)
+    _combo_fill(self.f_robot, '전체 로봇', {e.robot_id for e in events})
+    _combo_fill(self.f_cat, '전체 구분', {e.category for e in events})
+    lv = '' if self.f_level.currentIndex() == 0 else self.f_level.currentText()
+    rb = '' if self.f_robot.currentIndex() == 0 else self.f_robot.currentText()
+    ct = '' if self.f_cat.currentIndex() == 0 else self.f_cat.currentText()
+    rows = ops_view.filter_events(events, lv, rb, ct)
+    key = (len(events), events[-1].stamp if events else 0, lv, rb, ct)
+    if key == getattr(self, '_alert_key', None):
+        return
+    self._alert_key = key
+    bar = self.alerts.verticalScrollBar()
+    pos = bar.value()
+    self.alerts.clear()
+    colors = {'warn': '#b7791f', 'error': '#c8423b'}
+    for e in rows:
+        tag = ' '.join(x for x in (e.robot_id, e.task_id) if x)
+        cat = f'[{e.category}] ' if e.category else ''
+        it = QtWidgets.QListWidgetItem(f'{time.strftime("%H:%M:%S", time.localtime(e.stamp))}  {cat}{tag}  {e.message}')
+        if e.level in colors:
+            it.setForeground(QtGui.QColor(colors[e.level]))
+        self.alerts.addItem(it)
+    bar.setValue(pos)
+
+
+def _refresh_ops(self, s):
+    caps = ops_view.caps_map(s.capabilities)
+    off = []
+    for b, need, label in self.ops_btns:
+        ok, why = ops_view.button_state(need, caps)
+        b.setEnabled(ok)
+        b.setToolTip(why)
+        if not ok:
+            off.append(label)
+    self.ops_hint.setText(f'준비 안 된 기능: {", ".join(off)}' if off else '모든 기능 사용 가능')
+    for item, chk, rob in self.item_rows:                       # 공급 기술이 꺼진 품목은 선택 불가
+        sk = self.locs['items'][item].get('supply_skill')
+        c = caps.get(f'skill.{sk}') if sk else None
+        chk.setEnabled(c is None or c.enabled)
+        chk.setToolTip('' if chk.isEnabled() else f'실행부 미준비: {sk}')
+    lines = [f'세션 {x.workplace}: {x.state}{" · 정비 완료" if x.maintenance_done else ""} · 로봇 {", ".join(x.robots) or "-"}'
+             f'{" · 인계 " + ", ".join(x.handoffs) if x.handoffs else ""}' for x in s.sessions]
+    lines += [f'대기열 {q.task_id} {q.command} @{q.workplace}: {q.reason}' for q in s.queue]
+    lines.append('제어권: ' + ' · '.join(f'{r.robot_id} {r.control or "-"}{"(" + r.role + ")" if r.role else ""}' for r in s.robots))
+    lines.append('협동: ' + (' / '.join(s.coop_pairs) or '없음'))
+    lines.append('대피: ' + (' / '.join(s.evacuations) or '없음'))
+    lines.append('구역 잠금: ' + (' · '.join(s.zone_locks) or '없음'))
+    prov = [loc.name for loc in s.locations if loc.provisional]
+    if prov:
+        lines.append('임시(provisional) 좌표: ' + ', '.join(prov))
+    lines.append('미준비 기능: ' + (', '.join(c.name for c in s.capabilities if not c.enabled) or '없음'))
+    text = '\n'.join(lines)
+    if text != self.ops_state.toPlainText():
+        self.ops_state.setPlainText(text)
+
+
+def _refresh_camera(self, s):
+    """관제가 알려 준 robot.camera 대로 구독 · 충전 · 대기 등은 구독 해제 · 토픽이 없으면 '카메라 없음'."""
+    rid = self.cam_robot.currentText()
+    r = next((x for x in s.robots if x.robot_id == rid), None)
+    topic = ops_view.camera_topic(rid, r.camera if r else '')
+    self.node.watch_camera(topic)
+    m = self.node.cam_frame
+    if not topic or m is None or m.encoding not in ('rgb8', 'bgr8'):
+        self.cam_view.setPixmap(QtGui.QPixmap())
+        self.cam_view.setText('카메라 없음' if not topic else f'{topic} 수신 대기 · 카메라 없음')
+        return
+    fmt = QtGui.QImage.Format_RGB888
+    img = QtGui.QImage(bytes(m.data), m.width, m.height, m.step, fmt)
+    if m.encoding == 'bgr8':
+        img = img.rgbSwapped()
+    self.cam_view.setPixmap(QtGui.QPixmap.fromImage(img).scaled(
+        self.cam_view.size(), QtCore.Qt.KeepAspectRatio, QtCore.Qt.FastTransformation))
+
+
+MainWindow._refresh_log, MainWindow._refresh_ops, MainWindow._refresh_camera = _refresh_log, _refresh_ops, _refresh_camera
 
 
 def _spin(ex):

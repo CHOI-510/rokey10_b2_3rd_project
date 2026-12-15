@@ -96,10 +96,10 @@ scenario:
 #   pick_from: workplace → 그 작업장 트레이에서 집음
 items:
   front_bumper:  {requires: gripper, name: '앞 범퍼 (2대 협동)', pick_from: stock, supply_from: bumper_stock, supply_skill: coop_transport, cleanup_requires: gripper, cleanup_to: waste}  # 협동 실행기 전용 (빨간 표시 구역 픽업 거치대 → 리프트 옆 수령 거치대)
-  driver:        {requires: gripper, name: 전동드릴,  pick_from: tool_rack,        place_preset: tray, return_to: tool_rack,        return_preset: rack}
-  wrench:        {requires: gripper, name: 스패너,    pick_from: tool_rack_wrench, place_preset: tray, return_to: tool_rack_wrench, return_preset: rack}
-  socket_wrench: {requires: gripper, name: 소켓렌치,  pick_from: tool_rack_socket, place_preset: tray, return_to: tool_rack_socket, return_preset: rack}
-  part_A:        {requires: gripper, name: 부품A,     pick_from: stock,            place_preset: tray, return_item: waste}
+  driver:        {legacy: true, requires: gripper, name: 전동드릴,  pick_from: tool_rack,        place_preset: tray, return_to: tool_rack,        return_preset: rack}
+  wrench:        {legacy: true, requires: gripper, name: 스패너,    pick_from: tool_rack_wrench, place_preset: tray, return_to: tool_rack_wrench, return_preset: rack}
+  socket_wrench: {legacy: true, requires: gripper, name: 소켓렌치,  pick_from: tool_rack_socket, place_preset: tray, return_to: tool_rack_socket, return_preset: rack}
+  part_A:        {legacy: true, requires: gripper, name: 부품A,     pick_from: stock,            place_preset: tray, return_item: waste}
   waste:         {requires: gripper, name: 폐부품,    pick_from: workplace,        return_to: waste,   return_preset: bin}
   # 시험 자산 검증 전 초기 재고 0으로 등록한다.
   # requires: 투핑거 = gripper (공구 · 공구상자 · 전구박스 · 범퍼 · 그 외), 흡착 = suction (재고 박스 대 · 소만)
