@@ -15,6 +15,7 @@ setup(
     ],
     install_requires=['setuptools'],
     zip_safe=True,
+    entry_points={'console_scripts': ['wait_ready = repair_bringup.wait_ready:main']},
     maintainer='B2',
     maintainer_email='team@example.com',
     description='PC별 실행',

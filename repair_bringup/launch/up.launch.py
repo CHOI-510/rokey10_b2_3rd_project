@@ -1,0 +1,142 @@
+"""PC 한 대 = 터미널 하나 · deploy.yaml 배치대로 이 PC 의 역할만 켠다.
+
+  ros2 launch repair_bringup up.launch.py                          # 기본 배치(two) · host 는 IP 로 자동
+  ros2 launch repair_bringup up.launch.py layout:=three host:=gpu_b # 비전 전용 GPU 노트북
+  ros2 launch repair_bringup up.launch.py layout:=solo use_fake:=true isaac:=false   # 노트북 한 대 fake
+  ros2 launch repair_bringup up.launch.py layout:=two host:=ops move_backend:=rmf    # 관제 + RMF
+
+순서: sim 역할이면 Isaac(run_isaac.sh)을 같이 띄운다 → wait_ready 가 /clock · 이 PC 로봇의 scan 을 확인 →
+그때 Nav2 · 팔 서버 · 비전을 켠다 (다른 PC 의 Isaac 을 기다리는 것도 같은 게이트). 관제는 바로 뜬다.
+use_fake:=true 면 Isaac 없이 게이트도 건너뛴다. 배치 · 역할 설명은 repair_common/config/deploy.yaml.
+"""
+import os
+from pathlib import Path
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, LogInfo,
+                            OpaqueFunction, RegisterEventHandler, Shutdown)
+from launch.event_handlers import OnProcessExit
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+
+from repair_common import deploy
+from repair_common.config_loader import _config_dir, load_robots
+
+PASS_NAV = ('scan_refine', 'lidar_icp', 'sensor_odom', 'manip_task', 'require_sim_mode')
+
+
+def _repo_root():
+    env = os.environ.get('REPAIR_REPO')
+    if env:
+        return Path(env)
+    # colcon --symlink-install: share/repair_common/config → 소스의 repair_common/config
+    return Path(os.path.realpath(Path(_config_dir()) / 'deploy.yaml')).parents[2]
+
+
+def _launch(pkg, name, args):
+    path = os.path.join(get_package_share_directory(pkg), 'launch', name)
+    return IncludeLaunchDescription(PythonLaunchDescriptionSource(path),
+                                    launch_arguments={k: str(v) for k, v in args.items()}.items())
+
+
+def setup(context):
+    def arg(name):
+        return LaunchConfiguration(name).perform(context)
+
+    def on(name):
+        return arg(name).lower() == 'true'
+
+    cfg = deploy.load()
+    layout = arg('layout') or cfg.get('default_layout', 'two')
+    robots = [r.strip() for r in arg('robots').split(',') if r.strip()] or list(load_robots().get('active') or [])
+    host = arg('host') or deploy.guess_host(layout, cfg)
+    if not host:
+        raise RuntimeError(f'host:= 를 지정하세요 · {layout} 배치의 PC: {", ".join(cfg["layouts"][layout])} '
+                           '(deploy.yaml hosts 의 IP 와 이 PC 주소가 안 맞음)')
+    p = deploy.plan(layout, host, robots, cfg)
+    roles, mine = p['roles'], p['robots']
+    fake = on('use_fake')
+    out = [LogInfo(msg=f'[up] 배치 {layout} · 이 PC {host} · 역할 {roles} · 주행/팔 로봇 {mine or "-"} · '
+                       f'전체 로봇 {robots} · ROS_DOMAIN_ID={os.environ.get("ROS_DOMAIN_ID", "(없음)")}'
+                       + (' · fake' if fake else ''))]
+
+    # ── 1단계: 바로 켜는 것 (Isaac · 장비 · 관제)
+    if 'sim' in roles:
+        if on('isaac') and not fake:
+            script = _repo_root() / 'isaacpjt/repair_shop/run_isaac.sh'
+            if not script.exists():
+                raise RuntimeError(f'run_isaac.sh 없음: {script} (REPAIR_REPO=<repo> 로 지정)')
+            out.append(ExecuteProcess(cmd=['bash', str(script), *arg('isaac_args').split()],
+                                      name='isaac', output='screen'))
+        out.append(_launch('repair_equipment', 'fake_equipment.launch.py',
+                           {'real': '' if fake else 'lift_1,lift_2,car_1,car_2'}))
+        if on('cooperative_transport'):
+            out.append(Node(package='repair_control', executable='fake_cooperative_executor', output='screen') if fake
+                       else Node(package='repair_manipulator', executable='cooperative_bridge_server', output='screen'))
+    if 'control' in roles:
+        common = {'gui': arg('gui'), 'web': arg('web'), 'db_path': arg('db_path'),
+                  'cooperative_transport': arg('cooperative_transport')}
+        if arg('move_backend') == 'rmf':
+            out.append(_launch('repair_bringup', 'rmf.launch.py',
+                               {**common, 'robots': ','.join(robots), 'profile': 'fake' if fake else 'live'}))
+        else:
+            out.append(_launch('repair_bringup', 'pc_b.launch.py',
+                               {**common, 'robots': ','.join(robots), 'web_port': arg('web_port'),
+                                'apply_demo_inventory': arg('apply_demo_inventory')}))
+
+    # ── 2단계: Isaac 이 돌기 시작한 뒤 (주행 · 팔 · 비전)
+    later = []
+    nav, arm = 'nav' in roles, 'arm' in roles
+    if (nav or arm) and mine:
+        for rid in mine:
+            la = {'ns': rid, 'nav': str(nav).lower(), 'manip': str(arm).lower(), 'use_fake': arg('use_fake')}
+            la.update({k: arg(k) for k in PASS_NAV})
+            later.append(_launch('repair_bringup', 'robot.launch.py', la))
+    if 'vision' in roles:
+        later.append(_launch('repair_bringup', 'pc_c.launch.py',
+                             {'use_fake': arg('use_fake'), 'weights': arg('weights'), 'device': arg('device')}))
+    if not later:
+        return out
+    if fake or not on('wait_ready'):
+        return out + later
+    topics = ['/clock'] + ([f'/{r}/scan' for r in mine] if nav else [])
+    gate = ExecuteProcess(cmd=['ros2', 'run', 'repair_bringup', 'wait_ready', '--topics', *topics,
+                               '--timeout', arg('ready_timeout')], name='wait_ready', output='screen')
+
+    def after(event, _context):
+        if event.returncode == 0:
+            return [LogInfo(msg=f'[up] Isaac 준비됨 → 주행 · 팔 · 비전 시작 ({len(later)}개)')] + later
+        return [LogInfo(msg='[up] Isaac 준비 확인 실패 → 주행 · 팔 · 비전을 켜지 않고 종료 '
+                            '(Isaac Play · ROS_DOMAIN_ID · 유선 연결 확인 · 다시 실행)'), Shutdown()]
+    return out + [gate, RegisterEventHandler(OnProcessExit(target_action=gate, on_exit=after))]
+
+
+def generate_launch_description():
+    d = DeclareLaunchArgument
+    return LaunchDescription([
+        d('layout', default_value='', description='deploy.yaml 배치 (비우면 default_layout)'),
+        d('host', default_value='', description='이 PC 이름 (비우면 IP 로 자동)'),
+        d('robots', default_value='', description='쉼표 목록 · 비우면 robots.yaml active · 모든 PC 가 같게'),
+        d('use_fake', default_value='false', description='Isaac 없이 fake 주행 · 팔 · 비전 · 장비'),
+        d('isaac', default_value='true', description='sim 역할 PC 에서 Isaac 도 이 launch 로 띄움 (false = 따로 실행)'),
+        d('isaac_args', default_value='', description='run_isaac.sh 에 넘길 인자 (예: --headless)'),
+        d('wait_ready', default_value='true', description='/clock · scan 확인 뒤 주행 · 팔 · 비전 시작'),
+        d('ready_timeout', default_value='600', description='Isaac 로딩 기다리는 최대 초'),
+        d('move_backend', default_value='reservations', choices=['reservations', 'rmf']),
+        d('cooperative_transport', default_value='false'),
+        d('gui', default_value='true'),
+        d('web', default_value='true'),
+        d('web_port', default_value='8080'),
+        d('db_path', default_value=os.path.expanduser('~/.ros/repair.db')),
+        d('apply_demo_inventory', default_value='false'),
+        d('weights', default_value=''),
+        d('device', default_value='cuda:0'),
+        d('manip_task', default_value='false'),
+        d('scan_refine', default_value='false'),
+        d('lidar_icp', default_value='false'),
+        d('sensor_odom', default_value='false'),
+        d('require_sim_mode', default_value='true'),
+        OpaqueFunction(function=setup),
+    ])

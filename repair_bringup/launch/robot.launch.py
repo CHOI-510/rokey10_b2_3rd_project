@@ -69,7 +69,11 @@ def _setup(context):
         raise RuntimeError('sensor_odom requires real navigation')
     actions = []
     nodes = []
-    if flag('fake_nav'):
+    run_nav = LaunchConfiguration('nav').perform(context).lower() != 'false'      # up.launch.py 가 PC 별로 나눠 켤 때
+    run_manip = LaunchConfiguration('manip').perform(context).lower() != 'false'
+    if not run_nav:
+        pass
+    elif flag('fake_nav'):
         nodes.append(Node(package='repair_navigation', executable='fake_move_to_server', output='screen'))
     else:
         nav2 = Path(get_package_share_directory('nav2_bringup'))
@@ -199,7 +203,9 @@ def _setup(context):
                 remappings=tf_remappings,
             ),
         ])
-    if flag('fake_manip'):
+    if not run_manip:
+        pass
+    elif flag('fake_manip'):
         nodes.append(Node(package='repair_manipulator', executable='fake_pick_place_server', output='screen'))
         nodes.append(Node(package='repair_manipulator', executable='fake_manip_task_server', output='screen'))
     else:
@@ -213,6 +219,8 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('ns', default_value='robot1'),
+        DeclareLaunchArgument('nav', default_value='true', description='주행(Nav2 · EKF · move_to) 실행 · false 면 다른 PC 가 맡음'),
+        DeclareLaunchArgument('manip', default_value='true', description='팔 작업 서버 실행 · false 면 다른 PC 가 맡음'),
         DeclareLaunchArgument('use_fake', default_value='false'),
         DeclareLaunchArgument('fake_nav', default_value=''),
         DeclareLaunchArgument('fake_manip', default_value=''),
