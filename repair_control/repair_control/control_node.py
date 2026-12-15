@@ -172,7 +172,9 @@ class ControlNode(Node):
             if cooperative:
                 pickup = self.locs['items'][names.FRONT_BUMPER]['pick_from']
                 receiving = self.tasks.tray(task)
-                if not self.reservations.acquire_transport(task.id, pickup, receiving, robots, self.robots.values()):
+                # L3-C(rmf 협동)는 RMF 집결 · 정지 확인 뒤에 잠근다 (CooperativeRunner)
+                if (not getattr(self.mover, 'cooperative', None) and
+                        not self.reservations.acquire_transport(task.id, pickup, receiving, robots, self.robots.values())):
                     self.tasks.discard(task.id)
                     res.message = '협동 픽업·수령 구역 또는 복귀 장소 사용 중'
                     return res
@@ -213,8 +215,8 @@ class ControlNode(Node):
                 return 'front_bumper 한 개 단독 요청만 협동 작업 지원'
             if names.FRONT_BUMPER not in self.inventory.items:
                 return '협동 범퍼 재고 설정 없음'
-            if self.mover.name != 'reservations':
-                return '협동 작업에는 reservations 이동 백엔드가 필요'
+            if self.mover.name != 'reservations' and not getattr(self.mover, 'cooperative', None):
+                return '협동 작업에는 reservations 이동 백엔드가 필요'      # rmf 는 L3-C(cooperative:=true)일 때만
             if self.cooperative_client is None or not self.cooperative_client.server_is_ready():
                 return '협동 실행기 사용 불가'
         known = self.locs['items']
@@ -234,7 +236,8 @@ class ControlNode(Node):
             if pickup not in places or receiving not in places or pickup == receiving:
                 return '협동 픽업·수령 장소 설정 확인'
         mover = getattr(self, 'mover', None)
-        if hasattr(mover, 'can_go'):                  # RMF: 갈 수 없는 장소가 있는 작업은 접수하지 않는다
+        # RMF: 갈 수 없는 장소가 있는 작업은 접수하지 않는다 (협동은 RMF 가 집결 지점까지만 · 나머지는 실행기)
+        if hasattr(mover, 'can_go') and items != [names.FRONT_BUMPER]:
             work = self.locs['workplaces'][workplace]
             destinations = {work['tray'], *work.get('park', ())}
             for item in items:
