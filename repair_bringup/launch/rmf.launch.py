@@ -36,6 +36,12 @@ def setup(context):
     profile = arg('profile')
     if profile not in ('live', 'fake'):
         raise ValueError('profile 은 live 또는 fake')
+    try:
+        rmf_timeout = float(arg('rmf_timeout_sec'))
+    except ValueError:
+        raise ValueError(f'rmf_timeout_sec 는 숫자(초): {arg("rmf_timeout_sec")}') from None
+    if rmf_timeout <= 0:
+        raise ValueError('rmf_timeout_sec 는 0 보다 커야 함')
     fake = profile == 'fake'
     common = Path(_config_dir())
     navigation = Path(get_package_share_directory('repair_navigation'))
@@ -72,6 +78,7 @@ def setup(context):
             PythonLaunchDescriptionSource(str(pc_b)),
             launch_arguments={'move_backend': 'rmf', 'robots': ','.join(robots), 'db_path': db_path,
                               'rmf_pose_source': pose_source, 'rmf_allowed_waypoints': ','.join(allowed),
+                              'rmf_timeout_sec': str(rmf_timeout),
                               'rmf_zone_lanes': 'true' if zone_lanes_file else 'false',
                               'gui': arg('gui'), 'web': arg('web')}.items(),
             condition=IfCondition(LaunchConfiguration('control'))),
@@ -89,6 +96,8 @@ def generate_launch_description():
         DeclareLaunchArgument('graph_dir', default_value=os.path.expanduser('~/.ros/rmf_graph')),
         DeclareLaunchArgument('zone_lanes', default_value='false',
                               description='L3-A: 장비 구역 잠금 → RMF lane closure (adapter 매핑 파일 + 관제 발행 · 기본 꺼짐)'),
+        DeclareLaunchArgument('rmf_timeout_sec', default_value='600',
+                              description='관제가 RMF 도착을 기다리는 한도(초 · wall clock). 3대 이상 교통 대기·우회용 · rmf_backend 기본은 300'),
         DeclareLaunchArgument('control', default_value='true'),
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('web', default_value='false'),
