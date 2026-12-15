@@ -32,7 +32,7 @@ class ManipTaskServer(Node):
     def __init__(self):
         super().__init__('manip_task_server')
         self.declare_parameter('timeout', 240.0)
-        self.declare_parameter('stop_timeout', 95.0)
+        self.declare_parameter('stop_timeout', 20.0)   # 관제 manip 호출 270 s > timeout 240 + stop 20 (정지 응답을 관제가 받게)
         cb = ReentrantCallbackGroup()
         self._ids = itertools.count(1)
         self._session = f'{(int(time.time()) ^ os.getpid()) & 0xffff:04x}'
@@ -99,7 +99,10 @@ class ManipTaskServer(Node):
                 stop_sent = True
                 ev.wait(float(self.get_parameter('stop_timeout').value))
                 break
-            if waited > timeout:
+            if waited > timeout:            # 실행 시간 초과 → 팔이 계속 움직이지 않게 stop 후 짧게 정지 확인
+                self._pub.publish(String(data=f'{cid} stop'))
+                stop_sent = True
+                ev.wait(float(self.get_parameter('stop_timeout').value))
                 break
         with self._lock:
             _, text = self._waiting.pop(cid)

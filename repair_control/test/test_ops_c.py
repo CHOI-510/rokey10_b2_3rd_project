@@ -171,7 +171,7 @@ def test_bumper_supply_and_dispose_use_cooperative_runner(monkeypatch):
     before = node.inventory.items['front_bumper']['count']
     ok, tid, _, msg = node.ops.command('REQUEST', WP, ['front_bumper'])
     assert ok, msg
-    assert started[0][1:4] == ('BUMPER_SUPPLY', 'stock', 'lift_1_tray') and started[0][5]
+    assert started[0][1:4] == ('BUMPER_SUPPLY', 'bumper_stock', 'lift_1_tray') and started[0][5]   # 부품 창고 stock 아님
     assert node.inventory.items['front_bumper']['count'] == before - 1
     assert len(set(started[0][4])) == 2 and all(node.robots[r].hardware == 'gripper' for r in started[0][4])
     for rid in started[0][4]:
@@ -251,3 +251,41 @@ def test_assist_unsupported_in_real_profile():
     node = make('real')
     ok, _, code, _ = node.ops.command('ASSIST', WP, ['WASHER_REFILL'])
     assert not ok and code == 'UNSUPPORTED'
+
+
+# ── P0 안전 보완
+def test_bumper_pickup_prefers_supply_from():
+    from repair_control.ops import bumper_pickup
+    assert bumper_pickup({'pick_from': 'stock', 'supply_from': 'bumper_stock'}) == 'bumper_stock'
+    assert bumper_pickup({'pick_from': 'stock'}) == 'stock'
+
+
+def test_bonnet_open_failure_counts_as_holding_and_blocks_summon_until_release():
+    node = make()
+    node.inventory.adjust('washer_fluid', 2)
+    node.robots['robot3'].script['bonnet_open'] = [('FAILED', [], False)]       # 열다가 실패 (반쯤 열림일 수 있음)
+    ok, tid, _, _ = node.ops.command('ASSIST', WP, ['WASHER_REFILL'])
+    assert ok and finished(node, tid)
+    s = node.robots['robot3']
+    assert s.holding == 'bonnet' and s.control_override == 'QUARANTINED'
+    assert node.reservations.zone_snapshot().get('lane_lift_1') == tid           # 구역 잠금 유지
+    assert 'RELEASE' in node.ops.summon_block(s)                                  # 소환으로 끌고 가지 않음
+    ok, _, code, msg = node.ops.command('RELEASE', WP, [], ['robot3'])
+    assert ok and 'robot3' in msg
+    assert s.holding == '' and s.control_override == '' and node.reservations.zone_snapshot() == {}
+    assert node.ops.summon_block(s) == ''
+
+
+def test_bonnet_open_unsupported_is_not_holding():
+    node = make()
+    node.inventory.adjust('washer_fluid', 2)
+    node.robots['robot3'].script['bonnet_open'] = [('UNSUPPORTED', [], True)]
+    ok, tid, _, _ = node.ops.command('ASSIST', WP, ['WASHER_REFILL'])
+    assert ok and finished(node, tid)
+    s = node.robots['robot3']
+    assert s.holding == '' and s.control_override == ''
+
+
+def test_release_needs_robot():
+    node = make()
+    assert node.ops.command('RELEASE', WP, [], [])[0] is False

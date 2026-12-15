@@ -371,6 +371,9 @@ class ControlNode(Node):
                 return False, f'{r.id} 주행 · 팔 서버 없음 (PC A 에서 안 띄움)'
             if not (r.available() or (r.task_id == '' and r.state == RobotState.FAILED)):
                 return False, f'{r.id} 작업 중 · 소환 불가'
+            block = self.ops.summon_block(r)
+            if block:
+                return False, block
             if not r.arm_safe:
                 self.events.warn('팔 상태 확인 필요였던 로봇을 작업자가 소환 → 확인한 것으로 처리', robot_id=r.id)
                 r.arm_safe = True        # 작업자가 장면을 보고 소환 = 팔이 접혀 있음을 확인한 것

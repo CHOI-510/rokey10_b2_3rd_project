@@ -174,8 +174,10 @@ class RobotHandle:
             return 'FAILED', [], False, self.last_message or 'no_result'
         code = r.code if r.code in ('OK', 'NOT_FOUND', 'TABLE_FULL', 'NO_ITEMS', 'UNSUPPORTED', 'CANCELED') else (
             'OK' if ok else 'FAILED')
-        self.arm_safe = bool(r.stopped) or ok
-        return code, list(r.items), bool(r.stopped) or ok, r.message
+        # 성공이어도 실행부가 안전 자세 · 정지를 확인(stopped)해야 주행 허용. manip_task_server 는 정상 완료 시
+        # stopped=True 를, 홈 복귀 실패 · 정지 미확인이면 False 를 채운다 (docs/INTERFACES.md ManipTask).
+        self.arm_safe = bool(r.stopped)
+        return code, list(r.items), bool(r.stopped), r.message
 
     UNSAFE_ARM = ('stop_unconfirmed', 'stop_home_failed', 'home_failed', 'timeout', 'no_result')
 
