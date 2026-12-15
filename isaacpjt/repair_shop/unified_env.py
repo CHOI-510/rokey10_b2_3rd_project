@@ -1,4 +1,4 @@
-"""통합 테스트용 통일 환경 · 로봇 공용 하드웨어 · 공구함 3종 물체 · 범퍼 픽업/수령 거치대 조립 모듈.
+"""통합 테스트용 통일 환경 · 로봇 공용 하드웨어 · 공구 테이블 물체 · 범퍼 픽업/수령 거치대 조립 모듈.
 
 원본 팀 USD(assets/environment_setting_robot1_nav_05.usd)는 절대 직접 수정하지 않는다.
 1. ensure_front_arm_usd():
@@ -8,7 +8,7 @@
      UR10e 받침대 라이저(+0.25m), 2F-140 테이퍼 고무패드(2->5mm), mimic 보강(25000/0.7),
      공식 팔/그리퍼 force drive, 차체 상판 베이스 트레이(/World/items/place_tray_<robotN>)
    - 긴 테이블 공구함(/World/ToolTable, 상판 z=0.80m) 기존 더미 블록(Tool0~2) 비활성화 후
-     3종 물체(driver=drill, wrench=spanner, socket_wrench=socket_wrench) 배치
+     설정으로 선택한 공구 또는 공구상자 세트 배치
    - 지정 픽업 구역(LargeWarehouse~PartsRack 사이 코너: [-13.20, 9.40], yaw=90°)에
      범퍼 픽업 거치대(/World/items/fixture_bumper_stand) + 전방 범퍼 1개(/World/coop_bumper) 배치
    - 차량 리프트 개수(lift_1, lift_2)만큼 작업자 초록 트레이(Tray1, Tray2) 옆에
@@ -567,12 +567,22 @@ def spawn_dynamic_item(
     }
 
 
+def _selected_tool_table_items(ucfg: dict) -> dict:
+    table_set = ucfg.get('tool_table_set', 'tools')
+    if table_set == 'tools':
+        return ucfg.get('tool_table_items') or {}
+    if table_set == 'toolbox':
+        return ucfg.get('toolbox_table_items') or {}
+    raise ValueError(f'unified_env.tool_table_set={table_set!r}: tools 또는 toolbox 필요')
+
+
 def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
-    """통일된 로봇 하드웨어 + 긴 공구 테이블 3종 물체 + 범퍼 픽업/수령 거치대를 한 번에 조립한다."""
+    """통일된 로봇 하드웨어 + 긴 공구 테이블 물체 + 범퍼 픽업/수령 거치대를 한 번에 조립한다."""
     ucfg = cfg.get('unified_env') or {}
     if not ucfg.get('enabled', True):
         return {'enabled': False}
 
+    tool_specs = _selected_tool_table_items(ucfg)
     summary = {'enabled': True, 'robots': {}, 'tool_table_items': {}, 'bumper': {}}
 
     # 0. PR #35 / PR #36 physics_collision.configure_physics 동일 기준: PhysicsScene CCD 활성화 (얇은 공구/범퍼 날개 터널링 원천 차단)
@@ -678,7 +688,6 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
         if not rng.IsEmpty():
             table_top_z = float(rng.GetMax()[2])
 
-    tool_specs = (ucfg.get('tool_table_items') or {})
     for item_id, spec in tool_specs.items():
         info = spawn_dynamic_item(
             stage=stage,
@@ -754,6 +763,9 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
 
 def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
     """GPU 없이 CPU(OpenUSD)만으로 하드웨어 조립, 테이블 지지, 거치대 및 이동 통로 무충돌 여유를 검증한다."""
+    ucfg = cfg.get('unified_env') or {}
+    tool_specs = _selected_tool_table_items(ucfg)
+    tray_ped = (ucfg.get('robot_hardware') or {}).get('pedestal', 'column') == 'tray'
     bbc = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
     errors = []
     checks = {}
@@ -775,14 +787,16 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
     # 1) 로봇 하드웨어 검증
     for rcfg in cfg.get('robots', []):
         rn, rp = rcfg['name'], rcfg['prim']
-        tray_ped = str(((cfg.get('unified_env') or {}).get('robot_hardware') or {}).get('pedestal', 'column')) == 'tray'
         reqs = [f'{rp}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color']
         if tray_ped:
             reqs.append(f'{rp}/mid_mount/arm_pedestal/block')
         else:
-            reqs += [f'{rp}/mid_mount/arm_pedestal/column', f'{rp}/chassis_link/place_tray/plate']
+            base = f'{rp}/chassis_link'
+            if not stage.GetPrimAtPath(base).IsValid():
+                base = f'{rp}/base_link'
+            reqs += [f'{rp}/mid_mount/arm_pedestal/column', f'{base}/place_tray/plate']
         if rcfg.get('hardware', 'gripper') == 'suction':
-            reqs.append(f'{rp}/ur_tool0/SuctionTool')
+            reqs += [f'{rp}/ur_tool0/SuctionTool', f'{rp}/ur_tool0/suction_center']
         else:
             reqs += [f'{rp}/gripper_left_inner_finger_pad/collisions/rubber_cap_taper',
                      f'{rp}/gripper_right_inner_finger_pad/collisions/rubber_cap_taper']
@@ -794,14 +808,13 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
             errors.append(f'[{rn}] UR10e 받침대 상향(+0.25m) 미적용: {ub_pose}')
     checks['robots_verified'] = [r['name'] for r in cfg.get('robots', [])]
 
-    # 2) 긴 공구함 테이블(/World/ToolTable) 3종 물체 지지 검사
+    # 2) 긴 공구함 테이블(/World/ToolTable) 선택 세트 지지 검사
     tt_lo, tt_hi = static_obstacles['ToolTable']
     for dummy in ('Tool0', 'Tool1', 'Tool2'):
         dp = stage.GetPrimAtPath(f'/World/ToolTable/{dummy}')
         if dp and dp.IsValid() and dp.IsActive():
             errors.append(f'더미 블록 활성 상태 잔존: /World/ToolTable/{dummy}')
-    ucfg = cfg.get('unified_env') or {}
-    for item_id, spec in (ucfg.get('tool_table_items') or {}).items():
+    for item_id, spec in tool_specs.items():
         ip = stage.GetPrimAtPath(spec['prim'])
         if not ip or not ip.IsValid():
             errors.append(f'공구함 물체 누락: {item_id} ({spec["prim"]})')
@@ -812,7 +825,7 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
             errors.append(f'공구함 물체 {item_id} 상판 이탈 위험: item={lo[:2]}..{hi[:2]}, table={tt_lo[:2]}..{tt_hi[:2]}')
         if not (0.79 <= lo[2] <= 0.85):
             errors.append(f'공구함 물체 {item_id} 바닥 높이 비정상: z_min={lo[2]:.3f}')
-    checks['tool_table_items_verified'] = list((ucfg.get('tool_table_items') or {}).keys())
+    checks['tool_table_items_verified'] = list(tool_specs)
 
     # 3) 범퍼 픽업/수령 거치대(리프트 개수=2개 일치) 및 2대 협동 대형 정차·통로 여유 검사
     bcfg = (ucfg.get('bumper_transport') or {})
