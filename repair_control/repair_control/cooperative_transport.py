@@ -33,6 +33,9 @@ class CooperativeRunner:
         self.stop_reason = ''
         self.phase = 0
         self.hold_reason = ''
+        self.pickup, self.receiving = pickup, receiving
+        # L3-C (move_backend:=rmf · cooperative:=true): RMF 집결 · 위치 재동기화를 맡을 backend · 아니면 None
+        self.rmf = node.mover if getattr(node.mover, 'cooperative', None) else None
 
     def start(self):
         self.task.state = TaskState.WORKING
@@ -64,11 +67,38 @@ class CooperativeRunner:
         self.hold_reason = self.task.step = f'{reason} · 정지 확인 전 예약 유지'
         self.node.events.error(self.task.step, task_id=self.task.id)
 
+    def _check(self):
+        if self.task.cancel_event.is_set() or self.node.estop:
+            raise RuntimeError('취소 또는 비상정지')
+
+    def _rmf_prepare(self) -> bool:
+        """L3-C: RMF 로 두 대를 집결 지점에 보내 정지를 확인한 뒤 협동 구역을 잠그고 lane 닫힘(ack)을 기다린다.
+        실행기의 집결 단계는 같은 자리 MoveTo 라 바로 끝난다. 실패하면 작업을 닫고 False."""
+        n, t, mover = self.node, self.task, self.rmf
+        t.step = '집결 (RMF)'
+        ok, why = mover.gather(self.pair, self._check)
+        if ok:
+            with n.lock:
+                ok = n.reservations.acquire_transport(t.id, self.pickup, self.receiving, self.pair,
+                                                      n.robots.values(), mover.cooperative['route_zones'])
+            why = '' if ok else '협동 픽업·수령 구역 또는 복귀 장소 사용 중'
+        if ok and not mover.wait_lanes_closed():
+            ok, why = False, 'RMF lane 닫힘 확인 실패'
+        if ok:
+            return True
+        with n.lock:
+            state = TaskState.CANCELED if t.cancel_event.is_set() or n.estop else TaskState.FAILED
+            self._finish(state, f'RMF 집결 실패 · {why}', restock=True)
+        return False
+
     def run(self):
         n, t = self.node, self.task
         client = n.cooperative_client
         handle = None
+        response = None
         try:
+            if self.rmf is not None and not self._rmf_prepare():
+                return
             with n.lock:
                 if t.cancel_event.is_set() or n.estop:
                     self._finish(TaskState.CANCELED, '실행 전 취소', restock=True)
@@ -106,8 +136,11 @@ class CooperativeRunner:
                             return
                         result = handle.get_result_async()
                     if result is not None and result.done():
-                        self._complete(result.result())
-                        return
+                        if self.rmf is None:
+                            self._complete(result.result())
+                            return
+                        response = result.result()
+                        break
                     if handle is not None and self.stop_reason and now >= next_cancel:
                         try:
                             handle.cancel_goal_async()
@@ -115,6 +148,10 @@ class CooperativeRunner:
                             n.events.warn(f'협동 정지 요청 실패: {ex}', task_id=t.id)
                         next_cancel = now + 1.0
                 time.sleep(0.05)
+            if response is not None:                   # L3-C: 정지 확인에 시간이 걸리므로 관제 lock 밖에서
+                places = {r.id: self.rmf.resync_external(r) for r in self.pair}
+                with n.lock:
+                    self._complete(response, places)
         except Exception as ex:
             with n.lock:
                 if handle is not None and handle.accepted:
@@ -124,7 +161,7 @@ class CooperativeRunner:
                         n.events.warn(f'협동 정지 요청 실패: {cancel_error}', task_id=t.id)
                 self._hold(f'협동 실행 오류: {ex}')
 
-    def _complete(self, response):
+    def _complete(self, response, places=None):
         result = response.result
         terminal = (GoalStatus.STATUS_SUCCEEDED, GoalStatus.STATUS_CANCELED, GoalStatus.STATUS_ABORTED)
         if response.status not in terminal or not (result.leader_stopped and result.follower_stopped):
@@ -139,17 +176,28 @@ class CooperativeRunner:
             state = TaskState.FAILED
         self._finish(state, self.stop_reason or result.message,
                      restock=state != TaskState.SUCCESS and result.stock_at_pickup,
-                     returned_home=result.returned_home)
+                     returned_home=result.returned_home, places=places)
 
-    def _finish(self, state, note, restock=False, returned_home=False):
+    def _finish(self, state, note, restock=False, returned_home=False, places=None):
+        """places: L3-C 위치 재동기화 결과 {robot_id: 장소 · 모르면 ''} · 있으면 실행기 보고 대신 이걸 따른다."""
         n, t = self.node, self.task
         if restock:
             n.inventory.put(FRONT_BUMPER, persist=lambda stock: n.db.finish_task(t, STATE_NAME[state], note, stock))
         else:
             n.db.finish_task(t, STATE_NAME[state], note)
+        if places is not None:
+            away = {r.id: places.get(r.id) or '?' for r in self.pair if places.get(r.id) != r.home}
+            if returned_home and away:
+                n.events.warn(f'실행기는 복귀 완료를 알렸지만 실제 위치 {away}', task_id=t.id)
+            returned_home = returned_home and not away
         n.reservations.release_transport(t.id, self.pair, returned_home)
         for r in self.pair:
-            if returned_home:
+            if places is not None:
+                r.location = places.get(r.id, '')
+                if r.location:                           # 확인된 실제 자리만 남긴다
+                    n.reservations.release_all(r.id, keep=r.location)
+                    n.reservations.try_acquire(r.location, r.id)
+            elif returned_home:
                 r.location = r.home
             r.task_id = ''
             # ESTOP 해제 시에도 이전 협동 실행 상태로 돌아가지 않게 한다.

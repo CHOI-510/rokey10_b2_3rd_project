@@ -58,6 +58,7 @@ def setup(context):
         else:
             print(f'[rmf.launch] 경고: zone_lanes:=true 인데 {candidate.name} 없음 → lane closure 끔')
     policy = load(common / 'rmf_policy.yaml')
+    cooperative = 'true' if arg('cooperative').lower() in ('true', '1') else 'false'
     sim = not fake
     allocator = arg('allocator')
     if allocator not in ('own', 'rmf_bid'):
@@ -87,6 +88,7 @@ def setup(context):
                               'rmf_pose_source': pose_source, 'rmf_allowed_waypoints': ','.join(allowed),
                               'rmf_timeout_sec': str(rmf_timeout),
                               'rmf_zone_lanes': 'true' if zone_lanes_file else 'false', 'rmf_allocator': allocator,
+                              'cooperative_transport': cooperative, 'rmf_cooperative': cooperative,
                               'gui': arg('gui'), 'web': arg('web')}.items(),
             condition=IfCondition(LaunchConfiguration('control'))),
     ]
@@ -107,6 +109,8 @@ def generate_launch_description():
                               description='관제가 RMF 도착을 기다리는 한도(초 · wall clock). 3대 이상 교통 대기·우회용 · rmf_backend 기본은 300'),
         DeclareLaunchArgument('allocator', default_value='own',
                               description='L3-B: own(관제 Allocator) · rmf_bid(로봇 1대 작업을 RMF Dispatcher 입찰로)'),
+        DeclareLaunchArgument('cooperative', default_value='false',
+                              description='L3-C: 협동 운반을 RMF 모드에서 허용 (RMF 집결 → 실행기 · PC A cooperative_transport:=true 필요)'),
         DeclareLaunchArgument('control', default_value='true'),
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('web', default_value='false'),

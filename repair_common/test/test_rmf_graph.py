@@ -22,7 +22,7 @@ def test_graph_keeps_exact_names_and_excludes_unverified_live_approaches(tmp_pat
     connected = {graph['vertices'][i][2]['name'] for a, b, _ in graph['lanes'] for i in (a, b)}
     assert connected.isdisjoint(report['provisional_wait_park'])
     assert connected.isdisjoint(report['fixed_heading_only'])
-    assert len(locs) == 22 and report['fixed_heading_only'] == ['stock', 'waste']
+    assert len(locs) == 24 and report['fixed_heading_only'] == ['stock', 'waste']
     assert set(report['live_allowlist']) == set(locs) - {'stock', 'waste'}
 
 

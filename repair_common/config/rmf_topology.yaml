@@ -41,6 +41,8 @@ links:
   - [t_west_north, t_stock]
   - [t_stock, stock]
   - [t_stock, stock_wait]
+  - [t_stock, coop_stage_leader]          # L3-C 협동 집결
+  - [coop_stage_leader, coop_stage_follower]
   - [t_west, t_central]
   - [t_central, h_central]
   - [t_central, t_tool]

@@ -66,13 +66,15 @@ class Reservations:
                 return True
             return False
 
-    def acquire_transport(self, holder, pickup, receiving, pair, robots):
-        """작업 장소, 관련 장비 구역, 두 복귀 지점을 한 번에 예약한다."""
+    def acquire_transport(self, holder, pickup, receiving, pair, robots, extra_zones=()):
+        """작업 장소, 관련 장비 구역, 두 복귀 지점을 한 번에 예약한다.
+        extra_zones: 함께 잠글 구역 이름 (L3-C 운반 경로 · 없는 이름은 무시). 잠그면 lane closure 로 알린다."""
         with self._lock:
             endpoints = {pickup, receiving}
             places = endpoints | {r.home for r in pair}
             members = {r.id for r in pair}
             zones = {z for p in places for z in self.place_zones.get(p, [])}
+            zones |= {z for z in extra_zones or () if z in self.zones}
             if any(z in self.zone_owner for z in zones):
                 return False
             protected = places | {p for z in zones for p in (self.zones[z].get('places') or [])}
@@ -85,7 +87,9 @@ class Reservations:
                 self.owner.setdefault(p, holder)
             for z in zones:
                 self.zone_owner[z] = holder
-            return True
+        if zones:
+            self._zones_changed()
+        return True
 
     def release_transport(self, holder, pair, returned_home=False):
         with self._lock:
@@ -93,12 +97,14 @@ class Reservations:
             for loc, owner in list(self.owner.items()):
                 if owner == holder or (returned_home and owner in members):
                     del self.owner[loc]
-            for zone, owner in list(self.zone_owner.items()):
-                if owner == holder:
-                    del self.zone_owner[zone]
+            mine = [zone for zone, owner in self.zone_owner.items() if owner == holder]
+            for zone in mine:
+                del self.zone_owner[zone]
             if returned_home:
                 for r in pair:
                     self.owner[r.home] = r.id
+        if mine:
+            self._zones_changed()
 
     def release_all(self, robot_id: str, keep: str = None):
         with self._lock:

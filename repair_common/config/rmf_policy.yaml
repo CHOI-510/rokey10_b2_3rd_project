@@ -13,3 +13,7 @@ vicinity_margin_m: 0.20
 # L3-B (rmf.launch.py allocator:=rmf_bid): rmf_task_dispatcher 입찰 시간 (Jazzy 기본 2.0 s)
 dispatcher:
   bidding_time_window: 2.0
+# L3-C (rmf.launch.py cooperative:=true): 협동 운반 · RMF 가 두 대를 집결 지점까지 보내고, 그 뒤는 협동 실행기
+cooperative:
+  stages: {leader: coop_stage_leader, follower: coop_stage_follower}   # locations.yaml · 실행기 BUMPER_STAGE_* 와 같은 좌표
+  route_zones: []     # 운반 경로 구역 (locations.yaml zones 이름) · rect 좌표가 정해지면 zones 에 추가하고 여기 이름만 넣는다
