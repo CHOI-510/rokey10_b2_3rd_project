@@ -41,3 +41,16 @@
 - 재현: 빈 폴더에 adapter(`git archive fddb94b`) · `inside.sh` · `probe.py` 를 두고 `docker run --rm --network none -e ROS_DOMAIN_ID=31 -v <repo>:/repo:ro -v <폴더>:/work --entrypoint bash repair-rmf:jazzy /work/inside.sh`.
 - NOT TESTED: Isaac, 네이티브 colcon, 차량 출고(exit), 두 차량 동시 명령, 로봇이 rect 근처에서 이동 중일 때의 잠금 거절, 웹 · GUI 화면, 반복 시행.
 - 긴 로그 · DB · graph 는 jeong 로컬 `~/rmf_1215/l3a_route_20261215T051615Z/` (공유되지 않음).
+
+## 재실행: #69 rebase 뒤 s1 · s3c (각 1회)
+
+#69 가 `repair_common/config/` (`locations.yaml` · `inventory.yaml`)를 바꿔 `5dbce9b` (clean) 에서 다시 실행했다. 조건은 위와 같다 (ROS_DOMAIN_ID 31, `MODES="s1 s3c"`, 2026-12-15 05:39 UTC 종료, exit 0, colcon 12 packages PASS). s2 · s4 는 다시 실행하지 않았다.
+
+| 항목 | s1 | s3c |
+|---|---|---|
+| 차량 완료 / 로봇 도착 (s) | 120.0 / 41.0 | 120.0 / 188.0 |
+| 차량 완료 전 로봇 이동 (m) | 14.68 | 0.0 |
+| rect 안 pose 표본 | 0 | 0 |
+| 판정 | PASS | PASS |
+
+증거: `rerun-5dbce9b-results.log` · `rerun-5dbce9b-s{1,3c}-key.log`. 긴 로그 · pose 는 jeong 로컬 `~/rmf_1215/l3a_route_20261215T053213Z/`.

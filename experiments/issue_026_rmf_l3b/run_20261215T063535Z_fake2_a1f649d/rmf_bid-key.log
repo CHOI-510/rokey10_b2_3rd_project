@@ -1,0 +1,81 @@
+REFUSED_not_owned=0
+[control_node-5] [INFO] [1797316568.271339954] [control_node]: L3-B RMF 입찰 배정 켜짐 · 배정 대기 10s
+[adapter-3] [INFO] [1797316568.496646228] [repair_rmf_bridge.robot1]: DIRECT_TASKS enabled DISPATCH disabled robot=robot1
+[adapter-3] [INFO] [1797316568.571995458] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH disabled robot=robot2
+[adapter-3] [INFO] [1797316568.748936140] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1']
+[adapter-3] [INFO] [1797316568.771933109] [repair_rmf_bridge.robot1]: DIRECT_TASKS enabled DISPATCH enabled robot=robot1
+[adapter-3] [INFO] [1797316571.749112268] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1', 'robot2']
+[adapter-3] [INFO] [1797316571.771945649] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH enabled robot=robot2
+[control_node-5] [INFO] [1797316592.996874794] [control_node]: T001 접수 · driver → RMF 입찰
+[control_node-5] [INFO] [1797316595.487160283] [control_node]: RMF 입찰 compose.dispatch-0 → robot2 배정 (tool_rack)
+[adapter-3] [INFO] [1797316595.755743242] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1']
+[adapter-3] [INFO] [1797316595.771944835] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH disabled robot=robot2
+[adapter-3] [INFO] [1797316754.749009242] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1', 'robot2']
+[adapter-3] [INFO] [1797316754.771955411] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH enabled robot=robot2
+[control_node-5] [INFO] [1797316757.402122397] [control_node]: T002 접수 · driver → RMF 입찰
+[control_node-5] [INFO] [1797316759.883546653] [control_node]: RMF 입찰 compose.dispatch-1 → robot2 배정 (tool_rack)
+[adapter-3] [INFO] [1797316760.248922149] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1']
+[adapter-3] [INFO] [1797316760.271947439] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH disabled robot=robot2
+[control_node-5] [INFO] [1797316760.304531323] [control_node]: T003 접수 · wrench → RMF 입찰
+[control_node-5] [INFO] [1797316763.279300556] [control_node]: RMF 입찰 compose.dispatch-2 → robot1 배정 (tool_rack_wrench)
+[adapter-3] [INFO] [1797316763.572006448] [repair_rmf_bridge.robot1]: DIRECT_TASKS disabled DISPATCH disabled robot=robot1
+[adapter-3] [INFO] [1797316763.572951648] [repair_rmf_bridge.robot2]: DIRECT_TASKS disabled DISPATCH disabled robot=robot2
+[adapter-3] [INFO] [1797316763.671939344] [repair_rmf_bridge.robot1]: DIRECT_TASKS enabled DISPATCH enabled robot=robot1
+[adapter-3] [INFO] [1797316763.672449289] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH disabled robot=robot2
+[adapter-3] [INFO] [1797316763.748772248] [repair_rmf_bridge]: DISPATCH_ELIGIBLE []
+[adapter-3] [INFO] [1797316763.771904535] [repair_rmf_bridge.robot1]: DIRECT_TASKS enabled DISPATCH disabled robot=robot1
+[control_node-5] [WARN] [1797316764.625749395] [control_node]: RMF 입찰 이동 중단: 작업 취소
+[control_node-5] [WARN] [1797316764.686404652] [control_node]: RMF 입찰 이동 중단: 작업 취소
+[adapter-3] [INFO] [1797316767.262345383] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1']
+[adapter-3] [INFO] [1797316767.271929804] [repair_rmf_bridge.robot1]: DIRECT_TASKS enabled DISPATCH enabled robot=robot1
+[adapter-3] [INFO] [1797316770.749025473] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1', 'robot2']
+[adapter-3] [INFO] [1797316770.771940715] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH enabled robot=robot2
+[control_node-5] [INFO] [1797316774.082959538] [control_node]: T004 접수 · driver → RMF 입찰
+[control_node-5] [INFO] [1797316774.601985135] [control_node]: T005 접수 · wrench → RMF 입찰
+[control_node-5] [INFO] [1797316776.668088380] [control_node]: RMF 입찰 compose.dispatch-3 → robot2 배정 (tool_rack)
+[adapter-3] [INFO] [1797316776.677035626] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1']
+[adapter-3] [INFO] [1797316776.771981879] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH disabled robot=robot2
+[control_node-5] [INFO] [1797316779.588306932] [control_node]: RMF 입찰 compose.dispatch-4 → robot1 배정 (tool_rack_wrench)
+[adapter-3] [INFO] [1797316779.748813701] [repair_rmf_bridge]: DISPATCH_ELIGIBLE []
+[adapter-3] [INFO] [1797316779.771940206] [repair_rmf_bridge.robot1]: DIRECT_TASKS enabled DISPATCH disabled robot=robot1
+[adapter-3] [INFO] [1797316779.971952571] [repair_rmf_bridge.robot1]: DIRECT_TASKS disabled DISPATCH disabled robot=robot1
+[adapter-3] [INFO] [1797316779.972871627] [repair_rmf_bridge.robot2]: DIRECT_TASKS disabled DISPATCH disabled robot=robot2
+[adapter-3] [INFO] [1797316780.071854833] [repair_rmf_bridge.robot1]: DIRECT_TASKS enabled DISPATCH disabled robot=robot1
+[adapter-3] [INFO] [1797316780.072326200] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH disabled robot=robot2
+[control_node-5] [WARN] [1797316781.004246000] [control_node]: RMF 입찰 이동 중단: 작업 취소
+[control_node-5] [WARN] [1797316781.072864908] [control_node]: RMF 입찰 이동 중단: 작업 취소
+[adapter-3] [INFO] [1797316783.248825325] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1']
+[adapter-3] [INFO] [1797316783.271888456] [repair_rmf_bridge.robot1]: DIRECT_TASKS enabled DISPATCH enabled robot=robot1
+[control_node-5] [INFO] [1797316786.444370018] [control_node]: T006 접수 · driver → RMF 입찰
+[adapter-3] [INFO] [1797316786.454337393] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1', 'robot2']
+[adapter-3] [INFO] [1797316786.472017190] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH enabled robot=robot2
+[control_node-5] [INFO] [1797316789.477622712] [control_node]: RMF 입찰 compose.dispatch-5 → robot2 배정 (tool_rack)
+[adapter-3] [INFO] [1797316789.748955130] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1']
+[adapter-3] [INFO] [1797316789.772007264] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH disabled robot=robot2
+[adapter-3] [INFO] [1797316790.072114682] [repair_rmf_bridge.robot2]: DIRECT_TASKS disabled DISPATCH disabled robot=robot2
+[adapter-3] [INFO] [1797316790.172000568] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH disabled robot=robot2
+[control_node-5] [WARN] [1797316791.100537490] [control_node]: RMF 입찰 이동 중단: 작업 취소
+[adapter-3] [INFO] [1797316793.748956412] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1', 'robot2']
+[adapter-3] [INFO] [1797316793.771943577] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH enabled robot=robot2
+[control_node-5] [INFO] [1797316796.878223928] [control_node]: T007 접수 · driver → RMF 입찰
+[control_node-5] [INFO] [1797316799.276028623] [control_node]: RMF 입찰 compose.dispatch-6 → robot2 배정 (tool_rack)
+[adapter-3] [INFO] [1797316799.471939449] [repair_rmf_bridge.robot2]: DIRECT_TASKS disabled DISPATCH disabled robot=robot2
+[adapter-3] [INFO] [1797316799.571985588] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH enabled robot=robot2
+[adapter-3] [INFO] [1797316799.748951869] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1']
+[adapter-3] [INFO] [1797316799.771935762] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH disabled robot=robot2
+[control_node-5] [WARN] [1797316800.488334510] [control_node]: RMF 입찰 이동 중단: 작업 취소
+[adapter-3] [INFO] [1797316802.249003912] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1', 'robot2']
+[adapter-3] [INFO] [1797316802.271959482] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH enabled robot=robot2
+[control_node-5] [INFO] [1797316805.357896604] [control_node]: T008 접수 · driver → RMF 입찰
+[control_node-5] [INFO] [1797316807.869304419] [control_node]: RMF 입찰 compose.dispatch-7 → robot2 배정 (tool_rack)
+[adapter-3] [INFO] [1797316808.248807896] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1']
+[adapter-3] [INFO] [1797316808.271946103] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH disabled robot=robot2
+[adapter-3] [INFO] [1797316808.376322819] [repair_rmf_bridge.robot2]: DIRECT_TASKS disabled DISPATCH disabled robot=robot2
+[adapter-3] [INFO] [1797316808.472135663] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH disabled robot=robot2
+[control_node-5] [WARN] [1797316809.481432708] [control_node]: RMF 입찰 이동 중단: 작업 취소
+[adapter-3] [INFO] [1797316811.774226480] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1', 'robot2']
+[adapter-3] [INFO] [1797316811.871994628] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH enabled robot=robot2
+[control_node-5] [INFO] [1797316814.860689623] [control_node]: T009 접수 · driver → RMF 입찰
+[control_node-5] [INFO] [1797316817.288262413] [control_node]: RMF 입찰 compose.dispatch-8 → robot2 배정 (tool_rack)
+[adapter-3] [INFO] [1797316817.748886896] [repair_rmf_bridge]: DISPATCH_ELIGIBLE ['robot1']
+[adapter-3] [INFO] [1797316817.771960769] [repair_rmf_bridge.robot2]: DIRECT_TASKS enabled DISPATCH disabled robot=robot2

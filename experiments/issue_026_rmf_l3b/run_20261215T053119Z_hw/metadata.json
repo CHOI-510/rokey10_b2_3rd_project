@@ -1,0 +1,32 @@
+{
+  "run_id": "run_20261215T053119Z_hw",
+  "experiment": "issue_026_rmf_l3b",
+  "issue": "#26",
+  "host": "jeong",
+  "branch": "feat-26-rmf-l3b",
+  "commit": "3a3c6937982b99bdb7c4f65cf5ce00bee8b33305",
+  "dirty": false,
+  "command": "sg docker -c 'docker run --rm --network none -e ROS_DOMAIN_ID=41 -e SUCTION=robot2 -e PROBE=probe_hw.py -e MODES=rmf_bid -v <repo>:/repo:ro -v <result>:/work --entrypoint bash repair-rmf:jazzy /work/inside.sh'",
+  "started": "2026-12-15T05:31:19Z",
+  "finished": "2026-12-15T05:32:59Z",
+  "exit_code": 0,
+  "status": "PASS",
+  "software": "docker repair-rmf:jazzy (9b04c567fa22), adapter 82793bb, ROS_DOMAIN_ID 41",
+  "config": {
+    "modes": [
+      "rmf_bid"
+    ],
+    "robots": [
+      "robot1",
+      "robot2"
+    ],
+    "suction_override": "robot2",
+    "bidding_time_window_s": 2.0,
+    "rmf_bid_timeout_sec": 10.0
+  },
+  "timebase": "wall",
+  "sample_count": 1,
+  "storage": "jeong:~/rmf_1215/l3b_hw_20261215T053119Z/ (로컬, 공유되지 않음)",
+  "bytes": 567486,
+  "commit_note": "3a3c693 은 main rebase 로 브랜치에서 사라짐 → 같은 코드 44a42ab (rebase 전 main 2cada84 기준 시험)"
+}

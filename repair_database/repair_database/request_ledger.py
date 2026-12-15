@@ -90,6 +90,18 @@ class RequestLedger:
                 "updated_at=? WHERE request_id=? AND phase IN ('submitting','uncertain')",
                 (phase, booking, final, error, json.dumps(reply), time.time(), key))
 
+    def assign(self, key, robot_id) -> bool:
+        """L3-B: robot 미정('*') dispatch 행에 RMF 가 배정한 로봇을 기록. 그 로봇에 다른 미종결 요청이 있으면 False."""
+        with self.db.transaction():
+            row = self.get(key)
+            if row is None or row['robot_id'] != '*' or row['released_at'] is not None:
+                return False
+            if self.db._all("SELECT 1 FROM rmf_requests WHERE scope=? AND robot_id=? AND released_at IS NULL "
+                            "AND phase<>'new'", (row['scope'], robot_id)):
+                return False
+            return self.db._exec("UPDATE rmf_requests SET robot_id=?, updated_at=? WHERE request_id=? AND robot_id='*'",
+                                 (robot_id, time.time(), key)).rowcount == 1
+
     def release(self, key, final_status):
         """작업 종결 + 정지까지 확인(또는 전송 전 · 확정 거절). 이 뒤에만 다음 요청의 근거가 사라진다."""
         now = time.time()

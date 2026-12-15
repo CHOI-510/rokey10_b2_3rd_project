@@ -1,7 +1,7 @@
 # move_backend:=rmf (표준 Open-RMF · 두 로봇) · DDS 탐색 범위는 launch 인자(discovery_range)로 정한다
 adapter:
   repository: https://github.com/CHOI-510/repair_rmf.git
-  revision: 7cef95b2fdfa6e8b3758b96553c6741392a84ce4   # 브랜치 feat-move-mode (fddb94b + MoveTo.mode 채우기, move_mode_enabled 기본 off)
+  revision: 98892962e92b518354669780123b5770bea9c071   # 브랜치 feat-move-mode (82793bb L3-B 입찰·dispatch 소유권 + MoveTo.mode, move_mode_enabled 기본 off)
   ros_distro: jazzy
 fleet_name: repair
 robot_id: robot1
@@ -10,3 +10,6 @@ rmw: rmw_fastrtps_cpp
 server_uri: ws://127.0.0.1:7878/_internal
 footprint_padding_m: 0.02
 vicinity_margin_m: 0.20
+# L3-B (rmf.launch.py allocator:=rmf_bid): rmf_task_dispatcher 입찰 시간 (Jazzy 기본 2.0 s)
+dispatcher:
+  bidding_time_window: 2.0

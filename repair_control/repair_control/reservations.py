@@ -116,6 +116,13 @@ class Reservations:
             self.transit.add(robot_id)
             self._held.add(robot_id)
 
+    def rename_transit(self, old: str, new: str):
+        """L3-B: 입찰 중(로봇 미정) 이동이 배정된 로봇의 이동이 된다."""
+        with self._lock:
+            if old in self.transit:
+                self.transit.discard(old)
+                self.transit.add(new)
+
     def end_transit(self, robot_id: str):
         with self._lock:
             self.transit.discard(robot_id)
