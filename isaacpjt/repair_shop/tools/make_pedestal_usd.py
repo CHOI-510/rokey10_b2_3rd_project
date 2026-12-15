@@ -46,11 +46,21 @@ for variant in rh.TRAY_LAYOUTS:
     Sdf.CreatePrimInLayer(out.GetRootLayer(), '/PedestalTray').specifier = Sdf.SpecifierDef
     Sdf.CopySpec(stage.GetRootLayer(), Sdf.Path(tmp), out.GetRootLayer(), Sdf.Path('/PedestalTray'))
     root = out.GetPrimAtPath('/PedestalTray')
+    for pr in out.Traverse():                          # CopySpec 은 관계 대상 경로를 바꾸지 않으므로 재질 바인딩을 새 경로로
+        for rel in pr.GetRelationships():
+            tg = [Sdf.Path(str(t).replace(tmp, '/PedestalTray')) for t in rel.GetTargets()]
+            if tg and any(tmp in str(t) for t in rel.GetTargets()):
+                rel.SetTargets(tg)
     root.SetTypeName('Xform')
     out.SetDefaultPrim(root)
     root.SetCustomDataByKey('tray', {'variant': variant, 'block_m': Gf.Vec3d(*info['block_m']),
                                      'baked_dz_m': rh.PEDESTAL_USD_DZ, 'frame': 'mid_mount',
                                      'source': 'tools/make_pedestal_usd.py'})
+    from pxr import UsdShade
+    probe = next(p for p in out.Traverse() if p.GetName().startswith('layer0_') or p.GetName() == 'block')
+    bm = UsdShade.MaterialBindingAPI(probe).ComputeBoundMaterial('physics')[0]
+    print(f'[pedestal] {variant}: 충돌체 {probe.GetName()} 의 물리 재질 = {bm.GetPath() if bm else None}', flush=True)
+    assert bm and str(bm.GetPath()) == '/PedestalTray/rubber_mat', '고무 재질 바인딩 실패'
     text = out.GetRootLayer().ExportToString()
     if args.check:
         same = dst.is_file() and hashlib.sha256(dst.read_bytes()).hexdigest() == hashlib.sha256(text.encode()).hexdigest()

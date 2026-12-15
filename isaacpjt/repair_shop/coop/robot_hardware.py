@@ -177,6 +177,8 @@ def raise_arm_mount(stage, robot_prim: str, dz: float, pedestal: str = 'column')
 # 좌표: mid_mount 프레임 (x = 차체 앞 · 원점 = UR 베이스 중심 · z 0 = mid_mount 원점)
 # 홈 사각형: (x0, x1, y0, y1, 깊이 m) · 차체 상판(0.91 x 0.78 m) 안쪽 · 팔 베이스(반경 ~0.1 m) 뒤쪽에 배치
 TOOLBOX_POCKET = (0.155, 0.33)                    # 공구상자 0.145 x 0.32 + 사방 5 mm
+RUBBER_MU_STATIC = 2.0                              # 홈 표면 고무 마찰 (정지 / 동적). 물체 쪽 재질과 'max' 결합 → 이 값이 적용됨
+RUBBER_MU_DYNAMIC = 1.8
 TOOLBOX_CHAMFER = 0.010                             # 공구상자 홈 윗 가장자리 45° 모따기 (m) — 홈 사이 벽 0.02 m 라 한쪽 최대 0.01
 TOOLBOX_DEPTH = 0.13                                # 공구상자(높이 0.25 m) 홈 깊이 — 0.08 m 는 j1 회전 반력에 상자가 기울어 빠져나옴
 TOOLBOX_CLR = 0.008                                 # 공구상자(0.32 x 0.145) 홈 사방 여유 (m). 5 mm: 끼임 보고(CV 세션) · 12 mm: 회전 시험에서 B 15.5° 쓰러짐 → 8 mm 로 절충
@@ -425,7 +427,7 @@ def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: s
 
     # 깊이별로 층을 나눈다: 가장 깊은 홈 바닥까지는 통짜, 그 위는 (그 깊이에서 열려 있는 홈) 을 뺀 셀 · 모두 AMR 윤곽 다각형으로 자른다
     depths = sorted({v[4] for v in layout.values()}, reverse=True)
-    prism('block', hull, z0, z1 - depths[0], body_c)
+    prism('block', hull, z0, z1 - depths[0], (0.03, 0.03, 0.035))
     ch_all = max((_chamfered(k) for k in layout), default=0.0)
     levels = sorted(set(depths) | ({ch_all} if ch_all > 0 else set()), reverse=True) + [0.0]
     for li in range(len(levels) - 1):
@@ -468,8 +470,20 @@ def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: s
                                        (a, d + ch, zb_), (a - ch, d + ch, zb_), (a - ch, d + ch, zt)])
         tri_prism(f'chamfer_{k}_xhi', [(b, c - ch, zb_), (b + ch, c - ch, zb_), (b + ch, c - ch, zt),
                                        (b, d + ch, zb_), (b + ch, d + ch, zb_), (b + ch, d + ch, zt)])
+    # 고무 마찰 재질: 블록 전체 충돌체(바닥 · 벽)에 물리 재질로 묶는다. frictionCombineMode=max → 물체(공구상자·박스)의 기본 재질과 결합해도 고무 값이 쓰임
+    mat = UsdShade.Material.Define(stage, f'{root}/rubber_mat')
+    pm = UsdPhysics.MaterialAPI.Apply(mat.GetPrim())
+    pm.CreateStaticFrictionAttr(RUBBER_MU_STATIC)
+    pm.CreateDynamicFrictionAttr(RUBBER_MU_DYNAMIC)
+    pm.CreateRestitutionAttr(0.0)
+    if PhysxSchema is not None:
+        PhysxSchema.PhysxMaterialAPI.Apply(mat.GetPrim()).CreateFrictionCombineModeAttr('max')
+    else:
+        mat.GetPrim().CreateAttribute('physxMaterial:frictionCombineMode', Sdf.ValueTypeNames.Token).Set('max')
+    UsdShade.MaterialBindingAPI.Apply(stage.GetPrimAtPath(root)).Bind(mat, UsdShade.Tokens.strongerThanDescendants, 'physics')
+    rubber_c = (0.03, 0.03, 0.035)
     for k, (a, b, c, d, dep) in layout.items():           # 홈 바닥 표시판 (시각 전용) · 슬롯 기준 Xform
-        box(f'floor_{k}', a, b, c, d, z1 - dep, z1 - dep + 0.001, floor_c, coll=False)
+        box(f'floor_{k}', a, b, c, d, z1 - dep, z1 - dep + 0.001, rubber_c, coll=False)         # 고무 바닥 표시(시각)
         slot = UsdGeom.Xform.Define(stage, f'{root}/slot_{k}')
         slot.AddTranslateOp().Set(Gf.Vec3d((a + b) / 2, (c + d) / 2, z1 - dep))
         slot.GetPrim().SetCustomDataByKey('tray:size_m', Gf.Vec3d(b - a, d - c, dep))

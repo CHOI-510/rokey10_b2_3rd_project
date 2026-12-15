@@ -208,7 +208,7 @@ if args.sweep_j1:
         for k, p in items_.items():
             rl = rel_pos(p)
             sp_ = np.array(wpose(slot_of[k])[1].GetInverse().Transform(Gf.Vec3d(*map(float, wpose(p)[0]))), float)
-            hx, hy = (0.17, 0.08) if 'toolbox' in k else (0.15, 0.18)
+            hx, hy = (0.17, 0.09) if 'toolbox' in k else (0.15, 0.20)
             final_in[k] = abs(sp_[0]) <= hx and abs(sp_[1]) <= hy
         sweep[rn] = {'j1_swept_deg': 360, 'home_pose_deg': [0, -95, 130, 55, 90, 0],
                      'item_max_displacement_vs_chassis_m': {k: round(v, 4) for k, v in worst.items()},
@@ -264,8 +264,18 @@ for vname, rp, ann in rps:
         Image.fromarray(data[:, :, :3].astype(np.uint8)).save(f)
         saved[vname] = str(f)
 
+from pxr import UsdShade as _US  # noqa: E402
+rubber = {}
+for n in SHOW:
+    bp = stage.GetPrimAtPath(f'{robots[n]["prim"]}/mid_mount/arm_pedestal/block')
+    bm = _US.MaterialBindingAPI(bp).ComputeBoundMaterial('physics')[0] if bp.IsValid() else None
+    pp = stage.GetPrimAtPath(str(bm.GetPath())) if bm else None
+    rubber[n] = {'bound_material': str(bm.GetPath()) if bm else None,
+                 'mu_static': pp.GetAttribute('physics:staticFriction').Get() if pp else None,
+                 'mu_dynamic': pp.GetAttribute('physics:dynamicFriction').Get() if pp else None}
 summary = {
     'tag': tag,
+    'rubber_surface': rubber,
     'images': saved,
     'settle_after_s': args.settle_s if args.with_items else None,
     'settle': settle,

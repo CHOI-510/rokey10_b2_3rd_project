@@ -1,0 +1,158 @@
+{
+  "tag": "items",
+  "rubber_surface": {
+    "robot1": {
+      "bound_material": "/World/robot1/mid_mount/arm_pedestal/rubber_mat",
+      "mu_static": 2.0,
+      "mu_dynamic": 1.7999999523162842
+    },
+    "robot3": {
+      "bound_material": "/World/robot3/mid_mount/arm_pedestal/rubber_mat",
+      "mu_static": 2.0,
+      "mu_dynamic": 1.7999999523162842
+    }
+  },
+  "images": {
+    "robot1_iso": "/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/df00e605-8173-4597-ac50-7f18c244b147/scratchpad/rec16/robot1_iso_items.png",
+    "robot1_top": "/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/df00e605-8173-4597-ac50-7f18c244b147/scratchpad/rec16/robot1_top_items.png",
+    "robot3_iso": "/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/df00e605-8173-4597-ac50-7f18c244b147/scratchpad/rec16/robot3_iso_items.png",
+    "robot3_top": "/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/df00e605-8173-4597-ac50-7f18c244b147/scratchpad/rec16/robot3_top_items.png"
+  },
+  "settle_after_s": 2.0,
+  "settle": {
+    "robot1_toolbox_A": {
+      "prim": "/World/items/robot1_tray_toolbox_A",
+      "drop_m": 0.01,
+      "xy_shift_m": 0.0005,
+      "final_z_world_m": 0.4214
+    },
+    "robot1_toolbox_B": {
+      "prim": "/World/items/robot1_tray_toolbox_B",
+      "drop_m": 0.01,
+      "xy_shift_m": 0.0006,
+      "final_z_world_m": 0.4214
+    },
+    "robot3_box_0": {
+      "prim": "/World/items/robot3_tray_box_0",
+      "drop_m": 0.01,
+      "xy_shift_m": 0.0003,
+      "final_z_world_m": 0.6014
+    },
+    "robot3_box_1": {
+      "prim": "/World/items/robot3_tray_box_1",
+      "drop_m": 0.01,
+      "xy_shift_m": 0.0006,
+      "final_z_world_m": 0.6014
+    }
+  },
+  "j1_sweep": {
+    "robot1": {
+      "j1_swept_deg": 360,
+      "home_pose_deg": [
+        0,
+        -95,
+        130,
+        55,
+        90,
+        0
+      ],
+      "item_max_displacement_vs_chassis_m": {
+        "robot1_toolbox_A": 0.0078,
+        "robot1_toolbox_B": 0.0149
+      },
+      "item_max_abs_dxyz_vs_chassis_m": {
+        "robot1_toolbox_A": [
+          0.0011,
+          0.0078,
+          0.0003
+        ],
+        "robot1_toolbox_B": [
+          0.0033,
+          0.0112,
+          0.0094
+        ]
+      },
+      "item_max_tilt_deg": {
+        "robot1_toolbox_A": 0.2,
+        "robot1_toolbox_B": 9.5
+      },
+      "item_final_in_slot": {
+        "robot1_toolbox_A": true,
+        "robot1_toolbox_B": true
+      },
+      "min_clearance_arm_to_item_m": {
+        "robot1_toolbox_A": [
+          0.0709,
+          104.0
+        ],
+        "robot1_toolbox_B": [
+          0.0513,
+          82.0
+        ]
+      },
+      "chassis_max_drift_m": 0.0314
+    },
+    "robot3": {
+      "j1_swept_deg": 360,
+      "home_pose_deg": [
+        0,
+        -95,
+        130,
+        55,
+        90,
+        0
+      ],
+      "item_max_displacement_vs_chassis_m": {
+        "robot3_box_0": 0.0028,
+        "robot3_box_1": 0.0046
+      },
+      "item_max_abs_dxyz_vs_chassis_m": {
+        "robot3_box_0": [
+          0.0009,
+          0.0027,
+          0.0002
+        ],
+        "robot3_box_1": [
+          0.0027,
+          0.0046,
+          0.0
+        ]
+      },
+      "item_max_tilt_deg": {
+        "robot3_box_0": 0.1,
+        "robot3_box_1": 0.0
+      },
+      "item_final_in_slot": {
+        "robot3_box_0": true,
+        "robot3_box_1": false
+      },
+      "min_clearance_arm_to_item_m": {
+        "robot3_box_0": [
+          0.0373,
+          78.0
+        ],
+        "robot3_box_1": [
+          0.0364,
+          74.0
+        ]
+      },
+      "chassis_max_drift_m": 0.0157
+    }
+  },
+  "robots": {
+    "robot1": {
+      "hardware": "gripper",
+      "tray_slots": {
+        "toolbox_A": "/World/robot1/mid_mount/arm_pedestal/slot_toolbox_A",
+        "toolbox_B": "/World/robot1/mid_mount/arm_pedestal/slot_toolbox_B",
+        "spare": "/World/robot1/mid_mount/arm_pedestal/slot_spare"
+      }
+    },
+    "robot3": {
+      "hardware": "suction",
+      "tray_slots": {
+        "boxes": "/World/robot3/mid_mount/arm_pedestal/slot_boxes"
+      }
+    }
+  }
+}
