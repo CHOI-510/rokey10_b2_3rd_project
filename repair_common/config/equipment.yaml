@@ -44,5 +44,5 @@ parking: [parking_1, parking_2]
 #   vehicle : 리프트별 · 입고는 target 리프트, 출고는 차가 지금 있는 리프트 기준
 routes:
   vehicle:
-    lift_1: [vehicle_entrance, lane_lift_1]
-    lift_2: [vehicle_entrance, lane_lift_2]
+    lift_1: [vehicle_entrance, vehicle_route_lift1, lane_lift_1]
+    lift_2: [vehicle_entrance, vehicle_route_lift2, lane_lift_2]

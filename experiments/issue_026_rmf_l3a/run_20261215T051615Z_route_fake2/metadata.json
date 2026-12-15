@@ -1,0 +1,6 @@
+{"run_id": "run_20261215T051615Z_route_fake2", "experiment": "issue_026_rmf_l3a", "issue": "#26", "host": "jeong",
+ "branch": "feat-26-l3a-route", "commit": "de10930143dc400010e30d8df700a9bc16bc02ea", "dirty": false,
+ "command": "docker run --rm --network none -e ROS_DOMAIN_ID=31 -v <repo>:/repo:ro -v <result>:/work --entrypoint bash repair-rmf:jazzy /work/inside.sh",
+ "exit_code": 0, "status": "PASS", "window_utc": "2026-12-15T05:16:15Z~2026-12-15T05:29:55Z",
+ "software": "docker repair-rmf:jazzy (9b04c567fa22), adapter fddb94b", "config": {"zone_lanes": true, "car_move_duration_s": 120, "modes": ["s1","s2","s3c","s4"]},
+ "timebase": "wall", "sample_count": 1, "failed_attempts": ["l3a_route_20261215T050231Z: probe KeyError"], "storage": "jeong:~/rmf_1215/l3a_route_20261215T051615Z/ (로컬, 공유되지 않음)"}
