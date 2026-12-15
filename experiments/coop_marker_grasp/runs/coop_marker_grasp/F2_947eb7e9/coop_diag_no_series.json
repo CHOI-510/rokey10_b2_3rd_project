@@ -1,0 +1,570 @@
+{
+ "gt_bumper_track": {
+  "ref": {
+   "stage": "gather_drive",
+   "p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "tilt_deg": 0.194
+  },
+  "gather_drive": {
+   "max_disp_mm": 0.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "at_sim_t": 4.51,
+   "end_p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "base_ref": {
+   "L": [
+    -15.499785423278809,
+    -7.692842960357666
+   ],
+   "F": [
+    -12.500847816467285,
+    -7.691329002380371
+   ]
+  },
+  "survey_move": {
+   "max_disp_mm": 0.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "at_sim_t": 30.17,
+   "end_p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "survey_capture": {
+   "max_disp_mm": 0.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "at_sim_t": 31.26,
+   "end_p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "observe_move": {
+   "max_disp_mm": 0.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "at_sim_t": 33.55,
+   "end_p": [
+    -13.2,
+    9.3993,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "observe_capture": {
+   "max_disp_mm": 27.3,
+   "max_tilt_deg": 8.189,
+   "disp_xyz_mm": [
+    3.7,
+    -11.7,
+    24.5
+   ],
+   "at_sim_t": 40.48,
+   "end_p": [
+    -13.1963,
+    9.4181,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "high_transit": {
+   "max_disp_mm": 19.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    3.7,
+    18.8,
+    0.0
+   ],
+   "at_sim_t": 44.82,
+   "end_p": [
+    -13.1963,
+    9.4181,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "over_bumper": {
+   "max_disp_mm": 19.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    3.7,
+    18.8,
+    0.0
+   ],
+   "at_sim_t": 46.11,
+   "end_p": [
+    -13.1963,
+    9.4181,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  },
+  "pregrasp": {
+   "max_disp_mm": 19.1,
+   "max_tilt_deg": 0.194,
+   "disp_xyz_mm": [
+    3.7,
+    18.8,
+    0.0
+   ],
+   "at_sim_t": 46.11,
+   "end_p": [
+    -13.1963,
+    9.4181,
+    0.4526
+   ],
+   "end_tilt_deg": 0.194
+  }
+ },
+ "bumper_seg": {
+  "conf": 0.975,
+  "mask_px": 82382,
+  "wall_s": 2.7,
+  "meta": {
+   "cls": "front_bumper",
+   "weights": "/home/dbwlghks321/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt",
+   "views": [
+    {
+     "view": "full",
+     "box": [
+      0,
+      0,
+      1280,
+      806
+     ],
+     "all_classes": [
+      {
+       "cls": "radiator_core",
+       "conf": 0.589
+      },
+      {
+       "cls": "front_left_door",
+       "conf": 0.466
+      },
+      {
+       "cls": "front_bumper",
+       "conf": 0.42
+      },
+      {
+       "cls": "front_left_door",
+       "conf": 0.403
+      }
+     ],
+     "best_conf": 0.42
+    },
+    {
+     "view": "center_crop",
+     "box": [
+      243,
+      153,
+      793,
+      499
+     ],
+     "all_classes": [
+      {
+       "cls": "front_bumper",
+       "conf": 0.975
+      },
+      {
+       "cls": "front_left_door",
+       "conf": 0.961
+      },
+      {
+       "cls": "radiator_core",
+       "conf": 0.621
+      }
+     ],
+     "best_conf": 0.975
+    }
+   ],
+   "chosen_view": "center_crop"
+  },
+  "n_points": 5826,
+  "length_seen_m": 1.316,
+  "prior_root": [
+   -13.2948,
+   9.2954,
+   0.6016
+  ],
+  "prior_yaw_deg": -93.64,
+  "eval_prior_err_xyz_mm": [
+   -94.8,
+   -104.6,
+   141.6
+  ],
+  "eval_prior_yaw_err_deg": -3.64
+ },
+ "marker_prior_source": "seg13_ai",
+ "marker_observe": {
+  "L": {
+   "q_hi": [
+    -1.2205,
+    -1.095,
+    0.0,
+    -0.4897,
+    -1.5656,
+    -2.7223
+   ],
+   "prior": [
+    -13.8909,
+    9.3762,
+    0.9103
+   ],
+   "dist": 0.55,
+   "cam_axis_in_tcp": [
+    0.309,
+    -0.0,
+    0.951
+   ],
+   "cam_offset_in_tcp_m": [
+    -0.0904,
+    0.0118,
+    -0.1458
+   ],
+   "side": "neg"
+  },
+  "F": {
+   "q_hi": null,
+   "prior": [
+    -12.6933,
+    9.3001,
+    0.9103
+   ],
+   "dist": 0.55,
+   "cam_axis_in_tcp": [
+    0.309,
+    -0.0,
+    0.951
+   ],
+   "cam_offset_in_tcp_m": [
+    -0.0904,
+    0.0116,
+    -0.1458
+   ],
+   "side": "pos"
+  }
+ },
+ "marker_settle": {
+  "joint_err_rad": 0.00079,
+  "wait_s": 0.07
+ },
+ "marker_detect_pass1": {
+  "per_cam": {
+   "L": {
+    "side": "neg",
+    "found": true,
+    "img_shape": [
+     806,
+     1280,
+     4
+    ],
+    "reproj_px": 0.515,
+    "pnp_z_m": 0.7431,
+    "depth_z_m": 0.7094
+   },
+   "F": {
+    "side": "pos",
+    "found": true,
+    "img_shape": [
+     806,
+     1280,
+     4
+    ],
+    "reproj_px": 0.98,
+    "pnp_z_m": 0.7267,
+    "depth_z_m": 0.7182
+   }
+  },
+  "marker_center_px": {
+   "L": [
+    567.0,
+    382.4
+   ],
+   "F": [
+    512.4,
+    354.9
+   ]
+  },
+  "centers_w": {
+   "neg": [
+    -13.8005,
+    9.4413,
+    0.7619
+   ],
+   "pos": [
+    -12.5984,
+    9.4416,
+    0.7617
+   ]
+  }
+ },
+ "marker_detect": {
+  "per_cam": {
+   "L": {
+    "side": "neg",
+    "found": true,
+    "img_shape": [
+     806,
+     1280,
+     4
+    ],
+    "reproj_px": 0.9,
+    "pnp_z_m": 0.5829,
+    "depth_z_m": 0.5506
+   },
+   "F": {
+    "side": "pos",
+    "found": true,
+    "img_shape": [
+     806,
+     1280,
+     4
+    ],
+    "reproj_px": 1.168,
+    "pnp_z_m": 0.5541,
+    "depth_z_m": 0.5492
+   },
+   "marker_center_px": {
+    "L": [
+     631.3,
+     401.5
+    ],
+    "F": [
+     621.3,
+     409.0
+    ]
+   }
+  },
+  "span_err_mm": 1.9,
+  "xaxis_vs_u_deg": [
+   1.96,
+   42.42
+  ],
+  "origin_disagree_mm": 1.9,
+  "neck_est": {
+   "neg": [
+    -13.7959,
+    9.3396,
+    0.833
+   ],
+   "pos": [
+    -12.5959,
+    9.3463,
+    0.833
+   ]
+  },
+  "eval_neck_err_mm": {
+   "neg": 1.1,
+   "pos": 1.6
+  },
+  "eval_neck_err_xyz_mm": {
+   "neg": [
+    0.0,
+    1.0,
+    0.6
+   ],
+   "pos": [
+    0.0,
+    1.4,
+    0.6
+   ]
+  },
+  "eval_yaw_err_deg": 0.023,
+  "note": "eval_* 는 시뮬 GT 와의 비교 (평가 전용, 계획에 미사용)"
+ },
+ "handle_plan": {
+  "pL": [
+   -13.7959,
+   9.3396,
+   0.843
+  ],
+  "pF": [
+   -12.5959,
+   9.3463,
+   0.843
+  ],
+  "close_sign": -1.0,
+  "span_m": 1.2
+ },
+ "plan": {
+  "reason": "ok_handle",
+  "pL_uvw": [
+   -0.5999,
+   -0.0759,
+   0.39
+  ],
+  "pF_uvw": [
+   0.6001,
+   -0.0741,
+   0.39
+  ],
+  "thickness_mm": [
+   32.7,
+   34.7
+  ],
+  "span_m": 1.6878,
+  "bumper_gt_xyz": [
+   -13.1963,
+   9.418,
+   0.453
+  ],
+  "frame_origin": [
+   -13.1963,
+   9.418,
+   0.453
+  ],
+  "shoulder_L": [
+   -14.5165,
+   8.9965,
+   0.7333
+  ],
+  "shoulder_F": [
+   -11.8857,
+   9.013,
+   0.7336
+  ]
+ },
+ "slide_end": {
+  "err_L_mm": 1.8,
+  "err_F_mm": 1.5,
+  "tcpL_uvw": [
+   -0.6,
+   -0.0764,
+   0.3882
+  ],
+  "tcpF_uvw": [
+   0.6007,
+   -0.0745,
+   0.3887
+  ]
+ },
+ "stall": {
+  "L": {
+   "finger_rad": 0.5502,
+   "pad_center_gap_m": 0.0408,
+   "pad_L_uvw": [
+    -0.6001,
+    -0.0572,
+    0.3866
+   ],
+   "pad_R_uvw": [
+    -0.6001,
+    -0.098,
+    0.3873
+   ],
+   "tcp_uvw": [
+    -0.6001,
+    -0.0764,
+    0.3885
+   ],
+   "close_axis_dot_v": -1.0,
+   "close_axis_dot_w": 0.002,
+   "approach_axis_dot_v": -0.002
+  },
+  "F": {
+   "finger_rad": 0.555,
+   "pad_center_gap_m": 0.0401,
+   "pad_L_uvw": [
+    0.6002,
+    -0.056,
+    0.3867
+   ],
+   "pad_R_uvw": [
+    0.6003,
+    -0.0961,
+    0.3873
+   ],
+   "tcp_uvw": [
+    0.6003,
+    -0.0748,
+    0.3886
+   ],
+   "close_axis_dot_v": -1.0,
+   "close_axis_dot_w": 0.001,
+   "approach_axis_dot_v": -0.001
+  },
+  "finger_close_limit_rad": 0.7
+ },
+ "lift_end": {
+  "dz_mm": 175.4,
+  "pitch_deg": -2.087,
+  "roll_deg": -0.001,
+  "L": {
+   "finger_rad": 0.5925,
+   "pad_center_gap_m": 0.033,
+   "pad_L_uvw": [
+    -0.6006,
+    -0.0616,
+    0.5641
+   ],
+   "pad_R_uvw": [
+    -0.6006,
+    -0.0946,
+    0.5648
+   ],
+   "tcp_uvw": [
+    -0.6006,
+    -0.0766,
+    0.5666
+   ],
+   "close_axis_dot_v": -1.0,
+   "close_axis_dot_w": 0.003,
+   "approach_axis_dot_v": -0.003
+  },
+  "F": {
+   "finger_rad": 0.5977,
+   "pad_center_gap_m": 0.0319,
+   "pad_L_uvw": [
+    0.5996,
+    -0.0587,
+    0.5628
+   ],
+   "pad_R_uvw": [
+    0.5997,
+    -0.0906,
+    0.5634
+   ],
+   "tcp_uvw": [
+    0.5996,
+    -0.0751,
+    0.566
+   ],
+   "close_axis_dot_v": -1.0,
+   "close_axis_dot_w": 0.001,
+   "approach_axis_dot_v": -0.001
+  }
+ },
+ "hold_end_pitch_deg": -1.271
+}

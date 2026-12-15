@@ -426,6 +426,211 @@ def _resolve_asset_path(usd_spec: str) -> Optional[Path]:
     return None
 
 
+
+def _aruco_texture(marker_id: int, size_m: float, label_m: float, px: int = 480) -> str:
+    """ArUco DICT_4X4_50 라벨 PNG (흰 여백 포함). 생성 파일은 임시 폴더 (git 비대상)."""
+    import tempfile
+    import cv2
+    d = Path(tempfile.gettempdir()) / 'coop_markers'
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / f'aruco4x4_{marker_id}_{int(size_m * 1000)}_{int(label_m * 1000)}.png'
+    if not f.exists():
+        sys.path.insert(0, str(Path(__file__).resolve().parent / 'coop'))
+        from marker_perception import aruco_marker_image
+        m = int(round(px * size_m / label_m))
+        img = aruco_marker_image(marker_id, m)
+        pad = (px - m) // 2
+        img = cv2.copyMakeBorder(img, pad, px - m - pad, pad, px - m - pad, cv2.BORDER_CONSTANT, value=255)
+        cv2.imwrite(str(f), img)
+    return str(f)
+
+
+def _add_marker_label(stage, path, pa, pb, x_c, neck_zc, sheet_t, marker_id, size_m, label_m, x_label):
+    """판 윗면(pa→pb 구간)에 마커 라벨 사각 메시를 붙이고, 루트 좌표 기준 라벨 중심·법선·목 중심 오프셋을 돌려준다.
+    라벨 이미지 열(+u) = 범퍼 긴 축 +y, 이미지 행(+v, 아래) = 판 경사 앞 방향(+x 쪽)."""
+    (xa, za), (xb, zb) = pa, pb
+    ang = math.atan2(za - zb, xb - xa)
+    sdir = (math.cos(ang), -math.sin(ang))            # 판을 따라 앞(+x)·아래 방향
+    ndir = (math.sin(ang), math.cos(ang))             # 판 바깥 법선
+    t = (x_label - xa) / max(xb - xa, 1e-6)
+    cx = xa + t * (xb - xa) + ndir[0] * (sheet_t + 0.0006)
+    cz = za + t * (zb - za) + ndir[1] * (sheet_t + 0.0006)
+    h = 0.5 * label_m
+    pts = []
+    for su, sv in ((-1, -1), (1, -1), (1, 1), (-1, 1)):         # 이미지 TL, TR, BR, BL
+        x = cx + sv * h * sdir[0]
+        z = cz + sv * h * sdir[1]
+        pts.append(Gf.Vec3f(float(x - x_c), float(su * h), float(z - neck_zc)))
+    mesh = UsdGeom.Mesh.Define(stage, path)
+    mesh.CreatePointsAttr(pts)
+    mesh.CreateFaceVertexCountsAttr([4])
+    mesh.CreateFaceVertexIndicesAttr([0, 3, 2, 1])               # 바깥(+법선) 방향이 앞면
+    mesh.CreateDoubleSidedAttr(False)
+    st = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar('st', Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.faceVarying)
+    st.Set([Gf.Vec2f(0, 1), Gf.Vec2f(0, 0), Gf.Vec2f(1, 0), Gf.Vec2f(1, 1)])
+    tex = _aruco_texture(marker_id, size_m, label_m)
+    mpath = f'/World/items/handle_marker_{marker_id}'
+    mat = UsdShade.Material.Define(stage, mpath)
+    sh = UsdShade.Shader.Define(stage, f'{mpath}/Shader')
+    sh.CreateIdAttr('UsdPreviewSurface')
+    sh.CreateInput('roughness', Sdf.ValueTypeNames.Float).Set(0.7)
+    sh.CreateInput('metallic', Sdf.ValueTypeNames.Float).Set(0.0)
+    rd = UsdShade.Shader.Define(stage, f'{mpath}/st')
+    rd.CreateIdAttr('UsdPrimvarReader_float2')
+    rd.CreateInput('varname', Sdf.ValueTypeNames.Token).Set('st')
+    tx = UsdShade.Shader.Define(stage, f'{mpath}/tex')
+    tx.CreateIdAttr('UsdUVTexture')
+    tx.CreateInput('file', Sdf.ValueTypeNames.Asset).Set(tex)
+    tx.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('sRGB')
+    tx.CreateInput('st', Sdf.ValueTypeNames.Float2).ConnectToSource(rd.ConnectableAPI(), 'result')
+    sh.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(tx.ConnectableAPI(), 'rgb')
+    mat.CreateSurfaceOutput().ConnectToSource(sh.ConnectableAPI(), 'surface')
+    UsdShade.MaterialBindingAPI.Apply(mesh.GetPrim()).Bind(mat)
+    UsdGeom.Gprim(mesh).CreateDisplayColorAttr([Gf.Vec3f(0.9, 0.9, 0.9)])
+    return {'center_root': [float(cx), float(cz)], 'normal_root_xz': [float(ndir[0]), float(ndir[1])],
+            'neck_root_xz': [float(x_c), float(neck_zc)], 'size_m': size_m, 'texture': tex}
+
+
+def attach_bumper_transport_handles(stage: Usd.Stage, root_path: str, rb_path: str, hcfg: dict) -> dict:
+    """범퍼 윗 테두리에 작업자가 탈부착하는 운반용 손잡이 러그(lifting lug clamp) 2개를 붙인다.
+
+    - 클램프 받침이 범퍼 윗 테두리를 물고, 그 위에 목(neck) + 머리(head) 버섯형 러그가 선다.
+    - 2F-140 이 위에서 내려와 목을 앞뒤(범퍼 두께 방향)로 집는다: 닫힘축이 두 손을 잇는 선(범퍼 긴 축)과 직각이라
+      범퍼가 그립 축 둘레로 숙여지려는 회전을 패드 두 면이 지렛대로 막고, 무게는 머리가 패드 위에 걸려 받친다.
+    - 러그 위치는 범퍼 무게중심과 같은 앞뒤 위치(x)에 둬서 두 손 연결선이 무게중심 바로 위를 지나게 한다.
+    - 범퍼와 같은 강체의 자식 충돌체로 붙인다 (실제로는 작업자가 클램프 나사로 고정·해제하는 부착물).
+    좌표는 Front_Bumper.usd 루트 기준 (x: 앞면 방향, y: 긴 축, z: 위).
+    """
+    root = stage.GetPrimAtPath(root_path)
+    rb = stage.GetPrimAtPath(rb_path)
+    if not root.IsValid() or not rb.IsValid():
+        return {}
+    xc = UsdGeom.XformCache()
+    M_root = xc.GetLocalToWorldTransform(root)
+    M_rb = xc.GetLocalToWorldTransform(rb)
+    M_root_in_rb = M_root * M_rb.GetInverse()      # USD 행벡터 규약: p_rb = p_root * M_root * M_rb^-1
+
+    x_c = float(hcfg.get('x_m', 0.098))
+    y_abs = float(hcfg.get('y_abs_m', 0.60))
+    base_z0, base_z1 = float(hcfg.get('base_z0_m', 0.300)), float(hcfg.get('base_z1_m', 0.335))
+    neck_t, neck_h = float(hcfg.get('neck_thick_m', 0.035)), float(hcfg.get('neck_h_m', 0.070))
+    head_t, head_h = float(hcfg.get('head_thick_m', 0.065)), float(hcfg.get('head_h_m', 0.025))
+    width = float(hcfg.get('width_m', 0.080))
+    neck_zc = base_z1 + 0.5 * neck_h
+
+    mat_path = '/World/items/handle_physics_material'
+    if not stage.GetPrimAtPath(mat_path).IsValid():
+        UsdGeom.Xform.Define(stage, '/World/items')
+        mat = UsdShade.Material.Define(stage, mat_path)
+        pm = UsdPhysics.MaterialAPI.Apply(mat.GetPrim())
+        pm.CreateStaticFrictionAttr().Set(1.0)
+        pm.CreateDynamicFrictionAttr().Set(0.9)
+
+    looks = {}
+    for mk, (rgb, metal, rough) in {'satin': ((0.045, 0.048, 0.055), 0.55, 0.38),
+                                    'chrome': ((0.86, 0.87, 0.89), 1.0, 0.12)}.items():
+        mpath = f'/World/items/handle_look_{mk}'
+        mat = UsdShade.Material.Define(stage, mpath)
+        sh = UsdShade.Shader.Define(stage, f'{mpath}/Shader')
+        sh.CreateIdAttr('UsdPreviewSurface')
+        sh.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*rgb))
+        sh.CreateInput('metallic', Sdf.ValueTypeNames.Float).Set(float(metal))
+        sh.CreateInput('roughness', Sdf.ValueTypeNames.Float).Set(float(rough))
+        mat.CreateSurfaceOutput().ConnectToSource(sh.ConnectableAPI(), 'surface')
+        looks[mk] = (mat, rgb)
+
+    def _finish(prim, mk, collide):
+        mat, rgb = looks[mk]
+        UsdGeom.Gprim(prim).CreateDisplayColorAttr([Gf.Vec3f(*rgb)])
+        UsdShade.MaterialBindingAPI.Apply(prim).Bind(mat, UsdShade.Tokens.strongerThanDescendants)
+        if collide:
+            UsdPhysics.CollisionAPI.Apply(prim)
+            UsdShade.MaterialBindingAPI.Apply(prim).Bind(
+                UsdShade.Material(stage.GetPrimAtPath(mat_path)), UsdShade.Tokens.strongerThanDescendants, 'physics')
+
+    out = {}
+    for side, sgn in (('neg', -1.0), ('pos', +1.0)):
+        hpath = f'{rb_path}/TransportHandle_{side}'
+        hx = UsdGeom.Xform.Define(stage, hpath)
+        T = Gf.Matrix4d().SetTranslate(Gf.Vec3d(x_c, sgn * y_abs, neck_zc))
+        hx.ClearXformOpOrder()
+        hx.AddTransformOp().Set(T * M_root_in_rb)      # 러그 원점 = 목 중심, 축 = 범퍼 루트 축
+        hx.GetPrim().SetCustomDataByKey('coop:attachment', 'detachable_transport_handle')
+        # 디자인: 범퍼 그릴·트림과 같은 차콜 새틴 금속 마운트가 윗 테두리를 따라 낮게 붙고(볼트 2개, 범퍼 크롬 띠와 같은 크롬),
+        # 그 위에 얇은 핀 + 둥근 T 바(가로 원기둥)가 선다. 그리퍼는 핀(목)을 범퍼 두께 방향으로 집고, T 바가 패드 위에 걸린다.
+        bar_r = float(hcfg.get('bar_radius_m', 0.0325))
+        bar_zc = 0.5 * neck_h + float(hcfg.get('bar_rise_m', 0.028))     # 목 위 끝에서 T 바 중심까지
+        pz = lambda z: z - neck_zc                                        # 루트 z → 러그 로컬 z
+        # 범퍼 윗면 실측 단면(시각 메시, y=±0.60): x -0.08→z 0.315 · x 0.02→0.280 · x 0.10→0.231 (앞으로 내려가는 곡면).
+        # 평판을 띄우지 않고 두 번 꺾인 판금 브래킷이 곡면에 밀착하고, 받침 기둥이 판에서 솟아 목·T 바를 받친다.
+        prof = hcfg.get('surface_profile', [[-0.090, 0.318], [0.020, 0.280], [0.100, 0.232]])
+        sheet_t = 0.006
+        boxes = {}
+        for k in range(len(prof) - 1):
+            (xa, za), (xb, zb) = prof[k], prof[k + 1]
+            ang = math.atan2(za - zb, xb - xa)                     # 앞쪽(+x)으로 내려가는 각
+            ln = math.hypot(xb - xa, zb - za)
+            nx, nz = math.sin(ang), math.cos(ang)                   # 판 바깥 법선
+            cxm, czm = 0.5 * (xa + xb) + nx * sheet_t / 2, 0.5 * (za + zb) + nz * sheet_t / 2
+            boxes[f'bracket_{k}'] = ((cxm - x_c, 0.0, pz(czm)), (ln + 0.004, width + 0.016, sheet_t), 'satin', math.degrees(ang))
+        # 받침 기둥: 앞 판에서 목 아래(base_z1)까지, 아래 끝은 범퍼 살 속으로 들어가 이음매가 보이지 않음
+        ped_bot = float(hcfg.get('pedestal_bottom_z_m', 0.228))
+        # 핀 하나: 브래킷에서 목 위 끝까지 같은 두께로 이어짐 (아래 끝은 범퍼 살 속으로 숨김)
+        fin_top = base_z1 + neck_h
+        boxes['fin'] = ((0.0, 0.0, pz(0.5 * (ped_bot + fin_top))), (neck_t, width - 0.010, fin_top - ped_bot), 'satin', 0.0)
+        # 볼트: 앞쪽 판, 핀 양옆 (뒤쪽 판은 인식 마커 라벨 자리)
+        (xa, za), (xb, zb) = prof[1], prof[2]
+        ang0 = math.atan2(za - zb, xb - xa)
+        tb = min(1.0, max(0.0, (x_c - xa) / max(xb - xa, 1e-6)))
+        bx = xa + tb * (xb - xa)
+        bz = za + tb * (zb - za) + math.cos(ang0) * (sheet_t + 0.003)
+        bxo = bx + math.sin(ang0) * (sheet_t + 0.003)
+        cyls = {
+            # 둥근 T 바: 긴 축(y) 방향 원기둥, 지름 65mm → 목(35mm)보다 15mm씩 넓어 패드 위에 걸림
+            'tbar': ((0.0, 0.0, bar_zc), bar_r, width, 'Y', 'satin', True, 0.0),
+            'tbar_cap_n': ((0.0, -0.5 * width - 0.002, bar_zc), bar_r * 0.62, 0.004, 'Y', 'chrome', False, 0.0),
+            'tbar_cap_p': ((0.0, 0.5 * width + 0.002, bar_zc), bar_r * 0.62, 0.004, 'Y', 'chrome', False, 0.0),
+            'bolt_a': ((bxo - x_c, -0.041, pz(bz)), 0.006, 0.006, 'Z', 'chrome', False, math.degrees(ang0)),
+            'bolt_b': ((bxo - x_c, 0.041, pz(bz)), 0.006, 0.006, 'Z', 'chrome', False, math.degrees(ang0)),
+        }
+        for nm, (c, sz, mk, ry) in boxes.items():
+            cube = UsdGeom.Cube.Define(stage, f'{hpath}/{nm}')
+            cube.CreateSizeAttr(1.0)
+            cx = UsdGeom.Xformable(cube.GetPrim())
+            cx.ClearXformOpOrder()
+            cx.AddTranslateOp().Set(Gf.Vec3d(*map(float, c)))
+            if abs(ry) > 1e-6:
+                cx.AddRotateYOp().Set(float(ry))
+            cx.AddScaleOp().Set(Gf.Vec3f(*map(float, sz)))
+            _finish(cube.GetPrim(), mk, True)
+        for nm, (c, r, h, ax, mk, col, ry) in cyls.items():
+            cy = UsdGeom.Cylinder.Define(stage, f'{hpath}/{nm}')
+            cy.CreateRadiusAttr(float(r))
+            cy.CreateHeightAttr(float(h))
+            cy.CreateAxisAttr(ax)
+            cx = UsdGeom.Xformable(cy.GetPrim())
+            cx.ClearXformOpOrder()
+            cx.AddTranslateOp().Set(Gf.Vec3d(*map(float, c)))
+            if abs(ry) > 1e-6:
+                cx.AddRotateYOp().Set(float(ry))
+            _finish(cy.GetPrim(), mk, col)
+        # 인식 마커 라벨 (ArUco): 뒤쪽 판 윗면에 붙인 흰 바탕 라벨 · 손목 카메라가 손잡이 위치·범퍼 자세를 잰다
+        mk_cfg = hcfg.get('marker') or {}
+        if mk_cfg.get('enabled', True):
+            mid = int(mk_cfg.get('ids', {'neg': 10, 'pos': 11})[side])
+            info = _add_marker_label(stage, f'{hpath}/marker_label', prof[0], prof[1], x_c, neck_zc, sheet_t,
+                                     mid, float(mk_cfg.get('size_m', 0.050)), float(mk_cfg.get('label_m', 0.070)),
+                                     float(mk_cfg.get('x_m', -0.045)))
+            layout = hcfg.setdefault('marker_layout', {})
+            layout[side] = dict(info, id=mid)
+            layout['y_abs'] = y_abs
+            # 루트→강체 고정 변환 (에셋 CAD 값, USD 행벡터 규약) · 마커로 잰 루트 자세를 강체 자세로 바꿀 때 사용
+            layout['root_in_rb'] = [[float(M_root_in_rb[i][j]) for j in range(4)] for i in range(4)]
+        out[side] = hpath
+    print(f'[unified_env] 범퍼 운반 손잡이 장착: {list(out.values())} (x={x_c} y=±{y_abs} 목 {neck_t*1000:.0f}mm)', flush=True)
+    return out
+
+
 def spawn_dynamic_item(
     stage: Usd.Stage,
     prim_path: str,
@@ -607,6 +812,8 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
     cap_taper = float(hw.get('cap_taper_m', 0.003))
     pad_mu = float(hw.get('pad_mu', 3.00))
     pad_torsion = float(hw.get('pad_torsion_m', 0.14))
+    # 2F-140 손가락 force drive 상한 (실험 시 COOP_FINGER_MAX_F 로 덮어씀)
+    finger_max_f = float(os.environ.get('COOP_FINGER_MAX_F', hw.get('finger_max_force', 55.0)))
 
     for rcfg in cfg.get('robots', []):
         rname = rcfg['name']
@@ -640,7 +847,7 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
                 for body in Usd.PrimRange(stage.GetPrimAtPath(rprim)):
                     if body.HasAPI(UsdPhysics.RigidBodyAPI) and body.GetName().startswith(('ur_', 'gripper_', 'd455_')):
                         PhysxSchema.PhysxRigidBodyAPI.Apply(body).CreateEnableSpeculativeCCDAttr().Set(True)
-        configure_robot_drives(stage, rprim)
+        configure_robot_drives(stage, rprim, finger_max_f=finger_max_f)
         if ped and (ped.get('pedestal') or {}).get('slots'):                   # 일체형 트레이: 첫 홈을 기본 놓는 곳으로
             slots = ped['pedestal']['slots']
             tray_info = {'tray_prim': next(iter(slots.values()))['prim'], 'slots': slots}
@@ -733,6 +940,10 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
             custom_data={'coop:required_robots': 2, 'coop:item_class': 'front_bumper'},
         )
         bcfg['bumper_rb_prim'] = bumper_info['rb_prim']
+        hcfg = bcfg.get('handles') or {}
+        if hcfg.get('enabled', False):
+            bumper_info['handles'] = attach_bumper_transport_handles(
+                stage, bcfg.get('bumper_prim', '/World/coop_bumper'), bumper_info['rb_prim'], hcfg)
         recv_infos = {}
         for key, rspec in (bcfg.get('receiving_stands') or {}).items():
             r_yaw = float(rspec.get('station_yaw_deg', 90.0))

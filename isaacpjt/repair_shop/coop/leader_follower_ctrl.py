@@ -66,6 +66,28 @@ def min_jerk_vel(s: float, duration_s: float) -> float:
     return (30.0 * s**2 - 60.0 * s**3 + 30.0 * s**4) / T
 
 
+def ramp_cruise_profile(t: float, duration_s: float, ramp_s: float) -> Tuple[float, float]:
+    """코사인 가감속 + 정속 구간 진행률 (s, ds/dt).
+
+    min-jerk 는 긴 구간에서 출발·정지가 수십 초로 늘어나 사실상 정지 상태로 물체를 오래 들고 있게 된다.
+    이 프로파일은 가감속을 ramp_s 초로 고정하고 나머지는 정속으로 이동한다(시작·끝 속도 0, 가속도 연속).
+    """
+    T = max(float(duration_s), 1e-4)
+    ta = float(np.clip(ramp_s, 1e-4, 0.5 * T))
+    t = float(np.clip(t, 0.0, T))
+    v = 1.0 / (T - ta)                       # 정속 구간 진행률 속도 (전체 = v*(T-ta) = 1)
+
+    def ramp_dist(tt):
+        return v * (0.5 * tt - ta / (2.0 * math.pi) * math.sin(math.pi * tt / ta))
+
+    if t < ta:
+        return ramp_dist(t), v * 0.5 * (1.0 - math.cos(math.pi * t / ta))
+    if t > T - ta:
+        tr = T - t
+        return 1.0 - ramp_dist(tr), v * 0.5 * (1.0 - math.cos(math.pi * tr / ta))
+    return ramp_dist(ta) + v * (t - ta), v
+
+
 def twist_to_wheel_rates(vx_body: float, vy_body: float, wz_body: float) -> np.ndarray:
     """차체 좌표계 속도 [vx, vy, wz] -> 4개 메카넘 바퀴 각속도(rad/s)."""
     return RIDGEBACK_WHEEL_MATRIX @ np.array([vx_body, vy_body, wz_body], dtype=float)
@@ -455,13 +477,20 @@ class FormationTransportController:
         obj_dz: float = 0.0,
         obj_du: float = 0.0,
         obj_dv: float = 0.0,
+        ramp_s: Optional[float] = None,
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, dict]:
-        """단일 운반 구간의 진행률 tau ∈ [0,1]에서 양 베이스 바퀴 명령과 Leader 팔 목표를 동시에 반환한다."""
+        """단일 운반 구간의 진행률 tau ∈ [0,1]에서 양 베이스 바퀴 명령과 Leader 팔 목표를 동시에 반환한다.
+
+        ramp_s 가 None 이면 기존 min-jerk, 값이 있으면 ramp_cruise_profile(가감속 ramp_s 초 + 정속)을 쓴다.
+        """
         if not self.locked:
             raise RuntimeError('Call lock_formation() first')
 
-        s = min_jerk(tau)
-        ds_dt = min_jerk_vel(tau, duration_s)
+        if ramp_s is None:
+            s = min_jerk(tau)
+            ds_dt = min_jerk_vel(tau, duration_s)
+        else:
+            s, ds_dt = ramp_cruise_profile(float(tau) * float(duration_s), duration_s, ramp_s)
 
         c_s = np.asarray(c_start, dtype=float)[:2]
         c_e = np.asarray(c_end, dtype=float)[:2]
@@ -509,5 +538,6 @@ class FormationTransportController:
             'form_track_err_mm': float(np.linalg.norm(c_m - c_ref)) * 1000.0,
             'form_yaw_deg': math.degrees(dtheta_m),
             'form_dtheta_rad': float(dtheta_m),
+            'form_yaw_err_deg': math.degrees(wrap_angle(dtheta_ref - dtheta_m)),
         }
         return wheels_L, wheels_F, p_L_des, R_L_des, form_diag

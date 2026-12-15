@@ -60,6 +60,7 @@ unified_env:
     mimic_damping: 0.7
     pad_mu: 3.00
     pad_torsion_m: 0.14
+    finger_max_force: 110.0         # G1·G2 검증: 55 는 정지각 0.38rad 로 덜 조여 운반 중 숙임 · 2F-140 손가락 force drive 상한 (예압 토크 = min(강성 1500 x 예압각, 이 값))
   tool_table_set: tools             # tools = 공구 3종 · toolbox = 공구상자 2종
   tool_table_items:                 # 긴 테이블 공구함(/World/ToolTable, 상판 z=0.80m) 위 3종 물체 배치
     driver:
@@ -107,6 +108,51 @@ unified_env:
     bumper_prim: /World/coop_bumper
     bumper_usd: Front_Bumper.usd    # COBOT3_SEG13_ASSET 내 에셋 (미설치 시 실치수 8kg 물리 대역 생성)
     mass_kg: 8.0
+    handles:                        # 작업자가 범퍼 윗 테두리에 볼트 클램프로 탈부착하는 운반 손잡이 2개 (차콜 새틴 마운트 + 핀 + 둥근 T 바, Front_Bumper.usd 루트 좌표)
+      enabled: true                 # false = 기존 날개(wing) 마찰 파지
+      x_m: 0.075                    # 무게중심(x 0.098, 충돌체 부피 기준)보다 2.3cm 뒤 — 윗면 평탄부 안에 들어오게 (무게중심은 잡는 선보다 12cm 아래라 진자 안정)
+      y_abs_m: 0.60                 # 긴 축 ±0.60m (윗 테두리 평탄 구간 z≈0.314)
+      base_z0_m: 0.300
+      base_z1_m: 0.335
+      neck_thick_m: 0.035           # 2F-140 이 집는 목 두께 (범퍼 두께 방향)
+      neck_h_m: 0.090
+      bar_radius_m: 0.0325          # 둥근 T 바(지름 65mm)가 패드 위에 걸려 무게를 받침
+      bar_rise_m: 0.028             # 목 위 끝 → T 바 중심 높이 (T 바 아래면이 TCP 위 35mm, H2 검증 여유와 동일)
+      width_m: 0.080
+      tcp_dz_m: 0.010
+      approach_dz_m: 0.16
+      marker:                       # 손잡이 뒤쪽 판에 붙인 ArUco 라벨 (DICT_4X4_50) · 손목 D455 로 손잡이 위치·범퍼 자세 인식
+        enabled: true
+        ids: {neg: 10, pos: 11}
+        size_m: 0.050               # 검은 테두리 포함 마커 한 변
+        label_m: 0.070              # 흰 여백 포함 라벨 한 변 (여백 10mm ≈ 1칸)
+        x_m: -0.045                 # 라벨 중심 (범퍼 루트 x)
+        observe_dist_m: 0.55        # 관측 자세: 카메라를 라벨에서 광축 방향 0.55m 뒤에 둠 (0.42 는 열린 그리퍼 끝이 손잡이 핀 위 몇 cm 까지 내려와 범퍼를 침)
+        observe_approach_hi_m: 0.30 # 관측 자세로 갈 때 바로 위 0.30m 를 먼저 지난 뒤 수직 하강 (관절 보간 중 손이 범퍼 높이로 내려와 치는 것 방지)
+        prior_root_z_above_stand_m: 0.20   # 사전 위치(거치대 설정값)용 루트 높이 근사 — GT 아님
+    control:                        # 협동 운반 제어 (실험 시 COOP_POSE_SOURCE/COOP_IK_HZ/COOP_PROFILE 환경변수로 덮어씀)
+      pose_source: physics          # physics = PhysX 텐서 최신 자세 · usd = 기존 USD Xform(렌더 주기에만 갱신, 대조군)
+      ik_hz: 120                    # 폐쇄 사슬 IK 주기 (관절 드라이브는 매 물리 스텝 유지)
+      profile: ramp                 # ramp = 가감속 ramp_s 초 + 정속 · min_jerk = 기존(긴 구간에서 출발이 수십 초 지연)
+      ramp_s: 1.5
+      merge_collinear: true         # 같은 방향으로 이어지는 운반 구간 합치기 (후진 이탈 + 복도 후진)
+      track_governor_mm: 150        # 대형이 기준보다 15cm 넘게 뒤처지면 기준 진행 일시정지 (메카넘 옆걸음 미끄러짐 대응)
+      track_governor_deg: 3.0       # 대형 회전이 기준보다 3° 넘게 뒤처져도 일시정지
+      bumper_detect: seg            # seg = 리더 손목 카메라 + seg13 AI 분할(front_bumper)로 범퍼 대략 위치 포착 → 마커 사전 위치 · stand = 거치대 설정값
+      seg_python: ~/3rd_project_ws/envs/seg13/bin/python   # ultralytics 있는 비전 venv (Isaac Python 에는 없음)
+      grasp_perception: marker      # marker = 손목 카메라 ArUco 인식으로 손잡이·범퍼 자세 추정 (GT 는 오차 기록용) · gt = 기존 시뮬 좌표
+      observe_descent_speed: 0.7    # 마커 관측 자세로 내려갈 때 팔 관절 속도(rad/s). 빠르면 오버슈트로 손이 범퍼를 침
+      corner_turn: true             # 모서리에서 대형 제자리 90° 회전 후 앞으로 주행 (false = 기존 옆걸음 경로)
+      free_arm_scale: 1.6           # 빈 손 이동 구간(접근·복귀) 팔 속도 배율 (상한 3.0 rad/s) — 접촉·운반 구간은 1.0
+      carry_v_mps: 0.34             # 운반 직선 속도 (상향 시험은 COOP_CARRY_V 로)
+      carry_w_rad_s: 0.20
+      gather_v_mps: 1.15
+      level_gain: 0.0               # 손잡이 장착 시 끔 (하드웨어만으로 검증) · 날개 파지 대조군은 0.6
+      #                             # 운반 중 범퍼 숙임(그립 축 둘레) 적분 보정 이득 [1/s] (0 = 끔) · 범퍼 자세 GT 사용
+      level_max_deg: 12.0
+      release_out_m: 0.16           # 내려놓은 뒤 손가락을 앞축 바깥으로 빼는 거리 (밀어 넣은 0.14m + 여유)
+      preload_rad: 0.08             # 정지각 예압 (G1·G2 검증)
+      drop_guard_dz_m: 0.05         # 운반 중 범퍼가 들기 직후보다 5cm 넘게 내려가면 즉시 정지 · fail
     pickup_stand:                   # LargeWarehouse~PartsRack 사이 코너 (빨간 표시 구역)
       prim: /World/items/fixture_bumper_stand
       xy: [-13.20, 9.40]
