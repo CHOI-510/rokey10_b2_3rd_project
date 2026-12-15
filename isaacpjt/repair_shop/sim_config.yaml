@@ -90,18 +90,18 @@ unified_env:
   toolbox_table_items:
     toolbox_A:
       prim: /World/items/toolbox_A
-      usd: assets/toolbox/Toolbox_A_Gripper.usda   # 0.32 x 0.145 x 0.25 m · 0.8 kg · 손잡이 바 = 상단 x 축
+      usd: assets/toolbox/Toolbox_A_Gripper.usda   # 0.32 x 0.110 x 0.25 m · 0.8 kg · 손잡이 없음 (몸통 위 수직 파지, #65)
       xy: [-1.64, -8.78]            # 기존 driver Bay 1 자리
-      yaw_deg: 0.0                  # 손잡이 바가 테이블 긴 변(x)과 나란히 → 위에서 내려 손가락이 y 로 닫힘
+      yaw_deg: 0.0                  # 긴 변(x)이 테이블과 나란히 → 위에서 내려 손가락이 몸통 폭(y, 110 mm)으로 닫힘
       mass_kg: 0.8
-      fallback_size: [0.32, 0.145, 0.25]
+      fallback_size: [0.32, 0.110, 0.25]
     toolbox_B:
       prim: /World/items/toolbox_B
       usd: assets/toolbox/Toolbox_B_Gripper.usda
       xy: [1.68, -8.81]             # 기존 wrench Bay 2 자리
       yaw_deg: 0.0
       mass_kg: 0.8
-      fallback_size: [0.32, 0.145, 0.25]
+      fallback_size: [0.32, 0.110, 0.25]
   bumper_transport:
     enabled: true
     bumper_prim: /World/coop_bumper
