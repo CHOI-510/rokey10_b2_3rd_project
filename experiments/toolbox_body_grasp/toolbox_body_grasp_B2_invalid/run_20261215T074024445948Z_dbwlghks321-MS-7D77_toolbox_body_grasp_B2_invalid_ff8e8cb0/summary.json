@@ -1,0 +1,9 @@
+{
+  "exit_code": 0,
+  "status": "PASS",
+  "artifact_errors": [
+    "[Errno 2] No such file or directory: '/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/caf7d98e-cc95-474c-a114-1b9b2ea0a9f2/scratchpad/final/B2_invalid/final_iso.png'",
+    "[Errno 2] No such file or directory: '/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/caf7d98e-cc95-474c-a114-1b9b2ea0a9f2/scratchpad/final/B2_invalid/final_top.png'"
+  ],
+  "wall_elapsed_s": 35.007
+}

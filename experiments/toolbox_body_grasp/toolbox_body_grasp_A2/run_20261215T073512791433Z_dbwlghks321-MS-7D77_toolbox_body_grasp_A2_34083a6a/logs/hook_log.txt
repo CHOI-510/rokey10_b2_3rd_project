@@ -1,0 +1,78 @@
+[toolbox_hook] 관제 보관 위치 toolbox_A: xy=[-1.64, -8.78]
+[toolbox_hook] robot1 spawn=[-1.64, -7.98] yaw=-90° · slot=/World/robot1/mid_mount/arm_pedestal/slot_toolbox_A
+[toolbox_hook] GT(판정용) 상자 초기 위치 [-1.67, -8.76, 0.8]
+[toolbox_hook]   open: done (0.00s)
+[toolbox_hook]   table_clear: done (1.12s)
+[toolbox_hook] table_clear TCP=[-1.38, -8.456, 1.253] q=[-0.0, 0.914, -0.405, -0.001] · down_q=[0.0, 0.921, -0.391, 0.0] reach(down_q)=True reach(q_tc)=True
+[toolbox_hook]   observe: done (1.15s)
+[toolbox_hook] CV: z_table=0.803, z_shell_top=1.05, z_bar_top=1.05, bar_center_xy=[-1.671, -8.759], bar_axis_xy=[-0.985, 0.174], bar_len=0.29, bar_width=0.092, z_hook=1.05, window_h_est=-0.092, n_obj=18502, n_bar=12302, body_center_xy=[-1.682, -8.742], bar_center_raw_xy=[-1.681, -8.755], bar_width_top=0.092, n_top=12302
+[toolbox_hook] 몸통 잡기: 윗면 z 1.050 · 닫힌 패드 중심 목표 z 1.005 (윗면 -50 mm) · CV 폭 92 mm 길이 290 mm
+[toolbox_hook]   패드 상자 크기 [0.007, 0.07, 0.03] · 원점→상자 중심 TCP 프레임 차이 [0.0, 0.0, 0.0] (접근축 +0.000)
+[toolbox_hook] 위에서 집기: 바 중심 [-1.671, -8.759, 1.0] · 닫힘축 방위 -100°
+[toolbox_hook]   IK 프레임: base_link,base,base_link_inertia,shoulder_link,upper_arm_link,forearm_link,wrist_1_link,wrist_2_link,wrist_3_link,flange,tool0
+[toolbox_hook]   현재 관절(deg): [-25.0, -86.0, 51.0, 125.0, 90.0, -69.0]
+[toolbox_hook]   위쪽 해 후보 41개
+[toolbox_hook]   팔꿈치 위쪽 해: [-23.0, -82.0, 61.0, 111.0, 90.0, -103.0]
+[toolbox_hook]   td_pre_high_joint: done (0.65s)
+[toolbox_hook]   td_pre_high: done (0.32s)
+[toolbox_hook]   [td_pre_high] 관절(deg): [-23.0, -82.0, 61.0, 111.0, 90.0, -103.0]
+[toolbox_hook]   [td_pre_high] 상자 이동 [0.0, 0.0, 0.0] 기울기 0.0° · 링크-바 거리(m) ur_shoulder=0.59/z-0.27 ur_upper_arm=0.59/z-0.27 ur_forearm=0.57/z+0.34 ur_wrist_1=0.56/z+0.54 ur_wrist_2=0.54/z+0.54 ur_wrist_3=0.43/z+0.43
+[toolbox_hook]   td_pre: done (0.38s)
+[toolbox_hook]   [td_pre] 관절(deg): [-23.0, -85.0, 76.0, 99.0, 90.0, -103.0]
+[toolbox_hook]   [td_pre] 상자 이동 [0.0, 0.0, 0.0] 기울기 0.0° · 링크-바 거리(m) ur_shoulder=0.59/z-0.27 ur_upper_arm=0.59/z-0.27 ur_forearm=0.59/z+0.35 ur_wrist_1=0.45/z+0.43 ur_wrist_2=0.43/z+0.43 ur_wrist_3=0.32/z+0.32
+[toolbox_hook]   td_down: done (0.34s)
+[toolbox_hook]   [td_down] 관절(deg): [-23.0, -86.0, 87.0, 89.0, 90.0, -103.0]
+[toolbox_hook]   [td_down] 상자 이동 [0.0, 0.0, 0.0] 기울기 0.0° · 링크-바 거리(m) ur_shoulder=0.59/z-0.27 ur_upper_arm=0.59/z-0.27 ur_forearm=0.59/z+0.35 ur_wrist_1=0.35/z+0.33 ur_wrist_2=0.33/z+0.33 ur_wrist_3=0.22/z+0.22
+[toolbox_hook]   [BBOX 닫기 전] 바: 없음 | 왼패드 중심 [0.0, 0.0, 0.0] 크기 [-6.805646932770577e+41, -6.805646932770577e+41, -6.805646932770577e+41] mm | 오른패드 중심 [0.0, 0.0, 0.0] 크기 [-6.805646932770577e+41, -6.805646932770577e+41, -6.805646932770577e+41] mm
+[toolbox_hook]   [GT 닫기 전] 패드 중심 간격 136 mm · 바→왼패드 +70 mm · 오른패드→바 +66 mm · 높이차(바-패드중심) -28 mm · 바축 -1 mm · 닫힘축 z차 +0.0 mm
+[toolbox_hook]   td_clamp: done (0.29s)
+[toolbox_hook]   [GT 닫은 후] 패드 중심 간격 112 mm · 바→왼패드 +58 mm · 오른패드→바 +54 mm · 높이차(바-패드중심) -23 mm · 바축 -1 mm · 닫힘축 z차 +0.5 mm
+[toolbox_hook]   [BBOX 닫은 후] 바: 없음 | 왼패드 중심 [0.0, 0.0, 0.0] 크기 [-6.805646932770577e+41, -6.805646932770577e+41, -6.805646932770577e+41] mm | 오른패드 중심 [0.0, 0.0, 0.0] 크기 [-6.805646932770577e+41, -6.805646932770577e+41, -6.805646932770577e+41] mm
+[toolbox_hook] 위에서 집기 클램프: 패드 간격 112 mm · 닫힌 패드 중심 - 바 중심 = [0.0, 0.001, 0.023]
+[toolbox_hook]   [GT] 손가락 관절 [9.0]° (빈 손 닫힘 상한 ≈ 36.9°) · 바(GT)→왼패드 +57.8 mm · 오른패드→바 +54.1 mm · 바-패드중심 높이차 -23.5 mm · 바축방향 -0.7 mm
+[toolbox_hook]   td_lift: done (0.90s)
+[toolbox_hook] lift: 상승 0.100 m · 기울기 0.2°
+[toolbox_hook] 운반 경유점 18개 · 공전 -153° · 손목 74° · 운반고 1.225 · 홈 깊이 0.130
+[toolbox_hook]   td_carry_up: done (0.85s)
+[toolbox_hook]   상자 [-1.668, -8.76, 0.999] 기울기 0.2° · 홈 대비 yaw -79.7°
+[toolbox_hook]   td_orbit1: done (0.84s)
+[toolbox_hook]   상자 [-1.766, -8.748, 1.0] 기울기 0.1° · 홈 대비 yaw -74.2°
+[toolbox_hook]   td_orbit2: done (0.80s)
+[toolbox_hook]   상자 [-1.856, -8.716, 1.0] 기울기 0.2° · 홈 대비 yaw -68.9°
+[toolbox_hook]   td_orbit3: done (0.80s)
+[toolbox_hook]   상자 [-1.938, -8.669, 1.0] 기울기 0.1° · 홈 대비 yaw -63.6°
+[toolbox_hook]   td_orbit4: done (0.80s)
+[toolbox_hook]   상자 [-2.01, -8.608, 1.0] 기울기 0.1° · 홈 대비 yaw -58.3°
+[toolbox_hook]   td_orbit5: done (0.79s)
+[toolbox_hook]   상자 [-2.072, -8.533, 0.999] 기울기 0.1° · 홈 대비 yaw -52.8°
+[toolbox_hook]   td_orbit6: done (0.77s)
+[toolbox_hook]   상자 [-2.118, -8.452, 0.999] 기울기 0.2° · 홈 대비 yaw -47.6°
+[toolbox_hook]   td_orbit7: done (0.77s)
+[toolbox_hook]   상자 [-2.148, -8.365, 1.0] 기울기 0.1° · 홈 대비 yaw -42.4°
+[toolbox_hook]   td_orbit8: done (0.79s)
+[toolbox_hook]   상자 [-2.163, -8.273, 1.0] 기울기 0.1° · 홈 대비 yaw -37.1°
+[toolbox_hook]   td_orbit9: done (0.78s)
+[toolbox_hook]   상자 [-2.162, -8.18, 1.0] 기울기 0.1° · 홈 대비 yaw -31.8°
+[toolbox_hook]   td_orbit10: done (0.78s)
+[toolbox_hook]   상자 [-2.143, -8.09, 1.0] 기울기 0.1° · 홈 대비 yaw -26.6°
+[toolbox_hook]   td_orbit11: done (0.79s)
+[toolbox_hook]   상자 [-2.11, -8.004, 1.0] 기울기 0.1° · 홈 대비 yaw -21.3°
+[toolbox_hook]   td_orbit12: done (0.78s)
+[toolbox_hook]   상자 [-2.062, -7.926, 1.0] 기울기 0.1° · 홈 대비 yaw -16.0°
+[toolbox_hook]   td_orbit13: done (0.78s)
+[toolbox_hook]   상자 [-2.002, -7.858, 1.0] 기울기 0.1° · 홈 대비 yaw -10.7°
+[toolbox_hook]   td_orbit14: done (0.78s)
+[toolbox_hook]   상자 [-1.931, -7.801, 0.999] 기울기 0.2° · 홈 대비 yaw -5.4°
+[toolbox_hook]   td_orbit15: done (0.79s)
+[toolbox_hook]   상자 [-1.849, -7.758, 1.0] 기울기 0.2° · 홈 대비 yaw -0.0°
+[toolbox_hook]   slot_above: 홈 실시간-계획 오프셋 [2.5, 11.8] mm 보정
+[toolbox_hook]   slot_above: done (3.59s)
+[toolbox_hook]   상자 [-1.847, -7.747, 0.579] 기울기 0.1° · 홈 대비 yaw -0.1°
+[toolbox_hook]   slot_down: 홈 실시간-계획 오프셋 [2.2, 11.6] mm 보정
+[toolbox_hook]   slot_down: done (1.89s)
+[toolbox_hook]   상자 [-1.847, -7.747, 0.42] 기울기 0.1° · 홈 대비 yaw -0.1°
+[toolbox_hook]   td_release: done (0.09s)
+[toolbox_hook]   td_retreat_up: done (0.84s)
+[toolbox_hook]   상자 [-1.832, -7.747, 0.42] 기울기 0.1°
+[toolbox_hook] final: xy오차 0.016 m · z오차 -0.002 m · 기울기 0.1° · yaw오차 1.0°
+[toolbox_hook] RESULT: PASS reason=None
