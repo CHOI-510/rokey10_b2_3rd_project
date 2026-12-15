@@ -1,6 +1,6 @@
 # repair_web · 작업자 웹
 
-> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: main (2026-12-16 · #93 머지 후). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 은정 · PC B에서 정적 HTTP와 rosbridge를 실행한다. 같은 네트워크의 태블릿에서 `http://<PC B IP>:8080`에 접속한다. 브라우저는 WebSocket(기본 9090)으로 `/control/status`를 구독하고 관제 허용 서비스에 요청한다 (작업 · 소환 · 재고 · 비상정지 · 장비 `/equipment/command` · 로봇 직접 명령은 막힘). launch가 공통 YAML(locations · robots · equipment · routes)로 `config.json`을 생성한다.
 

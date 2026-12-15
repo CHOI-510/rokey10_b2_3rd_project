@@ -1,6 +1,6 @@
 # repair_bringup · PC별 launch
 
-> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: main (2026-12-16 · #93 머지 후). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 은정 · PC A/B/C 공통. `pc_a`는 `robots.yaml`을 읽어 주행·팔 서버를 로봇별로 띄운다. `pc_b`는 관제·관리자 GUI와 선택 웹을, `pc_c`는 공용 Detect 서버를 띄운다.
 

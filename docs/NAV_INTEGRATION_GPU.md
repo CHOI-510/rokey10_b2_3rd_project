@@ -1,5 +1,7 @@
 # 주행 통합 GPU 실측 절차 (agent/nav-integration)
 
+> **기록 문서 (12/15 이전 기준).** 장소 이름 · 좌표 · 실행 명령이 지금과 다를 수 있다. 현재 실행은 [SETUP](SETUP.md) · 구현 · 검증 상태는 [로드맵](ROADMAP.md#지금까지) · 장소는 [OPS_CONFIG](OPS_CONFIG.md).
+
 > [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
 
 사전 점검·실행 조합표는 [GPU_BRINGUP_CHECKLIST.md](GPU_BRINGUP_CHECKLIST.md), 센서 차단·정차는 [NAV_GPU_QA.md](NAV_GPU_QA.md),

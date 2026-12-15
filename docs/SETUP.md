@@ -1,8 +1,8 @@
 # 환경 세팅 · 실행 (처음부터)
 
-> [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+> 기준: main (12/16 · #93 머지 후). 실행은 **PC 마다 `up.launch.py` 한 줄**이 기본이다 (3-0). 예전 PC별 launch(3-2 · 3-3)도 그대로 된다.
 
-한 번만 하면 되는 설치 → 매번 하는 실행 순서. 통합 날 절차는 [MERGE.md](MERGE.md), 파트별 할 일은 MERGE.md 「1차」.
+한 번만 하면 되는 설치 → 매번 하는 실행 순서.
 
 ## 0. 공통 전제
 
@@ -18,7 +18,8 @@
 | `ROS_DOMAIN_ID` | 용도 |
 |---|---|
 | 136 | **팀 통합 전용** · 혼자 시험할 때는 쓰지 않는다 |
-| 137 · 138 · 142 · 143 등 | 개인 단독 시험 (번호 배정은 [README](../README.md#ros_domain_id-팀-배정-136--142)) |
+| 137 · 138 | 상엽 GPU 단독 · 우현 GPU 단독 |
+| 139 · 140 · 141 · 142 | 상엽 개인 · 우현 개인 · 은정 개인 · 지환 개인 |
 
 `setup_env.sh` 기본값이 136 이므로 단독 시험은 모든 터미널에서 `export ROS_DOMAIN_ID=<내 번호>` 를 덮어쓴다.
 
@@ -55,11 +56,37 @@ source ~/3rd_project_ws/src/repair_project/setup_env.sh a   # PC A=a · 관제 P
 
 ## 3. 실행
 
+### 3-0. PC 마다 한 줄 (`up.launch.py`)
+
+배치(`layout`)는 [`repair_common/config/deploy.yaml`](../repair_common/config/deploy.yaml) · 각 PC 의 역할만 켜고, Isaac 이 `/clock` · 로봇 `scan` 을 내기 시작한 뒤 주행 · 팔 · 비전을 켠다.
+
+```bash
+# 노트북 한 대 · fake
+ros2 launch repair_bringup up.launch.py layout:=solo use_fake:=true isaac:=false
+# 두 대 (GPU A + 관제)
+ros2 launch repair_bringup up.launch.py layout:=two host:=gpu_a              # Isaac 까지 (따로 켜려면 isaac:=false)
+ros2 launch repair_bringup up.launch.py layout:=two host:=ops web:=true      # RMF 는 move_backend:=rmf
+# 세 대 (비전 분리)
+ros2 launch repair_bringup up.launch.py layout:=three host:=gpu_b
+```
+
+| 배치 | GPU A | GPU B | 관제 |
+|---|---|---|---|
+| `solo` | 전부 | – | – |
+| `two` (기본) | sim · nav · arm · vision | – | control |
+| `three` | sim · nav · arm | vision | control |
+| `three_nav` | sim · arm | vision · nav | control |
+| `three_split` | sim · nav · arm (robot1~3) | vision · nav · arm (robot4~6) | control |
+
+- `host:=` 를 비우면 `deploy.yaml` `hosts` 의 IP 와 이 PC 주소를 맞춰 고른다 (IP 가 다르면 지정).
+- 모든 PC 가 같은 `robots:=` · `ROS_DOMAIN_ID` · 같은 커밋.
+- 게이트(`wait_ready`) 기본 600 s · 안 들어오면 주행 · 팔 · 비전을 켜지 않고 종료 → Isaac Play · 도메인 · 유선 확인.
+
 ### 3-1. 노트북 한 대 · 전부 fake (Isaac 없이 흐름 확인)
 
 ```bash
 source ~/3rd_project_ws/src/repair_project/setup_env.sh b local
-ros2 launch repair_bringup fake_all.launch.py equipment:=true     # 관제 + 관리자 GUI + 로봇 4대 · 비전 · 장비 fake
+ros2 launch repair_bringup fake_all.launch.py equipment:=true     # 관제 + 관리자 GUI + 로봇(robots.yaml active · 3대) · 비전 · 장비 fake
 ```
 
 자동 한 사이클 확인(smoke)은 **위 fake_all 을 끈 뒤** 따로 (같은 도메인에 fake_all 을 또 띄우고 fake DB 를 초기화하기 때문):
@@ -85,7 +112,7 @@ ros2 launch repair_bringup pc_b.launch.py                      # 터미널 4 · 
 ros2 run repair_control cli request driver --robots robot1     # 또는 GUI
 ```
 
-### 3-3. 통합 (PC 3대 · 유선)
+### 3-3. 통합 (PC 3대 · 유선 · 예전 방식)
 
 | PC | 터미널 | 명령 |
 |---|---|---|

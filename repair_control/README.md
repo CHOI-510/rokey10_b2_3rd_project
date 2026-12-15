@@ -1,6 +1,6 @@
 # repair_control · 관제
 
-> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: main (2026-12-16 · #93 머지 후). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 은정 · PC B. 작업 요청, 완료·취소, 소환, 재고 조정과 비상정지 서비스를 받는다. GUI·웹·CLI에는 `/control/status`를 발행하고 주행·팔·비전에 작업을 요청한다. [인터페이스](../docs/INTERFACES.md)
 

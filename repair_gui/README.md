@@ -1,6 +1,6 @@
 # repair_gui · 관리자 GUI
 
-> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: main (2026-12-16 · #93 머지 후). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 은정 · PC B. PyQt5 관리자 화면이다. `/control/status`로 로봇, 정비구역, 장비, 재고, 작업, 이벤트를 표시하고 관제 서비스로 작업 요청·완료·취소, 재고 조정, 소환, 장비 조작(`/equipment/command`) 및 비상정지를 전달한다.
 

@@ -1,6 +1,6 @@
 # ROS 2 인터페이스
 
-> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`). [아키텍처](ARCHITECTURE.md) · [RMF 실행](RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+> 기준: main (2026-12-16 · #93 머지 후). [아키텍처](ARCHITECTURE.md) · [RMF 실행](RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
 
 정의는 [repair_interfaces](../repair_interfaces/README.md), ROS 이름은 `repair_common/repair_common/names.py`에서 관리한다. `robotN`은 `robots.yaml`에 있는 `robot1`~`robot4`다.
 

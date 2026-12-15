@@ -1,6 +1,6 @@
 # Open-RMF 이동 (`move_backend:=rmf`) 실행
 
-> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`). [아키텍처 · RMF 시퀀스](ARCHITECTURE.md#이동) · [인터페이스 · RMF 토픽](INTERFACES.md#open-rmf-연동-move_backendrmf)
+> 기준: main (2026-12-16 · #93 머지 후). [아키텍처 · RMF 시퀀스](ARCHITECTURE.md#이동) · [인터페이스 · RMF 토픽](INTERFACES.md#open-rmf-연동-move_backendrmf)
 
 | 단계 | 구현 | 검증 (자세한 근거는 [로드맵 「지금까지」](ROADMAP.md#지금까지)) |
 |---|---|---|
@@ -63,13 +63,14 @@ sqlite3 ~/.ros/repair.db "SELECT step, ok, ROUND(ended_at-started_at,1) AS sec F
 
 ## 알아둘 동작
 
-- 실주행에서 **`stock` · `waste` 는 거절**합니다(지도 여유 0.65 · 0.60 m < 약 0.771 m). 이 둘이 필요한 작업(`part_A` 등)은 `reservations` 로 돌립니다.
+- 도로망(12/16 · #92): 가운데 큰 길 우측통행 2차선 + 사다리 + 목적지 양방향 진입로. 모든 lane 이 `shop_collision` 에서 외접원 0.688 m 여유를 통과해 `fixed_heading` 제외 장소가 없다 (예전 `stock` · `waste` 거절 해제).
+- `rmf.launch.py` live 기본은 `real_mode=true` 라 `status: provisional`(추정) 장소로 가는 이동을 거절합니다. 새 지도는 대부분 추정 좌표이므로 확정 전에는 `real_mode:=false` 를 붙입니다 (`up.launch.py` 는 기본 false). [OPS_CONFIG](OPS_CONFIG.md#provisional-좌표)
 - 협동 운반(`front_bumper`)은 거절합니다. `cooperative:=true`(L3-C)일 때만 받습니다.
 - 품목의 장착 조건(그리퍼 · 흡착)은 rmf 모드에서도 관제 Allocator 가 먼저 거릅니다. 흡착 로봇(robot3 · 4)을 RMF fleet 에 넣으려면 `robots:=` 에 함께 적습니다.
 - RMF 이동 중이거나 정지 미확인이면 장비의 동선 구역 잠금을 거절하고, 구역이 잠겨 있으면 새 이동을 보류합니다.
 - 비상정지로 끊긴 소환은 다시 보내지 않습니다. 해제 후 다시 소환합니다.
 - 응답 유실 · 정지 미확인이면 예약을 유지하고 그 로봇과 다른 로봇의 새 이동을 막습니다. 로봇이 멈춘 것을 확인하고 RMF · 관제를 다시 시작합니다.
-- `tool_rack` 일대의 대기 자리 간격(약 1.6~1.7 m)은 RMF vicinity 두 배(1.78 m)보다 좁아, 두 대가 함께 서면 RMF 가 대기시킬 수 있습니다(미검증).
+- 인접 정차 지점 간격이 1.2 ~ 1.6 m 인 곳(판매대 · 정비구역 2 보닛/붓기/대기)은 RMF vicinity 두 배보다 좁아, 두 대가 함께 서면 RMF 가 대기시킬 수 있습니다(미검증).
 
 ## L3-A · 장비 구역 잠금 → RMF lane closure (`zone_lanes:=true`)
 
@@ -116,7 +117,7 @@ ros2 launch repair_bringup rmf.launch.py zone_lanes:=true cooperative:=true     
 ## C단계 · 작업별 협동 · ASSIST · 자동 대피
 
 - `rmf_policy.yaml` `cooperative.tasks` 에 작업(`BUMPER_SUPPLY` `BUMPER_DISPOSE` `ASSIST`)별 `stages`(leader/follower 집결 waypoint)와 `route_zones`(작업장별 구역)를 둔다. `allow` 에 있는 작업만 RMF 모드에서 접수한다. `gather(pair, check, task_type)` 이 작업별 stage 로 두 대를 동시에 보낸다. `tasks` 가 없으면 기존 협동 설정 그대로다.
-- 범퍼 폐기 = `bumper_rack_N` → `waste`, 흐름은 공급과 같다 (`CooperativeRunner` 재사용). 재고는 건드리지 않는다.
+- 범퍼 공급 경로 구역 = `bumper_route_west` · `road` · `rack` (보관대 → 서쪽 통로 → 큰 길 → 공용 거치대). 범퍼 폐기 = 공용 거치대(`bumper_rack_park_1/2` 집결) → `waste`(행선 미정), 흐름은 공급과 같다 (`CooperativeRunner` 재사용). 재고는 건드리지 않는다.
 - ASSIST: gripper + suction 동시 확보(부분 배정 없음 · 부족하면 대기열) → gripper 판매대 `shelf_search_pick` → `<작업장>_pour`, suction → `<작업장>_bonnet` → 도착 · 정지 → `lane_<작업장>` 잠금 → `bonnet_open` → `pour` → gripper 퇴각 확인 → `bonnet_close` → 해제. 보닛을 연 채 실패하면 흡착을 풀지 않고 해당 로봇을 QUARANTINED, 구역 잠금 유지 → 실행부 안전 확인 후 `SUMMON` 으로 해제.
-- 자동 대피(`capabilities.features.evacuation`): 차량 입출고 · 범퍼 협동 · ASSIST 구역을 잠그기 전에 구역 안(대기 칸 포함) 로봇을 `refuge_west/east` 로 보내고(YIELDING · 단계 경계에서 일시정지) 정지 확인 뒤 잠근다. 해제 · 정지 확인 후 원래 자리로 돌려 같은 단계를 재개한다. 파지 중 · 협동 중 · 보닛 유지 중 · 격리 로봇은 옮기지 않는다 — 장비 명령은 `대피 불가 (robotN …)` 로 보류된다.
-- 실제 RMF 확인 필요: 지도 재생성(새 waypoint · lane), adapter 충전/idle 동작, 대기 칸이 lane 끝 막다른 칸인지.
+- 자동 대피(`capabilities.features.evacuation`): 차량 입출고 · 범퍼 협동 · ASSIST 구역을 잠그기 전에 구역 안(대기 칸 포함) 로봇을 ``refuge_west` · `refuge_east`` 로 보내고(YIELDING · 단계 경계에서 일시정지) 정지 확인 뒤 잠근다. 해제 · 정지 확인 후 원래 자리로 돌려 같은 단계를 재개한다. 파지 중 · 협동 중 · 보닛 유지 중 · 격리 로봇은 옮기지 않는다 — 장비 명령은 `대피 불가 (robotN …)` 로 보류된다.
+- 실제 RMF 확인 필요: adapter 충전 / idle 동작, ASSIST 집결 = `lift_1_wait` · `lift_2_wait`(전용 자리 없음).

@@ -1,5 +1,7 @@
 # PR #51 실행 매뉴얼
 
+> **기록 문서 (12/15 이전 기준).** 장소 이름 · 좌표 · 실행 명령이 지금과 다를 수 있다. 현재 실행은 [SETUP](SETUP.md) · 구현 · 검증 상태는 [로드맵](ROADMAP.md#지금까지) · 장소는 [OPS_CONFIG](OPS_CONFIG.md).
+
 [통합 상태와 검증 범위](PR51_BASELINE.md) · [팀장 실측 보고](../experiments/pr51_integration/run_20261215_teamlead_robot1/report.md)
 
 ## 설치와 외부 파일

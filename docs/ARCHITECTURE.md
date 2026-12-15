@@ -1,14 +1,14 @@
 # 정비소 시스템 아키텍처
 
-> 기준: PR #75 브랜치 `fix-new-items-integration` (`425a7c1`). 기능별 구현 · 검증 수준은 [로드맵 「지금까지」](ROADMAP.md#지금까지). [인터페이스](INTERFACES.md) · [RMF 실행](RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md)
+> 기준: main (12/16 · #93 머지 후). 기능별 구현 · 검증 수준은 [로드맵 「지금까지」](ROADMAP.md#지금까지). [인터페이스](INTERFACES.md) · [RMF 실행](RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md)
 
-`repair_bringup`이 PC별 ROS 프로세스를 실행한다. 소스 경로는 `~/3rd_project_ws/src/repair_project`이며 빌드 결과는 `~/3rd_project_ws/{build,install,log}`에 생긴다.
+`repair_bringup`이 PC별 ROS 프로세스를 실행한다. 기본은 PC 마다 `up.launch.py` 한 줄이며, 역할(`sim` · `nav` · `arm` · `vision` · `control`)을 어느 PC 가 맡을지는 [`deploy.yaml`](../repair_common/config/deploy.yaml) 배치(`solo` · `two` · `three` · `three_nav` · `three_split`)로 정한다. 아래 PC A/B/C 는 역할 이름으로 읽으면 된다 (예: `two` 배치는 A 가 비전까지, `three` 는 C 역할을 GPU B 가 맡음). 소스 경로는 `~/3rd_project_ws/src/repair_project`이며 빌드 결과는 `~/3rd_project_ws/{build,install,log}`에 생긴다.
 
 | 실행 위치 | 담당 | 구성 |
 |---|---|---|
 | PC A · Isaac GPU | 상엽(환경·장비), 우현(주행), 지환(팔) | 별도 Isaac 런타임, 로봇별 MoveTo 및 PickPlace 서버, Nav2, 장비 bridge(기본 포함), 선택 협동 운반 브리지 |
 | PC B · 관제 | 은정 | 관제, 프로세스 내부 SQLite, PyQt GUI, 선택 rosbridge · 정적 웹, 선택 Open-RMF(`rmf.launch.py`) |
-| PC C · 비전 | 지환 | 로봇 4대 공용 Detect 서버 하나 |
+| PC C · 비전 | 지환 | 로봇 공용 Detect 서버 하나 (GPU) |
 | PC A/B/C 공통 | 은정 | generated interfaces, 공통 이름·설정, bringup launch |
 
 ## 로봇과 품목
@@ -105,9 +105,11 @@ sequenceDiagram
 
 ## 저장소 경계
 
-관제의 `Inventory`, `TaskManager`, `EventLog`와 FSM이 작업과 운영 정책을 결정한다. `repair_database`는 같은 프로세스의 Python API로 저장·복원·집계를 담당한다(스키마 v9, RMF 요청 원장 포함). GUI와 웹은 ROS 상태·서비스를 이용하고, 브라우저는 rosbridge를 경유한다. 웹은 `web.launch.py`가 공통 YAML로 만든 `config.json`이 없으면 요청을 받지 않는다(`?demo=1` 미리보기만 예외). [저장 구조](DATABASE.md) · [ROS 계약](INTERFACES.md)
+관제의 `Inventory`, `TaskManager`, `EventLog`와 FSM이 작업과 운영 정책을 결정한다. `repair_database`는 같은 프로세스의 Python API로 저장·복원·집계를 담당한다(스키마 v10, RMF 요청 원장 포함). GUI와 웹은 ROS 상태·서비스를 이용하고, 브라우저는 rosbridge를 경유한다. 웹은 `web.launch.py`가 공통 YAML로 만든 `config.json`이 없으면 요청을 받지 않는다(`?demo=1` 미리보기만 예외). [저장 구조](DATABASE.md) · [ROS 계약](INTERFACES.md)
 
 ## 이동
+
+장소 · 도로망은 #85 새 지도 기준이다: 로봇 정차 지점만 `locations.yaml` 에 두고(27곳), RMF 도로망(`rmf_topology.yaml`)은 가운데 큰 길(차량 길 위)에 우측통행 일방 2차선 + 차선 변경 사다리 + 목적지 양방향 진입로 + 충전소 빗 구조다. `rmf_graph` 가 `shop_collision` 지도에서 외접원 0.688 m 여유와 충전소 왕복 도달을 검사한다. 그림: [README 지도](../README.md#map) · 다시 그리기 `tools/docs/render_shop_map.py`.
 
 기본 경로는 `reservations` 백엔드와 로봇별 `MoveTo`다. 관제가 목적지를 예약하고 차 있으면 그 장소의 `wait` 지점에서 기다리게 한다.
 
@@ -146,7 +148,7 @@ sequenceDiagram
 
 리프트 1 · 2 · 차량 2대는 관제의 `EquipmentManager`가 GUI · 웹 · CLI 수동 명령을 검사(동시 1건 · 비상정지 · 리프트-차량 안전 규칙)한 뒤 장비별 `EquipmentTask` 서버(fake 또는 Isaac bridge)를 부른다. 로봇 배정 대상이 아니며 작업 시나리오와의 자동 연동은 아직 없다. [장비](EQUIPMENT.md)
 
-차량은 Nav2 없이 정해진 경로로 움직이고 로봇을 피하지 않으므로, 관제가 동선 구역(`locations.yaml` `zones` · `equipment.yaml` `routes`, 차량 경로는 리프트별)을 잠근다. 잠금은 장소 예약(`reservations.py`)과 같은 락에서 처리해 로봇 예약과 겹치지 않는다. 구역에 로봇이 있으면 명령을 거절하고(GUI · 웹 팝업), 잠긴 동안 로봇은 wait 지점에서 기다린다. RMF 모드에서 `zone_lanes:=true`면 구역 = RMF lane closure 로 옮긴다.
+차량은 Nav2 없이 정해진 경로로 움직이고 로봇을 피하지 않으므로, 관제가 동선 구역(`locations.yaml` `zones` · `equipment.yaml` `routes`, 차량 경로는 리프트별)을 잠근다. 잠금은 장소 예약(`reservations.py`)과 같은 락에서 처리해 로봇 예약과 겹치지 않는다. 구역에 로봇이 있으면 명령을 거절하고(GUI · 웹 팝업), 잠긴 동안 로봇은 wait 지점에서 기다린다. `capabilities.yaml` `features.evacuation` 을 켜면 거절 대신 구역 안 로봇을 `refuge_*` 로 옮기고(작업은 단계 경계에서 일시정지 · YIELDING) 잠금 해제 뒤 원위치로 되돌린다 (`evacuation.py` · fake 프로필은 켜짐). 차량 구역은 큰 길(`vehicle_route_liftN`)과 회전(`vehicle_arc_liftN`)으로 나눠 정비구역 대기 자리는 잠기지 않는다. RMF 모드에서 `zone_lanes:=true`면 구역 = RMF lane closure 로 옮긴다.
 
 ```mermaid
 sequenceDiagram
