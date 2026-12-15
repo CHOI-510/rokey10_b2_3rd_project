@@ -1,7 +1,7 @@
 """노트북 한 대로 전체 흐름 확인 (Isaac · Nav2 · YOLO 없이)
 
   ros2 launch repair_bringup fake_all.launch.py [gui:=false] [web:=true] [web_port:=8080] [reset_db:=false] [db_path:=/tmp/repair_fake.db]
-                                                [equipment:=true]   # 리프트 · 지게차 · 차량 fake
+                                                [equipment:=true]   # 리프트 · 차량 fake
 
 fake 기록은 /tmp/repair_fake.db 에 따로 쌓이고, 실행할 때마다 새로 시작한다 (reset_db:=false 면 이어서).
 

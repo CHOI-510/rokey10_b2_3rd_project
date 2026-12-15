@@ -774,7 +774,7 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
     static_obstacles = {}
     ignore = {
         'PhysicsScene', 'DomeLight', 'Floor', 'ExteriorApron', 'ChargingArea',
-        'ForkliftSpawn', 'VehicleRoutes', 'items', 'SonataLooks', 'coop_bumper',
+        'VehicleRoutes', 'items', 'SonataLooks', 'coop_bumper',
     }
     for p in stage.GetPrimAtPath('/World').GetChildren():
         nm = p.GetName()

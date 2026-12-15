@@ -105,7 +105,7 @@ def test_equipment_config():
     lifts = {k for k, v in eq.items() if v['kind'] == 'lift'}
     assert lifts, '리프트 없음'
     for k, v in eq.items():
-        assert v['kind'] in ('lift', 'forklift', 'vehicle'), k
+        assert v['kind'] in ('lift', 'vehicle'), k
         assert v.get('ops'), k
         assert 'stop' not in v['ops'], f'{k}: stop 은 관제 공통 명령'
         if v['kind'] == 'vehicle':
@@ -118,8 +118,6 @@ def test_equipment_config():
     for wp, d in LOCS['workplaces'].items():
         if d.get('lift'):
             assert d['lift'] in lifts, f'{wp}: lift {d["lift"]} 가 equipment.yaml 리프트가 아님'
-        if v['kind'] == 'forklift':
-            assert v.get('home'), k
 
 
 def test_zones_and_routes():
@@ -145,7 +143,6 @@ def test_zones_and_routes():
     for lift, zs in (routes.get('vehicle') or {}).items():
         assert lift in lifts, lift
         assert all(z in zones for z in zs), zs
-    assert all(z in zones for z in routes.get('forklift') or [])
     homes = {r['home'] for r in ROBOTS['robots'].values()}
     for z, c in zones.items():                                  # 충전소가 동선 안이면 차가 영영 못 들어감
         rect = (c or {}).get('rect')

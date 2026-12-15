@@ -16,10 +16,9 @@ const TASK_STATE = [
   ['취소', '#5b6b82', '#eef2f7']];
 const PROG = ['접수', '운반', '정비 중', '회수 배정', '회수', '완료'];
 const EQUIP_STATE = [['대기', '#1e8a4c'], ['동작 중', '#1f5fbf'], ['실패', '#c8362f'], ['연결 없음', '#5b6b82']];
-const OP_LABEL = { raise: '올리기', lower: '내리기', goto: '부르기', pick: '꺼내기', place: '내려놓기', home: '복귀', enter: '입고', exit: '출고' };
+const OP_LABEL = { raise: '올리기', lower: '내리기', enter: '입고', exit: '출고' };
 const BAY_STATE = [['공실', '#5b6b82'], ['만실 · 대기', '#1e8a4c'], ['만실 · 정비 중', '#8a5a00'], ['입출고 중', '#1f5fbf']];
 const POS_LABEL = { lowered: '내려감', raised: '올라감', moving: '움직이는 중', unknown: '확인 필요',
-  tire_rack: '타이어 랙', handoff: '전달 구역', forklift_home: '지게차 대기',
   parking_1: '주차 1', parking_2: '주차 2', lift_1: '정비구역 1', lift_2: '정비구역 2' };
 
 let cfg = null, ros = null, status = null;
@@ -158,7 +157,7 @@ function buildEquip() {
     call('equip', { equipment_id: b.dataset.eq, operation: b.dataset.op, target: b.dataset.need === '1' && s ? s.value : '' });
   };
 }
-// 차량 · 지게차가 움직이는 동안 상단 경고 띠 (사람 · 로봇 모두 동선에서 비켜야 함)
+// 차량이 움직이는 동안 상단 경고 띠 (사람 · 로봇 모두 동선에서 비켜야 함)
 function moveBanner(list) {
   const eq = cfg.equipment || {}, routes = cfg.routes || {}, zones = (cfg.locations || {}).zones || {};
   const zl = (ids) => (ids || []).map((z) => (zones[z] || {}).label || z).join(' · ');
@@ -172,9 +171,6 @@ function moveBanner(list) {
       const where = (eq[lift] || {}).label || lift;
       const area = zl((routes.vehicle || {})[lift]);
       out.push(`🚗 ${name} ${where} ${op === 'enter' ? '입고' : '출고'} 중 — ${area || '차량 동선'} 접근 금지`);
-    } else if (c.kind === 'forklift') {
-      const what = OP_LABEL[op] || op || '이동';
-      out.push(`🚜 ${name} ${what}${target ? `(${target})` : ''} 중 — ${zl(routes.forklift) || '지게차 구역'} 접근 금지`);
     }
   }
   return out;
@@ -185,7 +181,7 @@ function renderEquip(list) {
     const badge = document.querySelector(`[data-eqs="${e.equipment_id}"]`); if (!badge) continue;
     badge.textContent = txt; badge.style.color = col; badge.style.background = `${col}1a`;
     document.querySelector(`[data-eqp="${e.equipment_id}"]`).textContent =
-      (POS_LABEL[e.position] || e.position || '-') + (e.holding ? ' · 적재' : '');
+      (POS_LABEL[e.position] || e.position || '-');
     const detail = [e.command, e.state === 1 ? e.phase : e.message].filter(Boolean).join(' · ');
     document.querySelector(`[data-eqm="${e.equipment_id}"]`).textContent = detail;
     document.querySelectorAll(`#eq-${e.equipment_id} button:not(.stop)`).forEach((b) => { b.disabled = e.state === 1 || e.state === 3; b.style.opacity = b.disabled ? 0.45 : 1; });
@@ -342,17 +338,16 @@ const DEMO_CFG = {
     },
     workplaces: { lift_1: { tray: 'lift_1_tray', lift: 'lift_1' }, lift_2: { tray: 'lift_2_tray', lift: 'lift_2' } },
     scenario: { after_deliver: 'stay', require_vehicle: false },
-    zones: { vehicle_entrance: { label: '차량 출입구' }, lane_lift_1: { label: '정비구역 1 진입로' }, lane_lift_2: { label: '정비구역 2 진입로' }, forklift_area: { label: '지게차 구역' } },
+    zones: { vehicle_entrance: { label: '차량 출입구' }, vehicle_route_lift1: { label: '정비구역 1 차량 경로' }, vehicle_route_lift2: { label: '정비구역 2 차량 경로' }, lane_lift_1: { label: '정비구역 1 진입로' }, lane_lift_2: { label: '정비구역 2 진입로' } },
     items: { part_A: { name: '부품A', pick_from: 'stock' }, driver: { name: '드라이버', pick_from: 'tool_rack' }, waste: { name: '폐부품', pick_from: 'workplace' } },
   },
   equipment: {
     lift_1: { label: '리프트 1', kind: 'lift', ops: { raise: [], lower: [] } },
     lift_2: { label: '리프트 2', kind: 'lift', ops: { raise: [], lower: [] } },
-    forklift: { label: '지게차', kind: 'forklift', ops: { goto: ['tire_rack', 'handoff', 'forklift_home'], pick: ['tire_rack', 'handoff'], place: ['tire_rack', 'handoff'], home: [] } },
     car_1: { label: '차량 1', kind: 'vehicle', ops: { enter: ['lift_1', 'lift_2'], exit: ['parking_1', 'parking_2'] } },
     car_2: { label: '차량 2', kind: 'vehicle', ops: { enter: ['lift_1', 'lift_2'], exit: ['parking_1', 'parking_2'] } },
   },
-  routes: { vehicle: { lift_1: ['vehicle_entrance', 'lane_lift_1'], lift_2: ['vehicle_entrance', 'lane_lift_2'] }, forklift: ['forklift_area'] },
+  routes: { vehicle: { lift_1: ['vehicle_entrance', 'vehicle_route_lift1', 'lane_lift_1'], lift_2: ['vehicle_entrance', 'vehicle_route_lift2', 'lane_lift_2'] } },
 };
 function demoLoop() {
   setConn(true);
@@ -377,11 +372,10 @@ function demoLoop() {
       { stamp: now - 20, level: 'info', robot_id: 'robot3', task_id: 'T004', message: 'lift_1_tray 사용 중 (robot2) → 대기' }],
     tasks_done: 6, tasks_success: 5, tasks_failed: 1, success_rate: 0.83, avg_task_sec: 252,
     equipment: [
-      { equipment_id: 'lift_1', state: 1, position: 'moving', holding: false, command: 'raise', phase: 'raise', message: '' },
-      { equipment_id: 'lift_2', state: 0, position: 'lowered', holding: false, command: '', phase: '', message: '' },
-      { equipment_id: 'forklift', state: 0, position: 'handoff', holding: true, command: 'goto handoff', phase: '', message: '' },
-      { equipment_id: 'car_1', state: 0, position: 'lift_1', holding: false, command: 'enter lift_1', phase: '', message: '' },
-      { equipment_id: 'car_2', state: 1, position: 'parking_1', holding: false, command: 'enter lift_2', phase: 'RUNNING', message: '' }],
+      { equipment_id: 'lift_1', state: 1, position: 'moving', command: 'raise', phase: 'raise', message: '' },
+      { equipment_id: 'lift_2', state: 0, position: 'lowered', command: '', phase: '', message: '' },
+      { equipment_id: 'car_1', state: 0, position: 'lift_1', command: 'enter lift_1', phase: '', message: '' },
+      { equipment_id: 'car_2', state: 1, position: 'parking_1', command: 'enter lift_2', phase: 'RUNNING', message: '' }],
     bays: [
       { workplace: 'lift_1', state: 2, lift_id: 'lift_1', lift_position: 'moving', vehicle_id: 'car_1', task_id: 'T003' },
       { workplace: 'lift_2', state: 3, lift_id: 'lift_2', lift_position: 'lowered', vehicle_id: 'car_2', task_id: '' }],

@@ -15,7 +15,7 @@ SUMMON = '/robot/summon'                 # Summon.srv              GUI → 관�
 INVENTORY_ADJUST = '/inventory/adjust'   # InventoryAdjust.srv     GUI → 관제
 ESTOP = '/control/estop'                 # std_srvs/SetBool        GUI → 관제
 DETECT = '/vision/detect'                # Detect.srv              관제 → 비전
-EQUIPMENT_COMMAND = '/equipment/command'  # EquipmentCommand.srv   GUI → 관제 (리프트 · 지게차 · 차량)
+EQUIPMENT_COMMAND = '/equipment/command'  # EquipmentCommand.srv   GUI → 관제 (리프트 · 차량)
 COOPERATIVE_TRANSPORT = '/cooperative_transport'
 COOP_CMD = '/coop_cmd'                   # std_msgs/String         협동 브리지 → Isaac
 COOP_RESULT = '/coop_result'             # std_msgs/String         Isaac → 협동 브리지
@@ -57,6 +57,8 @@ TOOL_SET_B = 'toolbox_B'
 BULB_BOX = 'bulb_box'
 ENGINE_OIL = 'engine_oil'
 WASHER_FLUID = 'washer_fluid'
+STOCK_BOX_S = 'stock_box_s'   # 흡착 로봇 전용
+STOCK_BOX_L = 'stock_box_l'   # 흡착 로봇 전용
 
 
 def ns(robot_id: str, name: str) -> str:

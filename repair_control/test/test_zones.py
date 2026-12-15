@@ -1,4 +1,4 @@
-"""장비 동선 구역 — 로봇이 있으면 차량 · 지게차 명령 거절 · 움직이는 동안 로봇은 그 장소 대기 (ROS 없이)."""
+"""장비 동선 구역 — 로봇이 있으면 차량 명령 거절 · 움직이는 동안 로봇은 그 장소 대기 (ROS 없이)."""
 import threading
 
 from fakes import _Log, wait_until
@@ -89,12 +89,9 @@ def test_route_released_on_failure_and_stop():
     assert node.reservations.zone_snapshot() == {}
 
 
-def test_forklift_locks_its_area_and_lift_has_no_route():
-    m, c, node = make([Robot('robot1', 'charge_A')], hold=('forklift',))
-    assert m.command('forklift', 'goto', 'tire_rack')[0]
-    assert node.reservations.zone_snapshot() == {'forklift_area': 'forklift'}
+def test_lift_has_no_route():
+    m, _, _ = make([Robot('robot1', 'charge_A')])
     assert m.route_zones(m.items['lift_1'], 'raise', '') == []
-    c['forklift'].release()
 
 
 def test_concurrent_lock_and_acquire_never_overlap():

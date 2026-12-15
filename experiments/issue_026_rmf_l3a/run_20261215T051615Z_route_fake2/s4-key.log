@@ -1,0 +1,4 @@
+[control_node-4] [INFO] [1797312400.799599599] [control_node]: L3-A lane closure 켜짐: 장비 구역 잠금 → RMF lane 닫힘 확인 후 장비 명령
+[adapter-3] [INFO] [1797312400.988850484] [repair_rmf_bridge]: ZONE_LANES locked=[] closed=[]
+[adapter-3] [INFO] [1797312424.695437255] [repair_rmf_bridge]: ZONE_LANES locked=['vehicle_entrance', 'vehicle_route_lift1', 'lane_lift_1'] closed=[20, 21, 22, 23, 24, 25, 46, 47, 50, 51, 54, 55, 56, 57, 58, 59]
+[adapter-3] [INFO] [1797312544.819554619] [repair_rmf_bridge]: ZONE_LANES locked=[] closed=[]

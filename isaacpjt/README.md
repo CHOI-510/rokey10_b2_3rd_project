@@ -19,4 +19,4 @@ isaacpjt/repair_shop/run_isaac.sh        # ~/isaacsim 설치 · 도메인 136 �
 지금 되는 것: 통합 장면 열기 · robot1 → robot2~4 복제 spawn · robot1 주행 그래프 · 팔 문자열 브리지 (소환 방식).
 1차 목표와 파트별 할 일은 [docs/MERGE.md 「1차」](../docs/MERGE.md). 실행 · 설정 상세는 [repair_shop](repair_shop/README.md).
 
-1차 이후 Isaac 쪽 할 일 (지게차 · 차량 · CCTV 카메라 · MoveIt 용 joint_states/joint_command 그래프): [로드맵](../docs/ROADMAP.md).
+1차 이후 Isaac 쪽 할 일 (차량 · CCTV 카메라 · MoveIt 용 joint_states/joint_command 그래프): [로드맵](../docs/ROADMAP.md).

@@ -2,7 +2,7 @@
 
 보는 것: /control/status (로봇 · 작업 · 재고)
 하는 것: 작업 지시(자동 배정 / 로봇 지정) · 정비 완료 · 작업 취소 · 로봇 소환 · 재고 조정 · 비상정지
-        장비 조작 (리프트 1 · 2 올리기/내리기 · 지게차 부르기/꺼내기/내려놓기/복귀 · 차량 입고/출고 · equipment.yaml)
+        장비 조작 (리프트 1 · 2 올리기/내리기 · 차량 입고/출고 · equipment.yaml)
 모든 요청은 관제 서비스로만 보낸다. 로봇 노드를 직접 부르지 않는다.
 
 ROS 는 백그라운드 스레드에서 spin, 화면은 QTimer 로 300 ms 마다 최신 상태를 그린다.
@@ -42,8 +42,7 @@ BAY_STATE = {
     BayState.IN_SERVICE: ('만실 · 정비 중', '#d79a1e'), BayState.MOVING: ('입출고 중', '#2f6fb2'),
 }
 POS_LABEL = {'lowered': '내려감', 'raised': '올라감', 'moving': '움직이는 중', 'unknown': '확인 필요'}
-OP_LABEL = {'raise': '올리기', 'lower': '내리기', 'goto': '부르기', 'pick': '꺼내기', 'place': '내려놓기',
-            'home': '복귀', 'enter': '입고', 'exit': '출고'}
+OP_LABEL = {'raise': '올리기', 'lower': '내리기', 'enter': '입고', 'exit': '출고'}
 TASK_STATE = {
     TaskState.PREPARING: ('접수', '#6b7a8c'), TaskState.WORKING: ('진행', '#2f6fb2'),
     TaskState.ASSISTING: ('정비 중', '#d79a1e'), TaskState.SUCCESS: ('완료', '#2e9d5b'),
@@ -53,7 +52,7 @@ TASK_STATE = {
 
 
 def move_banner(equipment, eq_cfg, routes, zones):
-    """움직이는 차량 · 지게차 → 경고 문구 목록 (웹 app.js moveBanner 와 같은 규칙)."""
+    """움직이는 차량 → 경고 문구 목록 (웹 app.js moveBanner 와 같은 규칙)."""
     def zl(ids):
         return ' · '.join((zones.get(z) or {}).get('label', z) for z in ids or [])
     out = []
@@ -68,9 +67,6 @@ def move_banner(equipment, eq_cfg, routes, zones):
             where = (eq_cfg.get(lift) or {}).get('label', lift)
             area = zl((routes.get('vehicle') or {}).get(lift))
             out.append(f'🚗 {name} {where} {"입고" if op == "enter" else "출고"} 중 — {area or "차량 동선"} 접근 금지')
-        elif c.get('kind') == 'forklift':
-            what = {'goto': '부르기', 'pick': '꺼내기', 'place': '내려놓기', 'home': '복귀'}.get(op, op or '이동')
-            out.append(f'🚜 {name} {what}{f"({target})" if target else ""} 중 — {zl(routes.get("forklift")) or "지게차 구역"} 접근 금지')
     return out
 
 
@@ -166,7 +162,7 @@ class MainWindow(QtWidgets.QMainWindow):
         top.addWidget(self.estop_btn)
         v.addLayout(top)
 
-        # ── 차량 · 지게차 이동 중 경고 띠 (사람 · 로봇 모두 동선에서 비켜야 함)
+        # ── 차량 이동 중 경고 띠 (사람 · 로봇 모두 동선에서 비켜야 함)
         self.move_banner = QtWidgets.QLabel()
         self.move_banner.setAlignment(QtCore.Qt.AlignCenter)
         self.move_banner.setStyleSheet('background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #ffc928,stop:1 #ffb000);'
@@ -275,7 +271,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         g = QtWidgets.QGroupBox('장비 상태')
         gl = QtWidgets.QVBoxLayout(g)
-        self.equip_table = _table(['장비', '상태', '위치', '화물', '명령 · 단계'], fit=True)
+        self.equip_table = _table(['장비', '상태', '위치', '명령 · 단계'], fit=True)
         self.equip_table.setMinimumHeight(185)                 # 4 ~ 5 줄이 스크롤 없이 보이게
         gl.addWidget(self.equip_table)
         right.addWidget(g, 1)
@@ -393,7 +389,7 @@ class MainWindow(QtWidgets.QMainWindow):
             text, color = EQUIP_STATE.get(e.state, (str(e.state), None))
             detail = ' · '.join(x for x in (e.command, e.phase if e.state == EquipmentState.BUSY else e.message) if x)
             for j, c in enumerate([_cell(e.label or e.equipment_id, bold=True), _cell(text, color, True),
-                                   _cell(e.position or '-'), _cell('적재' if e.holding else '-'),
+                                   _cell(e.position or '-'),
                                    _cell(detail or '-')]):
                 self.equip_table.setItem(i, j, c)
 

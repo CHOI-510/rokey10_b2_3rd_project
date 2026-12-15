@@ -32,7 +32,7 @@ ros2 launch repair_bringup rmf.launch.py                      # 실주행: TF �
 | `gui` · `web` · `control` | true · false · true | `control:=false` 면 RMF 만 |
 
 | `robots` | `robot1,robot2` | RMF fleet 로봇. PC A 의 `robots:=` 와 같게. 충전소가 서로 달라야 함 (`robot1,robot2,robot3,robot4` 가능) |
-| `zone_lanes` | `false` | L3-A. 장비(차량 · 지게차)가 동선 구역을 잠그면 그 구역의 RMF lane 을 닫는다 (아래) |
+| `zone_lanes` | `false` | L3-A. 차량이 동선 구역을 잠그면 그 구역의 RMF lane 을 닫는다 (아래) |
 
 `reservations` 로 돌아가려면 위 launch 를 끄고 `pc_b.launch.py robots:=robot1,robot2` 를 실행합니다.
 전환 전에는 로봇이 정지해 있어야 합니다.
@@ -69,4 +69,4 @@ ros2 launch repair_bringup rmf.launch.py zone_lanes:=true
 - ack 가 확인된 동안 다른 로봇의 RMF 이동은 막지 않는다 (RMF 가 닫힌 lane 을 피해 계획). 끄면(#55) 구역 하나만 잠겨도 모든 RMF 이동을 보류했다.
 - 구역 안에 있거나 구역 장소로 가는 로봇, 구역 rect 를 1.5 m 넓힌 범위 안에서 RMF 이동 중인 로봇, 정지 미확인 이동이 있으면 잠금을 거절한다.
 - lane closure 는 RMF 경로 계획 제약이다. 물리 충돌 방지는 Nav2 · Collision Monitor 가 맡는다.
-- `vehicle_entrance` 는 rect 가 없어 아직 lane 에 매핑되지 않는다 (차량 경로 좌표 확인 후 추가).
+- `vehicle_entrance` 는 rect 가 없어 lane 에 매핑되지 않는다 (차량 상호 배제용). 차량 경로의 lane 은 `vehicle_route_lift1` · `vehicle_route_lift2` 로 닫는다.

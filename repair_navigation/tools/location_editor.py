@@ -25,7 +25,6 @@ SHOP_MAP = REPO / 'repair_navigation/maps/shop.yaml'
 SHOP_FACILITIES = (
     ('부품 창고', -18.0, 6.0),                 # LargeWarehouse
     ('부품 보관함', -7.0, 10.5),               # PartsRack
-    ('부품 이송대', -10.0, 2.5),               # TransferStation
     ('공구 보관함', 1.683466, -10.116982),      # ToolTable
     ('쓰레기통·폐부품 회수 구역', 18.8, 8.0),    # ScrapStorage
     ('정비 구역 1', -2.0, 7.0),                # Station1

@@ -36,19 +36,21 @@ workplaces:
   lift_1: {tray: lift_1_tray, park: [lift_1_park_1, lift_1_park_2], lift: lift_1}   # lift = equipment.yaml 의 리프트
   lift_2: {tray: lift_2_tray, park: [lift_2_park_1, lift_2_park_2], lift: lift_2}
 
-# 구역 (zones) · 장비(차량 · 지게차) 동선 · 장비는 Nav2 없이 정해진 길로 달리고 로봇을 피하지 않는다
+# 구역 (zones) · 차량 동선 · 차량은 Nav2 없이 정해진 길로 달리고 로봇을 피하지 않는다
 #   → 장비가 움직이는 동안 그 구역은 관제가 잠근다 (repair_control/reservations.py)
 #   rect   : [xmin, ymin, xmax, ymax] (map) · 로봇 '현재 위치'가 이 안이면 장비 명령 거절
 #   places : 구역 안이거나 가는 길이 구역을 지나는 장소 · 로봇이 거기 있거나 가는 중(예약)이면 거절
 #            잠긴 동안 로봇은 이 장소를 예약 못 함 → wait 지점에서 대기 (wait 는 구역 밖에 둘 것)
 #   rect · places 둘 다 없으면 장비끼리만 겹치지 않게 하는 구역 (출입구처럼)
 #   어떤 명령이 어떤 구역을 잠그는지는 equipment.yaml 의 routes
-# !! rect 는 임시 (정비구역 앞 대략). 장면 확정 후 상엽 · 우현이 차량 동선 · 지게차 구역 실제 값으로 !!
+# !! rect 는 임시 (정비구역 앞 대략). 장면 확정 후 상엽 · 우현이 차량 동선 실제 값으로 !!
 zones:
-  vehicle_entrance: {label: 차량 출입구}
+  vehicle_entrance: {label: 차량 출입구}      # rect 없음 · 두 차량이 주 진입로를 동시에 쓰지 않게 하는 잠금
+  # 차량 경로(차폭/2 + 0.25 m)가 로봇 lane 을 지나는 곳 · 리프트별
+  vehicle_route_lift1: {label: 정비구역 1 차량 경로, rect: [-3.8, -4.3, 0.0, 0.0]}
+  vehicle_route_lift2: {label: 정비구역 2 차량 경로, rect: [8.0, -0.5, 11.0, 0.5]}
   lane_lift_1: {label: 정비구역 1 진입로, rect: [1.0, 3.5, 4.8, 8.0], places: [lift_1_tray, lift_1_park_1, lift_1_park_2]}
-  lane_lift_2: {label: 정비구역 2 진입로, rect: [4.5, 1.2, 8.0, 5.0], places: [lift_2_tray, lift_2_park_1, lift_2_park_2]}
-  forklift_area: {label: 지게차 구역}       # 창고 추가 시 rect · places (재고 전달대 로봇 쪽은 빼고)
+  lane_lift_2: {label: 정비구역 2 진입로, rect: [11.5, 3.8, 14.9, 8.0], places: [lift_2_tray, lift_2_park_1, lift_2_park_2]}
 
 # 운반 후 로봇 처리
 #   stay   : 작업장 대기 칸에서 WAITING → 정비 완료 시 같은 로봇이 회수 (원래 설계 · 1차)
@@ -68,11 +70,15 @@ items:
   driver:        {requires: gripper, name: 전동드릴,  pick_from: tool_rack,        place_preset: tray, return_to: tool_rack,        return_preset: rack}
   wrench:        {requires: gripper, name: 스패너,    pick_from: tool_rack_wrench, place_preset: tray, return_to: tool_rack_wrench, return_preset: rack}
   socket_wrench: {requires: gripper, name: 소켓렌치,  pick_from: tool_rack_socket, place_preset: tray, return_to: tool_rack_socket, return_preset: rack}
-  part_A:        {name: 부품A,     pick_from: stock,            place_preset: tray, return_item: waste}
-  waste:         {name: 폐부품,    pick_from: workplace,        return_to: waste,   return_preset: bin}
+  part_A:        {requires: gripper, name: 부품A,     pick_from: stock,            place_preset: tray, return_item: waste}
+  waste:         {requires: gripper, name: 폐부품,    pick_from: workplace,        return_to: waste,   return_preset: bin}
   # 시험 자산 검증 전 초기 재고 0으로 등록한다.
-  toolbox_A: {requires: gripper, name: 공구세트 A, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
-  toolbox_B: {requires: gripper, name: 공구세트 B, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
-  bulb_box: {name: 전구박스, pick_from: stock, place_preset: tray}
-  engine_oil: {name: 엔진오일통, pick_from: stock, place_preset: tray}
-  washer_fluid: {name: 워셔액통, pick_from: stock, place_preset: tray}
+  # requires: 투핑거 = gripper (공구 · 공구상자 · 전구박스 · 범퍼 · 그 외), 흡착 = suction (재고 박스 대 · 소만)
+  toolbox_A: {requires: gripper, name: 공구상자 A, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
+  toolbox_B: {requires: gripper, name: 공구상자 B, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack}
+  bulb_box: {requires: gripper, name: 전구박스, pick_from: stock, place_preset: tray}
+  engine_oil: {requires: gripper, name: 엔진오일통, pick_from: stock, place_preset: tray}
+  washer_fluid: {requires: gripper, name: 워셔액통, pick_from: stock, place_preset: tray}
+  # 흡착 로봇 전용 · 대형 선반 재고 박스 (PR #67 시험: StockBox_*_S / _L → 작업자 트레이)
+  stock_box_s: {requires: suction, name: 재고박스 소, pick_from: stock, place_preset: tray}
+  stock_box_l: {requires: suction, name: 재고박스 대, pick_from: stock, place_preset: tray}

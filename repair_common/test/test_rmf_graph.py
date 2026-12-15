@@ -65,7 +65,6 @@ def test_zone_lanes_match_graph_lane_indexes(tmp_path):
             assert sorted(map(sorted, report['zone_lanes'][profile][zone])) == sorted(
                 sorted(p) for p in {tuple(sorted(l)) for l in hit})
         assert 'vehicle_entrance' not in mapping or zones['vehicle_entrance'].get('rect')
-        assert 'forklift_area' not in mapping                      # rect · places 없음 → 매핑 제외
         lift_1 = {lanes[i] for i in mapping['lane_lift_1']}
         assert ('t_lift_1_dock', 'lift_1_tray') in lift_1
         assert ('t_central', 't_lift_1') not in lift_1 and ('t_lift_1', 't_lift_2') not in lift_1

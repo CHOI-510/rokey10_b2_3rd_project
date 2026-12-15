@@ -1,4 +1,4 @@
-# 장비 · 리프트 1 · 2 · 지게차 · 차량
+# 장비 · 리프트 1 · 2 · 차량
 
 > [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
 
@@ -34,7 +34,6 @@ GUI · 웹 · CLI ──/equipment/command (EquipmentCommand · 서비스)──
 | 장비 (namespace) | 명령 | target | GUI 버튼 |
 |---|---|---|---|
 | `lift_1` · `lift_2` (Isaac Station1 · Station2) | `raise` · `lower` | 없음 | 올리기 · 내리기 |
-| `forklift` | `goto` · `pick` · `place` · `home` | `tire_rack` · `handoff` (`goto` 는 `forklift_home` 도) | 부르기 · 꺼내기 · 내려놓기 · 복귀 |
 | `car_1` · `car_2` (차량마다 1개) | `enter` (입고) · `exit` (출고) | 입고 = `lift_1` · `lift_2` / 출고 = `parking_1` · `parking_2` (건물 밖 대기 자리) | 입고 · 출고 (대상 선택이 버튼마다 따로) |
 | 공통 | `stop` | 없음 | 정지 (진행 중 명령 취소) |
 
@@ -48,17 +47,16 @@ GUI · 웹 · CLI ──/equipment/command (EquipmentCommand · 서비스)──
 - 정비구역(리프트) 하나에 차 1대, 주차 자리 하나에 차 1대.
 - **그 구역 정비 작업이 끝나기 전엔 출고 불가** (진행 중 작업 = 끝나지 않은 같은 작업장 작업).
 - 차량이 드나드는 중인 리프트는 못 움직인다 (들어오는 중 · 나가는 중 모두).
-- 지게차는 빈손일 때만 꺼내기, 들고 있을 때만 내려놓기.
-- 위치 · 화물은 **성공한 명령**으로 관제가 기억한다 (리프트 `lowered`/`raised`, 차량 `parking_N`/`lift_N`, 지게차 장소 · 적재).
+- 위치는 **성공한 명령**으로 관제가 기억한다 (리프트 `lowered`/`raised`, 차량 `parking_N`/`lift_N`).
   중간에 멈춘 리프트는 `unknown` → 작업자가 올리기/내리기로 다시 확정해야 차량이 드나든다.
 - 관제를 재시작하면 리프트는 `lowered`, 차량은 `equipment.yaml` 의 `start` 로 가정한다 → 재시작 전에 장비를 그 상태로 둔다.
 
-### 동선 잠금 (차량 · 지게차)
+### 동선 잠금 (차량)
 
-차량 · 지게차는 Nav2 없이 정해진 길로 달리고 **로봇을 피하지 않는다.** 그래서 겹치지 않게 하는 건 관제 책임이다.
+차량은 Nav2 없이 정해진 길로 달리고 **로봇을 피하지 않는다.** 그래서 겹치지 않게 하는 건 관제 책임이다.
 
 - 구역 정의: `locations.yaml` 의 `zones` (`rect` = 로봇 현재 위치 검사 · `places` = 그 구역에 있거나 가는 길이 지나는 장소).
-  명령 → 구역: `equipment.yaml` 의 `routes` (차량은 리프트별 · 입고는 target, 출고는 지금 리프트 기준 · 지게차는 명령 전부).
+  명령 → 구역: `equipment.yaml` 의 `routes` (차량은 리프트별 · 입고는 target, 출고는 지금 리프트 기준).
 - 명령을 누르면 관제가 구역을 **잠그려고** 한다.
   - 구역 안에 로봇이 있거나(위치) · 구역 장소에 서 있거나 · 그리로 가는 중(예약)이면 **거절** → GUI · 웹에 팝업
     `로봇이 동선에 있어 입고할 수 없습니다 [robot2(B) - 정비구역 1 진입로, lift_1_tray 에 있음] · 해당 로봇을 옮긴 뒤 다시 눌러 주세요`
@@ -67,9 +65,9 @@ GUI · 웹 · CLI ──/equipment/command (EquipmentCommand · 서비스)──
 - 잠긴 동안 로봇은 그 구역 장소를 예약 못 해서 **wait 지점에서 기다린다** (작업 중이면 그 단계만 멈췄다가 이어서). 화면 장소표에는 장비 id 로 표시.
 - 명령이 끝나면(성공 · 실패 · 정지) 푼다. 실패로 동선에 멈춘 차는 로봇 LiDAR 가 장애물로 피한다.
 - 리프트 올리기/내리기는 동선 잠금 없음 (제자리 동작).
-- 차량 · 지게차가 움직이는 동안 GUI · 웹 상단에 노란 경고 띠: `🚗 차량 2 리프트 2 입고 중 — 차량 출입구 · 정비구역 2 진입로 접근 금지`
+- 차량이 움직이는 동안 GUI · 웹 상단에 노란 경고 띠: `🚗 차량 2 리프트 2 입고 중 — 차량 출입구 · 정비구역 2 진입로 접근 금지`
   (관제 status 의 장비 BUSY 로 화면이 계산 · 인터페이스 변경 없음 · 웹 `?demo=1` 로 확인).
-- `rect` 는 지금 임시. 장면 확정 후 차량 동선 · 지게차 구역 실제 좌표로 (상엽 · 우현). 충전소 · wait 지점은 구역 밖에 둘 것 (`test_config` 가 검사).
+- `rect` 는 지금 임시. 장면 확정 후 차량 동선 실제 좌표로 (상엽 · 우현). 충전소 · wait 지점은 구역 밖에 둘 것 (`test_config` 가 검사).
 
 ## 정비구역 · 정비 작업 연동 (2차 준비 · 관제 · 화면까지 완료)
 
@@ -93,7 +91,6 @@ ros2 launch repair_equipment fake_equipment.launch.py real:=lift_1,lift_2
 ros2 launch repair_equipment fake_equipment.launch.py real:=all
 # CLI
 ros2 run repair_control cli equip lift_1 raise
-ros2 run repair_control cli equip forklift pick tire_rack
 ros2 run repair_control cli equip vehicle enter lift_2
 ros2 run repair_control cli equip lift_1 stop
 ros2 run repair_control cli status          # [장비] 상태
@@ -111,7 +108,7 @@ ros2 param set /lift_1/fake_equipment_server fail true
 | Isaac → bridge | `/<장비>/equip_result` | `"<id> ok"` · `"<id> fail <이유>"` · `"<id> phase <진행>"` (선택 · 여러 번) |
 
 - `id` 는 `<세션>-<번호>` (bridge 를 재시작하면 세션이 바뀜). 같은 id 는 한 번만 실행.
-- **실제 상태를 확인한 뒤에만 ok** (리프트 캐리지 높이 · 차량 위치 · 포크에 화물). teleport 로 성공 흉내 금지.
+- **실제 상태를 확인한 뒤에만 ok** (리프트 캐리지 높이 · 차량 위치). teleport 로 성공 흉내 금지.
 - `stop` 을 받으면 그 자리에서 멈추고 `fail stopped`.
 - **리프트와 차량은 Isaac 에서 동작한다.** `run_sim.py` 가 Play 전에 데모 장면
   (`repair_world_12.11.usd`)의 리프트를 Station1 · Station2 에 참조로 배치하고,
@@ -123,7 +120,6 @@ ros2 param set /lift_1/fake_equipment_server fail true
   `sim_config.yaml` 의 `vehicle_defaults` 에서 관리한다. 변경 설정은 GUI/PhysX 재검증 전이다.
   리프트는 기존 `LiftMotion` 이 PhysX 캐리지 위치로 완료를 판정한다. 끄려면
   `sim_config.yaml` 의 `equipment.lift_N.enabled: false`.
-- 지게차 · 차량은 같은 모양(`start` · `step` · `stop`)으로 만들어 `MOTIONS` 에 등록.
 - 관제는 시작할 때 차량 위치를 논리적으로 `parking_N` 에 둔다. 외부 주차장 에셋이나
   차량은 미리 만들지 않으며, `enter` 요청을 받으면 출입구 waypoint 에서 생성한다.
   출고가 끝나면 차량 Prim 을 제거하고 요청한 `parking_N` 상태만 기록한다.
@@ -139,6 +135,6 @@ ros2 topic pub --once /lift_1/equip_cmd std_msgs/String '{data: "t-2 lower"}'
 
 - 동선 **자동 대피**: 지금은 로봇이 있으면 거절(사람이 옮김). 2차: 관제가 걸린 로봇을 구역별 대피 자리(`refuge`)로 보내고(로봇 상태 `YIELDING` · 작업 일시정지) 다 빠지면 이동 → 끝나면 원래 일로 복귀 · 못 비키면 그때 팝업.
 - 경로가 동선을 **가로지르는** 로봇: 관제는 목적지만 안다 → 2차 Nav2 Keepout Filter (잠긴 구역을 costmap 마스크로 · 우현).
-- 지게차 · 차량 Isaac 쪽 안전 백업: 경로 주행 중 앞 1 m 안에 로봇 prim 이 있으면 정지 (상엽 · `ForkliftMotion` · `VehicleMotion`).
+- 차량 Isaac 쪽 안전 백업: 경로 주행 중 앞 1 m 안에 로봇 prim 이 있으면 정지 (`VehicleMotion`).
 - 정비 시나리오와 자동 연동 (작업 요청 → 차량 입고 → 리프트 상승 …).
 - Open-RMF 에 장비 등록 (RMF lift/door 개념으로 붙일 수 있음).

@@ -29,9 +29,9 @@ unified_env:
   trial_items:
     toolbox_A: {support_prim: /World/ToolTable/Top, xy_m: [-2.18, -8.90], placeholder_size_m: [0.14, 0.10, 0.06], placeholder_mass_kg: 0.25, tray_target: tool}
     toolbox_B: {support_prim: /World/ToolTable/Top, xy_m: [-1.94, -8.90], placeholder_size_m: [0.16, 0.10, 0.07], placeholder_mass_kg: 0.30, tray_target: tool}
-    bulb_box: {support_prim: /World/PartsRack/Shelf1, xy_m: [-8.45, 10.36], placeholder_size_m: [0.10, 0.10, 0.08], placeholder_mass_kg: 0.10, tray_target: cargo}
-    engine_oil: {support_prim: /World/PartsRack/Shelf1, xy_m: [-7.96, 10.36], placeholder_size_m: [0.12, 0.09, 0.18], placeholder_mass_kg: 0.40, tray_target: cargo}
-    washer_fluid: {support_prim: /World/PartsRack/Shelf1, xy_m: [-7.48, 10.36], placeholder_size_m: [0.13, 0.10, 0.20], placeholder_mass_kg: 0.45, tray_target: cargo}
+    bulb_box: {support_prim: /World/PartsRack/Shelf1, xy_m: [-16.46, 11.76], placeholder_size_m: [0.10, 0.10, 0.08], placeholder_mass_kg: 0.10, tray_target: cargo}
+    engine_oil: {support_prim: /World/PartsRack/Shelf1, xy_m: [-15.98, 11.76], placeholder_size_m: [0.12, 0.09, 0.18], placeholder_mass_kg: 0.40, tray_target: cargo}
+    washer_fluid: {support_prim: /World/PartsRack/Shelf1, xy_m: [-15.50, 11.76], placeholder_size_m: [0.13, 0.10, 0.20], placeholder_mass_kg: 0.45, tray_target: cargo}
   trial_tray:
     enabled: false
     xy_m: [-0.20, 0.0]
@@ -60,8 +60,6 @@ unified_env:
     mimic_damping: 0.7
     pad_mu: 3.00
     pad_torsion_m: 0.14
-  remove_prims:                     # 세션 레이어에서만 비활성화 (원본 USD 불변) · 범퍼 협동 운반 회전 경로 확보
-    - /World/TransferStation        # 부품 이송대(초록 책상, (-10.0, 2.5) 1.6x2.0m)
   tool_table_set: tools             # tools = 공구 3종 · toolbox = 공구상자 2종
   tool_table_items:                 # 긴 테이블 공구함(/World/ToolTable, 상판 z=0.80m) 위 3종 물체 배치
     driver:
@@ -196,6 +194,5 @@ vehicle_defaults: &vehicle_defaults
 equipment:
   lift_1: {kind: lift, spawn: {station: /World/Station1, car_placeholder: /World/Car1, driveable: true}}
   lift_2: {kind: lift, spawn: {station: /World/Station2, car_placeholder: /World/Car2, driveable: true}}
-  # forklift: {kind: forklift}     # 기존 TODO 유지
   car_1: {<<: *vehicle_defaults, kind: vehicle, prim: /World/VehicleRuntime/car_1, start: parking_1}
   car_2: {<<: *vehicle_defaults, kind: vehicle, prim: /World/VehicleRuntime/car_2, start: parking_2}

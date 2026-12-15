@@ -24,6 +24,6 @@
 
 현재 기본 경로는 `reservations` 백엔드와 로봇별 `MoveTo`다. `move_backend:=rmf`를 고르면 외부 `repair_rmf`의 fleet adapter가 기존 MoveTo를 호출한다([RMF 실행](RMF_RUNBOOK.md)).
 
-리프트 1 · 2 · 지게차 · 차량은 관제의 `EquipmentManager`가 GUI · CLI 수동 명령을 검사(동시 1건 · 비상정지 · 리프트-차량 안전 규칙)한 뒤 장비별 `EquipmentTask` 서버(fake 또는 Isaac bridge)를 부른다. 로봇 배정 대상이 아니며 시나리오와 자동 연동은 2차 이후다. [장비](EQUIPMENT.md)
+리프트 1 · 2 · 차량은 관제의 `EquipmentManager`가 GUI · CLI 수동 명령을 검사(동시 1건 · 비상정지 · 리프트-차량 안전 규칙)한 뒤 장비별 `EquipmentTask` 서버(fake 또는 Isaac bridge)를 부른다. 로봇 배정 대상이 아니며 시나리오와 자동 연동은 2차 이후다. [장비](EQUIPMENT.md)
 
-차량 · 지게차는 Nav2 없이 정해진 경로로 움직이고 로봇을 피하지 않으므로, 관제가 동선 구역(`locations.yaml` `zones` · `equipment.yaml` `routes`)을 잠근다. 잠금은 장소 예약(`reservations.py`)과 같은 락에서 처리해 로봇 예약과 겹치지 않는다. 구역에 로봇이 있으면 명령을 거절하고(GUI · 웹 팝업), 잠긴 동안 로봇은 wait 지점에서 기다린다. Open-RMF 로 가면 구역 = lane closure · 대피 자리 = holding point 로 옮긴다.
+차량은 Nav2 없이 정해진 경로로 움직이고 로봇을 피하지 않으므로, 관제가 동선 구역(`locations.yaml` `zones` · `equipment.yaml` `routes`)을 잠근다. 잠금은 장소 예약(`reservations.py`)과 같은 락에서 처리해 로봇 예약과 겹치지 않는다. 구역에 로봇이 있으면 명령을 거절하고(GUI · 웹 팝업), 잠긴 동안 로봇은 wait 지점에서 기다린다. Open-RMF 로 가면 구역 = lane closure · 대피 자리 = holding point 로 옮긴다.

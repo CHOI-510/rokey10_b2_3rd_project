@@ -1,4 +1,4 @@
-"""Isaac 쪽 장비 명령 수신 · 실행 (PC A · isaac_python 전용) · 리프트 1 · 2 · 지게차 · 차량
+"""Isaac 쪽 장비 명령 수신 · 실행 (PC A · isaac_python 전용) · 리프트 1 · 2 · 차량
 
 표준 메시지(std_msgs/String)만 쓴다. repair_interfaces import 금지.
 반드시 enable_extension('isaacsim.ros2.bridge') + simulation_app.update() 이후에 import 한다.
@@ -13,7 +13,6 @@
   LiftMotion      : 리프트 프리즘 조인트 drive 목표 높이 → PhysX 조인트 위치와 안정화로 완료 판정 (상엽 carlift_test.py 방식)
   spawn_equipment : Play 전에 리프트를 Station 자리에 불러옴 (lift_setup.py)
   VehicleMotion  : 입출고 경로 추종 · 가감속 · 동적 Sonata 생성/제거
-  (지게차)       : TODO
 
 sim_config.yaml 예
   equipment:

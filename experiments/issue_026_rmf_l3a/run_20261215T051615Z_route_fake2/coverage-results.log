@@ -1,0 +1,7 @@
+== lift_1 rect [-3.8, -4.3, 0.0, 0.0] · 경로선 ±1.28 m
+lane 18: band 안 x -2.95..-0.14 y 0.00..0.00 · 그중 rect 안 100% · lane 닫힘 O
+lane 20: band 안 x -1.70..-0.08 y -1.80..-0.09 · 그중 rect 안 100% · lane 닫힘 O
+lane 22: band 안 x 0.00..0.00 y -3.51..-0.20 · 그중 rect 안 100% · lane 닫힘 O
+lane 44: band 밖 · rect 에 걸려 닫힘
+== lift_2 rect [8.0, -0.5, 11.0, 0.5] · 경로선 ±1.28 m
+lane 58: band 안 x 8.06..10.86 y 0.00..0.00 · 그중 rect 안 100% · lane 닫힘 O

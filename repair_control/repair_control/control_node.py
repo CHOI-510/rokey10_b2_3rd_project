@@ -2,7 +2,7 @@
 
 구성 요소를 조립하고, 외부 인터페이스를 연다.
   서비스  /work/request  /work/done  /work/cancel  /robot/summon  /inventory/adjust  /control/estop
-          /equipment/command (리프트 · 지게차 · 차량 수동 조작)
+          /equipment/command (리프트 · 차량 수동 조작)
   토픽    /control/status (SystemStatus)
   호출    /robotN/move_to  /robotN/pick_place  /vision/detect  /<장비>/equipment_task
   기록    ~/.ros/repair.db (재고 · 작업 이력 · 알림) — 파라미터 db_path
@@ -346,7 +346,7 @@ class ControlNode(Node):
         self.events.warn(res.message)
         return res
 
-    # ── 장비 (리프트 · 지게차 · 차량)
+    # ── 장비 (리프트 · 차량)
     @safe
     def on_equipment(self, req, res):
         res.accepted, res.message = self.equipment.command(req.equipment_id, req.operation, req.target)

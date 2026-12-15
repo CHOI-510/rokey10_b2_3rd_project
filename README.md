@@ -18,12 +18,12 @@ Isaac Sim 디지털 트윈 정비소에서 모바일 매니퓰레이터 4대가 
 | [repair_navigation](repair_navigation/README.md) | 우현 · PC A | MoveTo와 Nav2 어댑터 |
 | [repair_manipulator](repair_manipulator/README.md) | 지환 · PC A | PickPlace와 팔 제어 (Isaac 팔 코드 `arm_link.py` · `arm_motion.py` 포함) |
 | [repair_vision](repair_vision/README.md) | 지환 · PC C | 로봇 4대 공용 Detect |
-| [repair_equipment](repair_equipment/README.md) | 상엽 · PC A | 리프트 1 · 2 · 지게차 · 차량 서버 (fake · Isaac bridge) · 관제 GUI 에서 수동 조작 |
+| [repair_equipment](repair_equipment/README.md) | 상엽 · PC A | 리프트 1 · 2 · 차량 서버 (fake · Isaac bridge) · 관제 GUI 에서 수동 조작 |
 | [repair_bringup](repair_bringup/README.md) | 은정 · PC A/B/C | PC별 실행 및 fake 통합 launch |
 | [isaacpjt](isaacpjt/README.md) | 상엽(장면 · 스폰 · 에셋) · 지환(팔) · 우현(주행 그래프) · PC A GPU | Isaac Sim 장면과 표준 ROS 2 브리지 |
 
 PC A는 Isaac과 주행·팔을 맡고, PC B는 관제·DB·화면을 실행한다. PC C는 비전 서버를 실행한다.
-장비(리프트 1 · 2 · 지게차 · 차량 2대)는 관리자 GUI · 작업자 웹 · CLI 에서 수동 조작한다. 1차 통합에서는 켜고 싶은 장비만 부분 실행 ([장비](docs/EQUIPMENT.md)).
+장비(리프트 1 · 2 · 차량 2대)는 관리자 GUI · 작업자 웹 · CLI 에서 수동 조작한다. 1차 통합에서는 켜고 싶은 장비만 부분 실행 ([장비](docs/EQUIPMENT.md)).
 이동만 Open-RMF 로 바꿔 실행할 수 있다 ([RMF 실행](docs/RMF_RUNBOOK.md)).
 
 **처음이면 [환경 세팅 · 실행](docs/SETUP.md) → 내 할 일은 [MERGE.md 「1차」](docs/MERGE.md) → 큰 그림은 [로드맵](docs/ROADMAP.md).**
@@ -92,7 +92,7 @@ GUI와 웹은 `/control/status`를 구독하고 `/work/request` 등 관제 서�
 5. **`repair_interfaces` 수정은 은정이 공지 후 반영.** 세 PC 가 같은 버전이어야 통신된다.
 6. **한 장소 = 한 로봇.** 관제가 목적지를 예약하고, 차 있으면 그 장소의 `wait` 지점에서 기다린다 (`reservations.py`).
 7. **좌표 · 장소 이름은 `locations.yaml` 하나.** 장소 이름은 나중에 RMF waypoint 이름이 된다.
-8. **차량 · 지게차는 Nav2 없이 정해진 길로 달리고 로봇을 피하지 않는다 → 동선 안전은 관제 책임.** 움직이는 동안 동선 구역(`locations.yaml` `zones`)을 잠그고, 로봇이 있으면 명령을 거절한다 ([장비 · 동선 잠금](docs/EQUIPMENT.md#동선-잠금-차량--지게차)).
+8. **차량은 Nav2 없이 정해진 길로 달리고 로봇을 피하지 않는다 → 동선 안전은 관제 책임.** 움직이는 동안 동선 구역(`locations.yaml` `zones`)을 잠그고, 로봇이 있으면 명령을 거절한다 ([장비 · 동선 잠금](docs/EQUIPMENT.md#동선-잠금-차량)).
 9. 장면 · 에셋 USD 는 git 에 올린다 (상대경로 · 파일 하나 100 MB 이하). 장면 USD 는 병합이 안 되니 고치기 전에 공지. 모델(`.pt`) 은 드라이브 공유.
 
 ## 지금 목표 · 1차 통합 (12/14 월 오전)
@@ -104,7 +104,7 @@ GUI와 웹은 `/control/status`를 구독하고 `/work/request` 등 관제 서�
 |---|---|
 | **지환** | 손목 카메라 토픽 · `detect_server.py` 진짜 구현 · 실제 파지 (`grasp_mode: physics`) · 놓을 곳 prim 기준 놓기 |
 | **우현** | robot1 · 2 Nav2 동시 주행 (여유 되면 4대) · `stock` · `waste` · `*_wait` 실제 좌표 · 작업장 대기 칸 2개 · 라이다 팔 필터 |
-| **상엽** | 4대 spawn 확인 · 장면에 부품A · 드라이버 · 폐부품과 놓을 곳 prim 배치 · 드라이버 에셋 → 리프트 2대 · 지게차 Isaac 구현 ([장비](docs/EQUIPMENT.md)) |
+| **상엽** | 4대 spawn 확인 · 장면에 부품A · 드라이버 · 폐부품과 놓을 곳 prim 배치 · 드라이버 에셋 → 리프트 2대 ([장비](docs/EQUIPMENT.md)) |
 | **은정** | 재고 최소치 알림 (DB 작업과 같이) · 통합 날 `pc_a` · `pc_b` 의 `robots:=` 일치 확인 (대기 모드 · 장비 · 정비구역 · 1차 launch · 동선 잠금 · OFFLINE · 재시작 정리 · 재시도 간격 · 배터리는 완료) |
 
 0.5차 (12/11 · robot1 · 소환 방식 축소판 한 사이클 SUCCESS · 팀 내부적으로는 0.3차) 기록은 [MERGE.md 「기록」](docs/MERGE.md#기록--05차-1211--성공).
@@ -113,7 +113,7 @@ GUI와 웹은 `/control/status`를 구독하고 `/work/request` 등 관제 서�
 
 - [x] **TF 규칙**: TF 토픽을 namespace 안으로 `/robotN/tf`, `/robotN/tf_static`. 프레임 이름엔 접두사 없음 (`map` · `odom` · `base_link` · `laser`). Nav2 bringup 의 `/tf → tf` remap 과 맞음
 - [x] **팔 (0.5차 ~ 1차)**: Isaac 이 팔 동작을 직접 실행, `pick_place_server` 는 액션 ↔ `/robotN/arm_cmd` · `arm_result` (std_msgs/String) 번역. 형식은 [인터페이스 문서](docs/INTERFACES.md). IK → `joint_command` 방식은 1차 이후 (지환) → MoveIt 계획은 [로드맵](docs/ROADMAP.md#moveit--최종-목표-)
-- [x] **장비 동선 (12/12)**: 지게차 · 차량은 Nav2 미사용(경로 주행) · 관제가 구역 잠금 · 로봇 있으면 거절 팝업 · 이동 중 GUI · 웹 경고 띠. 자동 대피(로봇 양보) · Nav2 Keepout Filter 는 2차
+- [x] **장비 동선 (12/12)**: 차량은 Nav2 미사용(경로 주행) · 관제가 구역 잠금 · 로봇 있으면 거절 팝업 · 이동 중 GUI · 웹 경고 띠. 자동 대피(로봇 양보) · Nav2 Keepout Filter 는 2차
 - [x] **에셋 공유**: USD 는 git (12/12 변경 · 통합 장면 포함) · `.pt` 는 드라이브
 - [ ] 측위: AMCL 우선 → 시뮬에서 안 잡히면 Isaac 정답 위치로 `map → odom` 고정 (가상 측위) → 천장 카메라 + 태그는 확장 후보
 - [ ] 인식 재확인 단계 (pre-grasp 에서 한 번 더 Detect) — 비전 진짜 붙일 때
