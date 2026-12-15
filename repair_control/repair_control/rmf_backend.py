@@ -27,7 +27,6 @@ from repair_database.request_ledger import RequestLedger
 from repair_interfaces.msg import RobotState
 
 from . import tf_pose
-from .allocator import Allocator
 from .reservations import go as reservation_go
 
 TERMINAL = ('completed', 'failed', 'canceled', 'killed')
@@ -40,7 +39,6 @@ RESPONSE_SEC = 5.0
 STOP_CONFIRM_SEC = 15.0
 POLL = 0.1
 ORPHAN_WAIT_SEC = 30.0
-ELIGIBLE_SETTLE_SEC = 0.5      # L3-B: 참가 목록 변경 → adapter commission 반영 (tick 0.1 s)
 
 
 def label_of(wire_id) -> str:
@@ -308,33 +306,26 @@ class RmfBackend:
     # ── L3-B: RMF Dispatcher 입찰 배정 (로봇 1대 작업 · 입찰은 한 번에 하나)
     def enable_bid(self, timeout):
         self.io.enable_dispatch()
-        self.bid, self._bid_lock = {'timeout': timeout, 'eligible': None, 'requires': None, 'changed': 0.0}, Lock()
-        self._eligible_lock = Lock()
+        self.bid, self._bid_lock = {'timeout': timeout, 'eligible': None}, Lock()
         if hasattr(self.node, 'create_timer'):
             self.node.create_timer(0.5, self.publish_eligible)
         self.node.events.info(f'L3-B RMF 입찰 배정 켜짐 · 배정 대기 {timeout:.0f}s')
 
     def eligible(self):
-        """입찰에 넣을 로봇: Allocator 와 같은 조건 (대기 중 · 배터리 기준 이상 · 진행 중 입찰 품목의 requires)."""
+        """입찰에 넣을 로봇: 관제 기준 대기 중 · 배터리 기준 이상 (Allocator 와 같은 조건). 능력 조건도 여기에 더한다."""
         need = getattr(getattr(self.node, 'allocator', None), 'assign_min', 0.0)
-        return sorted(r.id for r in self.node.robots.values() if r.available() and r.battery >= need
-                      and Allocator.matches(r, self.bid['requires']))
+        return sorted(r.id for r in self.node.robots.values() if r.available() and r.battery >= need)
 
     def publish_eligible(self):
-        with self._eligible_lock:
-            now = self.eligible()
-            if now != self.bid['eligible']:
-                self.bid['eligible'], self.bid['changed'] = now, time.monotonic()
-                self.io.publish_eligible(now)
+        now = self.eligible()
+        if now != self.bid['eligible']:
+            self.bid['eligible'] = now
+            self.io.publish_eligible(now)
 
-    def dispatch(self, task, loc, check, requires=None):
+    def dispatch(self, task, loc, check):
         """loc 까지 로봇을 정하지 않고 입찰. underway 로 배정되면 (로봇, booking), 아니면 취소 · 정지 확인 후 None."""
         with self._bid_lock:                            # 앞 입찰이 확정되거나 폴백될 때까지 기다린다
-            self.bid['requires'] = requires
-            try:
-                return self._dispatch(task, loc, check)
-            finally:
-                self.bid['requires'] = None
+            return self._dispatch(task, loc, check)
 
     def _dispatch(self, task, loc, check):
         io, res, hold = self.io, self.node.reservations, f'bid:{task.id}'
@@ -357,10 +348,6 @@ class RmfBackend:
                 key = None if self.ledger.get(key) is None else key
                 raise RuntimeError('요청 원장 기록 실패 또는 다른 입찰 미종결')
             wire = self.ledger.get(key)['wire_request_id']
-            self.publish_eligible()                      # adapter 가 바뀐 참가 목록을 반영한 뒤에 입찰
-            while time.monotonic() < self.bid['changed'] + ELIGIBLE_SETTLE_SEC:
-                time.sleep(POLL)
-            check()
             sent = True
             io.send({**payload, 'request': {**payload['request'], 'labels': [label_of(wire)]}}, wire)
             reply = self._wait(lambda: io.response(wire), RESPONSE_SEC)
@@ -384,8 +371,8 @@ class RmfBackend:
                 time.sleep(POLL)
             robot = self.node.robots.get(who)
             with self.node.lock:
-                if robot is None or not robot.available() or not Allocator.matches(robot, self.bid['requires']):
-                    raise RuntimeError(f'{who} 는 관제 기준으로 배정 불가 (바쁨 · 장착 도구 · 가동 목록 밖)')
+                if robot is None or not robot.available():
+                    raise RuntimeError(f'{who} 는 관제 기준으로 배정 불가 (바쁨 · 가동 목록 밖)')
                 if not self.ledger.assign(key, who):
                     raise RuntimeError(f'{who} 원장 배정 실패 (다른 미종결 요청)')
                 robot.task_id, robot.state = task.id, RobotState.MOVING

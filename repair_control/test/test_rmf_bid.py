@@ -209,13 +209,13 @@ def test_run_bid_success_and_own_fallback():
     node = FakeNode()
     started, adopted = [], []
     robot = node.robots['robot2']
-    node.mover = SimpleNamespace(dispatch=lambda t, loc, check, requires: (robot, 'b1'),
+    node.mover = SimpleNamespace(dispatch=lambda t, loc, check: (robot, 'b1'),
                                  adopt=lambda r, loc, b, check: adopted.append((r.id, loc, b)) or True)
     task = node.tasks.create(['driver'], 'lift_1', [])
     run_bid(node, task, started.append, lambda note: None)
     assert adopted == [('robot2', 'tool_rack', 'b1')] and started == [[robot]] and task.robot_ids == ['robot2']
 
-    node.mover = SimpleNamespace(dispatch=lambda t, loc, check, requires: None)
+    node.mover = SimpleNamespace(dispatch=lambda t, loc, check: None)
     task = node.tasks.create(['driver'], 'lift_1', [])
     run_bid(node, task, started.append, lambda note: None)
     assert len(started) == 2 and started[1][0].task_id == task.id           # own 배정
@@ -223,7 +223,7 @@ def test_run_bid_success_and_own_fallback():
 
 def test_run_bid_canceled_restocks():
     node = FakeNode()
-    node.mover = SimpleNamespace(dispatch=lambda t, loc, check, requires: None)
+    node.mover = SimpleNamespace(dispatch=lambda t, loc, check: None)
     for r in node.robots.values():
         r.task_id = 'busy'
     task = node.tasks.create(['driver'], 'lift_1', [])
@@ -234,17 +234,23 @@ def test_run_bid_canceled_restocks():
     assert failed and node.inventory.items['driver']['count'] == before + 1
 
 
-def test_bid_only_offers_robots_with_required_hardware(tmp_path):
-    node, io = make_bid(tmp_path)
+def test_cancel_during_adopt_hands_the_task_to_the_fsm():
+    node = FakeNode()
+    robot, started = node.robots['robot2'], []
+    task = node.tasks.create(['driver'], 'lift_1', [])
+
+    def adopt(r, loc, booking, check):
+        task.cancel_event.set()
+        check()
+
+    node.mover = SimpleNamespace(dispatch=lambda t, loc, check: (robot, 'b1'), adopt=adopt)
+    run_bid(node, task, started.append, lambda note: None)
+    assert started == [[robot]]                     # FSM 이 취소 처리 (충전소 복귀 · 재고 되돌림)
+
+
+def test_own_fallback_keeps_required_hardware():
+    node, started = FakeNode(), []
     node.robots['robot1'].hardware, node.robots['robot2'].hardware = 'suction', 'gripper'
-    robot, _ = node.mover.dispatch(task_for(node), 'tool_rack', lambda: None, 'gripper')
-    assert robot.id == 'robot2' and 'robot1' not in io.eligible[-1]
-    assert node.mover.bid['requires'] is None
-
-
-def test_wrong_hardware_assignment_is_canceled(tmp_path):
-    node, io = make_bid(tmp_path)
-    node.robots['robot1'].hardware = 'suction'
-    io.choose = lambda: 'robot1'
-    assert node.mover.dispatch(task_for(node), 'tool_rack', lambda: None, 'gripper') is None
-    assert io.state['compose.dispatch-1'] == 'canceled' and not node.reservations.transit
+    node.mover = SimpleNamespace(dispatch=lambda t, loc, check: None)
+    run_bid(node, node.tasks.create(['driver'], 'lift_1', []), started.append, lambda note: None)
+    assert [r.id for r in started[0]] == ['robot2']

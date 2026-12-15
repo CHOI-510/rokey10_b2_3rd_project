@@ -69,11 +69,14 @@ def run_bid(node, task, start, fail):
         if task.cancel_event.is_set():
             raise RuntimeError('작업 취소')
 
-    got = node.mover.dispatch(task, loc, check, requires)
+    got = node.mover.dispatch(task, loc, check)
     if got:
         robot, booking = got
         task.robot_ids.append(robot.id)
-        node.mover.adopt(robot, loc, booking, check)   # 실패해도 FSM 이 첫 이동부터 다시 판단한다
+        try:
+            node.mover.adopt(robot, loc, booking, check)   # 실패해도 FSM 이 첫 이동부터 다시 판단한다
+        except Exception as error:                          # 작업 취소 → FSM 이 복귀 · 재고를 처리한다
+            node.events.warn(f'RMF 입찰 이동 중단: {error}', robot_id=robot.id, task_id=task.id)
         return start([robot])
     while not task.cancel_event.is_set():
         with node.lock:
