@@ -62,8 +62,19 @@ class Evacuation:
         return free[0] if free else None
 
     def _in_zones(self, place, zones):
+        """장소가 잠글 구역에 드는가 (이름 목록 또는 좌표). 좌표만 겹쳐도 그리로 대피시키면 바로 잠금이 거절된다."""
         res = self.node.reservations
-        return any(place in (res.zones.get(z, {}).get('places') or []) for z in zones)
+        x, y = location_xyyaw(self.node.locs, place)[:2]
+        for z in zones:
+            c = res.zones.get(z, {})
+            if place in (c.get('places') or []):
+                return True
+            rect = c.get('rect')
+            if rect and len(rect) == 4:
+                x0, y0, x1, y1 = rect
+                if min(x0, x1) <= x <= max(x0, x1) and min(y0, y1) <= y <= max(y0, y1):
+                    return True
+        return False
 
     def describe(self) -> list:
         with self._lock:
