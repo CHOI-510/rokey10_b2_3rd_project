@@ -1,0 +1,111 @@
+{
+  "item": "toolbox_A",
+  "slot": "toolbox_A",
+  "args": {
+    "out": "/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/caf7d98e-cc95-474c-a114-1b9b2ea0a9f2/scratchpad/final/A3_invalid",
+    "item": "toolbox_A",
+    "slot": null,
+    "gui": false,
+    "standoff": 0.8,
+    "lateral": 0.0,
+    "hook_frac": 0.4,
+    "insert": 0.035,
+    "tilt_deg": 8.0,
+    "lift": 0.12,
+    "carry_z": 0.4,
+    "yaw_noise_deg": 15.0,
+    "xy_noise": [
+      0.02,
+      0.03
+    ],
+    "clamp": true,
+    "bar_thick": 0.025,
+    "slot_clear": null,
+    "unhook_drop": 0.025,
+    "occupied": null,
+    "flip_place": false,
+    "occ_bias": 0.005,
+    "search_mm": 6.0,
+    "handle_pad": false,
+    "pad_rib_h": 0.01,
+    "pad_rib_t": 0.006,
+    "pad_gap": 0.034,
+    "pad_tip_off": 0.0,
+    "pad_widen": 0.0,
+    "wedge": false,
+    "wedge_top": 0.045,
+    "wedge_depth": 0.015,
+    "topdown": true,
+    "elbow_up": true,
+    "td_up": 0.005,
+    "td_dz": 0.023,
+    "record": 0.0,
+    "ccd": false,
+    "td_squeeze": 0.0,
+    "contact_log": false,
+    "bar_flat": 0.0,
+    "carry_scale": 1.0,
+    "body_grasp": true,
+    "trace_slot": false,
+    "no_slot_track": false,
+    "body_native": true,
+    "body_width": 0.11,
+    "body_grip_depth": 0.05,
+    "holder": false,
+    "holder_h": 0.04,
+    "holder_clear": 0.008,
+    "record_close": false,
+    "probe_pad": false,
+    "res": [
+      640,
+      480
+    ],
+    "timeout": 240.0
+  },
+  "verdict": "FAIL",
+  "reason": "td_down_failed",
+  "gt_item_init": [
+    -1.5929614305496216,
+    -8.85342025756836,
+    0.8550034165382385
+  ],
+  "stages": {},
+  "cv": {
+    "z_table": 0.8025000000000004,
+    "z_shell_top": 0.9228525454390815,
+    "z_bar_top": 0.9228525454390815,
+    "bar_center_xy": [
+      -1.6747970517937372,
+      -8.929047849356108
+    ],
+    "bar_axis_xy": [
+      0.16087023075767176,
+      0.9869755664939094
+    ],
+    "bar_len": 0.0978348569197556,
+    "bar_width": 0.06340860074944024,
+    "z_hook": 0.9228525454390815,
+    "window_h_est": -0.06340860074944024,
+    "n_obj": 14028,
+    "n_bar": 919,
+    "body_center_xy": [
+      -1.5652078013183692,
+      -8.93222207646971
+    ],
+    "bar_center_raw_xy": [
+      -1.673241761412206,
+      -8.915943121291408
+    ],
+    "bar_width_top": 0.06340860074944024,
+    "n_top": 919
+  },
+  "topdown_plan": {
+    "psi0_deg": 170.74258887689987,
+    "bar_center": [
+      -1.6747970517937372,
+      -8.929047849356108,
+      0.8728525454390814
+    ]
+  },
+  "sim_time_s": 19.742
+}

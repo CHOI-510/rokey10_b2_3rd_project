@@ -1,0 +1,111 @@
+{
+  "item": "toolbox_B",
+  "slot": "toolbox_B",
+  "args": {
+    "out": "/tmp/claude-1000/-home-dbwlghks321-ws-cobot3-pjt/caf7d98e-cc95-474c-a114-1b9b2ea0a9f2/scratchpad/final/B2_invalid",
+    "item": "toolbox_B",
+    "slot": null,
+    "gui": false,
+    "standoff": 0.8,
+    "lateral": 0.0,
+    "hook_frac": 0.4,
+    "insert": 0.035,
+    "tilt_deg": 8.0,
+    "lift": 0.12,
+    "carry_z": 0.4,
+    "yaw_noise_deg": 12.0,
+    "xy_noise": [
+      0.03,
+      0.02
+    ],
+    "clamp": true,
+    "bar_thick": 0.025,
+    "slot_clear": null,
+    "unhook_drop": 0.025,
+    "occupied": null,
+    "flip_place": false,
+    "occ_bias": 0.005,
+    "search_mm": 6.0,
+    "handle_pad": false,
+    "pad_rib_h": 0.01,
+    "pad_rib_t": 0.006,
+    "pad_gap": 0.034,
+    "pad_tip_off": 0.0,
+    "pad_widen": 0.0,
+    "wedge": false,
+    "wedge_top": 0.045,
+    "wedge_depth": 0.015,
+    "topdown": true,
+    "elbow_up": true,
+    "td_up": 0.005,
+    "td_dz": 0.023,
+    "record": 0.0,
+    "ccd": false,
+    "td_squeeze": 0.0,
+    "contact_log": false,
+    "bar_flat": 0.0,
+    "carry_scale": 1.0,
+    "body_grasp": true,
+    "trace_slot": false,
+    "no_slot_track": false,
+    "body_native": true,
+    "body_width": 0.11,
+    "body_grip_depth": 0.05,
+    "holder": false,
+    "holder_h": 0.04,
+    "holder_clear": 0.008,
+    "record_close": false,
+    "probe_pad": false,
+    "res": [
+      640,
+      480
+    ],
+    "timeout": 240.0
+  },
+  "verdict": "FAIL",
+  "reason": "td_down_failed",
+  "gt_item_init": [
+    1.7058011293411255,
+    -8.873929977416992,
+    0.8550077080726624
+  ],
+  "stages": {},
+  "cv": {
+    "z_table": 0.8025000000000004,
+    "z_shell_top": 0.9245514462607,
+    "z_bar_top": 0.9245514462607,
+    "bar_center_xy": [
+      1.6227765106178564,
+      -9.002007808835947
+    ],
+    "bar_axis_xy": [
+      -0.05196039727579743,
+      0.9986491461544146
+    ],
+    "bar_len": 0.22603964564524404,
+    "bar_width": 0.05876075829676525,
+    "z_hook": 0.9245514462607,
+    "window_h_est": -0.05876075829676525,
+    "n_obj": 14982,
+    "n_bar": 2415,
+    "body_center_xy": [
+      1.702346090036218,
+      -8.960366928868797
+    ],
+    "bar_center_raw_xy": [
+      1.6217121958781984,
+      -8.984949286166302
+    ],
+    "bar_width_top": 0.05876075829676525,
+    "n_top": 2415
+  },
+  "topdown_plan": {
+    "psi0_deg": -177.0215472620099,
+    "bar_center": [
+      1.6227765106178564,
+      -9.002007808835947,
+      0.8745514462606999
+    ]
+  },
+  "sim_time_s": 19.517
+}
