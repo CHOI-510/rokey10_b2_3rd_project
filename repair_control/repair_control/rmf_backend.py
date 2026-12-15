@@ -499,11 +499,31 @@ class RmfBackend:
         unknown = [z for z in zones if z not in (self.node.locs.get('zones') or {})]
         if unknown:
             raise ValueError(f'운반 경로 구역이 locations.yaml zones 에 없음: {unknown}')
+        tasks = {}
+        for name, spec in (cfg.get('tasks') or {}).items():           # 작업별 stage · route_zones (BUMPER_SUPPLY · BUMPER_DISPOSE · ASSIST)
+            pair = tuple((spec.get('stages') or {}).get(k) for k in ('leader', 'follower'))
+            if not all(pair) or pair[0] == pair[1] or not all(map(self.can_go, pair)):
+                raise ValueError(f'{name} 집결 지점이 RMF 허용 목적지가 아님: {pair}')
+            by_wp = {wp: list(zs or []) for wp, zs in (spec.get('route_zones') or {}).items()}
+            bad = [z for zs in by_wp.values() for z in zs if z not in (self.node.locs.get('zones') or {})]
+            if bad:
+                raise ValueError(f'{name} 경로 구역이 locations.yaml zones 에 없음: {bad}')
+            tasks[name] = {'stages': pair, 'route_zones': by_wp}
         self.cooperative = {'stages': stages, 'route_zones': zones}
+        if tasks:                                   # 작업별 설정이 있을 때만 (없으면 기존 협동 계약 그대로)
+            self.cooperative.update(tasks=tasks, allow=list(cfg.get('allow') or ['BUMPER_SUPPLY']))
         self.ev.info(f'L3-C 협동 운반 켜짐: RMF 집결 {stages[0]} · {stages[1]} · 경로 구역 {zones or "없음"}')
 
-    def gather(self, pair, check):
-        """두 로봇을 각 집결 지점으로 동시에 RMF 이동. 둘 다 도착 · 정지가 확인되면 (True, '')."""
+    def stages_for(self, task_type=None):
+        t = (self.cooperative.get('tasks') or {}).get(task_type or '')
+        return tuple(t['stages']) if t else tuple(self.cooperative['stages'])
+
+    def route_zones_for(self, task_type=None, workplace=''):
+        t = (self.cooperative.get('tasks') or {}).get(task_type or '')
+        return list(t['route_zones'].get(workplace, [])) if t else list(self.cooperative['route_zones'])
+
+    def gather(self, pair, check, task_type=None):
+        """두 로봇을 작업별 집결 지점(task_type · 없으면 기본 협동)으로 동시에 RMF 이동. 둘 다 도착 · 정지가 확인되면 (True, '')."""
         results = {}
 
         def run(robot, stage):
@@ -513,7 +533,7 @@ class RmfBackend:
                 results[robot.id] = (False, str(error) or type(error).__name__)
 
         threads = [threading.Thread(target=run, args=(r, stage), daemon=True)
-                   for r, stage in zip(pair, self.cooperative['stages'])]
+                   for r, stage in zip(pair, self.stages_for(task_type))]
         for t in threads:
             t.start()
         for t in threads:

@@ -271,7 +271,8 @@ def test_cancel_before_goal_accepted_is_not_lost(monkeypatch):
     monkeypatch.setitem(sys.modules, 'rclpy.action', types.SimpleNamespace(ActionClient=SlowActionClient))
     real = sys.modules.get('repair_interfaces.action')
     eq_action = types.SimpleNamespace(EquipmentTask=types.SimpleNamespace(Goal=lambda: types.SimpleNamespace()),
-                                      MoveTo=getattr(real, 'MoveTo', object), PickPlace=getattr(real, 'PickPlace', object))
+                                      MoveTo=getattr(real, 'MoveTo', object), PickPlace=getattr(real, 'PickPlace', object),
+                                      ManipTask=getattr(real, 'ManipTask', object))
     monkeypatch.setitem(sys.modules, 'repair_interfaces.action', eq_action)
     from repair_control.equipment import EquipmentClient
 
@@ -312,7 +313,8 @@ def _client_with(monkeypatch, action_client_cls, **kw):
     real = sys.modules.get('repair_interfaces.action')
     monkeypatch.setitem(sys.modules, 'repair_interfaces.action', types.SimpleNamespace(
         EquipmentTask=types.SimpleNamespace(Goal=lambda: types.SimpleNamespace()),
-        MoveTo=getattr(real, 'MoveTo', object), PickPlace=getattr(real, 'PickPlace', object)))
+        MoveTo=getattr(real, 'MoveTo', object), PickPlace=getattr(real, 'PickPlace', object),
+                                      ManipTask=getattr(real, 'ManipTask', object)))
     from repair_control.equipment import EquipmentClient
     return EquipmentClient(node=None, eid='lift_1', cb=None, **kw)
 

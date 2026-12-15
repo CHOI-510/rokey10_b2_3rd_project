@@ -57,8 +57,8 @@ locations:
 
 # 작업장 → 부품을 두는 트레이 · 정비 중 로봇이 기다리는 대기 칸 (park)
 workplaces:
-  lift_1: {tray: lift_1_tray, park: [lift_1_park_1, lift_1_park_2], lift: lift_1}   # lift = equipment.yaml 의 리프트
-  lift_2: {tray: lift_2_tray, park: [lift_2_park_1, lift_2_park_2], lift: lift_2}
+  lift_1: {tray: lift_1_tray, park: [lift_1_park_1, lift_1_park_2], lift: lift_1, bumper_rack: bumper_rack_1, bonnet: lift_1_bonnet, pour: lift_1_pour}   # lift = equipment.yaml 의 리프트
+  lift_2: {tray: lift_2_tray, park: [lift_2_park_1, lift_2_park_2], lift: lift_2, bumper_rack: bumper_rack_2, bonnet: lift_2_bonnet, pour: lift_2_pour}
 
 # 구역 (zones) · 차량 동선 · 차량은 Nav2 없이 정해진 길로 달리고 로봇을 피하지 않는다
 #   → 장비가 움직이는 동안 그 구역은 관제가 잠근다 (repair_control/reservations.py)
@@ -74,6 +74,10 @@ zones:
   vehicle_route_lift1: {label: 정비구역 1 차량 경로, rect: [-3.8, -4.3, 0.0, 0.0]}
   vehicle_route_lift2: {label: 정비구역 2 차량 경로, rect: [8.0, -0.5, 11.0, 0.5]}
   shelf_search: {label: 판매대 탐색 구역, places: [retail_shelf, retail_shelf_search_start]}   # shelf_search_pick 동안 잠금 (탐색 범위 = zone 하나)
+  # 범퍼 협동 운반 · 폐기 경로 (provisional rect · 주행단 확정 시 교체) · 잠그기 전에 구역 안 로봇은 refuge 로 자동 대피
+  bumper_route_lift_1: {label: 범퍼 운반 경로 (정비구역 1), rect: [-14.8, -0.6, 3.0, 0.6], places: [bumper_rack_1]}
+  bumper_route_lift_2: {label: 범퍼 운반 경로 (정비구역 2), rect: [-14.8, -0.6, 14.5, 0.6], places: [bumper_rack_2]}
+  waste_route: {label: 폐기 경로 (waste), rect: [15.8, 3.5, 17.7, 8.6], places: [waste, waste_stage_leader, waste_stage_follower]}
   lane_lift_1: {label: 정비구역 1 진입로, rect: [1.0, 3.5, 4.8, 8.0], places: [lift_1_tray, lift_1_park_1, lift_1_park_2]}
   lane_lift_2: {label: 정비구역 2 진입로, rect: [11.5, 3.8, 14.9, 8.0], places: [lift_2_tray, lift_2_park_1, lift_2_park_2]}
 

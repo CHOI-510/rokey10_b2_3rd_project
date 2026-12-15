@@ -60,3 +60,8 @@ def load_task_types() -> dict:
 def active_robot_ids(robots_cfg: dict) -> list:
     """기본 가동 로봇 (robots.yaml active · 없으면 전부)."""
     return list(robots_cfg.get('active') or robots_cfg['robots'])
+
+
+def load_policy() -> dict:
+    """rmf_policy.yaml (RMF · 협동 stage · route_zones)"""
+    return _load('rmf_policy.yaml')

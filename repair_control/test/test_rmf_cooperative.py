@@ -47,7 +47,9 @@ def test_policy_stages_and_route_zones():
     _, b = backend()
     assert b.cooperative is None                                   # 기본 꺼짐
     b.enable_cooperative(load_config('rmf_policy.yaml'))
-    assert b.cooperative == {'stages': STAGES, 'route_zones': []}
+    assert {k: b.cooperative[k] for k in ('stages', 'route_zones')} == {'stages': STAGES, 'route_zones': []}
+    assert set(b.cooperative['tasks']) == {'BUMPER_SUPPLY', 'BUMPER_DISPOSE', 'ASSIST'}    # 작업별 stage (ASSIST 포함)
+    assert 'ASSIST' in b.cooperative['allow']
     _, b = backend()
     b.enable_cooperative({'cooperative': {'stages': dict(zip(('leader', 'follower'), STAGES)),
                                           'route_zones': ['lane_lift_1']}})

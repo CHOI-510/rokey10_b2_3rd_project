@@ -34,6 +34,10 @@ class Cancelled(Exception):
     pass
 
 
+class _Retry(Exception):
+    pass
+
+
 def wait_estop_clear(node):
     while node.estop:
         time.sleep(POLL)
@@ -237,23 +241,43 @@ class ScenarioRunner:
             self.task.cancel_event.set()
         return True
 
+    def _wait_yield(self, robot):
+        """자동 대피 요청이면 단계 경계에서 일시정지 (대피 · 복귀가 끝나 yield_req 가 풀리면 같은 단계부터 재개)."""
+        while True:
+            robot.in_step = True
+            if not robot.yield_req:
+                return
+            robot.in_step = False
+            self._check()
+            time.sleep(POLL)
+
     def _exec(self, robot, step):
         while True:
-            self._check()
-            wait_estop_clear(self.node)
-            self.task.step = f'{robot.label}: {step.describe()}'
-            t0 = time.time()
-            ok = self._do(robot, step)
-            if self.db:
-                self.db.step(self.task.id, robot.id, step.describe(), ok, t0, time.time())
-            if ok:
+            self._wait_yield(robot)
+            try:
+                self._exec_once(robot, step)
                 return
-            self._check()
-            if self.node.estop and robot.arm_safe:
-                continue                                 # 비상정지로 끊김 → 해제 후 같은 단계
-            robot.state = RobotState.FAILED
-            why = '' if robot.arm_safe else ' · 팔 상태 확인 필요'
-            raise Aborted(f'{step.describe()} 실패{why}')
+            except _Retry:
+                continue
+            finally:
+                robot.in_step = False
+
+    def _exec_once(self, robot, step):
+        self._check()
+        wait_estop_clear(self.node)
+        self.task.step = f'{robot.label}: {step.describe()}'
+        t0 = time.time()
+        ok = self._do(robot, step)
+        if self.db:
+            self.db.step(self.task.id, robot.id, step.describe(), ok, t0, time.time())
+        if ok:
+            return
+        self._check()
+        if self.node.estop and robot.arm_safe:
+            raise _Retry()                           # 비상정지로 끊김 → 해제 후 같은 단계
+        robot.state = RobotState.FAILED
+        why = '' if robot.arm_safe else ' · 팔 상태 확인 필요'
+        raise Aborted(f'{step.describe()} 실패{why}')
 
     def _do(self, robot, s) -> bool:
         k = s.kind
@@ -279,11 +303,18 @@ class ScenarioRunner:
                 robot.state = RobotState.WAITING
             return ok
         if k == 'detect_pick':
-            return self._detect_pick(robot, s.target)
+            ok = self._detect_pick(robot, s.target)
+            robot.holding = s.target if ok else robot.holding
+            return ok
         if k in ('supply', 'manip'):
-            return self._manip(robot, s)
+            ok = self._manip(robot, s)
+            if ok:
+                robot.holding = s.target if s.kind == 'supply' else ''
+            return ok
         if k == 'place':
-            return robot.place(s.target, s.arg)
+            ok = robot.place(s.target, s.arg)
+            robot.holding = '' if ok else robot.holding
+            return ok
         if k == 'restock':
             self.node.inventory.put(s.target)
             return True
@@ -318,6 +349,18 @@ class ScenarioRunner:
             self.log.warn(f'{skill} {item} 실패 {code} {msg}', robot_id=robot.id, task_id=self.task.id, category='task')
             return False
         return False
+
+    def manip_call(self, robot, skill, item, loc):
+        """ManipTask 1건 → (code, items). 제어권 begin/end 포함."""
+        t = self.task
+        if not self.node.ops.begin(robot, skill, loc, t.id):
+            raise Aborted(f'{skill} 시작 불가 (제어권 · 정지 확인)')
+        stopped = False
+        try:
+            code, items, stopped, msg = robot.manip(skill, item, loc, '', t.id)
+        finally:
+            self.node.ops.end(robot, stopped, t.id)
+        return code, items
 
     def _params(self, skill) -> str:
         """탐색 범위는 zone 하나로 잠근 판매대 구역 (retail_shelf)."""

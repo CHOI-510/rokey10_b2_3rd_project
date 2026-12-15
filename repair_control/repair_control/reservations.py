@@ -186,6 +186,20 @@ class Reservations:
                 return f'동선 안 ({x:.1f}, {y:.1f})'
         return ''
 
+    def robots_in(self, zones, robots, exclude=()):
+        """구역 안이거나 구역 장소로 가는 중인 로봇 → [(robot, 이유)] (자동 대피 대상 조회)."""
+        with self._lock:
+            out = []
+            for r in robots:
+                if r.id in exclude:
+                    continue
+                for z in zones:
+                    why = self._robot_in(z, r)
+                    if why:
+                        out.append((r, why))
+                        break
+            return out
+
     def lock_zones(self, zones, holder: str, robots) -> tuple:
         """구역들을 holder(장비) 이름으로 한꺼번에 잠근다 → (ok, 이유).
         다른 장비가 잠갔거나 로봇이 걸려 있으면 아무것도 잠그지 않는다."""

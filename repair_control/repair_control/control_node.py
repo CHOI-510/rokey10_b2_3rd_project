@@ -26,7 +26,7 @@ from std_srvs.srv import SetBool, Trigger
 
 from repair_common import names
 from repair_common.config_loader import (active_robot_ids, load_capabilities, load_equipment, load_inventory,
-                                         load_locations, load_robots)
+                                         load_locations, load_policy, load_robots)
 
 from .allocator import Allocator, run_bid
 from .battery_model import BatteryModel
@@ -35,6 +35,7 @@ from .clients import DetectClient, RobotHandle
 from .cooperative_transport import CooperativeRunner
 from .equipment import EquipmentClient, EquipmentManager
 from repair_database.db import default_path, open_db
+from .evacuation import Evacuation
 from .events import EventLog
 from .inventory import Inventory
 from .move_backend import make_backend
@@ -117,7 +118,9 @@ class ControlNode(Node):
         self.battery_safe_min = float(robots_cfg['battery'].get('safe_min', 0.0))
         self.table_retry_sec = float(self.declare_parameter('table_retry_sec', 5.0).value)
         self.sessions = SessionManager(self)
+        self.policy = load_policy()
         self.ops = Ops(self)
+        self.evac = Evacuation(self)
         self.inventory = Inventory(self.db.load_inventory(load_inventory()), on_change=self.db.save_inventory)
         self.demo_inventory = load_inventory().get('demo') or {}
         if apply_demo:

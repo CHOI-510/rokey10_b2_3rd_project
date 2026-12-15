@@ -1,0 +1,139 @@
+"""동선 자동 대피 (차량 입출고 · 범퍼 협동 운반).
+
+경로 구역을 잠그기 전에 구역 안 · 진입 예정 로봇(대기 칸 포함)을 refuge 로 옮긴다:
+  check()   : 대피 가능한지 (파지 · 협동 · 보닛 유지 · 격리 중 로봇은 강제 이동 금지 → 불가 이유 = 로봇 이름)
+  clear()   : yield 요청(작업 스레드는 단계 경계에서 일시정지, YIELDING) → 정지 확인 → refuge 이동 · 정지 확인
+  restore() : 구역 해제 뒤 원래 자리로 복귀 → yield 해제 (작업은 같은 단계부터 재개)
+정지 미확인이면 해제하지 않는다 (restore 는 그 로봇을 건드리지 않고 알림).
+"""
+import math
+import threading
+import time
+
+from repair_interfaces.msg import RobotState
+
+from repair_common.config_loader import location_xyyaw
+
+EVAC_STATIONARY_SEC = 30.0       # 진행 중인 단계가 끝나 정지할 때까지 기다리는 한도
+POLL = 0.1
+
+
+class Evacuation:
+    def __init__(self, node):
+        self.node = node
+        self.moved = {}                  # holder → [(robot, origin, 이전 상태)]
+        self._lock = threading.Lock()
+
+    def enabled(self) -> bool:
+        caps = getattr(self.node, 'capabilities', None)
+        return bool(caps and caps.feature_ok('evacuation'))
+
+    def refuges(self):
+        return sorted(n for n in self.node.locs['locations'] if n.startswith('refuge'))
+
+    def targets(self, zones, exclude=()):
+        return self.node.reservations.robots_in(zones, list(self.node.robots.values()), exclude)
+
+    @staticmethod
+    def movable(r):
+        """안전하게 옮길 수 있는가 → (ok, 이유)."""
+        if r.control_override:
+            return False, f'제어권 {r.control_override}'
+        if getattr(r, 'holding', ''):
+            return False, f'{r.holding} 파지 · 유지 중'
+        if r.state in (RobotState.PICKING, RobotState.PLACING, RobotState.DETECTING):
+            return False, '팔 동작 중'
+        if r.state in (RobotState.ESTOP, RobotState.FAILED, RobotState.OFFLINE):
+            return False, '정지 · 고장 상태'
+        if not r.arm_safe:
+            return False, '팔 상태 확인 필요'
+        return True, ''
+
+    def check(self, zones, exclude=()):
+        """→ (ok, 이유). 이유 = '로봇이름(이유), …' · 대피 대상이 없어도 ok."""
+        bad = [f'{r.id}({self.movable(r)[1]})' for r, _ in self.targets(zones, exclude) if not self.movable(r)[0]]
+        return (not bad), ', '.join(bad)
+
+    def _refuge_for(self, r, zones):
+        res = self.node.reservations
+        here = (r.x, r.y) if hasattr(r, 'x') else location_xyyaw(self.node.locs, r.location)[:2]
+        free = [n for n in self.refuges() if res.owner.get(n) in (None, r.id) and not self._in_zones(n, zones)]
+        free.sort(key=lambda n: math.dist(here, location_xyyaw(self.node.locs, n)[:2]))
+        return free[0] if free else None
+
+    def _in_zones(self, place, zones):
+        res = self.node.reservations
+        return any(place in (res.zones.get(z, {}).get('places') or []) for z in zones)
+
+    def clear(self, zones, holder, on_phase=None, exclude=(), stationary_sec=EVAC_STATIONARY_SEC):
+        """구역 안 로봇을 refuge 로 → (ok, 이유). 일부만 옮긴 채 실패하면 호출자가 restore(holder) 한다."""
+        n = self.node
+        targets = self.targets(zones, exclude)
+        if not targets:
+            return True, ''
+        ok, why = self.check(zones, exclude)
+        if not ok:
+            n.events.warn(f'대피 불가 → 이동 보류: {why}', category='evacuation')
+            return False, f'대피 불가: {why}'
+        robots = [r for r, _ in targets]
+        for r in robots:
+            r.yield_req = True
+        end = time.monotonic() + stationary_sec
+        while any(r.in_step for r in robots) and time.monotonic() < end and not n.estop:
+            time.sleep(POLL)
+        busy = [r.id for r in robots if r.in_step]
+        if busy or n.estop:
+            for r in robots:
+                r.yield_req = False
+            return False, f'대피 불가: {", ".join(busy) or "비상정지"} 작업 단계가 끝나지 않음'
+        results = {}
+
+        def one(r):
+            ok_, _ = self.movable(r)                       # 대기 중에 상태가 바뀌었을 수 있다
+            refuge = self._refuge_for(r, zones) if ok_ else None
+            if refuge is None:
+                results[r.id] = False
+                return
+            origin, before = r.location, r.state
+            with self._lock:
+                self.moved.setdefault(holder, []).append((r, origin, before))
+            r.state = RobotState.YIELDING
+            n.events.info(f'동선 대피 {origin} → {refuge}', robot_id=r.id, category='evacuation')
+            moved = n.mover.go(r, refuge)
+            stopped = moved and n.ops.stop_confirmed(r)
+            r.state = RobotState.YIELDING
+            results[r.id] = bool(stopped)
+        threads = [threading.Thread(target=one, args=(r,), daemon=True) for r in robots]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        failed = [r.id for r in robots if not results.get(r.id)]
+        if failed:
+            n.events.error(f'대피 실패 · 정지 미확인: {", ".join(failed)} · 이동 보류', category='evacuation')
+            return False, f'대피 실패: {", ".join(failed)}'
+        return True, ''
+
+    def restore(self, holder):
+        """구역을 푼 뒤 원래 자리로 복귀시키고 작업을 재개시킨다 (동기 · 정지 확인 뒤 yield 해제)."""
+        n = self.node
+        with self._lock:
+            entries = self.moved.pop(holder, [])
+        threads = []
+
+        def one(r, origin, before):
+            ok = bool(origin) and n.mover.go(r, origin)
+            if ok and n.ops.stop_confirmed(r):
+                r.state = RobotState.CHARGING if origin == r.home else (
+                    before if before not in (RobotState.MOVING, RobotState.YIELDING) else RobotState.WAITING)
+                n.events.info(f'대피 복귀 → {origin}', robot_id=r.id, category='evacuation')
+                r.yield_req = False
+            else:
+                n.events.error('대피 복귀 정지 미확인 · 작업 재개 안 함 · 확인 필요', robot_id=r.id,
+                               category='evacuation')
+        for r, origin, before in entries:
+            threads.append(threading.Thread(target=one, args=(r, origin, before), daemon=True))
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
