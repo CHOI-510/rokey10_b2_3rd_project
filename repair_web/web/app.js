@@ -338,7 +338,7 @@ const DEMO_CFG = {
     },
     workplaces: { lift_1: { tray: 'lift_1_tray', lift: 'lift_1' }, lift_2: { tray: 'lift_2_tray', lift: 'lift_2' } },
     scenario: { after_deliver: 'stay', require_vehicle: false },
-    zones: { vehicle_entrance: { label: '차량 출입구' }, lane_lift_1: { label: '정비구역 1 진입로' }, lane_lift_2: { label: '정비구역 2 진입로' } },
+    zones: { vehicle_entrance: { label: '차량 출입구' }, vehicle_route_lift1: { label: '정비구역 1 차량 경로' }, vehicle_route_lift2: { label: '정비구역 2 차량 경로' }, lane_lift_1: { label: '정비구역 1 진입로' }, lane_lift_2: { label: '정비구역 2 진입로' } },
     items: { part_A: { name: '부품A', pick_from: 'stock' }, driver: { name: '드라이버', pick_from: 'tool_rack' }, waste: { name: '폐부품', pick_from: 'workplace' } },
   },
   equipment: {
@@ -347,7 +347,7 @@ const DEMO_CFG = {
     car_1: { label: '차량 1', kind: 'vehicle', ops: { enter: ['lift_1', 'lift_2'], exit: ['parking_1', 'parking_2'] } },
     car_2: { label: '차량 2', kind: 'vehicle', ops: { enter: ['lift_1', 'lift_2'], exit: ['parking_1', 'parking_2'] } },
   },
-  routes: { vehicle: { lift_1: ['vehicle_entrance', 'lane_lift_1'], lift_2: ['vehicle_entrance', 'lane_lift_2'] } },
+  routes: { vehicle: { lift_1: ['vehicle_entrance', 'vehicle_route_lift1', 'lane_lift_1'], lift_2: ['vehicle_entrance', 'vehicle_route_lift2', 'lane_lift_2'] } },
 };
 function demoLoop() {
   setConn(true);

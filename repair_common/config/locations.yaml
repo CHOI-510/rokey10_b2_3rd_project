@@ -45,9 +45,12 @@ workplaces:
 #   어떤 명령이 어떤 구역을 잠그는지는 equipment.yaml 의 routes
 # !! rect 는 임시 (정비구역 앞 대략). 장면 확정 후 상엽 · 우현이 차량 동선 실제 값으로 !!
 zones:
-  vehicle_entrance: {label: 차량 출입구}
+  vehicle_entrance: {label: 차량 출입구}      # rect 없음 · 두 차량이 주 진입로를 동시에 쓰지 않게 하는 잠금
+  # 차량 경로(차폭/2 + 0.25 m)가 로봇 lane 을 지나는 곳 · 리프트별
+  vehicle_route_lift1: {label: 정비구역 1 차량 경로, rect: [-3.8, -4.3, 0.0, 0.0]}
+  vehicle_route_lift2: {label: 정비구역 2 차량 경로, rect: [8.0, -0.5, 11.0, 0.5]}
   lane_lift_1: {label: 정비구역 1 진입로, rect: [1.0, 3.5, 4.8, 8.0], places: [lift_1_tray, lift_1_park_1, lift_1_park_2]}
-  lane_lift_2: {label: 정비구역 2 진입로, rect: [4.5, 1.2, 8.0, 5.0], places: [lift_2_tray, lift_2_park_1, lift_2_park_2]}
+  lane_lift_2: {label: 정비구역 2 진입로, rect: [11.5, 3.8, 14.9, 8.0], places: [lift_2_tray, lift_2_park_1, lift_2_park_2]}
 
 # 운반 후 로봇 처리
 #   stay   : 작업장 대기 칸에서 WAITING → 정비 완료 시 같은 로봇이 회수 (원래 설계 · 1차)
