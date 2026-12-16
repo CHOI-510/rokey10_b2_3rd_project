@@ -29,6 +29,7 @@ ap.add_argument('--box', default='StockBox_1_1_1_L',
 ap.add_argument('--carry', choices=['tray', 'hand'], default='tray',
                 help='tray = 베이스 트레이에 싣고 주행(기본) · hand = 팔에 든 채 주행. 낮은 박스(S, 높이 0.15)는 팔 뒤쪽 낮은 트레이에 못 놓으므로 hand 사용')
 ap.add_argument('--headless', action='store_true')
+ap.add_argument('--tray-profile', choices=['stable', 'pocket'], help='Shared robot tray profile')
 ap.add_argument('--no-render', action='store_true', help='world.step(render=False): 물리만 진행(결과는 렌더 켠 실행과 같음: 둘 다 1/240 s 제어 주기)')
 ap.add_argument('--out', default='/tmp/suction_box_carry_run')
 ap.add_argument('--coaxial-limit', type=float, default=900.0, help='Surface Gripper 축방향 힘 한계 N (시뮬 파라미터, 실제 흡착력 아님)')
@@ -56,6 +57,7 @@ import numpy as np  # noqa: E402
 from pxr import Gf, Usd, UsdGeom, UsdPhysics  # noqa: E402
 
 from spawn import load_config, select_robots, spawn_world  # noqa: E402
+from shop_config import robot_model  # noqa: E402
 from leader_follower_ctrl import RIDGEBACK_WHEEL_NAMES, MecanumFormationDriver  # noqa: E402
 
 OUT = Path(args.out)
@@ -124,7 +126,7 @@ def ROT(a):
 
 
 # ───────────────────────── 장면 준비 ─────────────────────────
-cfg = load_config()
+cfg = load_config(args.tray_profile)
 select_robots(cfg, 'robot1,robot3')                      # robot3 = 흡착 하드웨어 (robot1 은 복제 원본이라 같이 연다)
 world = spawn_world(cfg)
 world.set_simulation_dt(physics_dt=1.0 / 240.0, rendering_dt=1.0 / 240.0)   # world.step 1회 = 물리 1스텝 -> 렌더 켬/끔 모두 제어 주기 240 Hz
@@ -204,7 +206,8 @@ roots = [p for p in Usd.PrimRange(stage.GetPrimAtPath(ROBOT)) if p.HasAPI(UsdPhy
 art = Articulation(str(roots[0].GetPath()))
 dof = list(art.dof_names)
 wheel_idx = np.array([dof.index(w) for w in RIDGEBACK_WHEEL_NAMES], np.int32)
-lcfg = interface_config_loader.load_supported_motion_policy_config('UR10e', 'RMPflow')
+policy = robot_model()['motion_policy']
+lcfg = interface_config_loader.load_supported_motion_policy_config(policy['robot'], policy['policy'])
 ik = LulaKinematicsSolver(lcfg['robot_description_path'], lcfg['urdf_path'])
 arm_idx = np.array([dof.index('ur_' + n) for n in ik.get_joint_names()], np.int32)
 lo, hi = art.get_dof_limits()
@@ -707,3 +710,4 @@ if seq.rows:
 log(f'RESULT ok={res["ok"]} fail={seq.fail} box={res["box_final"]} on_worker_tray={res["on_worker_tray"]} '
     f'disturbed={disturbed} sim={seq.t:.1f}s wall={wall:.1f}s')
 app.close()
+raise SystemExit(0 if res["ok"] else 1)
