@@ -53,7 +53,7 @@ enable_extension('isaacsim.robot.surface_gripper')
 app.update()
 
 import numpy as np  # noqa: E402
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics  # noqa: E402
+from pxr import Gf, Usd, UsdGeom, UsdPhysics  # noqa: E402
 
 from spawn import load_config, select_robots, spawn_world  # noqa: E402
 from leader_follower_ctrl import RIDGEBACK_WHEEL_NAMES, MecanumFormationDriver  # noqa: E402
@@ -70,7 +70,6 @@ TABLE_Z = 0.45                    # 작업자 트레이(Tray1) 상판 (#76 에�
 TRAY1 = (0.9, 2.1, 5.2, 6.0)      # Tray1 x_min x_max y_min y_max
 CORRIDOR_Y = 2.93                 # 선반 앞 -> Tray1 앞 주행 통로 (Station1 y>=3.6 · 로봇 폭 0.78 → 비어 있음)
 DROP_X, DROP_Y = 2.9, 5.6         # Tray1 앞 정차 (서쪽을 봄)
-ATTACH = [(sx * CUP_XY, sy * CUP_XY) for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1))]
 
 
 def log(msg):
@@ -186,50 +185,10 @@ with Usd.EditContext(stage, stage.GetSessionLayer()):
         if stage.GetPrimAtPath(g).IsValid():
             stage.GetPrimAtPath(g).SetActive(False)
 
-    # (2) Surface Gripper + 컵 4개 부착점 (D6, 컵 끝면, 전진축 Z). 툴 형상(SuctionTool)은 unified_env 가 이미 장착함
-    assert stage.GetPrimAtPath(f'{ROBOT}/ur_tool0/SuctionTool').IsValid(), 'robot3 에 흡착 툴이 없음 (robots[].hardware: suction 확인)'
-    from usd.schema.isaac import robot_schema
-    robot_schema.CreateSurfaceGripper(stage, SG)
-    jroot = f'{ROBOT}/SuctionJoints'
-    UsdGeom.Scope.Define(stage, jroot)
-    jpaths = []
-    t0p, t0q = world_pose(stage, f'{ROBOT}/ur_tool0')
-    w3p, w3q = world_pose(stage, f'{ROBOT}/ur_wrist_3_link')
-    t0R, w3R = qmat(t0q), qmat(w3q)
-    for i, (sx, sy) in enumerate(ATTACH):
-        jp = stage.DefinePrim(f'{jroot}/cup{i}', 'PhysicsJoint')
-        robot_schema.ApplyAttachmentPointAPI(jp)
-        jp.GetAttribute('isaac:forwardAxis').Set('Z')
-        jp.GetAttribute('isaac:clearanceOffset').Set(0.004)
-        for ax in ('transX', 'transY', 'transZ', 'rotX', 'rotY', 'rotZ'):
-            UsdPhysics.LimitAPI.Apply(jp, ax)
-        for ax in ('transX', 'transY'):
-            jp.GetAttribute(f'limit:{ax}:physics:low').Set(1.0)
-            jp.GetAttribute(f'limit:{ax}:physics:high').Set(-1.0)       # 잠금
-        jp.GetAttribute('limit:transZ:physics:low').Set(0.0)
-        jp.GetAttribute('limit:transZ:physics:high').Set(0.004)
-        for ax in ('rotX', 'rotY', 'rotZ'):
-            jp.GetAttribute(f'limit:{ax}:physics:low').Set(-2.0)
-            jp.GetAttribute(f'limit:{ax}:physics:high').Set(2.0)
-        for ax, k, d in (('transZ', 20000.0, 200.0), ('rotX', 2000.0, 20.0), ('rotY', 2000.0, 20.0), ('rotZ', 2000.0, 20.0)):
-            dr = UsdPhysics.DriveAPI.Apply(jp, ax)
-            dr.CreateStiffnessAttr(k)
-            dr.CreateDampingAttr(d)
-        j = UsdPhysics.Joint(jp)
-        j.CreateBody0Rel().SetTargets([Sdf.Path(f'{ROBOT}/ur_tool0')])
-        j.CreateLocalPos0Attr(Gf.Vec3f(sx, sy, TOOL_LEN))
-        j.CreateLocalRot0Attr(Gf.Quatf(1, 0, 0, 0))
-        # body1 = wrist_3 (같은 점을 가리키도록 프레임 일치). 없으면 world 고정 joint 가 되어 Closing 에서 멈춘다. 흡착 시 플러그인이 대상 박스로 교체
-        j.CreateBody1Rel().SetTargets([Sdf.Path(f'{ROBOT}/ur_wrist_3_link')])
-        p_l = w3R.T @ (t0p + t0R @ np.array([sx, sy, TOOL_LEN]) - w3p)
-        j.CreateLocalPos1Attr(Gf.Vec3f(*map(float, p_l)))
-        qr = mat_q(w3R.T @ t0R)
-        j.CreateLocalRot1Attr(Gf.Quatf(float(qr[0]), float(qr[1]), float(qr[2]), float(qr[3])))
-        j.CreateExcludeFromArticulationAttr(True)
-        j.CreateBreakForceAttr(3.4e38)
-        j.CreateBreakTorqueAttr(3.4e38)
-        jpaths.append(jp.GetPath())
-    stage.GetPrimAtPath(SG).GetRelationship(robot_schema.Relations.ATTACHMENT_POINTS.name).SetTargets(jpaths)
+    from robot_hardware import install_surface_gripper
+
+    assert stage.GetPrimAtPath(f'{ROBOT}/ur_tool0/SuctionTool').IsValid()
+    install_surface_gripper(stage, ROBOT, tool_len=TOOL_LEN, cup_xy=CUP_XY)
 
 world.reset()
 

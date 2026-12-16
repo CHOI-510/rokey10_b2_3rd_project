@@ -492,7 +492,7 @@ def build_tray_pedestal(stage, robot_prim: str, root: str, dz: float, variant: s
 
 
 def install_suction_tool(stage, robot_prim: str, tool_len: float = 0.137, cup_xy: float = 0.045) -> dict:
-    """2F-140 손가락을 끄고 tool0 에 4컵 흡착 툴(+ 가능하면 Isaac Surface Gripper)을 단다 (세션 레이어).
+    """2F-140 손가락을 끄고 tool0 에 4컵 흡착 툴 형상을 단다 (세션 레이어).
 
     ~/ws_suction suction_box_demo.py 의 툴 구성과 같다 (VGC10 급 · 컵 끝면 = tool0 +z 0.137 m).
     """
@@ -533,7 +533,57 @@ def install_suction_tool(stage, robot_prim: str, tool_len: float = 0.137, cup_xy
         tcp.ClearXformOpOrder()
         tcp.AddTranslateOp().Set(Gf.Vec3d(0, 0, tool_len))
     return {'tool': f'{robot_prim}/ur_tool0/SuctionTool', 'tcp': f'{robot_prim}/ur_tool0/suction_center',
-            'disabled_2f140_prims': len(off), 'surface_gripper': 'NOT INSTALLED (형상만 · 흡착 물리는 ws_suction 검증 후 이식)'}
+            'disabled_2f140_prims': len(off)}
+
+
+def install_surface_gripper(stage, robot_prim, tool_len=0.137, cup_xy=0.045):
+    """Author the four compliant attachment joints used by the suction carry test."""
+    from usd.schema.isaac import robot_schema
+    tool = f'{robot_prim}/ur_tool0'
+    wrist = f'{robot_prim}/ur_wrist_3_link'
+    gripper = f'{tool}/SurfaceGripper'
+    robot_schema.CreateSurfaceGripper(stage, gripper)
+    jroot = f'{robot_prim}/SuctionJoints'
+    UsdGeom.Scope.Define(stage, jroot)
+    jpaths = []
+    cache = UsdGeom.XformCache()
+    tool_to_wrist = (cache.GetLocalToWorldTransform(stage.GetPrimAtPath(tool))
+                     * cache.GetLocalToWorldTransform(stage.GetPrimAtPath(wrist)).GetInverse())
+    wrist_rotation = Gf.Quatf(tool_to_wrist.ExtractRotationQuat())
+    for i, (sx, sy) in enumerate(((1, 1), (1, -1), (-1, 1), (-1, -1))):
+        cup_tip = Gf.Vec3f(sx * cup_xy, sy * cup_xy, tool_len)
+        jp = stage.DefinePrim(f'{jroot}/cup{i}', 'PhysicsJoint')
+        robot_schema.ApplyAttachmentPointAPI(jp)
+        jp.GetAttribute('isaac:forwardAxis').Set('Z')
+        jp.GetAttribute('isaac:clearanceOffset').Set(0.004)
+        for ax in ('transX', 'transY', 'transZ', 'rotX', 'rotY', 'rotZ'):
+            UsdPhysics.LimitAPI.Apply(jp, ax)
+        for ax in ('transX', 'transY'):
+            jp.GetAttribute(f'limit:{ax}:physics:low').Set(1.0)
+            jp.GetAttribute(f'limit:{ax}:physics:high').Set(-1.0)       # 잠금
+        jp.GetAttribute('limit:transZ:physics:low').Set(0.0)
+        jp.GetAttribute('limit:transZ:physics:high').Set(0.004)
+        for ax in ('rotX', 'rotY', 'rotZ'):
+            jp.GetAttribute(f'limit:{ax}:physics:low').Set(-2.0)
+            jp.GetAttribute(f'limit:{ax}:physics:high').Set(2.0)
+        for ax, k, d in (('transZ', 20000.0, 200.0), ('rotX', 2000.0, 20.0), ('rotY', 2000.0, 20.0), ('rotZ', 2000.0, 20.0)):
+            dr = UsdPhysics.DriveAPI.Apply(jp, ax)
+            dr.CreateStiffnessAttr(k)
+            dr.CreateDampingAttr(d)
+        j = UsdPhysics.Joint(jp)
+        j.CreateBody0Rel().SetTargets([Sdf.Path(tool)])
+        j.CreateLocalPos0Attr(cup_tip)
+        j.CreateLocalRot0Attr(Gf.Quatf(1, 0, 0, 0))
+        # Match the cup point on the wrist until the plugin attaches a payload.
+        j.CreateBody1Rel().SetTargets([Sdf.Path(wrist)])
+        j.CreateLocalPos1Attr(Gf.Vec3f(tool_to_wrist.Transform(Gf.Vec3d(cup_tip))))
+        j.CreateLocalRot1Attr(wrist_rotation)
+        j.CreateExcludeFromArticulationAttr(True)
+        j.CreateBreakForceAttr(3.4e38)
+        j.CreateBreakTorqueAttr(3.4e38)
+        jpaths.append(jp.GetPath())
+    stage.GetPrimAtPath(gripper).GetRelationship(robot_schema.Relations.ATTACHMENT_POINTS.name).SetTargets(jpaths)
+    return gripper
 
 
 def deinstance_link_visuals(stage, robot_prim: str) -> int:

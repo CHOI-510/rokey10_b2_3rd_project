@@ -141,6 +141,8 @@ try:
     from isaacsim.core.utils.extensions import enable_extension  # noqa: E402
 
     enable_extension('isaacsim.ros2.bridge')
+    if any(robot.get('hardware') == 'suction' for robot in cfg['robots']):
+        enable_extension('isaacsim.robot.surface_gripper')
     if not args.no_render:
         enable_extension('isaacsim.sensors.rtx')
     simulation_app.update()                      # bridge 가 켜진 뒤에 rclpy import (arm_link)
@@ -186,7 +188,27 @@ def main(resources):
                                  **sensor_configs[robot['name']])
             resources.callback(sensor.close)
             sensors.append(sensor)
+    suction_paths = []
+    if (cfg.get('unified_env') or {}).get('enabled', False):
+        from isaacsim.core.utils.stage import get_current_stage
+        from pxr import Usd
+        from robot_hardware import install_surface_gripper
+
+        stage = get_current_stage()
+        with Usd.EditContext(stage, stage.GetSessionLayer()):
+            for robot in cfg['robots']:
+                if robot.get('hardware') == 'suction':
+                    suction_paths.append(install_surface_gripper(stage, robot['prim']))
     world.reset()
+    if suction_paths:
+        from isaacsim.robot.surface_gripper import GripperView
+
+        grippers = GripperView(paths=suction_paths)
+        count = len(suction_paths)
+        grippers.set_surface_gripper_properties(
+            max_grip_distance=[0.012] * count, coaxial_force_limit=[900.0] * count,
+            shear_force_limit=[450.0] * count, retry_interval=[0.5] * count)
+        print(f'[run_sim] SurfaceGripper: {suction_paths}', flush=True)
     if fixture := cfg.get('standalone_fixture'):
         from arm_link import resolve_rigid_body_path, set_world_pose
 
