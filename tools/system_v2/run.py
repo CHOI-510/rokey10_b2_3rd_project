@@ -58,9 +58,15 @@ def main():
     system.add_argument('--host', choices=('gpu_a', 'gpu_b', 'ops', 'control'))
     system.add_argument('--layout', choices=('solo', 'two', 'three', 'three_nav', 'three_split'))
     system.add_argument('--fake', action='store_true')
+    system.add_argument('--db-path', type=Path)
+    system.add_argument('--apply-demo-inventory', action='store_true')
+    system.add_argument('--gui', action=argparse.BooleanOptionalAction, default=None)
+    system.add_argument('--web', action=argparse.BooleanOptionalAction, default=None)
+    system.add_argument('--play-on-start', action=argparse.BooleanOptionalAction, default=None)
     system.add_argument('--toolbox-direct-approach', action='store_true')
     system.add_argument('--cooperative-transport', action='store_true')
     system.add_argument('--toolbox-supply-only', action='store_true')
+    system.add_argument('--toolbox-batch-cleanup', action='store_true')
     vision = commands.add_parser('vision')
     vision.add_argument('--role', required=True, choices=('manipulation', 'navigation', 'surveillance'))
     scenario = commands.add_parser('scenario')
@@ -104,7 +110,10 @@ def main():
     robots = robot_list(count, parser) if count is not None or args.command in ('sim', 'system') else ''
     isaac_args = []
     if getattr(args, 'headless', False):
-        isaac_args += ['--headless', '--play-on-start']
+        isaac_args.append('--headless')
+    play = getattr(args, 'play_on_start', None)
+    if play is True or (play is None and getattr(args, 'headless', False)):
+        isaac_args.append('--play-on-start')
     if getattr(args, 'sensor_config', None):
         isaac_args += ['--physics-lidar', '--sensor-config', str(args.sensor_config.resolve())]
     launch = ['ros2', 'launch', 'repair_bringup']
@@ -155,10 +164,24 @@ def main():
             argv += ['toolbox_direct_approach:=true']
         if args.cooperative_transport:
             argv += ['cooperative_transport:=true']
+        if args.toolbox_batch_cleanup:
+            if args.tray_profile != 'pocket':
+                parser.error('--toolbox-batch-cleanup requires Pocket trays')
+            argv.append('toolbox_batch_cleanup:=true')
         if args.toolbox_supply_only:
             argv += ['toolbox_supply_only:=true']
+        if args.db_path is not None:
+            argv.append(f'db_path:={args.db_path.expanduser().resolve()}')
+        if args.apply_demo_inventory:
+            argv.append('apply_demo_inventory:=true')
         if args.fake:
-            argv += ['use_fake:=true', 'isaac:=false', 'gui:=false', 'web:=false']
+            argv += ['use_fake:=true', 'isaac:=false']
+        for name in ('gui', 'web'):
+            enabled = getattr(args, name)
+            if enabled is None and args.fake:
+                enabled = False
+            if enabled is not None:
+                argv.append(f'{name}:={str(enabled).lower()}')
     elif args.command == 'vision':
         if args.role == 'manipulation':
             argv = launch + ['pc_c.launch.py']

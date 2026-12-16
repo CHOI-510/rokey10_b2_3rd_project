@@ -134,24 +134,29 @@ class WorkerTrayPlace(ArmTask):
         reach = float(self.profile['reach_m'])
         base_xy = (float(self.base_p[0]), float(self.base_p[1]))
 
-        def plan(radius):
-            return wtl.plan_slot(occupied, seen, footprint, bounds=bounds, reference_xy=(float(nominal[0]), float(nominal[1])),
-                                 allow_rotate=False, reach_xy=base_xy, reach_radius_m=radius)
-        slot = plan(reach)
+        scanner.close()
         self._tray_scanner = None
-        if slot is None:
-            self.reason = 'worker_tray_no_free_space'
-            return 'fail'
         obstacle_h = float(self.profile['obstacle_max_h_m'])
         self._scan_clear_dz = max(float(self.arm['approach_height']), obstacle_h + 0.06)
         place_quat = self._nearest_sym_quat(q_mul(self.base_yaw, np.array([0., 1., 0., 0.])))
-        target = np.array([slot.x_m, slot.y_m, nominal[2] + self.target['above']
-                           + self.held['toolbox_tcp_above_base']])
-        # A geometric vacancy alone is insufficient. Verify both production poses
-        # before retrieving the box; leave the payload seated on failure.
-        if not all(self.m.can_reach(target + np.array([0., 0., dz]), place_quat)
-                   for dz in (0.0, self._scan_clear_dz)):
-            self.reason = 'worker_tray_no_reachable_slot'
+        tests = 0
+
+        def reachable(slot):
+            nonlocal tests
+            # Bound IK work on the simulation thread and leave the box seated.
+            if tests == 8:
+                return None
+            tests += 1
+            target = np.array([slot.x_m, slot.y_m, surface_z + self.target['above']
+                               + self.held['toolbox_tcp_above_base']])
+            return all(self.m.can_reach(target + np.array([0., 0., dz]), place_quat)
+                       for dz in (0.0, self._scan_clear_dz))
+
+        slot = wtl.plan_slot(occupied, seen, footprint, bounds=bounds,
+                             reference_xy=tuple(nominal[:2]), allow_rotate=False,
+                             reach_xy=base_xy, reach_radius_m=reach, accept_slot=reachable)
+        if slot is None:
+            self.reason = 'worker_tray_no_reachable_slot' if tests else 'worker_tray_no_free_space'
             return 'fail'
         self._place_quat = place_quat
         self._scan_slot = slot
@@ -162,5 +167,5 @@ class WorkerTrayPlace(ArmTask):
         """스캔으로 정한 자리가 있으면 놓을 xy 를 그 자리로 바꾼다 (높이는 그대로)."""
         slot = getattr(self, '_scan_slot', None)
         if slot is not None:
-            pos[0], pos[1] = slot.x_m, slot.y_m
+            pos[:] = slot.x_m, slot.y_m, self._tray_surface[1]
         return pos

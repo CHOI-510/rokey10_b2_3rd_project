@@ -55,8 +55,8 @@ class ArmLink:
             self._stops.add(parts[0])
             print(f'[arm_link] ← {parts[0]} stop')
             return
-        if len(parts) >= 2 and parts[1] in ('pick_cv', 'toolbox_approach_cv'):
-            op = 'toolbox_approach' if parts[1] == 'toolbox_approach_cv' else 'pick'
+        if len(parts) >= 2 and parts[1] in ('pick_cv', 'toolbox_approach_cv', 'toolbox_batch_pick_cv'):
+            op = parts[1].removesuffix('_cv')
             # main observed_pick: "<id> pick_cv <item> <sec> <nsec> x y z qx qy qz qw" (base_link, 검증 끝난 관측)
             # → #43 실행부의 CV 파지점(cv_pose)으로 넘긴다
             if len(parts) != 12:
@@ -69,12 +69,12 @@ class ArmLink:
                 return
             yaw = float(np.arctan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz)))
             parts = [parts[0], op, parts[2], repr(x), repr(y), repr(z), repr(yaw)]
-        if len(parts) < 3 or parts[1] not in ('pick', 'place', 'toolbox_approach'):
+        if len(parts) < 3 or parts[1] not in ('pick', 'place', 'toolbox_approach', 'toolbox_batch_pick', 'toolbox_batch_return'):
             print(f'[arm_link] 형식 오류 무시: "{msg.data}"')
             return
         cid, op, arg = parts[0], parts[1], parts[2]
         cv_pose = None
-        if op in ('pick', 'toolbox_approach') and len(parts) >= 6:
+        if op in ('pick', 'toolbox_approach', 'toolbox_batch_pick') and len(parts) >= 6:
             try:
                 cx, cy, cz = float(parts[3]), float(parts[4]), float(parts[5])
                 cyaw = float(parts[6]) if len(parts) >= 7 else None
@@ -109,6 +109,21 @@ class ArmLink:
 
 
 # ── 동작 뒤 접기 · 응답 (run_sim.RobotArm) ─────────────────────────
+def toolbox_slot_seated(robot_cfg, payload):
+    """Compare the live payload against the settled pose recorded at insertion."""
+    slot_prim = robot_cfg.get('base_tray_slots', {}).get(payload.get('item_id'))
+    slot = world_pose(slot_prim) if slot_prim else None
+    if slot is None or not payload.get('in_base_tray'):
+        return False
+    slot_pos, slot_q = slot
+    mesh = _mesh_center_and_z_bounds_world(payload['item'])
+    body = world_pose(payload['item_rb'])
+    expected = slot_pos + q_rot(slot_q, payload['toolbox_slot_center'])
+    expected_q = q_mul(slot_q, payload['toolbox_slot_orientation'])
+    return (mesh is not None and body is not None and np.linalg.norm(mesh[0] - expected) <= 0.015
+            and abs(float(np.dot(body[1], expected_q))) >= np.cos(np.deg2rad(2.5)))
+
+
 def home_result(pending, r):
     """접기 결과 r ('done' · 'fail' · 'running'=시간 초과)을 반영한 응답. 못 접었으면 성공으로 알리지 않는다."""
     if pending is None or r == 'done':
@@ -896,12 +911,7 @@ class ArmTask:
                 return 'fail'
             slot_pos, slot_q = slot
             if not getattr(self, '_toolbox_tray_checked', False):
-                mc = _mesh_center_and_z_bounds_world(self.held['item'])
-                body = world_pose(self.held['item_rb'])
-                expected = slot_pos + q_rot(slot_q, self.held['toolbox_slot_center'])
-                expected_q = q_mul(slot_q, self.held['toolbox_slot_orientation'])
-                if (mc is None or body is None or np.linalg.norm(mc[0] - expected) > 0.015
-                        or abs(float(np.dot(body[1], expected_q))) < np.cos(np.deg2rad(2.5))):
+                if not toolbox_slot_seated(self.rcfg, self.held):
                     self.reason = 'toolbox_tray_drift_unverifiable'
                     return 'fail'
                 self._toolbox_tray_checked = True

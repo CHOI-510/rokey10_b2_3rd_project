@@ -67,14 +67,26 @@ class RuntimePreflight:
     def _arm(self, msg):
         try:
             data = json.loads(msg.data)
-            valid = (data['robot'] == self.robot.id and data['model'] == 'ur10e_mobile'
-                     and data['hardware'] == self.robot.hardware
-                     and len(data['joints_rad']) == 6 and all(map(math.isfinite, data['joints_rad']))
+            identified = (data['robot'] == self.robot.id and data['model'] == 'ur10e_mobile'
+                          and data['hardware'] == self.robot.hardware)
+            valid = (identified and len(data['joints_rad']) == 6 and all(map(math.isfinite, data['joints_rad']))
                      and (data['hardware'] == 'suction' or math.isfinite(data['finger_rad']))
                      and data['stowed'] is True and data['busy'] is False and data['load'] == 'empty')
             self._sample('arm', data['sim_time'], valid)
+            if identified and data['load'] in ('empty', 'tray', 'gripper', 'unconfirmed'):
+                self._sample('arm_load', data['sim_time'], True)
+                if self.samples.get('arm_load', (None,))[0] == data['sim_time']:
+                    self.arm_load = data['load']
         except (ValueError, KeyError, TypeError):
             self.samples.pop('arm', None)
+            self.samples.pop('arm_load', None)
+
+    def observed_load(self):
+        """Recent executor load for operator diagnostics."""
+        sample = self.samples.get('arm_load')
+        if sample and sample[2] and time.monotonic() - sample[1] <= self.timeout:
+            return self.arm_load
+        return None
 
     def reasons(self):
         now = time.monotonic()

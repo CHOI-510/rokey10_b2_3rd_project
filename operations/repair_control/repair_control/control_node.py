@@ -95,6 +95,7 @@ class ControlNode(Node):
         self.capabilities = Capabilities(load_capabilities(), str(self.declare_parameter('capabilities_profile', 'real').value))
         self.real_mode = bool(self.declare_parameter('real_mode', False).value)    # True 면 provisional 장소 이동 거절
         apply_demo = bool(self.declare_parameter('apply_demo_inventory', False).value)
+        self.toolbox_batch_cleanup = self.declare_parameter('toolbox_batch_cleanup', False).value
         self.toolbox_supply_only = self.declare_parameter('toolbox_supply_only', False).value
         self.toolbox_direct_approach = self.declare_parameter('toolbox_direct_approach', False).value
         self.toolbox_staged = self.declare_parameter('toolbox_staged', False).value or self.toolbox_supply_only

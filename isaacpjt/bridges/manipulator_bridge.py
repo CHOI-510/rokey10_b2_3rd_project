@@ -2,7 +2,7 @@
 import math
 import time
 
-from arm_link import ArmLink, HomeTimer, home_result, q_mul, q_rot, set_world_pose, world_pose
+from arm_link import ArmLink, HomeTimer, home_result, q_mul, q_rot, set_world_pose, toolbox_slot_seated, world_pose
 try:
     from arm_motion import SmoothArmMotion as ArmMotion
 except ImportError:
@@ -32,6 +32,9 @@ class SkillExecutor:
         self.rcfg, self.cfg = rcfg, cfg
         self.attach = cfg.get('grasp_mode', 'attach') == 'attach'
         self.held = {}
+        self.toolbox_slots = {}
+        self.toolbox_batch = None
+        self.toolbox_load_uncertain = False
         self.task = None
         self.toolbox_camera = None
         self.surface_gripper = None
@@ -59,6 +62,11 @@ class SkillExecutor:
             'busy': bool(self.homing or self.task or self.pending or self.coop_locked or self.observation.active),
             'load': ('tray' if self.held.get('in_base_tray') else 'gripper') if self.held.get('item') else 'empty',
         }
+        if self.toolbox_slots:
+            snapshot['load'] = 'tray'
+            snapshot['toolbox_slots'] = sorted(self.toolbox_slots)
+        if self.toolbox_load_uncertain or self.toolbox_batch is not None:
+            snapshot['load'] = 'unconfirmed'
         if self.motion.robot is not None:
             try:
                 q = [float(v) for v in self.motion._positions(self.motion.arm)]
@@ -70,6 +78,8 @@ class SkillExecutor:
                                       and all(abs(math.degrees(a) - b) <= 4.2 for a, b in zip(q, home)))
             except (AttributeError, IndexError, TypeError, ValueError, RuntimeError):
                 snapshot['stowed'] = False
+        if self.toolbox_load_uncertain:
+            snapshot['stowed'] = False
         if snapshot['hardware'] == 'suction':
             from suction.grip_state import is_released, read_attachment
 
@@ -101,6 +111,8 @@ class SkillExecutor:
         cid, op, argument, pose = request
         if self.homing or self.pending is not None or self.task is not None or self.coop_locked:
             raise RuntimeError('arm is busy')
+        if self.toolbox_load_uncertain or self.toolbox_slots:
+            raise RuntimeError('toolbox load reconciliation required')
         if op == 'recovery' and self.held.get('item'):
             raise RuntimeError('recovery requires load reconciliation before stow')
         self.local_cid = cid
@@ -139,6 +151,63 @@ class SkillExecutor:
         else:
             self.link.reply(cid, ok, reason)
 
+    def _start_toolbox_batch(self, cid, op, item, pose):
+        slots = self.rcfg.get('base_tray_slots', {})
+        if (self.cfg.get('tray_profile') != 'pocket' or self.rcfg.get('hardware') != 'gripper'
+                or item not in ('toolbox_A', 'toolbox_B') or not slots.get(item)
+                or self.attach or self.held.get('item') or not self.readiness()['stowed']):
+            raise ValueError('toolbox_batch_unavailable')
+        if not all(toolbox_slot_seated(self.rcfg, load) for load in self.toolbox_slots.values()):
+            self.toolbox_load_uncertain = True
+            raise ValueError('toolbox_batch_drift_unverifiable')
+        if op == 'toolbox_batch_pick':
+            if item in self.toolbox_slots:
+                raise ValueError('toolbox_slot_occupied')
+            if pose is None:
+                raise ValueError('toolbox_batch_requires_fresh_scan')
+            payload = {}
+            self.task = create_task(self, cid, 'pick', item, pose, held=payload,
+                                    occupied_slot=next(iter(self.toolbox_slots), None))
+        else:
+            if item not in self.toolbox_slots:
+                raise ValueError('toolbox_slot_empty')
+            payload = self.toolbox_slots[item]
+            self.task = create_task(self, cid, 'place', 'rack', None, held=payload)
+        self.toolbox_batch = (op, item, payload)
+
+    def _finish_toolbox_batch(self):
+        op, item, payload = self.toolbox_batch
+        self.toolbox_batch = None
+        cid, ok, reason = self.pending
+        if ok and op == 'toolbox_batch_pick' and toolbox_slot_seated(self.rcfg, payload):
+            self.toolbox_slots[item] = payload
+        elif ok and op == 'toolbox_batch_return' and not payload:
+            self.toolbox_slots.pop(item)
+        else:
+            self.toolbox_load_uncertain = True
+        if not all(toolbox_slot_seated(self.rcfg, load) for load in self.toolbox_slots.values()):
+            self.toolbox_load_uncertain = True
+        if self.toolbox_load_uncertain:
+            self.pending = (cid, False, f'{reason or "toolbox_batch_load"}_unverifiable')
+
+    def _stop_toolbox_batch(self, reason):
+        cid = self.task.cid
+        if hasattr(self.task, 'close'):
+            self.task.close()
+        if hasattr(self.motion, 'reset_interpolation'):
+            self.motion.reset_interpolation()
+        try:
+            if self.motion._ready():
+                self.motion.robot.set_dof_position_targets(
+                    self.motion._positions(self.motion.arm), dof_indices=self.motion.arm)
+        except (RuntimeError, ValueError, AttributeError) as exc:
+            print(f'[toolbox] arm hold unconfirmed: {exc}', flush=True)
+        self.task = self.toolbox_batch = None
+        self.local_cancel = False
+        self.toolbox_load_uncertain = True
+        self.stow_ack = False
+        self._reply(cid, False, f'{reason}_unverifiable')
+
     def step(self):
         self.link.spin()
         if hasattr(self.motion, 'coop_paused'):
@@ -167,6 +236,8 @@ class SkillExecutor:
                 print('[run_sim] robot3 팔 접기 완료 (home=done)', flush=True)
             self.stow_ack = r == 'done'
             self.pending = home_result(self.pending, r)
+            if self.toolbox_batch is not None:
+                self._finish_toolbox_batch()
             self.homing = False
             if self.toolbox_camera is not None:
                 self.toolbox_camera.scan_home_result(r)
@@ -175,8 +246,8 @@ class SkillExecutor:
                 self.pending = None
             return
         if self.task is None:
-            if self.toolbox_camera is not None and self.observation.step(
-                    self, self.toolbox_camera, self.world.current_time, time.monotonic()):
+            if (not self.toolbox_load_uncertain and self.toolbox_camera is not None
+                    and self.observation.step(self, self.toolbox_camera, self.world.current_time, time.monotonic())):
                 self._busy()
                 return
             self._follow()
@@ -187,17 +258,22 @@ class SkillExecutor:
                 if self.link.stop_requested(cid):       # 기다리는 동안 중단됨 → 움직이지 않고 응답
                     self.link.reply(cid, False, 'stopped')
                     return
-                if self.rcfg.get('hardware') == 'suction' and op in ('pick', 'place'):
-                    self.link.reply(cid, False, 'suction_grasp_not_implemented')
-                    return
                 try:
-                    self.task = create_task(self, cid, op, arg, cv_pose)
+                    if self.toolbox_load_uncertain:
+                        raise ValueError('toolbox_batch_load_unverifiable')
+                    if op in ('toolbox_batch_pick', 'toolbox_batch_return'):
+                        self._start_toolbox_batch(cid, op, arg, cv_pose)
+                    elif self.toolbox_slots:
+                        raise ValueError('toolbox_batch_slots_not_empty')
+                    else:
+                        self.task = create_task(self, cid, op, arg, cv_pose)
                 except ValueError as exc:
-                    if op != 'toolbox_approach':
-                        raise
                     self.link.reply(cid, False, str(exc))
             return
         if self.local_cancel or self.link.stop_requested(self.task.cid):     # 관제 취소 · 비상정지 → 지금 동작 버리고 접은 뒤 응답
+            if self.toolbox_batch is not None:
+                self._stop_toolbox_batch('toolbox_batch_stopped')
+                return
             reason = 'stopped'
             if hasattr(self.task, 'close'):
                 driving = getattr(self.task, 'approaching', False)
@@ -209,8 +285,18 @@ class SkillExecutor:
             self.task = None
             self._start_home()
             return
-        self.task.step(self.world.current_time)
+        try:
+            self.task.step(self.world.current_time)
+        except Exception as exc:
+            if self.toolbox_batch is None:
+                raise
+            print(f'[toolbox] batch skill fault: {exc}', flush=True)
+            self._stop_toolbox_batch('toolbox_batch_error')
+            return
         if self.task.done:
+            if self.toolbox_batch is not None and not self.task.ok:
+                self._stop_toolbox_batch(self.task.reason or 'toolbox_batch_failed')
+                return
             print(f'[run_sim] {self.rcfg["name"]} {self.task.cid} 동작 종료 ok={self.task.ok} '
                   f'reason={self.task.reason!r} → 접기 시작', flush=True)
             self.pending = (self.task.cid, self.task.ok, self.task.reason)

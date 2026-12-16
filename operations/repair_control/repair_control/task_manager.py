@@ -28,6 +28,8 @@ class Step:
     def describe(self) -> str:
         return {
             'move': f'{self.target}(으)로 이동',
+            'toolbox_batch_pick': f'{self.target} 사선 관측 · 전용 홈 적재',
+            'toolbox_batch_return': f'{self.target} 홈 재파지 · 정리대 원위치 반환',
             'toolbox_scan_pick': f'{self.target} 정면 스캔·접근·집기',
             'detect_pick': f'{self.target} 인식 · 집기',
             'place': f'{self.target} 놓기 ({self.arg})',

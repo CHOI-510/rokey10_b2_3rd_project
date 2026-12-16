@@ -212,7 +212,10 @@ class ScenarioRunner:
         except Cancelled:
             results[robot.id] = False
             robot.guard = None                             # 취소 뒤 복귀 이동은 막지 않게
-            self._go_home(robot, '취소')
+            if robot.arm_safe and not robot.holding:
+                self._go_home(robot, '취소')
+            else:
+                self._quarantine_arm(robot)
         except Aborted as e:
             results[robot.id] = False
             self.log.error(str(e), robot_id=robot.id, task_id=self.task.id)
@@ -221,11 +224,22 @@ class ScenarioRunner:
             robot.state = RobotState.FAILED
             self.log.error(f'내부 오류: {e}', robot_id=robot.id, task_id=self.task.id)
         finally:
-            if deliver and not picked:
+            if deliver and not picked and robot.arm_safe and not robot.holding:
                 self.node.inventory.put(item)          # 출고 되돌리기
             if not (keep and results.get(robot.id)) or robot.id in self._unparked:
                 robot.task_id = ''
             robot.guard = None
+
+    def _quarantine_arm(self, robot):
+        robot.state = RobotState.FAILED
+        robot.control_override = 'QUARANTINED'
+        detail = '추적 적재 ' + robot.holding if robot.holding else '팔·물체 상태 미확인'
+        preflight = getattr(robot, 'runtime_preflight', None)
+        load = preflight.observed_load() if preflight is not None else None
+        if load:
+            detail += f' · 최근 실행기 상태 {load}'
+        self.log.error(f'이동 중지 · {detail} · {robot.last_message or "실행부 상태 확인 필요"}',
+                       robot_id=robot.id, task_id=self.task.id, category='control')
 
     def _go_home(self, robot, why):
         self.task.step = f'{robot.label}: {why} → 충전소 복귀'
@@ -292,11 +306,16 @@ class ScenarioRunner:
         if ok:
             return
         self._check()
-        if self.node.estop and robot.arm_safe:
+        arm_step = step.kind in ('detect_pick', 'toolbox_scan_pick', 'toolbox_return_pick',
+                                 'toolbox_batch_pick', 'toolbox_batch_return', 'place', 'supply', 'manip')
+        if self.node.estop and robot.arm_safe and not robot.holding and not arm_step:
             raise _Retry()                           # 비상정지로 끊김 → 해제 후 같은 단계
         robot.state = RobotState.FAILED
         why = '' if robot.arm_safe else ' · 팔 상태 확인 필요'
-        raise Aborted(f'{step.describe()} 실패{why}')
+        if not robot.arm_safe or robot.holding:
+            self._quarantine_arm(robot)
+        detail = getattr(robot, 'last_message', '') if arm_step else ''
+        raise Aborted(f'{step.describe()} 실패{why}' + (f' · {detail}' if detail else ''))
 
     def _do(self, robot, s) -> bool:
         k = s.kind
@@ -396,7 +415,7 @@ class ScenarioRunner:
 
         return scan_and_pick(self, robot, item, approach, abort)
 
-    def _detect_pick(self, robot, item, *, workbench_toolbox=False) -> bool:
+    def _detect_pick(self, robot, item, *, workbench_toolbox=False, toolbox_batch=False) -> bool:
         """인식 → 집기. 실패하면 잠깐 기다렸다가 '다시 인식부터' (물체가 밀렸을 수 있으므로 이전 좌표 재사용 안 함).
         기다리는 동안에도 취소 · 비상정지를 바로 받는다."""
         base = float(getattr(self.node, 'pick_retry_sec', PICK_RETRY_SEC))
@@ -416,6 +435,8 @@ class ScenarioRunner:
                 robot.arm_safe = False
                 pose = self.node.detector.detect(robot.id, item, workbench_toolbox=True)
                 if pose is None:
+                    if toolbox_batch:
+                        robot.last_message = 'workbench_observation_unconfirmed'
                     return False
                 robot.arm_safe = True
                 self._check()
@@ -424,8 +445,11 @@ class ScenarioRunner:
             if pose is None:
                 why = '인식 실패'
                 continue
-            if robot.pick(item, pose):
+            picked = robot.pick(item, pose, toolbox_batch=True) if toolbox_batch else robot.pick(item, pose)
+            if picked:
                 return True
+            if toolbox_batch:
+                return False
             if not robot.arm_safe:                       # 팔 · 물체 상태 불확실 → 다시 움직이지 않음
                 return False
             why = '집기 실패'

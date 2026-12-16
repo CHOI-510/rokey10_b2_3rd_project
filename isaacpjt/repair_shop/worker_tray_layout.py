@@ -83,11 +83,12 @@ def _inflate(mask, radius_cells):
 
 def plan_slot(occupied, seen, footprint_xy_m, *, bounds=WORKER_TRAY_BOUNDS, cell_m=CELL_M,
               gap_m=ITEM_GAP_M, edge_margin_m=EDGE_MARGIN_M, reference_xy=None,
-              allow_rotate=True, reach_radius_m=None, reach_xy=None):
+              allow_rotate=True, reach_radius_m=None, reach_xy=None, accept_slot=None):
     """점유 격자에서 footprint(x, y 크기)가 들어가는 가장 좋은 빈 자리를 찾는다.
 
     못 본 칸(seen=False)은 점유로 취급한다. 후보 중 reference_xy(로봇이 서는 쪽 · 기본은 트레이 가까운 모서리)에
     가장 가까운 자리를 고른다. reach_radius_m 가 있으면 reach_xy(없으면 reference_xy, 보통 로봇 베이스)에서 그 반경 안의 자리만 쓴다 (팔 도달 범위).
+    accept_slot은 거리순 후보를 검사한다. False는 후보 거부, None은 검사 종료다.
     자리가 없으면 None.
     """
     x_min, x_max, y_min, y_max = bounds
@@ -103,6 +104,7 @@ def plan_slot(occupied, seen, footprint_xy_m, *, bounds=WORKER_TRAY_BOUNDS, cell
     # 적분 영상으로 직사각형 안의 막힌 칸 수를 O(1) 로 센다.
     integral = np.pad(blocked.astype(np.int32).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
     best, best_cost = None, None
+    candidates = []
     for yaw, sx, sy in orientations:
         wx = int(math.ceil(sx / cell_m))
         wy = int(math.ceil(sy / cell_m))
@@ -120,8 +122,18 @@ def plan_slot(occupied, seen, footprint_xy_m, *, bounds=WORKER_TRAY_BOUNDS, cell
                     if math.hypot(cxm - rc[0], cym - rc[1]) > reach_radius_m:
                         continue
                 cost = dist + (0.02 if yaw else 0.0)
-                if best_cost is None or cost < best_cost - 1e-9:
+                if accept_slot is not None:
+                    candidates.append((cost, TraySlot(cxm, cym, yaw, wx * cell_m, wy * cell_m)))
+                elif best_cost is None or cost < best_cost - 1e-9:
                     best, best_cost = TraySlot(cxm, cym, yaw, wx * cell_m, wy * cell_m), cost
+    if accept_slot is not None:
+        candidates.sort(key=lambda entry: entry[0])
+        for _, candidate in candidates:
+            verdict = accept_slot(candidate)
+            if verdict is None:
+                break
+            if verdict:
+                return candidate
     return best
 
 

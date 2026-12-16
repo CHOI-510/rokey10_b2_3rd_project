@@ -105,6 +105,13 @@ class PickPlaceServer(Node):
                         return res
                     ok, res.message = self._send_with_drive_held(
                         gh, body.replace('pick_cv ', 'toolbox_approach_cv ', 1))
+                elif g.preset == 'toolbox_batch_pick':
+                    if not body.startswith('pick_cv ') or seed_max_age <= 0.0:
+                        res.message = 'toolbox_batch_requires_fresh_scan'
+                        gh.abort()
+                        return res
+                    ok, res.message = self._send_with_drive_held(
+                        gh, body.replace('pick_cv ', 'toolbox_batch_pick_cv ', 1))
                 else:
                     ok, res.message = self._send(gh, body)
             elif g.mode == PickPlace.Goal.PLACE:
@@ -113,13 +120,21 @@ class PickPlaceServer(Node):
                 if (preset == 'tray' and g.item in ('toolbox_A', 'toolbox_B')
                         and self.get_parameter('toolbox_seed_max_age_s').value > 0):
                     send = self._send_with_drive_held
-                ok, res.message = send(gh, f'place {preset}')
+                if preset == 'toolbox_batch_return':
+                    if g.item in ('toolbox_A', 'toolbox_B') and self.get_parameter('toolbox_seed_max_age_s').value > 0:
+                        ok, res.message = self._send_with_drive_held(gh, f'toolbox_batch_return {g.item}')
+                    else:
+                        ok, res.message = False, 'toolbox_batch_requires_pocket'
+                else:
+                    ok, res.message = send(gh, f'place {preset}')
             else:
                 ok, res.message = False, 'invalid_mode'
         finally:
             with self._lock:
                 self._busy = False
         if gh.is_cancel_requested:
+            if ok:
+                res.message = 'cancel_outcome_unconfirmed'
             gh.canceled()
             return res
         if ok:
@@ -133,7 +148,7 @@ class PickPlaceServer(Node):
         if not self._set_toolbox_drive(True):
             return False, 'toolbox_drive_unconfirmed'
         ok, message = self._send(gh, body)
-        if message in ('timeout', 'stop_unconfirmed') or message.endswith(('home_failed', '_unverifiable')):
+        if message in ('timeout', 'stop_unconfirmed') or message.endswith(('home_failed', '_unverifiable', '_unconfirmed')):
             return ok, message
         if not self._set_toolbox_drive(False):
             return False, 'toolbox_drive_unconfirmed'

@@ -141,13 +141,15 @@ class RobotHandle:
             self.location = location
         return ok
 
-    def pick(self, item: str, pose, timeout: float = 270.0, *, toolbox_approach=False) -> bool:
+    def pick(self, item: str, pose, timeout: float = 270.0, *, toolbox_approach=False, toolbox_batch=False) -> bool:
         goal = PickPlace.Goal()
         goal.mode = PickPlace.Goal.PICK
         goal.item = item
         goal.pose = pose
         if toolbox_approach:
             goal.preset = "toolbox_approach"
+        elif toolbox_batch:
+            goal.preset = "toolbox_batch_pick"
         self.state = RobotState.PICKING
         return self._arm(goal, timeout)
 
@@ -242,6 +244,7 @@ class RobotHandle:
             gh = wait_future(fut, accept_timeout)
             if gh is None:
                 fut.add_done_callback(cancel_late_goal)
+                self.last_message = 'goal_accept_unconfirmed'
                 log.error(f'{name} 수락 응답 없음 ({accept_timeout:.0f}s) · 늦게 수락되면 취소', robot_id=self.id)
                 return False
             if not gh.accepted:
@@ -260,6 +263,9 @@ class RobotHandle:
                 return False
             self.last_result = res.result
             self.last_message = getattr(res.result, 'message', '') or ''
+            if pending and res.result.success:
+                self.last_message = 'cancel_outcome_unconfirmed'
+                return False
             return bool(res.result.success) and not pending
         finally:
             with self._goal_lock:

@@ -124,7 +124,7 @@ def sequence(task, store_xy):
     args = SimpleNamespace(current_scene=True, body_grasp=True, body_grip_depth=.05, hook_frac=.40,
                            td_up=.005, td_dz=.023, elbow_up=True, lift=.12, td_squeeze=0.,
                            carry_z=.40, carry_speed=1.2, carry_blend_m=.06,
-                           occupied=None, occ_bias=.005, no_slot_track=False,
+                           occupied=task.occupied_slot, occ_bias=.005, no_slot_track=False,
                            timeout=math.inf, search_mm=6.)
     result = {'stages': {}}
     CF = task.contacts
@@ -299,9 +299,10 @@ class ToolboxPick(ArmTask):
     def _plan(self):
         return []
 
-    def __init__(self, *args, world, camera, node=None, **kwargs):
+    def __init__(self, *args, world, camera, node=None, occupied_slot=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.world, self.camera, self.node = world, camera, node
+        self.occupied_slot = occupied_slot
         self.stage = _stage()
         self.sim_t = [world.current_time]
         self.deadline = time.monotonic() + 240.0

@@ -3,8 +3,13 @@
 from arm_link import ArmTask
 
 
-def create_task(executor, cid, operation, item, pose):
-    args = (cid, operation, item, executor.motion, executor.rcfg, executor.cfg, executor.held)
+def create_task(executor, cid, operation, item, pose, *, held=None, occupied_slot=None):
+    if (executor.rcfg.get('hardware') == 'suction'
+            and operation in ('pick', 'place', 'grasp', 'tray_load', 'tray_retrieve', 'workbench_place')):
+        raise ValueError('suction_grasp_not_implemented')
+    if held is None:
+        held = executor.held
+    args = (cid, operation, item, executor.motion, executor.rcfg, executor.cfg, held)
     if operation == 'tray_load' and (suspended := executor.held.pop('suspended_toolbox', None)):
         return suspended.resume(cid, operation)
     if operation == 'toolbox_approach':
@@ -15,6 +20,7 @@ def create_task(executor, cid, operation, item, pose):
 
         print(f'[toolbox] TOOLBOX_PICK_START {executor.rcfg["name"]} {item}', flush=True)
         return ToolboxPick(*args, cv_pose=pose, world=executor.world, camera=executor.toolbox_camera,
+                           occupied_slot=occupied_slot,
                            node=executor.link.node if operation == "toolbox_approach" else None)
     if (operation == 'place' and item == 'tray' and executor.cfg.get('tray_profile') == 'pocket'
             and executor.held.get('item_id') in ('toolbox_A', 'toolbox_B')

@@ -648,21 +648,65 @@ class CleanupRunner(ScenarioRunner):
 
 
 class ToolboxCleanupRunner(CleanupRunner):
+    def _do(self, robot, step):
+        if step.kind not in ('toolbox_batch_pick', 'toolbox_batch_return'):
+            return super()._do(robot, step)
+        n = self.node
+        location = (n.tasks.tray(self.task) if step.kind == 'toolbox_batch_pick'
+                    else n.locs['items'][step.target]['return_to'])
+        if robot.location != location or n.reservations.snapshot().get(location) != robot.id:
+            robot.last_message = 'toolbox_batch_reservation_missing'
+            return False
+        if not n.ops.begin(robot, step.kind, location, self.task.id):
+            robot.last_message = 'toolbox_batch_control_unavailable'
+            return False
+        try:
+            if step.kind == 'toolbox_batch_pick':
+                return self._detect_pick(robot, step.target, workbench_toolbox=True, toolbox_batch=True)
+            return robot.place(step.target, 'toolbox_batch_return')
+        finally:
+            n.ops.end(robot, robot.arm_safe, self.task.id)
+
+    def _return_batch(self, robot):
+        n, task = self.node, self.task
+        self._exec(robot, Step('move', n.tasks.tray(task)))
+        remaining = []
+        for item in task.items:
+            self._exec(robot, Step('toolbox_batch_pick', item))
+            remaining.append(item)
+            robot.holding = ','.join(remaining)
+        self._exec(robot, Step('move', n.locs['items'][task.items[0]]['return_to']))
+        for item in task.items:
+            self._exec(robot, Step('toolbox_batch_return', item))
+            remaining.remove(item)
+            robot.holding = ','.join(remaining)
+            n.inventory.put(item)
+            n.sessions.mark_cleaned(task.workplace, item, task.id, robot.id)
+
     def _run(self):
         n, task, robot = self.node, self.task, self.robots[0]
         robot.guard = task.cancel_event.is_set
         try:
-            for item in task.items:
-                # One tracked load per trip. Confirm placement before posting a return.
-                steps = n.tasks.plan_return(task, item, robot, workbench_toolbox=True)
-                for step in steps[:-2]:
-                    self._exec(robot, step)
-                n.inventory.put(item)
-                n.sessions.mark_cleaned(task.workplace, item, task.id, robot.id)
+            batch = (getattr(n, 'toolbox_batch_cleanup', False)
+                     and len(task.items) == 2 and set(task.items) == {'toolbox_A', 'toolbox_B'}
+                     and n.locs['items']['toolbox_A']['return_to'] == n.locs['items']['toolbox_B']['return_to']
+                     and all(n.locs['items'][item]['return_preset'] == 'rack' for item in task.items))
+            if batch:
+                self._return_batch(robot)
+            else:
+                for item in task.items:
+                    # One tracked load per trip. Confirm placement before posting a return.
+                    steps = n.tasks.plan_return(task, item, robot, workbench_toolbox=True)
+                    for step in steps[:-2]:
+                        self._exec(robot, step)
+                    n.inventory.put(item)
+                    n.sessions.mark_cleaned(task.workplace, item, task.id, robot.id)
             self._exec(robot, Step('home', robot.home))
             n.sessions.leave(robot)
             self._finish(TaskState.SUCCESS, '등록된 공구상자 반환 완료')
         except Cancelled:
+            if robot.holding or not robot.arm_safe:
+                self._quarantine_arm(robot)
             self._finish(TaskState.CANCELED, '취소됨 · 적재 및 정지 확인 필요')
         except Aborted as exc:
             self._finish(TaskState.FAILED, str(exc))
