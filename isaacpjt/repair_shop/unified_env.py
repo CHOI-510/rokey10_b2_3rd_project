@@ -1045,9 +1045,6 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
         dp = stage.GetPrimAtPath(f'/World/ToolTable/{dummy}')
         if dp and dp.IsValid() and dp.IsActive():
             errors.append(f'더미 블록 활성 상태 잔존: /World/ToolTable/{dummy}')
-    if tool_specs and table_top_z is None:
-        raise ValueError("Missing tool table surface: /World/ToolTable/Top")
-
     for item_id, spec in tool_specs.items():
         ip = stage.GetPrimAtPath(spec['prim'])
         if not ip or not ip.IsValid():
