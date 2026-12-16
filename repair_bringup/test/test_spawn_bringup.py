@@ -335,7 +335,7 @@ def test_up_passes_sensor_and_rgbd_to_paired_launches(monkeypatch):
     actions = module.setup(context)
     isaac = next(action['cmd'] for action in actions if isinstance(action, dict))
     assert isaac[2:] == ['--sensor-config', '/sensors.yaml', '--robots', 'robot1',
-                         '--sensor-odom', '--nav-camera-depth']
+                         '--tray-profile', 'pocket', '--sensor-odom', '--nav-camera-depth']
     robot = next(action[2] for action in actions if isinstance(action, tuple) and action[1] == 'robot.launch.py')
     assert robot['sensor_odom'] == robot['forward_vision'] == robot['vision_slowdown'] == 'true'
     context.launch_configurations.update(robots='robot1,robot2', isolated_local_escape='true')
