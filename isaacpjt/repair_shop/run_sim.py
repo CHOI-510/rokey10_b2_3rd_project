@@ -397,6 +397,7 @@ def main(resources):
                         'tray_pos': tp[0].round(4).tolist() if tp is not None else None,
                         'held_in_base_tray': bool(a.held.get('in_base_tray')),
                         'coop_locked': bool(a.coop_locked),
+                        'arm_readiness': a.readiness(),
                     }
                 bumper_rb = (((cfg.get('unified_env') or {}).get('bumper_transport') or {}).get('bumper_rb_prim')
                              or '/World/coop_bumper')
