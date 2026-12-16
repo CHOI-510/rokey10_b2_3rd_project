@@ -27,7 +27,7 @@ if str(COOP_DIR) not in sys.path:
     sys.path.insert(0, str(COOP_DIR))
 
 from arm_link import q_inv, q_mul, q_rot, resolve_rigid_body_path, world_pose  # noqa: E402
-from shop_config import asset_path, load_locations, location  # noqa: E402
+from shop_config import asset_path, load_common, load_locations, location  # noqa: E402
 from dual_grasp_planner import (  # noqa: E402
     compute_adaptive_flank_goals,
     compute_optimal_dual_grasp,
@@ -870,7 +870,8 @@ class CoopTaskRunner:
 
     @staticmethod
     def _cam_prim(robot) -> str:
-        return f'{robot.prim_path}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color'
+        wrist = load_common('manipulation/observation_profiles.yaml')['wrist']
+        return f'{robot.prim_path}/{wrist["prim_suffix"]}'
 
     def _cam_pose(self, robot):
         """카메라 월드 자세 (OpenCV 광학 축). 팔이 정지한 상태에서 읽는다 (로봇 기구학 + 몸통 위치)."""

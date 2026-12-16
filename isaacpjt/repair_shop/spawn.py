@@ -14,13 +14,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(Path(HERE).parent))
 
 
-def load_config():
-    from shop_config import load_robot_instances
+def load_config(tray_profile=None):
+    from shop_config import apply_tray_profile, load_robot_instances
 
     with open(os.path.join(HERE, 'sim_config.yaml'), encoding='utf-8') as f:
         cfg = yaml.safe_load(f)
     cfg['robots'] = load_robot_instances()
-    return cfg
+    return apply_tray_profile(cfg, tray_profile)
 
 
 def select_robots(cfg, selection):
@@ -90,6 +90,19 @@ def spawn_world(cfg):
         # The EKF owns odom -> base_link. Disable that one publisher in older
         # copies of the shared scene as well, while keeping odom and laser TF.
         stage = get_current_stage()
+        if 'standalone_spawn' in cfg:
+            from pxr import UsdGeom
+            from clone_spawn import _spawn_matrix
+
+            robot, = cfg['robots']
+            root = UsdGeom.Xformable(stage.GetPrimAtPath(robot['prim']))
+            if not root:
+                raise ValueError('standalone robot prim is missing')
+            start = _spawn_matrix(robot['spawn'])
+            destination = _spawn_matrix(cfg['standalone_spawn'])
+            transform = root.GetLocalTransformation() * start.GetInverse() * destination
+            with Usd.EditContext(stage, stage.GetSessionLayer()):
+                root.MakeMatrixXform().Set(transform)
         if cfg.get('tool_layout', {}).get('enabled', False):
             from tool_setup import spawn_tool_layout
             spawn_tool_layout(stage, cfg['tool_layout'])

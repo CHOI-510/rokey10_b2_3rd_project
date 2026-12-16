@@ -23,5 +23,5 @@ jobs:
         run: ./run.sh check --usd
       - name: 비전 모델과 캡처 계약
         env:
-          PYTHONPATH: robotics/repair_vision
-        run: python3 -m pytest -q robotics/repair_vision/test/test_capture_gate.py robotics/repair_vision/test/test_model_catalog.py
+          PYTHONPATH: repair_common:robotics/repair_vision
+        run: python3 -m pytest -q robotics/repair_vision/test/test_capture_gate.py robotics/repair_vision/test/test_model_catalog.py robotics/repair_vision/test/test_role_contracts.py

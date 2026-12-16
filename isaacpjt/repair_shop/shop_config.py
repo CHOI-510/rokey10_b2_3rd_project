@@ -29,6 +29,24 @@ _config = importlib.util.module_from_spec(_config_spec)
 _config_spec.loader.exec_module(_config)
 
 
+def load_common(name):
+    return _config.ConfigLoader(COMMON / 'config').load(name)
+
+
+def apply_tray_profile(config, name=None):
+    catalog = load_common('robots/trays.yaml')
+    name = name or catalog['default']
+    profile = catalog['profiles'][name]
+    unified = config['unified_env']
+    unified['robot_hardware']['pedestal'] = profile['pedestal']
+    if name == 'pocket':
+        if not unified['enabled'] or config['grasp_mode'] != 'physics':
+            raise ValueError('pocket tray requires unified physical hardware')
+        unified['robot_hardware']['arm_raise_m'] = profile['arm_raise_m']
+    config['tray_profile'] = name
+    return config
+
+
 def load_robot_instances():
     loader = _config.ConfigLoader(COMMON / 'config')
     return _config.RobotRegistry(loader).simulation_instances()

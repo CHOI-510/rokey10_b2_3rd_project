@@ -15,14 +15,14 @@ for p in (str(SHOP), str(SHOP / 'coop'), str(SHOP / 'tools')):
         sys.path.insert(0, p)
 
 
-def check_openusd_unified_stage() -> dict:
-    from pxr import Sdf, Usd, UsdUtils
+def check_openusd_unified_stage(tray_profile='stable') -> dict:
+    from pxr import Sdf, Usd, UsdGeom, UsdPhysics, UsdUtils
     import clone_spawn
     import spawn
     import unified_env
 
-    cfg = spawn.load_config()
-    from shop_config import scene_path
+    cfg = spawn.load_config(tray_profile)
+    from shop_config import load_common, scene_path
     base_usd = scene_path(cfg)
     with tempfile.TemporaryDirectory(prefix='unified_usd_check_') as td:
         tmp_usd = Path(td) / base_usd.name
@@ -46,7 +46,23 @@ def check_openusd_unified_stage() -> dict:
         scene_summary = unified_env.setup_unified_scene(stage, cfg)
         verdict = unified_env.verify_unified_stage(stage, cfg)
         assert verdict['ok'], f'통일 스테이지 검증 실패: {verdict["errors"]}'
-        return {'scene_summary_keys': list(scene_summary.keys()), 'verdict': verdict}
+        tray_geometry = {}
+        if tray_profile == 'pocket':
+            from arm_link import robot_base_path
+
+            footprint = load_common('safety/navigation.yaml')['footprint_m']
+            extent = [max(abs(point[i]) for point in footprint) for i in range(2)]
+            cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'proxy', 'render'])
+            for robot in active:
+                root = stage.GetPrimAtPath(f"{robot['prim']}/mid_mount/arm_pedestal")
+                base = stage.GetPrimAtPath(robot_base_path(robot, stage))
+                parts = [prim for prim in Usd.PrimRange(root) if prim.HasAPI(UsdPhysics.CollisionAPI)]
+                assert parts and robot['base_tray_slots'], robot['name']
+                bounds = [cache.ComputeRelativeBound(part, base).ComputeAlignedRange() for part in parts]
+                xy = [max(max(abs(b.GetMin()[i]), abs(b.GetMax()[i])) for b in bounds) for i in range(2)]
+                assert all(x <= limit + 1e-6 for x, limit in zip(xy, extent)), (robot['name'], xy, extent)
+                tray_geometry[robot['name']] = {'collision_prims': len(parts), 'half_extent_xy_m': xy}
+        return {'scene_summary_keys': list(scene_summary.keys()), 'verdict': verdict, 'tray_geometry': tray_geometry}
 
 
 def check_formation_corridor_routing() -> dict:
@@ -89,9 +105,14 @@ def check_formation_corridor_routing() -> dict:
 
 
 if __name__ == '__main__':
+    import argparse
     import json
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--tray-profile', choices=('stable', 'pocket'), default='stable')
+    args = parser.parse_args()
     res = {
-        'openusd_stage': check_openusd_unified_stage(),
+        'openusd_stage': check_openusd_unified_stage(args.tray_profile),
         'corridor_routing': check_formation_corridor_routing(),
     }
     print(json.dumps(res, indent=2, ensure_ascii=False))

@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from repair_common.config_loader import ConfigLoader
+
 
 @dataclass(frozen=True)
 class ModelTarget:
@@ -9,31 +11,15 @@ class ModelTarget:
     class_name: str
 
 
-# Names were read from the supplied model.names dictionaries.
+MODEL_GROUPS = ConfigLoader().load('vision/models.yaml')['groups']
 ITEM_TO_MODEL = {
-    'toolbox_A': ModelTarget('toolbox_AB', 'toolbox_A'),
-    'toolbox_B': ModelTarget('toolbox_AB', 'toolbox_B'),
-    'bulb_box': ModelTarget('retail_3cls', 'bulb_box'),
-    'engine_oil': ModelTarget('retail_3cls', 'engine_oil'),
-    'washer_fluid': ModelTarget('retail_3cls', 'washer_fluid'),
+    item: ModelTarget(group, label)
+    for group, spec in MODEL_GROUPS.items() if group != 'seg13'
+    for item, label in spec['classes'].items()
 }
-
-MODEL_GROUP_TO_CLASSES = {
-    'toolbox_AB': ('toolbox_A', 'toolbox_B'),
-    'retail_3cls': ('bulb_box', 'engine_oil', 'washer_fluid'),
-}
-
-ITEM_TO_SEG13 = {
-    'driver': 'drill',
-    'wrench': 'spanner',
-    'part_A': 'socket_wrench',
-    'socket_wrench': 'socket_wrench',
-    'spanner': 'spanner',
-    'drill': 'drill',
-    'bulb': 'bulb',
-    'front_bumper': 'front_bumper',
-    'rear_bumper': 'rear_bumper',
-}
+MODEL_GROUP_TO_CLASSES = {group: tuple(spec['classes'].values()) for group, spec in MODEL_GROUPS.items()
+                          if group != 'seg13'}
+ITEM_TO_SEG13 = MODEL_GROUPS['seg13']['classes']
 
 
 def resolve_item_model(item, *, legacy_weights, toolbox_weights, retail_weights):

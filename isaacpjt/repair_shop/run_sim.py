@@ -28,6 +28,8 @@ parser.add_argument('--wrist-camera', action='store_true', help='Publish RGB-D f
 parser.add_argument('--scene-usd', help='Use a separate, preconfigured scene USD')
 parser.add_argument('--environment', choices=('legacy', 'unified'), default='legacy',
                     help='Opt into the trial payload and tray layout')
+parser.add_argument('--skill-plan', help='Standalone stage YAML; requires one robot and rendering')
+parser.add_argument('--tray-profile', choices=('stable', 'pocket'))
 parser.add_argument('--robots', help='Comma-separated robot names from sim_config.yaml')
 parser.add_argument('--navigation-robots',
                     help='Comma-separated subset of spawned robots with navigation enabled')
@@ -55,7 +57,7 @@ if args.physics_lidar_noise_sigma and not args.physics_lidar:
     parser.error('--physics-lidar-noise-sigma requires --physics-lidar')
 if args.physics_lidar:
     kit_args.append('--/app/useFabricSceneDelegate=false')
-cfg = load_config()
+cfg = load_config(args.tray_profile) if args.tray_profile else load_config()
 if args.scene_usd:
     from pathlib import Path
 
@@ -78,6 +80,24 @@ if args.navigation_robots is not None:
     navigation_robots = set(names)
     if not names or len(names) != len(navigation_robots) or navigation_robots - spawned:
         parser.error('--navigation-robots must be a nonempty, unique subset of spawned robots')
+standalone = None
+if args.skill_plan:
+    from shop_config import location
+    from standalone_plan import StandalonePlan, read_plan
+
+    if len(spawned) != 1 or args.no_render or args.sensor_odom:
+        parser.error('--skill-plan requires one robot, rendering, and no sensor odometry')
+    if not cfg['spawn_from_config'] or args.scene_usd:
+        parser.error('--skill-plan requires the registered runtime scene and configured spawn')
+    try:
+        plan = read_plan(args.skill_plan, cfg)
+        cfg['standalone_spawn'] = location(plan['start_at'])
+    except (OSError, KeyError, ValueError, TypeError, yaml.YAMLError) as exc:
+        parser.error(f'--skill-plan: {exc}')
+    standalone = StandalonePlan(plan['stages'])
+    cfg['worker_walk']['enabled'] = False
+    cfg['unified_env']['bumper_transport']['enabled'] = False
+
 cfg['require_selected_robots'] = args.robots is not None or args.sensor_odom
 if args.sensor_odom:
     if find_spec('sensor_input') is None:
@@ -192,19 +212,18 @@ def main(resources):
 
     arms = []
     arms_by_name = {}
-    wrist_cams = []
     from wrist_cam_bridge import WristCamBridge
     for context in robot_contexts(world, cfg):
         robot = context.robot_config
-        arm = SkillExecutor(context)
+        arm = SkillExecutor(context, local_only=standalone is not None)
         resources.callback(arm.link.close)
         arms.append(arm)
         arms_by_name[robot['name']] = arm
-        wcam = WristCamBridge(arm.link.node, robot, cfg)
+        wcam = (WristCamBridge(arm.link.node, robot, cfg, local_only=True) if standalone
+                else WristCamBridge(arm.link.node, robot, cfg))
         if not args.no_render:
             arm.toolbox_camera = wcam
         resources.callback(wcam.close)
-        wrist_cams.append((arm, wcam))
 
     coop_runner = None
     if ((cfg.get('unified_env') or {}).get('bumper_transport') or {}).get('enabled', False):
@@ -260,7 +279,7 @@ def main(resources):
 
     print(f'[run_sim] 로봇 {[r["name"] for r in cfg["robots"]]} · grasp_mode={cfg.get("grasp_mode", "attach")}')
 
-    if args.play_on_start:
+    if args.play_on_start or standalone is not None:
         world.play()
 
     if sensors:
@@ -357,8 +376,8 @@ def main(resources):
                     traceback.print_exc()
                     sys.stdout.flush()
                     raise
-            for arm_obj, wcam in wrist_cams:
-                wcam.step(arm_obj, world.current_time)
+            if standalone is not None and standalone.step(arms[0]):
+                return
             for lidar in lidars:
                 lidar.step(world.current_time)
         sim_time = world.current_time if world.is_playing() else None

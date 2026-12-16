@@ -14,8 +14,19 @@ def _config_dir() -> str:
     env = os.environ.get('REPAIR_CONFIG_DIR')
     if env:
         return env
-    from ament_index_python.packages import get_package_share_directory
-    return os.path.join(get_package_share_directory('repair_common'), 'config')
+    source = Path(__file__).resolve().parents[1] / 'config'
+    try:
+        from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
+    except ImportError:
+        if source.is_dir():
+            return str(source)
+        raise
+    try:
+        return os.path.join(get_package_share_directory('repair_common'), 'config')
+    except PackageNotFoundError:
+        if source.is_dir():
+            return str(source)
+        raise
 
 
 class ConfigLoader:

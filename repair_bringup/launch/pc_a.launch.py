@@ -29,7 +29,7 @@ def generate_launch_description():
     args = ('use_fake', 'fake_nav', 'fake_manip', 'manip_task', 'encounter_yield',
             'sensor_odom', 'wheel_kinematics_file', 'use_sim_time', 'scan_refine',
             'require_sim_mode', 'sensor_freshness_sec', 'lidar_icp',
-            'nav2_params_file', 'move_to_params_file')
+            'nav2_params_file', 'move_to_params_file', 'nav_profile')
 
     def robots(context):
         all_ids = list(load_robots()['robots'])
@@ -78,6 +78,7 @@ def generate_launch_description():
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('scan_refine', default_value='false'),
         DeclareLaunchArgument('lidar_icp', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('nav_profile', default_value='baseline', choices=['baseline', 'anticipatory']),
         DeclareLaunchArgument('nav2_params_file', default_value=''),
         DeclareLaunchArgument('move_to_params_file', default_value=''),
         DeclareLaunchArgument('use_fake', default_value='false'),

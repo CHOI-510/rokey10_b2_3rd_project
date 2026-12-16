@@ -25,7 +25,7 @@ from launch_ros.actions import Node
 from repair_common import deploy
 from repair_common.config_loader import _config_dir, load_robots
 
-PASS_NAV = ('scan_refine', 'lidar_icp', 'sensor_odom', 'manip_task', 'require_sim_mode')
+PASS_NAV = ('scan_refine', 'lidar_icp', 'sensor_odom', 'manip_task', 'require_sim_mode', 'nav_profile')
 
 
 def _repo_root():
@@ -74,6 +74,10 @@ def setup(context):
                 raise RuntimeError('Use robots:= and sensor_odom:= in up.launch.py')
             if robots:
                 isaac_args += ['--robots', ','.join(robots)]
+            if arg('tray_profile'):
+                if any(x.split('=')[0] == '--tray-profile' for x in isaac_args):
+                    raise RuntimeError('Specify the tray profile using tray_profile:=')
+                isaac_args += ['--tray-profile', arg('tray_profile')]
             if on('sensor_odom'):
                 isaac_args += ['--sensor-odom']
             out.append(ExecuteProcess(cmd=['bash', str(script), *isaac_args],
@@ -132,6 +136,8 @@ def generate_launch_description():
         d('robots', default_value='', description='쉼표 목록 · 비우면 robots.yaml active · 모든 PC 가 같게'),
         d('use_fake', default_value='false', description='Isaac 없이 fake 주행 · 팔 · 비전 · 장비'),
         d('isaac', default_value='true', description='sim 역할 PC 에서 Isaac 도 이 launch 로 띄움 (false = 따로 실행)'),
+        d('tray_profile', default_value='', choices=['', 'stable', 'pocket']),
+        d('nav_profile', default_value='baseline', choices=['baseline', 'anticipatory']),
         d('isaac_args', default_value='', description='run_isaac.sh 에 넘길 인자 (예: --headless)'),
         d('wait_ready', default_value='true', description='/clock · scan 확인 뒤 주행 · 팔 · 비전 시작'),
         d('ready_timeout', default_value='600', description='Isaac 로딩 기다리는 최대 초'),

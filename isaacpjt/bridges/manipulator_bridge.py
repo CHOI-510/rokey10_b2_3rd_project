@@ -8,6 +8,7 @@ except ImportError:
     from arm_motion import ArmMotion
 
 from .skill_registry import create_task
+from .observation import Observation
 
 
 class SkillExecutor:
@@ -18,9 +19,10 @@ class SkillExecutor:
     잡은 공구는 동작이 없는 동안(주행 중)에도 매 프레임 그리퍼를 따라간다.
     """
 
-    def __init__(self, context):
+    def __init__(self, context, *, local_only=False):
         world, rcfg, cfg = context.world, context.robot_config, context.scene_config
-        self.link = ArmLink(rcfg['name'])
+        self.link = ArmLink(rcfg['name'], local_only=True) if local_only else ArmLink(rcfg['name'])
+        self.local_only = local_only
         self.motion = ArmMotion(world, rcfg, cfg)
         if hasattr(self.motion, 'attach_physics'):
             self.motion.attach_physics(world)
@@ -30,6 +32,10 @@ class SkillExecutor:
         self.held = {}
         self.task = None
         self.toolbox_camera = None
+        self.observation = Observation()
+        self.local_result = None
+        self.local_cid = None
+        self.local_cancel = False
         self.pending = None
         self.coop_locked = False
         self._start_home()
@@ -53,6 +59,33 @@ class SkillExecutor:
         nxt = self.link.take()
         if nxt:
             self.link.reply(nxt[0], False, 'busy')
+
+    def start(self, request):
+        """Submit a standalone stage to this same executor when idle."""
+        cid, op, argument, pose = request
+        if self.homing or self.pending is not None or self.task is not None or self.coop_locked:
+            raise RuntimeError('arm is busy')
+        self.local_cid = cid
+        self.local_result = None
+        self.local_cancel = False
+        if op in ('home', 'stow', 'recovery'):
+            self.pending = (cid, True, '')
+            self._start_home()
+        else:
+            self.task = create_task(self, cid, op, argument, pose)
+
+    def cancel(self):
+        self.local_cancel = True
+
+    def result(self):
+        return self.local_result
+
+    def _reply(self, cid, ok, reason):
+        if cid == self.local_cid:
+            self.local_result = (ok, reason)
+            self.local_cid = None
+        else:
+            self.link.reply(cid, ok, reason)
 
     def step(self):
         self.link.spin()
@@ -85,11 +118,12 @@ class SkillExecutor:
             if self.toolbox_camera is not None:
                 self.toolbox_camera.scan_home_result(r)
             if self.pending:
-                self.link.reply(*self.pending)
+                self._reply(*self.pending)
                 self.pending = None
             return
         if self.task is None:
-            if self.toolbox_camera is not None and self.toolbox_camera.scan_id is not None:
+            if self.toolbox_camera is not None and self.observation.step(
+                    self, self.toolbox_camera, self.world.current_time, time.monotonic()):
                 self._busy()
                 return
             self._follow()
@@ -105,11 +139,12 @@ class SkillExecutor:
                     return
                 self.task = create_task(self, cid, op, arg, cv_pose)
             return
-        if self.link.stop_requested(self.task.cid):     # 관제 취소 · 비상정지 → 지금 동작 버리고 접은 뒤 응답
+        if self.local_cancel or self.link.stop_requested(self.task.cid):     # 관제 취소 · 비상정지 → 지금 동작 버리고 접은 뒤 응답
             reason = 'stopped'
             if hasattr(self.task, 'close'):
                 self.task.close()
                 reason = 'toolbox_stop_unverifiable'
+            self.local_cancel = False
             self.pending = (self.task.cid, False, reason)
             self.task = None
             self._start_home()
@@ -119,7 +154,13 @@ class SkillExecutor:
             print(f'[run_sim] {self.rcfg["name"]} {self.task.cid} 동작 종료 ok={self.task.ok} '
                   f'reason={self.task.reason!r} → 접기 시작', flush=True)
             self.pending = (self.task.cid, self.task.ok, self.task.reason)
+            local = self.task.cid == self.local_cid
             self.task = None
-            self._start_home()
+            if local and self.held.get('item') and not self.held.get('in_base_tray'):
+                # A staged grasp stays at its physically verified lift pose.
+                self._reply(*self.pending)
+                self.pending = None
+            else:
+                self._start_home()
         else:
             self._busy()

@@ -7,7 +7,7 @@ export FASTRTPS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE-$repo/fa
 case "${1:-}" in
   build) shift; exec "$repo/setup.sh" "$@" ;;
   check) shift; exec python3 tools/system_v2/preflight.py "$@" ;;
-  sim|--help|-h|'') ;;
+  sim|standalone|--help|-h|'') ;;
   *)
     source /opt/ros/jazzy/setup.bash
     overlay="${REPAIR_BUILD_DIR:-$repo/.v2-build}/install"

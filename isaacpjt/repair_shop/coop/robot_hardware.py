@@ -105,7 +105,7 @@ def build_arm_pedestal(stage, root: str, dz: float) -> dict:
     }
 
 
-def raise_arm_mount(stage, robot_prim: str, dz: float, pedestal: str = 'column') -> Optional[dict]:
+def raise_arm_mount(stage, robot_prim: str, dz: float, pedestal: str = 'column', *, require_baked=False) -> Optional[dict]:
     """UR10e 장착점을 dz(m) 상향하고 mid_mount 위에 받침대를 조립한다 (메모리 전용).
 
     pedestal: 'column' = 기존 T-슬롯 기둥 라이저 · 'gripper' / 'suction' = 차체 폭 일체형 블록 + 트레이 홈 (build_tray_pedestal)
@@ -162,6 +162,8 @@ def raise_arm_mount(stage, robot_prim: str, dz: float, pedestal: str = 'column')
             ped = build_arm_pedestal(stage, f'{stop}/arm_pedestal', dz)
         else:
             ped = load_tray_pedestal_usd(stage, f'{stop}/arm_pedestal', dz, pedestal)      # 커밋된 USD 우선
+            if ped is None and require_baked:
+                raise ValueError('tray mount height does not match the baked asset')
             if ped is None:                                                                # dz 가 다르거나 USD 없음 → 코드 생성
                 ped = build_tray_pedestal(stage, robot_prim, f'{stop}/arm_pedestal', dz, variant=pedestal)
     return {
@@ -176,38 +178,14 @@ def raise_arm_mount(stage, robot_prim: str, dz: float, pedestal: str = 'column')
 # ── 일체형 페데스탈 + 트레이 홈 ───────────────────────────────────────────
 # 좌표: mid_mount 프레임 (x = 차체 앞 · 원점 = UR 베이스 중심 · z 0 = mid_mount 원점)
 # 홈 사각형: (x0, x1, y0, y1, 깊이 m) · 차체 상판(0.91 x 0.78 m) 안쪽 · 팔 베이스(반경 ~0.1 m) 뒤쪽에 배치
-TOOLBOX_POCKET = (0.155, 0.33)                    # 공구상자 0.145 x 0.32 + 사방 5 mm
-RUBBER_MU_STATIC = 2.0                              # 홈 표면 고무 마찰 (정지 / 동적). 물체 쪽 재질과 'max' 결합 → 이 값이 적용됨
-RUBBER_MU_DYNAMIC = 1.8
-TOOLBOX_CHAMFER = 0.010                             # 공구상자 홈 윗 가장자리 45° 모따기 (m) — 홈 사이 벽 0.02 m 라 한쪽 최대 0.01
-TOOLBOX_DEPTH = 0.13                                # 공구상자(높이 0.25 m) 홈 깊이 — 0.08 m 는 j1 회전 반력에 상자가 기울어 빠져나옴
-TOOLBOX_CLR = 0.008                                 # 공구상자(0.32 x 0.145) 홈 사방 여유 (m). 5 mm: 끼임 보고(CV 세션) · 12 mm: 회전 시험에서 B 15.5° 쓰러짐 → 8 mm 로 절충
-TOOLBOX_SIZE = (0.32, 0.145)
+from shop_config import asset_path, load_common
 
-
-def _gripper_layout(clr):
-    """투핑거 홈 (mid_mount x 앞 · y 좌). 앞쪽 끝은 j1 쓸림 반경 밖(-0.30), 뒤쪽은 AMR 윤곽까지.
-    A · B 는 y 로 나란히(사이 벽 0.02 m = 10 mm 모따기 둘이 맞닿는 값), 오른쪽에 예비 홈."""
-    L, W = TOOLBOX_SIZE[0] + 2 * clr, TOOLBOX_SIZE[1] + 2 * clr
-    xf = -0.300
-    a0 = -0.280
-    b0 = a0 + W + 0.020
-    return {
-        'toolbox_A': (xf - L, xf, a0, a0 + W, TOOLBOX_DEPTH),
-        'toolbox_B': (xf - L, xf, b0, b0 + W, TOOLBOX_DEPTH),
-        'spare':     (xf - L, xf, b0 + W + 0.023, 0.280, 0.04),
-    }
-
-
-TRAY_LAYOUTS = {
-    # 투핑거: 공구상자 A · B 홈 + 예비 홈. 세로("||") 배치 = 상자 긴 변이 차체 앞뒤(x · 팔 방향), 좌우(y)로 나란히.
-    # 로봇이 한 손가락으로 선 상자를 잡아 들어 그대로 홈에 넣으므로 두 상자의 손잡이(팔 방향)가 서로 가리지 않는다.
-    'gripper': _gripper_layout(TOOLBOX_CLR),
-    # 흡착: 박스 0.45(x) x 0.35(y) x 0.30 두 개를 좌우로 나란히 담는 단일 대형 홈
-    'suction': {
-        'boxes':     (-0.580, -0.300, -0.360, 0.360, 0.10),
-    },
-}
+TRAYS = load_common('robots/trays.yaml')
+TRAY_LAYOUTS = TRAYS['layouts']
+POCKET = TRAYS['profiles']['pocket']
+RUBBER_MU_STATIC = TRAYS['surface']['static_friction']
+RUBBER_MU_DYNAMIC = TRAYS['surface']['dynamic_friction']
+TOOLBOX_CHAMFER = TRAYS['surface']['toolbox_chamfer_m']
 
 
 def _rect_minus(outer, holes):
@@ -230,14 +208,12 @@ def _rect_minus(outer, holes):
     return out
 
 
-from shop_config import asset_path
-
 PEDESTAL_USD_DIR = asset_path('pedestal_gripper').parent
 PLAN_Z_BELOW_TOP = 0.13                             # 윤곽 계산에 쓰는 차체 메시 범위: 상판 윗면에서 아래로 (m)
 ARM_SWEEP_R = 0.272                                 # j1 회전 시 팔 아래쪽(상완 하부)이 쓸고 가는 반경 (홈 자세 · tools/measure_arm_sweep.py 실측)
 SWEEP_KEEPOUT = {'suction': ARM_SWEEP_R + 0.028, 'gripper': ARM_SWEEP_R + 0.028}    # 홈은 j1 축에서 이 거리 밖 (여유 28 mm)
 PLAN_INSET = 0.005                                  # AMR 윤곽보다 안쪽으로 줄이는 양 (m)
-PEDESTAL_USD_DZ = 0.25                              # 커밋된 USD 가 구워진 팔 상향량 (m)
+PEDESTAL_USD_DZ = POCKET['arm_raise_m']                              # 커밋된 USD 가 구워진 팔 상향량 (m)
 
 
 def load_tray_pedestal_usd(stage, root: str, dz: float, variant: str) -> Optional[dict]:
@@ -246,7 +222,7 @@ def load_tray_pedestal_usd(stage, root: str, dz: float, variant: str) -> Optiona
     mid_mount 프레임 기준으로 구워져 있어 별도 변환이 필요 없다. dz 가 구운 값과 다르거나 파일이 없으면 None
     (호출 쪽이 build_tray_pedestal 로 코드 생성한다).
     """
-    path = asset_path(f'pedestal_{variant}')
+    path = asset_path(POCKET['assets'][variant])
     if abs(dz - PEDESTAL_USD_DZ) > 1e-6 or not path.is_file():
         return None
     prim = UsdGeom.Xform.Define(stage, root).GetPrim()
@@ -254,7 +230,9 @@ def load_tray_pedestal_usd(stage, root: str, dz: float, variant: str) -> Optiona
     slots = {k: {'prim': f'{root}/slot_{k}', 'size_m': [round(v[1] - v[0], 3), round(v[3] - v[2], 3), v[4]]}
              for k, v in TRAY_LAYOUTS[variant].items()}
     for k, v in slots.items():
-        if not stage.GetPrimAtPath(v['prim']).IsValid():
+        slot = stage.GetPrimAtPath(v['prim'])
+        size = slot.GetCustomDataByKey('tray:size_m') if slot else None
+        if size is None or any(abs(a - b) > 1e-6 for a, b in zip(size, v['size_m'])):
             raise RuntimeError(f'{path.name}: 홈 prim {k} 없음 (USD 와 TRAY_LAYOUTS 불일치 · make_pedestal_usd.py 재실행)')
     info = dict(prim.GetCustomData().get('tray', {})) or {}
     return {'path': root, 'kind': f'integrated pedestal + tray ({variant}) · USD {path.name}', 'usd': str(path),

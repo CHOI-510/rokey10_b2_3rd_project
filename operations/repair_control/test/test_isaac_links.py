@@ -220,58 +220,77 @@ def test_home_timer_uses_sim_time_with_wall_cap(fake_ros):
 
 @pytest.fixture
 def wrist(fake_ros, monkeypatch):
-    """WristCamBridge 의 관측 이동 판단만 (ROS 발행 · Replicator 는 뺀다)."""
-    monkeypatch.delitem(sys.modules, 'wrist_cam_bridge', raising=False)
-    import wrist_cam_bridge as W
+    import numpy as np
+
+    monkeypatch.syspath_prepend(os.path.join(REPO, 'isaacpjt'))
+    import wrist_cam_bridge as camera
+    from bridges import manipulator_bridge as bridge
+    from bridges.observation import Observation, PROFILES
 
     clock = types.SimpleNamespace(now=10.0)
-    monkeypatch.setattr(W, 'time', types.SimpleNamespace(monotonic=lambda: clock.now))
-    w = object.__new__(W.WristCamBridge)
-    w.scan_id = None  # Match the idle state normally set by the ROS constructor.
-    w._observe_until, w._observing, w._obs_via_done = 0.0, False, False
-    w._ensure_replicator = lambda: True
-    w._publish_tf_only = lambda t: None
-    w.has_subscribers = lambda: False              # 구독자 유무와 무관하게 이동은 요청이 결정
-    moves = []
-    motion = types.SimpleNamespace(
-        arm=None, _ready=lambda: True, _positions=lambda joints: W._OBSERVE_Q,
-        goto_joints=lambda q: moves.append(q) or 'running')
-    arm = types.SimpleNamespace(task=None, pending=None, coop_locked=False, homing=False,
-                                motion=motion, homes=[])
+    monkeypatch.setattr(camera, 'time', types.SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(bridge, 'time', types.SimpleNamespace(monotonic=lambda: clock.now))
+    w = object.__new__(camera.WristCamBridge)
+    w.scan_id, w.observe_until, w.scan_until = None, 0.0, 0.0
+    w.prepare_capture = lambda: True
+    w.publish_tf = lambda t: None
+    captures, moves = [], []
+    w.publish_capture = lambda t, **_: captures.append(t)
+    arm = object.__new__(bridge.SkillExecutor)
+    vars(arm).update(task=None, pending=None, coop_locked=False, homing=False, attach=False,
+                     observation=Observation(), held={}, toolbox_camera=w, world=types.SimpleNamespace(current_time=1.0),
+                     link=types.SimpleNamespace(take=lambda: None, spin=lambda: None, stop_requested=lambda _: False),
+                     local_cancel=False, rcfg={'name': 'robot1'}, homes=[])
     arm._start_home = lambda: arm.homes.append(True)
-    return w, arm, moves, clock, W
+    arm.motion = types.SimpleNamespace(
+        arm=None, _ready=lambda: True,
+        _positions=lambda _: np.deg2rad(PROFILES['workbench_top']['target_deg']),
+        goto_joints=lambda q: moves.append(q) or 'running',
+        home=lambda: 'running')
+    return w, arm, moves, captures, clock, camera
 
 
 def test_wrist_camera_never_moves_arm_without_detect_request(wrist):
-    w, arm, moves, _, _ = wrist
-    w.has_subscribers = lambda: True               # rqt 같은 구독자가 있어도
-    for homing in (False, True):                   # 대기 · 주행 중, 접는 중
-        arm.homing = homing
-        assert w.step(arm, 1.0) is False
-        assert arm.homing is homing
-    assert moves == [] and arm.homes == []
+    w, arm, moves, captures, _, _ = wrist
+    arm.step()
+    assert moves == [] and captures == [] and arm.homes == []
 
 
 def test_wrist_camera_observes_only_during_request_then_folds(wrist):
-    w, arm, moves, clock, W = wrist
+    w, arm, moves, captures, clock, camera = wrist
     w._on_observe(types.SimpleNamespace(data=True))
-    assert w.step(arm, 1.0) and len(moves) == 1
-    clock.now += W.OBSERVE_TTL                     # 요청 신호가 끊김
-    assert w.step(arm, 2.0) and len(moves) == 2    # 상판 위 경유
+    arm.step()
+    assert len(moves) == 1 and not captures
+    clock.now += camera.OBSERVE_TTL
+    arm.step()
+    assert len(moves) == 2
     arm.motion.goto_joints = lambda q: 'done'
-    assert w.step(arm, 3.0) is False and arm.homes == [True]
-    assert w.step(arm, 4.0) is False and arm.homes == [True]
+    arm.step()
+    arm.step()
+    assert arm.homes == [True] and not captures
 
 
-@pytest.mark.parametrize('busy', [{'task': object()}, {'pending': ('a-1', True, '')},
-                                  {'coop_locked': True}])
-def test_wrist_camera_yields_to_arm_work(wrist, busy):
-    w, arm, moves, _, _ = wrist
+def test_wrist_camera_waits_until_pose_settles(wrist):
+    w, arm, moves, captures, _, _ = wrist
     w._on_observe(types.SimpleNamespace(data=True))
-    w._observing = w._obs_via_done = True
-    vars(arm).update(busy, homing=True)
-    assert w.step(arm, 1.0) is False
-    assert arm.homing and moves == [] and not w._observing
+    arm.motion.goto_joints = lambda q: 'done'
+    arm.step()
+    assert not captures
+    arm.world.current_time += 0.11
+    arm.step()
+    assert captures == [arm.world.current_time]
+
+
+@pytest.mark.parametrize('busy', ['active_task', 'cooperative'])
+def test_wrist_camera_yields_to_arm_work(wrist, busy):
+    w, arm, moves, captures, _, _ = wrist
+    w._on_observe(types.SimpleNamespace(data=True))
+    if busy == 'active_task':
+        arm.task = types.SimpleNamespace(cid='working', done=False, step=lambda _: None)
+    else:
+        arm.coop_locked = True
+    arm.step()
+    assert not moves and not captures
 
 
 def test_arm_step_timeout_uses_sim_time_with_wall_cap(fake_ros, monkeypatch):

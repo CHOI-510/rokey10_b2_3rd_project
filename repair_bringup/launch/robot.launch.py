@@ -22,13 +22,16 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node, PushRosNamespace, SetRemap
 from launch_ros.parameter_descriptions import ParameterValue
 
-from repair_common.config_loader import load_locations, load_robots, location_xyyaw
+from repair_common.nav_profile import apply_profile
+from repair_common.config_loader import ConfigLoader, load_locations, load_robots, location_xyyaw
 
 
-def _params_for(ns: str, src: Path, drive_gate=False, collision_map=False) -> str:
+def _params_for(ns: str, src: Path, drive_gate=False, collision_map=False, nav_profile=None) -> str:
     """nav2_params.yaml 의 AMCL 초기 위치를 그 로봇의 충전소(robots.yaml home)로 바꾼 사본.
     파일 하나를 4대가 같이 쓰면 robot2~4 도 robot1 자리(charge_A)에서 시작한다고 믿어 측위가 깨진다."""
     params = yaml.safe_load(src.read_text(encoding='utf-8'))
+    if nav_profile is not None:
+        apply_profile(params, ConfigLoader().load('safety/navigation.yaml'), nav_profile)
     if drive_gate:
         monitor = params['collision_monitor']['ros__parameters']
         monitor['cmd_vel_out_topic'] = 'cmd_vel_monitored'
@@ -141,7 +144,8 @@ def _setup(context):
         nav2_params = LaunchConfiguration('nav2_params_file').perform(context)
         params_file = _params_for(
             ns, Path(nav2_params) if nav2_params else navigation / 'params/nav2_params.yaml',
-            drive_gate=True, collision_map=True)
+            drive_gate=True, collision_map=True,
+            nav_profile=LaunchConfiguration('nav_profile').perform(context) if not nav2_params else None)
         collision_map = navigation / 'maps/shop_collision.yaml'
         nodes.extend([
             Node(
@@ -227,6 +231,7 @@ def generate_launch_description():
         DeclareLaunchArgument('manip_task', default_value='false', description='ManipTask 번역 서버 실행 (capabilities.yaml manip_task 와 함께 켠다)'),
         DeclareLaunchArgument('lidar_icp', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('scan_refine', default_value='false'),
+        DeclareLaunchArgument('nav_profile', default_value='baseline', choices=['baseline', 'anticipatory']),
         DeclareLaunchArgument('nav2_params_file', default_value=''),
         DeclareLaunchArgument('move_to_params_file', default_value=''),
         DeclareLaunchArgument('encounter_yield', default_value='false'),

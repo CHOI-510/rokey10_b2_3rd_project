@@ -19,6 +19,8 @@ setup(
     entry_points={
         'console_scripts': [
             'detect_server = repair_vision.detect_server:main',
+            'navigation_vision = repair_vision.navigation.node:main',
+            'surveillance_vision = repair_vision.surveillance.node:main',
             'fake_detect_server = repair_vision.fake_detect_server:main',
         ],
     },

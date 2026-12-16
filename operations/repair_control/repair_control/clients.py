@@ -268,7 +268,7 @@ class DetectClient:
         self.node = node
         self.cli = node.create_client(Detect, names.DETECT, callback_group=cb)
 
-    def detect(self, robot_id: str, item: str, timeout: float = 40.0):
+    def detect(self, robot_id: str, item: str, timeout: float = 55.0):
         """성공하면 PoseStamped (robotN/base_link 기준), 실패하면 None.
 
         timeout 은 detect_server 의 snapshot_timeout(28 s) + 관측 자세 이동보다 길어야 한다."""

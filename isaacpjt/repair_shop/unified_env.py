@@ -38,7 +38,7 @@ for _p in (str(HERE), str(COOP_DIR), str(TOOLS_DIR)):
         sys.path.insert(0, _p)
 
 import robot_hardware  # noqa: E402
-from shop_config import asset_path, with_asset  # noqa: E402
+from shop_config import asset_path, load_common, with_asset  # noqa: E402
 
 SEG13_ASSET_DIR = Path(
     os.path.expanduser(os.environ.get('COBOT3_SEG13_ASSET', '~/3rd_project_ws/data/seg13/src/asset'))
@@ -831,7 +831,8 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
         deinst = robot_hardware.deinstance_link_visuals(stage, rprim)
         kind = str(rcfg.get('hardware', 'gripper'))      # gripper = 2F-140 투핑거 · suction = 4컵 흡착
         pedestal = str(hw.get('pedestal', 'column'))      # column = 기존 기둥 라이저 · tray = 일체형 블록 + 홈
-        ped = robot_hardware.raise_arm_mount(stage, rprim, arm_raise, pedestal=kind if pedestal == 'tray' else 'column')
+        ped = robot_hardware.raise_arm_mount(stage, rprim, arm_raise, pedestal=kind if pedestal == 'tray' else 'column',
+                                             require_baked=cfg.get('tray_profile') == 'pocket')
         print(f'[unified_env] {rname}: hardware={kind} pedestal={((ped or {}).get("pedestal") or {}).get("kind")}', flush=True)
         mimic_n, caps, suction = 0, None, None
         if kind == 'suction':
@@ -858,8 +859,11 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
         configure_robot_drives(stage, rprim, finger_max_f=finger_max_f)
         if ped and (ped.get('pedestal') or {}).get('slots'):                   # 일체형 트레이: 첫 홈을 기본 놓는 곳으로
             slots = ped['pedestal']['slots']
-            tray_info = {'tray_prim': next(iter(slots.values()))['prim'], 'slots': slots}
+            default_slot = robot_hardware.POCKET['default_slots'][kind]
+            tray_info = {'tray_prim': slots[default_slot]['prim'], 'slots': slots}
+            rcfg['base_tray_slot_size'] = slots[default_slot]['size_m']
             rcfg['base_tray_slots'] = {k: v['prim'] for k, v in slots.items()}
+            rcfg['base_tray_slot_sizes'] = {k: v['size_m'] for k, v in slots.items()}
         else:
             tray_info = build_robot_base_tray(stage, rprim, rname)
         rcfg['base_tray_prim'] = tray_info['tray_prim']
@@ -1010,7 +1014,8 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
     # 1) 로봇 하드웨어 검증
     for rcfg in cfg.get('robots', []):
         rn, rp = rcfg['name'], rcfg['prim']
-        reqs = [f'{rp}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color']
+        wrist = load_common('manipulation/observation_profiles.yaml')['wrist']
+        reqs = [f'{rp}/{wrist["prim_suffix"]}']
         if tray_ped:
             reqs.append(f'{rp}/mid_mount/arm_pedestal/block')
         else:

@@ -23,21 +23,16 @@ from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPo
 from rclpy.time import Time
 from repair_interfaces.srv import Detect
 from sensor_msgs.msg import CameraInfo, Image
-from std_msgs.msg import Bool, String
+from std_msgs.msg import String
 from uuid import uuid4
 from tf2_msgs.msg import TFMessage
 import tf2_ros
 
 from repair_common import names
 from ..core.frame_buffer import CaptureGate
-from ..core.model_catalog import ITEM_TO_MODEL, ITEM_TO_SEG13, resolve_item_model
+from ..core.model_catalog import ITEM_TO_MODEL, ITEM_TO_SEG13, MODEL_GROUPS, resolve_item_model
 
-DEFAULT_WEIGHTS = os.environ.get(
-    'SEG13_WEIGHTS',
-    os.path.expanduser(
-        '~/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt'
-    ),
-)
+DEFAULT_WEIGHTS = os.environ.get(MODEL_GROUPS['seg13']['env'], '')
 
 SENSOR_QOS = QoSProfile(
     reliability=ReliabilityPolicy.BEST_EFFORT,
@@ -189,8 +184,8 @@ class DetectServer(Node):
         super().__init__('detect_server')
         self.cb = ReentrantCallbackGroup()
         self.declare_parameter('weights', DEFAULT_WEIGHTS)
-        self.declare_parameter('toolbox_weights', os.environ.get('REPAIR_TOOLBOX_WEIGHTS', ''))
-        self.declare_parameter('retail_weights', os.environ.get('REPAIR_RETAIL_WEIGHTS', ''))
+        self.declare_parameter('toolbox_weights', os.environ.get(MODEL_GROUPS['toolbox_AB']['env'], ''))
+        self.declare_parameter('retail_weights', os.environ.get(MODEL_GROUPS['retail_3cls']['env'], ''))
         self.declare_parameter('device', os.environ.get('SEG13_DEVICE', 'cpu'))
         self.declare_parameter('conf', 0.15)
         self.declare_parameter('imgsz', 640)
@@ -204,7 +199,6 @@ class DetectServer(Node):
         self._predict_fn = predict_fn
         self._tf_lock = threading.Lock()
         self._tf_channels = {}
-        self._observe_pubs = {}
 
         if self.get_parameter('preload_model').value and self._predict_fn is None:
             self._ensure_predictor(preload=True)
@@ -236,14 +230,6 @@ class DetectServer(Node):
                 ch = _RobotTFChannel(self, robot_id, self.cb)
                 self._tf_channels[robot_id] = ch
             return ch
-
-    def _observe_pub(self, robot_id: str):
-        with self._tf_lock:
-            pub = self._observe_pubs.get(robot_id)
-            if pub is None:
-                pub = self.create_publisher(Bool, names.ns(robot_id, names.ISAAC_WRIST_OBSERVE), 1)
-                self._observe_pubs[robot_id] = pub
-            return pub
 
     def _capture_snapshot(self, robot_id: str, timeout_sec: float, toolbox=False):
         lock = self._get_tf_channel(robot_id).capture_lock
@@ -280,22 +266,20 @@ class DetectServer(Node):
         sub_info = self.create_subscription(
             CameraInfo, names.ns(robot_id, 'wrist_cam/toolbox_info' if toolbox else names.ISAAC_WRIST_INFO), make_cb('info'), SENSOR_QOS, callback_group=self.cb,
         )
-        if toolbox:
-            token = uuid4().hex
-            folded = threading.Event()
-            result = []
+        token = uuid4().hex
+        mode = 'scan' if toolbox else 'top'
+        folded = threading.Event()
+        result = []
 
-            def on_status(msg):
-                fields = msg.data.split()
-                if len(fields) == 2 and fields[0] == token:
-                    result.append(fields[1])
-                    folded.set()
+        def on_status(msg):
+            fields = msg.data.split()
+            if len(fields) == 2 and fields[0] == token:
+                result.append(fields[1])
+                folded.set()
 
-            observe = self.create_publisher(String, names.ns(robot_id, 'wrist_cam/toolbox_observe'), 10)
-            status = self.create_subscription(String, names.ns(robot_id, 'wrist_cam/toolbox_status'),
-                                              on_status, 10, callback_group=self.cb)
-        else:
-            observe = self._observe_pub(robot_id)
+        observe = self.create_publisher(String, names.ns(robot_id, 'wrist_cam/toolbox_observe'), 10)
+        status = self.create_subscription(String, names.ns(robot_id, 'wrist_cam/toolbox_status'),
+                                          on_status, 10, callback_group=self.cb)
         try:
             deadline = time.monotonic() + max(0.1, float(timeout_sec))
             while not ready.is_set():
@@ -303,9 +287,9 @@ class DetectServer(Node):
                 if left <= 0:
                     missing = sorted({'rgb', 'depth', 'info'} - gate.frames.keys())
                     raise TimeoutError(f'{robot_id} 손목 카메라 스냅샷 타임아웃 (미수신: {missing})')
-                if toolbox and folded.is_set():
-                    raise ValueError('toolbox observation ended before capture')
-                observe.publish(String(data=f'{token} scan') if toolbox else Bool(data=True))
+                if folded.is_set():
+                    raise ValueError('observation ended before capture')
+                observe.publish(String(data=f'{token} {mode}'))
                 ready.wait(min(0.2, left))
             with lock:
                 return gate.snapshot
@@ -313,14 +297,14 @@ class DetectServer(Node):
             self.destroy_subscription(sub_rgb)
             self.destroy_subscription(sub_depth)
             self.destroy_subscription(sub_info)
-            if toolbox:
-                try:
-                    observe.publish(String(data=f'{token} home'))
-                    if not folded.wait(25.0) or result[-1] != 'done':
-                        raise TimeoutError('toolbox observation home unconfirmed')
-                finally:
-                    self.destroy_subscription(status)
-                    self.destroy_publisher(observe)
+            try:
+                observe.publish(String(data=f'{token} home'))
+                stow_timeout = 25.0 if toolbox else 15.0
+                if not folded.wait(stow_timeout) or result[-1] != 'done':
+                    raise TimeoutError('observation home unconfirmed')
+            finally:
+                self.destroy_subscription(status)
+                self.destroy_publisher(observe)
 
     def _depth_tabletop_mask(self, depth: np.ndarray, info_msg, tf_msg, min_px: int):
         """seg13 YOLO 가중치가 없거나 다른 클래스용일 때, 실제 WristD455 Depth+TF로 작업대(평면) 위 물체 마스크를 추출한다."""
@@ -392,8 +376,8 @@ class DetectServer(Node):
         target = resolve_item_model(
             item,
             legacy_weights=weights,
-            toolbox_weights=self.get_parameter('toolbox_weights').value or os.environ.get('REPAIR_TOOLBOX_WEIGHTS', ''),
-            retail_weights=self.get_parameter('retail_weights').value or os.environ.get('REPAIR_RETAIL_WEIGHTS', ''),
+            toolbox_weights=self.get_parameter('toolbox_weights').value or os.environ.get(MODEL_GROUPS['toolbox_AB']['env'], ''),
+            retail_weights=self.get_parameter('retail_weights').value or os.environ.get(MODEL_GROUPS['retail_3cls']['env'], ''),
         )
         if target is None:
             supported = sorted(set(ITEM_TO_MODEL) | set(ITEM_TO_SEG13))

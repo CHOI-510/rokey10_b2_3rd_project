@@ -12,6 +12,11 @@ _FRONT = "/chassis_link/FrontD455"
 _COLOR = "/RSD455/Camera_OmniVision_OV9782_Color"
 
 
+from shop_config import load_common
+
+_IMAGE_SUFFIX = load_common('vision/streams.yaml')['navigation']['image_suffix']
+
+
 def _publish_rgb(stage, robot, source_scene, source_robot):
     name = robot["name"]
     mount = robot["prim"] + _FRONT
@@ -46,7 +51,7 @@ def _publish_rgb(stage, robot, source_scene, source_robot):
                         ("Render.inputs:width", 640),
                         ("Render.inputs:height", 480),
                         ("RGB.inputs:nodeNamespace", f"/{name}"),
-                        ("RGB.inputs:topicName", "nav_cam/rgb"),
+                        ("RGB.inputs:topicName", _IMAGE_SUFFIX),
                         ("RGB.inputs:frameId", "nav_camera_optical_frame"),
                         ("RGB.inputs:type", "rgb"),
                         ("RGB.inputs:frameSkipCount", 11),
@@ -67,7 +72,7 @@ def _publish_rgb(stage, robot, source_scene, source_robot):
             if restored:
                 stage.RemovePrim(mount)
         raise
-    carb.log_info(f"Front D455 RGB publishing configured on /{name}/nav_cam/rgb")
+    carb.log_info(f"Front D455 RGB publishing configured on /{name}/{_IMAGE_SUFFIX}")
 
 
 def enable_rgb(robots, original_config):

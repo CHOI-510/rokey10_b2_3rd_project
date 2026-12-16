@@ -63,7 +63,6 @@ unified_env:
   arm_forward_m: 0.25               # 차체 전방(+0.25m) 장착 + 손목 WristD455 사본 자동 준비
   robot_hardware:                   # PR #35 · PR #36 100% 동일 공용 하드웨어 (4대 로봇 전부 적용)
     arm_raise_m: 0.25               # UR10e 받침대 라이저 (+0.25 m)
-    pedestal: column                  # tray = 차체 폭 일체형 블록 + 트레이 홈 (robots[].hardware 별 홈 배치) · column = 기존 기둥 라이저
     pad_cap: taper                  # 2F-140 공용 테이퍼 고무패드 (상단 2mm -> 손끝 5mm)
     cap_layer_m: 0.002
     cap_taper_m: 0.003

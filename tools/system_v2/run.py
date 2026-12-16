@@ -26,7 +26,16 @@ def main():
         sub.add_argument('--robots', type=int)
         sub.add_argument('--domain', type=int, default=int(os.getenv('ROS_DOMAIN_ID', '136')))
     commands.choices['sim'].add_argument('--headless', action='store_true')
+    standalone = commands.add_parser('standalone')
+    standalone.add_argument('--plan', type=Path, required=True)
+    standalone.add_argument('--tray-profile', choices=('stable', 'pocket'), default='pocket')
+    standalone.add_argument('--domain', type=int, required=True)
+    standalone.add_argument('--headless', action='store_true')
+    commands.choices['sim'].add_argument('--tray-profile', choices=('stable', 'pocket'))
+    commands.choices['navigation'].add_argument('--nav-profile', choices=('baseline', 'anticipatory'), default='baseline')
     system = commands.choices['system']
+    system.add_argument('--nav-profile', choices=('baseline', 'anticipatory'), default='baseline')
+    system.add_argument('--tray-profile', choices=('stable', 'pocket'))
     system.add_argument('--host', choices=('gpu_a', 'gpu_b', 'ops', 'control'))
     system.add_argument('--layout', choices=('solo', 'two', 'three', 'three_nav', 'three_split'))
     system.add_argument('--fake', action='store_true')
@@ -48,26 +57,36 @@ def main():
         os.environ['ROS_DOMAIN_ID'] = str(args.domain)
     robots = robot_list(args.robots, parser) if getattr(args, 'robots', None) is not None else ''
     launch = ['ros2', 'launch', 'repair_bringup']
-    if args.command == 'sim':
+    if args.command == 'standalone':
+        argv = [str(ROOT / 'isaacpjt/repair_shop/run_isaac.sh'), '--robots', 'robot1',
+                '--tray-profile', args.tray_profile, '--skill-plan', str(args.plan.resolve())]
+        if args.headless:
+            argv += ['--headless']
+    elif args.command == 'sim':
         argv = [str(ROOT / 'isaacpjt/repair_shop/run_isaac.sh'), '--wrist-camera']
         if robots:
             argv += ['--robots', robots]
+        if args.tray_profile:
+            argv += ['--tray-profile', args.tray_profile]
         if args.headless:
             argv += ['--headless']
     elif args.command == 'navigation':
-        argv = launch + ['pc_a.launch.py', f'robots:={robots}', 'fake_manip:=true', 'equipment:=false']
+        argv = launch + ['pc_a.launch.py', f'robots:={robots}', 'fake_manip:=true', 'equipment:=false', f'nav_profile:={args.nav_profile}']
     elif args.command == 'system':
         layout = args.layout or ('two' if args.host else 'solo')
         host = 'ops' if args.host == 'control' else args.host or 'gpu_a'
-        argv = launch + ['up.launch.py', f'layout:={layout}', f'host:={host}', f'robots:={robots}']
+        argv = launch + ['up.launch.py', f'layout:={layout}', f'host:={host}', f'robots:={robots}', f'nav_profile:={args.nav_profile}']
+        if args.tray_profile:
+            argv += [f'tray_profile:={args.tray_profile}']
         if args.toolbox_supply_only:
             argv += ['toolbox_supply_only:=true']
         if args.fake:
             argv += ['use_fake:=true', 'isaac:=false', 'gui:=false', 'web:=false']
     elif args.command == 'vision':
-        if args.role != 'manipulation':
-            parser.exit(2, f'{args.role}: MODEL MISSING\n')
-        argv = launch + ['pc_c.launch.py']
+        if args.role == 'manipulation':
+            argv = launch + ['pc_c.launch.py']
+        else:
+            argv = ['ros2', 'run', 'repair_vision', f'{args.role}_vision']
     elif args.command == 'scenario':
         allowed = {'toolbox_supply': ('toolbox_A', 'toolbox_B'),
                    'retail_supply': ('bulb_box', 'engine_oil', 'washer_fluid')}

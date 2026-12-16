@@ -2,6 +2,7 @@
 import math
 
 from repair_interfaces.msg import RobotState
+from repair_common.config_loader import ConfigLoader
 
 from ..toolbox_pose import wait_for_pose
 
@@ -34,8 +35,9 @@ def scan_and_pick(runner, robot, item, approach, check_estop):
     c, sn = math.cos(scan_yaw), math.sin(scan_yaw)
     world_x = scan_x + c * point.x - sn * point.y
     world_y = scan_y + sn * point.x + c * point.y
-    runner.log.info(f'TOOLBOX_APPROACH {item} nominal=({world_x - 0.8 * c:.3f}, '
-                  f'{world_y - 0.8 * sn:.3f}) reserved={approach}', robot_id=robot.id)
+    standoff = ConfigLoader().load('manipulation/observation_profiles.yaml')['profiles']['toolbox_front']['approach_standoff_m']
+    runner.log.info(f'TOOLBOX_APPROACH {item} nominal=({world_x - standoff * c:.3f}, '
+                  f'{world_y - standoff * sn:.3f}) reserved={approach}', robot_id=robot.id)
     if not runner.node.mover.go(robot, approach, check):
         runner.log.warn(f'TOOLBOX_APPROACH failed: {approach}', robot_id=robot.id)
         return False
