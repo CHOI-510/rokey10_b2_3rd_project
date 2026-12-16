@@ -22,10 +22,24 @@ def create_task(executor, cid, operation, item, pose, *, held=None, occupied_slo
         return ToolboxPick(*args, cv_pose=pose, world=executor.world, camera=executor.toolbox_camera,
                            occupied_slot=occupied_slot,
                            node=executor.link.node if operation == "toolbox_approach" else None)
+    mobile = None
+    if operation == 'place' and item.startswith('worker_tray_mobile:'):
+        from shop_config import load_common
+
+        place = item.partition(':')[2]
+        profile = load_common('manipulation/observation_profiles.yaml')['profiles']['workbench_empty_slot']
+        setup = profile.get('mobile_approaches', {}).get(place)
+        if not setup:
+            raise ValueError('worker_tray_mobile_calibration_missing')
+        mobile = executor.link.node, setup, place
+        item = 'tray'
+        args = (cid, operation, item, executor.motion, executor.rcfg, executor.cfg, held)
     if (operation == 'place' and item == 'tray' and executor.cfg.get('tray_profile') == 'pocket'
             and executor.held.get('item_id') in ('toolbox_A', 'toolbox_B')
             and executor.held.get('in_base_tray')):
         from arm_skills.worker_tray import WorkerTrayPlace
 
-        return WorkerTrayPlace(*args, cv_pose=pose)
+        return WorkerTrayPlace(*args, cv_pose=pose, mobile=mobile)
+    if mobile:
+        raise ValueError('worker_tray_mobile_requires_seated_toolbox')
     return ArmTask(*args, cv_pose=pose)

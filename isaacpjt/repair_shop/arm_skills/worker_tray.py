@@ -1,4 +1,4 @@
-"""Stationary worker-tray placement adapted from #114 (c36e2c0)."""
+"""Worker-tray depth placement with an optional calibrated base approach."""
 import math
 
 import numpy as np
@@ -50,12 +50,17 @@ def oblique_goal(motion, base_pos, cam_path, tcp_path, surf, profile):
 
 
 class WorkerTrayPlace(ArmTask):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, mobile=None, **kwargs):
         observations = load_common('manipulation/observation_profiles.yaml')
         self.profile = observations['profiles']['workbench_empty_slot']
         self.camera_path = f"{args[4]['prim']}/{observations['wrist']['prim_suffix']}"
         self._tray_scanner = None
+        self.mobile = None
         super().__init__(*args, **kwargs)
+        if mobile:
+            from .worker_tray_base import WorkerTrayBase
+
+            self.mobile = WorkerTrayBase(self, *mobile)
 
     def _plan(self):
         plan = super()._plan()
@@ -72,18 +77,37 @@ class WorkerTrayPlace(ArmTask):
         clear = lambda: self._goto_place(self._scan_clear_dz)
         for name, fn in plan:
             if name == 'above':
-                scan.append(('above_clear', clear))
+                scan.extend([('carry_pose', self._mobile_carry_pose), ('approach', self._mobile_approach),
+                             ('above_clear', clear)])
+            if name == 'home':
+                scan.extend([('return_carry_pose', self._mobile_carry_pose), ('base_return', self._mobile_return)])
             scan.append((name, fn))
             if name == 'up':
                 scan.append(('up_clear', clear))
         return scan
 
+    @property
+    def requires_manual_recovery(self):
+        return self.mobile is not None and self.mobile.outstanding
+
+    def _mobile_carry_pose(self):
+        return self.m.goto_joints(self.mobile.joints) if getattr(self, '_far_slot', False) else 'done'
+
+    def _mobile_approach(self):
+        return self.mobile.step(True) if getattr(self, '_far_slot', False) else 'done'
+
+    def _mobile_return(self):
+        return self.mobile.step(False) if getattr(self, '_far_slot', False) else 'done'
+
     def close(self):
+        if self.mobile is not None:
+            self.mobile.close()
         if self._tray_scanner is not None:
             self._tray_scanner.close()
             self._tray_scanner = None
 
     def step(self, sim_now):
+        self._mobile_sim_time = sim_now
         try:
             super().step(sim_now)
         except Exception as exc:
@@ -139,6 +163,7 @@ class WorkerTrayPlace(ArmTask):
         self._scan_clear_dz = max(float(self.arm['approach_height']), obstacle_h + 0.06)
         place_quat = self._nearest_sym_quat(q_mul(self.base_yaw, np.array([0., 1., 0., 0.])))
         tests = 0
+        shift = np.zeros(3)
 
         def reachable(slot):
             nonlocal tests
@@ -148,12 +173,20 @@ class WorkerTrayPlace(ArmTask):
             tests += 1
             target = np.array([slot.x_m, slot.y_m, surface_z + self.target['above']
                                + self.held['toolbox_tcp_above_base']])
-            return all(self.m.can_reach(target + np.array([0., 0., dz]), place_quat)
+            return all(self.m.can_reach(target - shift + np.array([0., 0., dz]), place_quat)
                        for dz in (0.0, self._scan_clear_dz))
 
         slot = wtl.plan_slot(occupied, seen, footprint, bounds=bounds,
                              reference_xy=tuple(nominal[:2]), allow_rotate=False,
                              reach_xy=base_xy, reach_radius_m=reach, accept_slot=reachable)
+        if slot is None and self.mobile is not None:
+            tests = 0
+            shift[:2] = self.mobile.delta
+            slot = wtl.plan_slot(occupied, seen, footprint, bounds=bounds,
+                                 reference_xy=tuple(nominal[:2]), allow_rotate=False,
+                                 reach_xy=tuple(np.asarray(base_xy) + shift[:2]),
+                                 reach_radius_m=reach, accept_slot=reachable)
+            self._far_slot = slot is not None
         if slot is None:
             self.reason = 'worker_tray_no_reachable_slot' if tests else 'worker_tray_no_free_space'
             return 'fail'

@@ -8,7 +8,7 @@ from arm_link import _quat_to_rotm, world_pose
 from coop.leader_follower_ctrl import MecanumFormationDriver, RIDGEBACK_WHEEL_NAMES
 
 
-def approach_frames(motion, base_path, goal, sim_time, *, check_scan=None):
+def approach_frames(motion, base_path, goal, sim_time, *, check_scan=None, v_max=0.25, pos_tol_m=0.04, monitor_settle=False):
     """Yield one physics frame at a time and return arrival and residual errors.
 
     The caller must own the wheels exclusively and confirm the arm is stowed.
@@ -18,7 +18,7 @@ def approach_frames(motion, base_path, goal, sim_time, *, check_scan=None):
         raise ValueError('approach goal must be finite world x, y, yaw')
     names = list(motion.robot.dof_names)
     wheels = np.array([names.index(w) for w in RIDGEBACK_WHEEL_NAMES], np.int32)
-    driver = MecanumFormationDriver(goal[:2], goal[2], v_max=0.25, w_max=0.35, pos_tol_m=0.04)
+    driver = MecanumFormationDriver(goal[:2], goal[2], v_max=v_max, w_max=0.35, pos_tol_m=pos_tol_m)
     start = sim_time()
     arrived, dist, dyaw = False, math.inf, math.inf
     try:
@@ -37,6 +37,9 @@ def approach_frames(motion, base_path, goal, sim_time, *, check_scan=None):
         motion.robot.set_dof_velocity_targets(np.zeros(4), dof_indices=wheels)
     if arrived:
         for _ in range(120):
+            if monitor_settle:
+                bp, bq = world_pose(base_path)
+                check_scan(bp, _quat_to_rotm(bq))
             yield
     return arrived, dist, dyaw
 

@@ -208,6 +208,22 @@ class SkillExecutor:
         self.stow_ack = False
         self._reply(cid, False, f'{reason}_unverifiable')
 
+    def _hold_unconfirmed_mobile_task(self, reason):
+        cid = self.task.cid
+        try:
+            self.task.close()
+            self.motion.reset_interpolation()
+            if self.motion._ready():
+                self.motion.robot.set_dof_position_targets(
+                    self.motion._positions(self.motion.arm), dof_indices=self.motion.arm)
+        except (RuntimeError, ValueError, AttributeError) as exc:
+            print(f'[worker_tray] hold unconfirmed: {exc}', flush=True)
+        self.task = None
+        self.local_cancel = False
+        self.stow_ack = False
+        self.toolbox_load_uncertain = True
+        self._reply(cid, False, reason)
+
     def step(self):
         self.link.spin()
         if hasattr(self.motion, 'coop_paused'):
@@ -277,6 +293,9 @@ class SkillExecutor:
                     self.link.reply(cid, False, str(exc))
             return
         if self.local_cancel or self.link.stop_requested(self.task.cid):     # 관제 취소 · 비상정지 → 지금 동작 버리고 접은 뒤 응답
+            if getattr(self.task, 'requires_manual_recovery', False):
+                self._hold_unconfirmed_mobile_task('worker_tray_mobile_stopped_unverifiable')
+                return
             if self.toolbox_batch is not None:
                 self._stop_toolbox_batch('toolbox_batch_stopped')
                 return
@@ -300,6 +319,9 @@ class SkillExecutor:
             self._stop_toolbox_batch('toolbox_batch_error')
             return
         if self.task.done:
+            if not self.task.ok and getattr(self.task, 'requires_manual_recovery', False):
+                self._hold_unconfirmed_mobile_task('worker_tray_mobile_return_unverifiable')
+                return
             if self.toolbox_batch is not None and not self.task.ok:
                 self._stop_toolbox_batch(self.task.reason or 'toolbox_batch_failed')
                 return

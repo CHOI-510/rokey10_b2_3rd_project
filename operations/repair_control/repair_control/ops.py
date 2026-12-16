@@ -137,7 +137,7 @@ class Ops:
             return False
         return probe(robot.id) is not None if probe else True
 
-    def begin(self, robot, skill, loc, task_id='') -> bool:
+    def begin(self, robot, skill, loc, task_id='', *, extra_zones=()) -> bool:
         """도착 → 정지 확인 → 구역 잠금 → MANIPULATION. 정지 미확인 · 격리 중이면 시작하지 않는다."""
         ev, res = self.node.events, self.node.reservations
         if robot.control_override == 'QUARANTINED':
@@ -146,12 +146,15 @@ class Ops:
         if not self.stop_confirmed(robot):
             ev.error('정지 미확인 · 팔 동작 시작 안 함', robot_id=robot.id, task_id=task_id, category='control')
             return False
-        if skill == 'shelf_search_pick' and SHELF_ZONE in res.zones:        # 탐색 범위 = zone 하나
-            ok, why = res.lock_zones([SHELF_ZONE], f'{robot.id}:manip', [r for r in self.node.robots.values() if r is not robot])
-            if not ok:
-                ev.warn(f'{res.label(SHELF_ZONE)} 잠금 실패: {why}', robot_id=robot.id, task_id=task_id, category='zone')
+        zones = (SHELF_ZONE,) if skill == 'shelf_search_pick' and SHELF_ZONE in res.zones else extra_zones
+        if zones:
+            if set(zones) - res.zones.keys():
                 return False
-            ev.info(f'{res.label(SHELF_ZONE)} 잠금', robot_id=robot.id, task_id=task_id, category='zone')
+            ok, why = res.lock_zones(zones, f'{robot.id}:manip', [r for r in self.node.robots.values() if r is not robot])
+            if not ok:
+                ev.warn(f'구역 잠금 실패: {why}', robot_id=robot.id, task_id=task_id, category='zone')
+                return False
+            ev.info(f'구역 잠금: {list(zones)}', robot_id=robot.id, task_id=task_id, category='zone')
             mover = self.node.mover
             if getattr(mover, 'external_traffic', False) and res.zone_lanes and not mover.wait_lanes_closed():
                 res.unlock_zones(f'{robot.id}:manip')
@@ -160,10 +163,11 @@ class Ops:
         ev.info(f'제어권 MANIPULATION · {skill} {loc}', robot_id=robot.id, task_id=task_id, category='control')
         return True
 
-    def end(self, robot, stopped: bool, task_id=''):
+    def end(self, robot, stopped: bool, task_id='', *, retain_zones_on_failure=False):
         """안전 자세 · 정지 확인 후 NAVIGATION 반환 → (rmf) 위치 재동기화. 확인 못 하면 QUARANTINED."""
         ev, res = self.node.events, self.node.reservations
-        res.unlock_zones(f'{robot.id}:manip')
+        if stopped or not retain_zones_on_failure:
+            res.unlock_zones(f'{robot.id}:manip')
         if not stopped:
             robot.control_override = 'QUARANTINED'
             ev.error('팔 정지 미확인 → 격리 (작업자 확인 후 소환으로 해제)', robot_id=robot.id, task_id=task_id,
@@ -195,6 +199,7 @@ class Ops:
             if r.control_override == 'QUARANTINED' or getattr(r, 'holding', ''):
                 self.release_quarantine(r)
                 r.holding = ''
+                self.node.reservations.unlock_zones(f'{r.id}:manip')
                 done.append(rid)
         return True, '', 'OK', f'격리 해제: {", ".join(done) or "대상 없음"}'
 
