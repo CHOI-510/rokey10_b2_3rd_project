@@ -171,7 +171,7 @@ def test_bumper_supply_and_dispose_use_cooperative_runner(monkeypatch):
     before = node.inventory.items['front_bumper']['count']
     ok, tid, _, msg = node.ops.command('REQUEST', WP, ['front_bumper'])
     assert ok, msg
-    assert started[0][1:4] == ('BUMPER_SUPPLY', 'bumper_stock', 'lift_1_tray') and started[0][5]   # 부품 창고 stock 아님
+    assert started[0][1:4] == ('BUMPER_SUPPLY', 'coop_stage_leader', 'lift_1_tray') and started[0][5]   # 부품 창고 stock 아님
     assert node.inventory.items['front_bumper']['count'] == before - 1
     assert len(set(started[0][4])) == 2 and all(node.robots[r].hardware == 'gripper' for r in started[0][4])
     for rid in started[0][4]:
