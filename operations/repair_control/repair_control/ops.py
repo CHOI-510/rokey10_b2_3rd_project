@@ -12,6 +12,7 @@ from repair_interfaces.msg import QueueEntry, RobotState, SessionState, TaskStat
 
 from repair_common import names
 
+from .capabilities import supports_toolbox_cleanup
 from .assist import KINDS, AssistRunner
 from .scenario_fsm import Aborted, Cancelled, ScenarioRunner, wait_estop_clear
 from .task_manager import Step
@@ -340,8 +341,7 @@ class Ops:
 
     def _cleanup(self, workplace, robot_ids):
         n = self.node
-        if (getattr(n, 'toolbox_staged', False)
-                and getattr(n.mover, 'name', '') == 'reservations'):
+        if supports_toolbox_cleanup(n):
             return self._cleanup_toolboxes(workplace, robot_ids)
         why = n.capabilities.check_feature('cleanup')
         if why:

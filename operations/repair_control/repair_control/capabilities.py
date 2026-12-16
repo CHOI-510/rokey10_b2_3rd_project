@@ -1,6 +1,11 @@
 """실행부 준비 여부 (capabilities.yaml). 꺼진 기능은 배정 · 이동 · 재고 차감 전에 UNSUPPORTED 로 거절한다."""
 
 
+def supports_toolbox_cleanup(node):
+    return (getattr(node, 'toolbox_staged', False)
+            and getattr(node.mover, 'name', '') == 'reservations')
+
+
 class Capabilities:
     def __init__(self, cfg: dict, profile: str = 'real'):
         c = dict(cfg.get('capabilities') or {})
@@ -42,11 +47,13 @@ class Capabilities:
     def check_feature(self, name: str):
         return None if self.feature_ok(name) else f'UNSUPPORTED: {name} 실행부 미준비 (capabilities.yaml)'
 
-    def to_msgs(self):
+    def to_msgs(self, *, toolbox_cleanup=False):
         from repair_interfaces.msg import Capability
         out = [Capability(name='manip_task', enabled=self.manip_task, reason='')]
         out += [Capability(name=f'skill.{k}', enabled=self.skill_ok(k), reason='') for k in self.skills]
-        out += [Capability(name=f'feature.{k}', enabled=self.feature_ok(k), reason='') for k in self.features]
+        out += [Capability(name=f'feature.{k}', enabled=self.feature_ok(k) or (k == 'cleanup' and toolbox_cleanup),
+                           reason='등록된 Pocket 공구상자 회수' if k == 'cleanup' and toolbox_cleanup else '')
+                for k in self.features]
         for k in self.sensors:
             on = self.sensor_ok(k)
             out.append(Capability(name=f'sensor.{k}', enabled=on, reason='토픽 수신' if k in self.live_sensors else ''))
