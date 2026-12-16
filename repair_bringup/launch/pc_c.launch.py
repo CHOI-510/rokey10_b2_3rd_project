@@ -20,7 +20,7 @@ def generate_launch_description():
         DeclareLaunchArgument('device', default_value='cpu'),
         DeclareLaunchArgument('depth_fallback', default_value='off'),
         Node(package='repair_vision', executable='detect_server', output='screen',
-             parameters=[{'weights': LaunchConfiguration('weights'),
+             parameters=[{'use_sim_time': True, 'weights': LaunchConfiguration('weights'),
                           'toolbox_weights': LaunchConfiguration('toolbox_weights'),
                           'retail_weights': LaunchConfiguration('retail_weights'),
                           'device': LaunchConfiguration('device'),
