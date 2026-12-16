@@ -159,11 +159,11 @@ class TaskManager:
         """정비 후 회수할 품목 (부품A → 폐부품, 드라이버 → 드라이버)."""
         return [ret for ret in map(self.return_item_of, task.items) if ret]
 
-    def plan_return(self, task: Task, item: str, robot) -> list:
+    def plan_return(self, task: Task, item: str, robot, *, workbench_toolbox=False) -> list:
         c = self.locs['items'][item]
         return [
             Step('move', self.tray(task)),
-            Step('detect_pick', item),
+            Step('toolbox_return_pick' if workbench_toolbox else 'detect_pick', item),
             Step('move', c['return_to']),
             Step('place', item, c['return_preset']),
             Step('restock', item),

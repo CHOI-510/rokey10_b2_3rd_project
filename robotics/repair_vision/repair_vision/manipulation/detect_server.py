@@ -204,6 +204,8 @@ class DetectServer(Node):
             self._ensure_predictor(preload=True)
 
         self.create_service(Detect, names.DETECT, self._on_detect, callback_group=self.cb)
+        self.create_service(Detect, names.DETECT_WORKBENCH_TOOLBOX, self._on_workbench_toolbox,
+                            callback_group=self.cb)
         self.get_logger().info(
             f'DetectServer 대기 ({names.DETECT}) · weights={self.get_parameter("weights").value} '
             f'· toolbox={self.get_parameter("toolbox_weights").value} '
@@ -364,7 +366,13 @@ class DetectServer(Node):
         mask[ys[sel_idx], xs[sel_idx]] = True
         return mask
 
-    def _on_detect(self, req, res):
+    def _on_workbench_toolbox(self, req, res):
+        if req.item not in ('toolbox_A', 'toolbox_B'):
+            res.success = False
+            return res
+        return self._on_detect(req, res, workbench_toolbox=True)
+
+    def _on_detect(self, req, res, *, workbench_toolbox=False):
         robot_id = (req.robot_id or '').strip()
         item = (req.item or '').strip()
         res.success = False
@@ -394,7 +402,7 @@ class DetectServer(Node):
         tf_ch = self._get_tf_channel(robot_id)
         timeout_sec = float(self.get_parameter('snapshot_timeout').value)
         try:
-            rgb_msg, depth_msg, info_msg = self._capture_snapshot(robot_id, timeout_sec, toolbox=toolbox)
+            rgb_msg, depth_msg, info_msg = self._capture_snapshot(robot_id, timeout_sec, toolbox=toolbox and not workbench_toolbox)
             rgb = decode_rgb_image(rgb_msg)
             depth = decode_depth_image(depth_msg)
             if depth.shape[:2] != rgb.shape[:2]:
@@ -494,12 +502,13 @@ class DetectServer(Node):
                 # PR #106 filters the front-face center before shifting half the body depth.
                 if conf < 0.35 or len(ds_v) < 30:
                     raise ValueError('toolbox confidence or depth support below scan threshold')
-                # Optical forward axis projected onto the horizontal robot plane.
-                forward = R_bc[:2, 2]
-                norm = float(np.linalg.norm(forward))
-                if norm < 1e-6:
-                    raise ValueError('toolbox optical forward axis invalid')
-                p_base[:2] += 0.055 * forward / norm
+                if not workbench_toolbox:
+                    # Only the front-face observation needs the half-depth correction.
+                    forward = R_bc[:2, 2]
+                    norm = float(np.linalg.norm(forward))
+                    if norm < 1e-6:
+                        raise ValueError('toolbox optical forward axis invalid')
+                    p_base[:2] += 0.055 * forward / norm
 
             yaw_base = 0.0
             if len(p_base_all) >= 12:

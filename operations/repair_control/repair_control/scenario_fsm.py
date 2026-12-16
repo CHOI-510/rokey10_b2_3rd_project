@@ -144,7 +144,7 @@ class ScenarioRunner:
             t.state = TaskState.WORKING
             if parked:
                 self.log.info(f'정비 완료 → 대기 로봇 {len(parked)}대 회수 시작', task_id=t.id)
-            ok = self._phase([(r, item, tm.plan_return(t, item, r), False, False)
+            ok = self._phase([(r, item, tm.plan_return(t, item, r, workbench_toolbox=item in toolbox_items), False, False)
                               for r, item in pairs])  # 동기화 ②
             if t.cancel_event.is_set():
                 return self._finish(TaskState.CANCELED, '취소됨 (트레이 확인 필요)')
@@ -203,7 +203,7 @@ class ScenarioRunner:
         try:
             for s in steps:
                 self._exec(robot, s)
-                if s.kind in ('detect_pick', 'toolbox_scan_pick', 'supply'):
+                if s.kind in ('detect_pick', 'toolbox_scan_pick', 'toolbox_return_pick', 'supply'):
                     picked = True
             results[robot.id] = True
         except Cancelled:
@@ -323,8 +323,8 @@ class ScenarioRunner:
             if ok:
                 robot.holding = s.target
             return ok
-        if k == 'detect_pick':
-            ok = self._detect_pick(robot, s.target)
+        if k in ('detect_pick', 'toolbox_return_pick'):
+            ok = self._detect_pick(robot, s.target, workbench_toolbox=k == 'toolbox_return_pick')
             robot.holding = s.target if ok else robot.holding
             return ok
         if k in ('supply', 'manip'):
@@ -393,7 +393,7 @@ class ScenarioRunner:
 
         return scan_and_pick(self, robot, item, approach, abort)
 
-    def _detect_pick(self, robot, item) -> bool:
+    def _detect_pick(self, robot, item, *, workbench_toolbox=False) -> bool:
         """인식 → 집기. 실패하면 잠깐 기다렸다가 '다시 인식부터' (물체가 밀렸을 수 있으므로 이전 좌표 재사용 안 함).
         기다리는 동안에도 취소 · 비상정지를 바로 받는다."""
         base = float(getattr(self.node, 'pick_retry_sec', PICK_RETRY_SEC))
@@ -409,7 +409,15 @@ class ScenarioRunner:
                 if self._pause(delay):
                     return False
             robot.state = RobotState.DETECTING
-            pose = self.node.detector.detect(robot.id, item)
+            if workbench_toolbox:
+                robot.arm_safe = False
+                pose = self.node.detector.detect(robot.id, item, workbench_toolbox=True)
+                if pose is None:
+                    return False
+                robot.arm_safe = True
+                self._check()
+            else:
+                pose = self.node.detector.detect(robot.id, item)
             if pose is None:
                 why = '인식 실패'
                 continue

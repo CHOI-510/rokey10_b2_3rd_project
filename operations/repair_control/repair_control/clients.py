@@ -272,17 +272,20 @@ class DetectClient:
         self.node = node
         self.cli = node.create_client(Detect, names.DETECT, callback_group=cb)
 
-    def detect(self, robot_id: str, item: str, timeout: float = 55.0):
+        self.workbench_toolbox = node.create_client(Detect, names.DETECT_WORKBENCH_TOOLBOX, callback_group=cb)
+
+    def detect(self, robot_id: str, item: str, timeout: float = 55.0, *, workbench_toolbox=False):
         """성공하면 PoseStamped (robotN/base_link 기준), 실패하면 None.
 
         timeout 은 detect_server 의 snapshot_timeout(28 s) + 관측 자세 이동보다 길어야 한다."""
-        if not self.cli.wait_for_service(timeout_sec=3.0):
-            self.node.events.error(f'{names.DETECT} 서버 없음', robot_id=robot_id)
+        cli = self.workbench_toolbox if workbench_toolbox else self.cli
+        if not cli.wait_for_service(timeout_sec=3.0):
+            self.node.events.error(f'{cli.srv_name} 서버 없음', robot_id=robot_id)
             return None
         req = Detect.Request()
         req.robot_id = robot_id
         req.item = item
-        res = wait_future(self.cli.call_async(req), timeout)
+        res = wait_future(cli.call_async(req), timeout)
         if res is None or not res.success:
             return None
         return res.pose

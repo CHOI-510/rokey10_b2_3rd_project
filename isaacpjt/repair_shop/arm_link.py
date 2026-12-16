@@ -1287,6 +1287,8 @@ class ArmTask:
                 top = top_z(self.target['prim'])             # 모양 있으면 윗면, 빈 Xform 이면 그 높이
                 pos[2] = (top if top is not None else pos[2])
             pos = self._apply_scan_slot(pos)
+            if pos is None:
+                return 'fail'
             self._place_surface_z = float(pos[2])
             pos[2] += self.target.get('above', 0.03)
             if self.held.get('item_id') in TOOLBOX_ITEMS:
@@ -1297,6 +1299,15 @@ class ArmTask:
         return self.m.goto(self._place_pos + np.array([0.0, 0.0, dz]), place_q)
 
     def _apply_scan_slot(self, pos):
+        item = self.held.get('item_id')
+        if self.arg == 'rack' and item in TOOLBOX_ITEMS:
+            rack = self.cfg['unified_env']['toolbox_table_items'][item]
+            pos[:2] = rack['xy']
+            surface = top_z('/World/ToolTable/Top')
+            if surface is None:
+                self.reason = 'toolbox_return_surface_unverifiable'
+                return None
+            pos[2] = surface
         return pos
 
     def _verify_place(self):
