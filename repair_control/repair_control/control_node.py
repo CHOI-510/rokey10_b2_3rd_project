@@ -138,6 +138,9 @@ class ControlNode(Node):
             self, load_equipment(), lambda eid: EquipmentClient(self, eid, self.cb),
             bays={wp: c['lift'] for wp, c in self.locs['workplaces'].items() if c.get('lift')})
         self.monitor = StatusMonitor(self, self.cb)
+        if self.toolbox_supply_only and self.capabilities.profile == 'real' and move_backend == 'reservations':
+            from .toolbox_pose import ToolboxPose
+            self.toolbox_pose = ToolboxPose(self, self.cb)
 
         self.create_service(WorkRequest, names.WORK_REQUEST, self.on_work_request, callback_group=self.cb)
         self.create_service(WorkDone, names.WORK_DONE, self.on_work_done, callback_group=self.cb)

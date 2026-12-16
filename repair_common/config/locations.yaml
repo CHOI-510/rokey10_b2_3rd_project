@@ -14,6 +14,8 @@ locations:
   coop_stage_leader:         {x: -8.49, y: 0.9, yaw: 1.571}
   coop_stage_follower:       {x: -6.01, y: 0.9, yaw: 1.571}
   # 공구정리대 1 · 2 (각 공구상자 A2 · B2 · 비전 파지) · 1 은 기존 이름 tool_rack 유지
+  # PR #106 scan_waypoint.yaml 임시 관측점. 접근 정차점과 별도이며 실주행 미검증.
+  toolbox_scan:              {x: 5.683466, y: -4.80, yaw: -1.5707963267948966, status: provisional}
   tool_rack:                 {x: 5.7, y: -6.85, yaw: -1.571, status: provisional}
   tool_rack_2:               {x: 7.14, y: -6.85, yaw: -1.571, status: provisional}
   # 판매대 (PartsRack · 전구박스 · 엔진오일 · 워셔액)
