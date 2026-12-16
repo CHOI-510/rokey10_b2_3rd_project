@@ -6,6 +6,7 @@
     odom_frame_id: odom
     cmd_vel_in_topic: cmd_vel_escape
     cmd_vel_out_topic: cmd_vel_escape_monitored
+    state_topic: escape_collision_monitor_state
     source_timeout: 0.35
     transform_tolerance: 0.2
     polygons: [EscapeStop]

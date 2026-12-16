@@ -265,3 +265,69 @@ def test_pc_a_includes_equipment_by_default(use_fake, real, monkeypatch):
     assert perform_substitutions(context, [dict(include.launch_arguments)['real']]) == real
     context.launch_configurations['equipment'] = 'false'
     assert not include.condition.evaluate(context)
+
+
+def feature_context(module, **overrides):
+    from launch.actions import DeclareLaunchArgument
+    from launch.utilities import perform_substitutions
+
+    context = LaunchContext()
+    for action in module.generate_launch_description().entities:
+        if isinstance(action, DeclareLaunchArgument):
+            context.launch_configurations[action.name] = perform_substitutions(context, action.default_value)
+    context.launch_configurations.update(overrides)
+    return context
+
+
+def test_robot_launch_wires_isolated_escape_and_vision(monkeypatch, tmp_path):
+    module = load_launch('robot', monkeypatch)
+    nav = ROOT / 'robotics/repair_navigation'
+    monkeypatch.setattr(module, 'get_package_share_directory', lambda package: str(nav))
+    monkeypatch.setattr(module, 'Node', lambda **options: options)
+    monkeypatch.setattr(module.tempfile, 'tempdir', str(tmp_path))
+    context = feature_context(
+        module, sensor_odom='true', isolated_local_escape='true',
+        isolated_escape_body_bounds='[-0.47,-0.40,0.47,0.40]',
+        wheel_kinematics_file=str(nav / 'params/robot1_wheel_kinematics_lateral_validation.yaml'),
+        forward_vision='true', vision_slowdown='true', nav_vision_weights='/models/nav.pt', manip='false')
+    actions = module._setup(context)
+    nodes = {action.get('name', action['executable']): action
+             for action in actions[-1].get_sub_entities() if isinstance(action, dict)}
+    escape = nodes['escape_collision_monitor']
+    assert escape['remappings'] == [('/tf', 'tf'), ('/tf_static', 'tf_static')]
+    config = yaml.safe_load(Path(escape['parameters'][0]).read_text())
+    params = config['/**/escape_collision_monitor']['ros__parameters']
+    assert params['cmd_vel_in_topic'] == 'cmd_vel_escape'
+    assert params['cmd_vel_out_topic'] == 'cmd_vel_escape_monitored'
+    assert params['state_topic'] != 'collision_monitor_state'
+    assert nodes['lifecycle_manager_escape']['parameters'][0]['node_names'] == ['escape_collision_monitor']
+    normal = yaml.safe_load(next(tmp_path.glob('repair_nav2_*.yaml')).read_text())
+    monitor = normal['collision_monitor']['ros__parameters']
+    assert monitor['cmd_vel_out_topic'] == 'cmd_vel_monitored'
+    assert monitor['state_topic'] == 'collision_monitor_state'
+    assert monitor['Stop']['enabled'] and monitor['scan']['enabled'] and monitor['source_timeout'] > 0
+    move = nodes['move_to_server']['parameters'][-1]
+    assert move['drive_gate'] and move['sensor_odom'] and move['isolated_local_escape'] and move['vision_slowdown']
+    assert move['isolated_escape_body_bounds'] == [-0.47, -0.4, 0.47, 0.4]
+    detector = nodes['nav_camera_detector']['parameters'][0]
+    assert detector['robot_namespace'] == 'robot1'
+    assert detector['model_path'] == '/models/nav.pt'
+
+
+def test_up_passes_sensor_and_rgbd_to_paired_launches(monkeypatch):
+    module = load_launch('up', monkeypatch)
+    monkeypatch.setattr(module, '_repo_root', lambda: ROOT)
+    monkeypatch.setattr(module, 'ExecuteProcess', lambda **options: options)
+    monkeypatch.setattr(module, '_launch', lambda pkg, name, args: (pkg, name, args))
+    context = feature_context(module, host='gpu_a', layout='two', robots='robot1',
+                              sensor_odom='true', forward_vision='true', vision_slowdown='true',
+                              wait_ready='false', isaac_args='--sensor-config /sensors.yaml')
+    actions = module.setup(context)
+    isaac = next(action['cmd'] for action in actions if isinstance(action, dict))
+    assert isaac[2:] == ['--sensor-config', '/sensors.yaml', '--robots', 'robot1',
+                         '--sensor-odom', '--nav-camera-depth']
+    robot = next(action[2] for action in actions if isinstance(action, tuple) and action[1] == 'robot.launch.py')
+    assert robot['sensor_odom'] == robot['forward_vision'] == robot['vision_slowdown'] == 'true'
+    context.launch_configurations.update(robots='robot1,robot2', isolated_local_escape='true')
+    with pytest.raises(RuntimeError, match='robots:=robot1'):
+        module.setup(context)

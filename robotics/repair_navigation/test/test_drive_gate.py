@@ -16,13 +16,13 @@ WHEELS = ['w1', 'w2', 'w3', 'w4']
 
 @pytest.fixture
 def rig(monkeypatch):
-    def make(sensor=True):
+    def make(sensor=True, vision=False):
         clock = SimpleNamespace(ns=2_000_000_000, wall=10.0)
         monkeypatch.setattr(drive_gate.time, 'monotonic', lambda: clock.wall)
         node = Mock()
         node.count_publishers.return_value = 1
         node.declare_parameter.side_effect = lambda name, default: SimpleNamespace(
-            value=WHEELS if name == 'sensor_wheel_names' else default)
+            value={'sensor_wheel_names': WHEELS, 'vision_slowdown': vision}.get(name, default))
         node.get_clock().now.side_effect = lambda: SimpleNamespace(nanoseconds=clock.ns)
         buffer = Mock()
 
@@ -427,3 +427,36 @@ def test_escape_rejects_unverified_or_protruding_body(bounds):
     with pytest.raises(ValueError, match='entire stowed robot'):
         require_protected_body(bounds)
     require_protected_body([-.52, -.42, .52, .42])
+
+
+def test_vision_scales_only_after_drive_gate_accepts_command(rig):
+    import numpy as np
+
+    gate, clock, feed, _ = rig(vision=True)
+    gate.receive_mode(String(data='sensor:startup'))
+    feed()
+    assert gate.begin()
+    gate.vision_slowdown.sample = (clock.ns, clock.wall, np.array([[1.8, 0.0]]))
+    normal = Twist()
+    normal.linear.x = 0.4
+    gate.command(normal)
+    assert gate.publisher.publish.call_args.args[0].linear.x == pytest.approx(0.2)
+
+    gate.hold_for_escape()
+    escape = Twist()
+    escape.linear.y = 0.1
+    gate.publisher.reset_mock()
+    gate._escape_command(escape)
+    gate.publisher.publish.assert_not_called()
+    gate.allow_escape_command(escape)
+    gate._escape_command(escape)
+    assert gate.publisher.publish.call_args.args[0].linear.y == pytest.approx(0.05)
+    gate._escape_command(Twist())
+    gate.publisher.publish.assert_called_with(Twist())
+    assert gate.escape_lease is None
+    gate.finish_escape()
+
+    clock.wall += 0.4
+    gate.command(normal)
+    gate.publisher.publish.assert_called_with(Twist())
+    assert gate.fault

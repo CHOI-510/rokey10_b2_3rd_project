@@ -29,7 +29,8 @@ def generate_launch_description():
     args = ('use_fake', 'fake_nav', 'fake_manip', 'manip_task', 'encounter_yield',
             'sensor_odom', 'wheel_kinematics_file', 'use_sim_time', 'scan_refine',
             'require_sim_mode', 'sensor_freshness_sec', 'lidar_icp',
-            'nav2_params_file', 'move_to_params_file', 'nav_profile')
+            'nav2_params_file', 'move_to_params_file', 'nav_profile', 'isolated_local_escape',
+            'isolated_escape_body_bounds', 'forward_vision', 'vision_slowdown', 'nav_vision_weights')
 
     def robots(context):
         all_ids = list(load_robots()['robots'])
@@ -40,6 +41,8 @@ def generate_launch_description():
         if len(want) != len(set(want)):
             raise RuntimeError(f'중복 로봇 ID: {want}')
         selected = want or list(load_robots().get('active') or all_ids)
+        if LaunchConfiguration('isolated_local_escape', default='false').perform(context) == 'true' and selected != ['robot1']:
+            raise RuntimeError('isolated_local_escape requires robots:=robot1')
         out = []
         if LaunchConfiguration('encounter_yield').perform(context).lower() == 'true':
             verified = LaunchConfiguration('encounter_safety_verified').perform(context).lower() == 'true'
@@ -90,6 +93,11 @@ def generate_launch_description():
         DeclareLaunchArgument('require_sim_mode', default_value='true'),
         DeclareLaunchArgument('sensor_freshness_sec', default_value='0.35'),
         DeclareLaunchArgument('sensor_odom', default_value='false'),
+        DeclareLaunchArgument('isolated_local_escape', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('isolated_escape_body_bounds', default_value=''),
+        DeclareLaunchArgument('forward_vision', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('vision_slowdown', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('nav_vision_weights', default_value=''),
         DeclareLaunchArgument(
             'wheel_kinematics_file',
             default_value=str(Path(get_package_share_directory('repair_navigation'))

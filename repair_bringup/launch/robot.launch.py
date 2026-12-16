@@ -26,7 +26,7 @@ from repair_common.nav_profile import apply_profile
 from repair_common.config_loader import ConfigLoader, load_locations, load_robots, location_xyyaw
 
 
-def _params_for(ns: str, src: Path, drive_gate=False, collision_map=False, nav_profile=None) -> str:
+def _params_for(ns: str, src: Path, drive_gate=False, collision_map=False, nav_profile=None, isolated_escape=False) -> str:
     """nav2_params.yaml 의 AMCL 초기 위치를 그 로봇의 충전소(robots.yaml home)로 바꾼 사본.
     파일 하나를 4대가 같이 쓰면 robot2~4 도 robot1 자리(charge_A)에서 시작한다고 믿어 측위가 깨진다."""
     params = yaml.safe_load(src.read_text(encoding='utf-8'))
@@ -35,6 +35,14 @@ def _params_for(ns: str, src: Path, drive_gate=False, collision_map=False, nav_p
     if drive_gate:
         monitor = params['collision_monitor']['ros__parameters']
         monitor['cmd_vel_out_topic'] = 'cmd_vel_monitored'
+        if isolated_escape:
+            stop = monitor.get('Stop', {})
+            scan = monitor.get('scan', {})
+            if ('Stop' not in monitor.get('polygons', []) or stop.get('action_type') != 'stop'
+                    or not stop.get('enabled') or 'scan' not in monitor.get('observation_sources', [])
+                    or not scan.get('enabled') or monitor.get('source_timeout', 0) <= 0):
+                raise RuntimeError('Local escape requires the normal LiDAR Stop and its source timeout')
+            monitor['state_topic'] = 'collision_monitor_state'
     if collision_map:
         costmap = params['global_costmap']['global_costmap']['ros__parameters']
         costmap['static_layer']['map_topic'] = f'/{ns}/collision_map'
@@ -74,6 +82,15 @@ def _setup(context):
     nodes = []
     run_nav = LaunchConfiguration('nav').perform(context).lower() != 'false'      # up.launch.py 가 PC 별로 나눠 켤 때
     run_manip = LaunchConfiguration('manip').perform(context).lower() != 'false'
+    escape = LaunchConfiguration('isolated_local_escape', default='false').perform(context) == 'true'
+    forward_vision = LaunchConfiguration('forward_vision', default='false').perform(context) == 'true'
+    slowdown = LaunchConfiguration('vision_slowdown', default='false').perform(context) == 'true'
+    if run_nav and escape and (not sensor_odom or ns != 'robot1' or flag('encounter_yield')):
+        raise RuntimeError('isolated_local_escape requires isolated robot1 sensor drive')
+    if run_nav and slowdown and not forward_vision:
+        raise RuntimeError('vision_slowdown requires forward_vision')
+    if run_nav and flag('fake_nav') and forward_vision:
+        raise RuntimeError('forward_vision requires real navigation')
     if not run_nav:
         pass
     elif flag('fake_nav'):
@@ -140,11 +157,44 @@ def _setup(context):
                     ],
                 ))
 
+        tf_remappings = [('/tf', 'tf'), ('/tf_static', 'tf_static')]
+        move_to_features = {'isolated_local_escape': escape, 'vision_slowdown': slowdown}
+        if escape:
+            from repair_navigation.local_escape import require_protected_body
+
+            bounds = yaml.safe_load(LaunchConfiguration('isolated_escape_body_bounds').perform(context))
+            if not isinstance(bounds, list) or any(type(value) not in (int, float) for value in bounds):
+                raise RuntimeError('isolated_escape_body_bounds requires a measured [xmin,ymin,xmax,ymax] list')
+            bounds = [float(value) for value in bounds]
+            require_protected_body(bounds)
+            move_to_features['isolated_escape_body_bounds'] = bounds
+            nodes.extend([
+                Node(package='nav2_collision_monitor', executable='collision_monitor',
+                     name='escape_collision_monitor', remappings=tf_remappings, output='screen',
+                     parameters=[str(navigation / 'params/escape_collision_monitor.yaml'),
+                                 {'use_sim_time': sim_time_parameter}]),
+                Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
+                     name='lifecycle_manager_escape', output='screen',
+                     parameters=[{'use_sim_time': sim_time_parameter, 'autostart': True,
+                                  'node_names': ['escape_collision_monitor']}]),
+            ])
+        if forward_vision:
+            model_env = ConfigLoader().load('vision/streams.yaml')['navigation']['model_env']
+            model_path = LaunchConfiguration('nav_vision_weights').perform(context) or os.getenv(model_env)
+            detector_params = {
+                'use_sim_time': sim_time_parameter, 'robot_namespace': ns,
+                'camera_reliable': False, 'confidence': 0.35, 'cpu_threads': 2,
+            }
+            if model_path:
+                detector_params['model_path'] = model_path
+            nodes.append(Node(package='repair_navigation_vision', executable='nav_camera_detector',
+                              output='screen', parameters=[detector_params]))
+
         # Nav2 owns its namespace and remaps /tf and /tf_static to relative names.
         nav2_params = LaunchConfiguration('nav2_params_file').perform(context)
         params_file = _params_for(
             ns, Path(nav2_params) if nav2_params else navigation / 'params/nav2_params.yaml',
-            drive_gate=True, collision_map=True,
+            drive_gate=True, collision_map=True, isolated_escape=escape,
             nav_profile=LaunchConfiguration('nav_profile').perform(context) if not nav2_params else None)
         collision_map = navigation / 'maps/shop_collision.yaml'
         nodes.extend([
@@ -182,7 +232,6 @@ def _setup(context):
                 }.items(),
             ),
         ]))
-        tf_remappings = [('/tf', 'tf'), ('/tf_static', 'tf_static')]
         move_to_params = LaunchConfiguration('move_to_params_file').perform(context)
         move_to_overrides = [move_to_params] if move_to_params else []
         nodes.extend([
@@ -195,6 +244,7 @@ def _setup(context):
                 package='repair_navigation', executable='move_to_server', output='screen',
                 parameters=[*move_to_overrides, {
                     'use_sim_time': sim_time_parameter,
+                    **move_to_features,
                     'drive_gate': True,
                     'sensor_odom': sensor_odom,
                     'require_sim_mode': require_mode,
@@ -245,6 +295,11 @@ def generate_launch_description():
         DeclareLaunchArgument('require_sim_mode', default_value='true'),
         DeclareLaunchArgument('sensor_freshness_sec', default_value='0.35'),
         DeclareLaunchArgument('sensor_odom', default_value='false'),
+        DeclareLaunchArgument('isolated_local_escape', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('isolated_escape_body_bounds', default_value=''),
+        DeclareLaunchArgument('forward_vision', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('vision_slowdown', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('nav_vision_weights', default_value=''),
         DeclareLaunchArgument(
             'wheel_kinematics_file',
             default_value=os.path.join(get_package_share_directory('repair_navigation'),
