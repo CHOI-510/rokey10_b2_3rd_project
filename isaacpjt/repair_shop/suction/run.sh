@@ -4,16 +4,19 @@ ISAAC=${ISAAC:-$HOME/Documents/Codex/2026-12-12/new-chat-2/isaacsim}
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-/tmp/suction_box_carry_run}
 mkdir -p "$OUT"
+result="$OUT/result.json"
+previous_result=$(stat -c '%i:%y:%z:%s' "$result" 2>/dev/null)
 env -u PYTHONPATH -u AMENT_PREFIX_PATH -u ROS_DISTRO -u CMAKE_PREFIX_PATH "$ISAAC/python.sh" "$HERE/suction_box_carry_test.py" --out "$OUT" "$@" \
   > "$OUT/stdout.log" 2> "$OUT/stderr.log"
 code=$?
 # Kit can exit during shutdown before Python returns its result code.
 if [[ "$code" == 0 ]]; then
-  if [[ ! "$OUT/result.json" -nt "$OUT/stdout.log" ]]; then
-    echo "Missing result for this run: $OUT/result.json" >&2
+  current_result=$(stat -c '%i:%y:%z:%s' "$result" 2>/dev/null)
+  if [[ -z "$current_result" || "$current_result" == "$previous_result" ]]; then
+    echo "Missing result for this run: $result" >&2
     code=1
   else
-    python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1]))["ok"] is True else 1)' "$OUT/result.json"
+    python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1]))["ok"] is True else 1)' "$result"
     code=$?
   fi
 fi
