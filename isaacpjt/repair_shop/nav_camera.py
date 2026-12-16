@@ -17,6 +17,17 @@ from shop_config import load_common
 _IMAGE_SUFFIX = load_common('vision/streams.yaml')['navigation']['image_suffix']
 
 
+def restore_front_d455(stage, robot, source_scene, source_robot):
+    """Restore the original fixed camera after deriving the wrist-camera scene."""
+    mount = robot['prim'] + _FRONT
+    if stage.GetPrimAtPath(mount):
+        return False
+    with Usd.EditContext(stage, stage.GetSessionLayer()):
+        prim = stage.OverridePrim(mount)
+        prim.GetReferences().AddReference(source_scene, source_robot + _FRONT)
+    return True
+
+
 def _publish_rgb(stage, robot, source_scene, source_robot):
     name = robot["name"]
     mount = robot["prim"] + _FRONT
@@ -30,10 +41,7 @@ def _publish_rgb(stage, robot, source_scene, source_robot):
     restored = False
     try:
         with Usd.EditContext(stage, stage.GetSessionLayer()):
-            if not UsdGeom.Camera.Get(stage, camera) and not stage.GetPrimAtPath(mount):
-                prim = stage.OverridePrim(mount)
-                restored = True
-                prim.GetReferences().AddReference(source_scene, source_robot + _FRONT)
+            restored = restore_front_d455(stage, robot, source_scene, source_robot)
             if not UsdGeom.Camera.Get(stage, camera):
                 raise RuntimeError(f"Front D455 color prim is unavailable at {camera}")
 

@@ -76,7 +76,7 @@ def spawn_world(cfg):
     from shop_config import asset_path, scene_path
 
     if cfg.get('env_usd') or cfg.get('env_asset'):
-        path = str(scene_path(cfg))
+        base_scene = path = str(scene_path(cfg))
         if not os.path.isfile(path):
             raise FileNotFoundError(f'공유 장면 USD가 없습니다: {path}')
         ucfg = cfg.get('unified_env') or {}
@@ -130,6 +130,13 @@ def spawn_world(cfg):
         if missing:
             raise RuntimeError(f'[spawn] 요청한 로봇의 Prim 또는 그래프를 열 수 없습니다: {missing}')
     cfg['robots'] = active
+    if active and cfg.get('env_asset') and not cfg.get('env_usd') and (cfg.get('unified_env') or {}).get('enabled', False):
+        from nav_camera import restore_front_d455
+
+        source = next(robot for robot in active if not robot.get('clone_from'))
+        stage = get_current_stage()
+        for robot in active:
+            restore_front_d455(stage, robot, base_scene, source['prim'])
     if 'standalone_spawn' in cfg:
         stage = get_current_stage()
         with Usd.EditContext(stage, stage.GetSessionLayer()):
