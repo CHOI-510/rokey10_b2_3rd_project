@@ -7,6 +7,8 @@ from repair_interfaces.msg import EventEntry, LocationState, RobotState, SystemS
 
 from repair_common import names
 
+from .capabilities import supports_toolbox_cleanup
+
 
 def yaw_from_quat(q) -> float:
     return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
@@ -63,13 +65,7 @@ class StatusMonitor:
         caps = getattr(n, 'capabilities', None)
         if caps is not None:
             self._sense_nav_camera(caps)
-            capabilities = caps.to_msgs()
-            if getattr(n, 'toolbox_staged', False) and getattr(n.mover, 'name', '') == 'reservations':
-                for capability in capabilities:
-                    if capability.name == 'feature.cleanup':
-                        capability.enabled = True
-                        capability.reason = '등록 공구상자 회수'
-            msg.capabilities = capabilities
+            msg.capabilities = caps.to_msgs(toolbox_cleanup=supports_toolbox_cleanup(n))
         msg.events = [EventEntry(stamp=float(e['ts']), level=e['level'], robot_id=e['robot_id'] or '',
                                  task_id=e['task_id'] or '', message=e['message'],
                                  category=e.get('category') or '') for e in list(n.events.recent)[-100:]]

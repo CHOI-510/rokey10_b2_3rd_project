@@ -265,6 +265,8 @@ class SkillExecutor:
                 try:
                     if self.toolbox_load_uncertain:
                         raise ValueError('toolbox_batch_load_unverifiable')
+                    if op == 'pick' and (self.attach or self.cfg['items'].get(arg, {}).get('teleport')):
+                        raise ValueError('test_only_pick_unavailable')
                     if op in ('toolbox_batch_pick', 'toolbox_batch_return'):
                         self._start_toolbox_batch(cid, op, arg, cv_pose)
                     elif self.toolbox_slots:

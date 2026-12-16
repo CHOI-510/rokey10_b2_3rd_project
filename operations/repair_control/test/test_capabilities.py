@@ -36,3 +36,17 @@ def test_apply_demo_is_explicit_and_changes_only_listed_items():
     assert inv.items['bulb_box']['count'] == 20 and inv.items['toolbox_A']['count'] == 2
     assert inv.items['front_bumper']['count'] == 3 and inv.items['driver']['count'] == 2
     assert ('bulb_box', 0, 20) in changes and ('bulb_box', 20) in saved
+
+
+def test_pocket_cleanup_is_visible_to_clients_without_enabling_generic_cleanup():
+    from types import SimpleNamespace
+    from repair_control.capabilities import Capabilities, supports_toolbox_cleanup
+
+    caps = Capabilities({'capabilities': {'features': {'cleanup': False}}})
+    node = SimpleNamespace(toolbox_staged=True, mover=SimpleNamespace(name='reservations'))
+    live = {entry.name: entry for entry in caps.to_msgs(toolbox_cleanup=supports_toolbox_cleanup(node))}
+    assert live['feature.cleanup'].enabled
+    assert not caps.feature_ok('cleanup')
+    node.mover.name = 'rmf'
+    assert not next(msg for msg in caps.to_msgs(toolbox_cleanup=supports_toolbox_cleanup(node))
+                    if msg.name == 'feature.cleanup').enabled
