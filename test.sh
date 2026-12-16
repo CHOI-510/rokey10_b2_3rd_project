@@ -15,7 +15,7 @@ if [ "${1:-}" = "--smoke" ]; then
   echo "== smoke (fake_all, gui:=false) =="
   command -v ros2 >/dev/null || { echo "ros2 없음 → source setup_env.sh b local 먼저"; exit 1; }
   LOG=/tmp/repair_smoke_launch.log
-  LAUNCH_ARGS=(gui:=false)
+  LAUNCH_ARGS=(gui:=false apply_demo_inventory:=true)
   if [ -n "${REPAIR_SMOKE_DIR:-}" ]; then
     mkdir -p -- "$REPAIR_SMOKE_DIR"
     LOG="$REPAIR_SMOKE_DIR/repair_smoke_launch.log"

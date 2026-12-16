@@ -1,12 +1,12 @@
 """관제 CLI — GUI 없이 상태 확인 · 요청 · 통합 smoke test.
 
   ros2 run repair_control cli status
-  ros2 run repair_control cli request part_A driver [--workplace lift_1] [--robots robot3,]
+  ros2 run repair_control cli request toolbox_A toolbox_B [--workplace lift_1] [--robots robot3,]
   ros2 run repair_control cli done T001
   ros2 run repair_control cli cancel T001
   ros2 run repair_control cli summon robot3 lift_1_wait
   ros2 run repair_control cli estop on | off
-  ros2 run repair_control cli stock part_A 3          # 재고 +3 (음수면 출고)
+  ros2 run repair_control cli stock toolbox_A 3          # 재고 +3 (음수면 출고)
   ros2 run repair_control cli ops REQUEST --workplace lift_1 --items bulb_box   # SUMMON REQUEST WAIT CLEANUP ASSIST RETURN_HOME
   ros2 run repair_control cli inventory apply-demo     # 시연 재고 1회 반영 (자동 덮어쓰기 없음)
   ros2 run repair_control cli smoke [--timeout 300]   # 요청 → 정비 완료 → SUCCESS 까지 자동, 실패 시 exit 1
@@ -102,7 +102,7 @@ def smoke(cli, timeout):
     """fake_all 위에서 한 사이클이 끝까지 도는지. 통합 날 단계 ⑤에서도 그대로 쓴다."""
     cli.wait_status()
     req = WorkRequest.Request()
-    req.items = [ItemRequest(item=names.PART_A, count=1), ItemRequest(item=names.DRIVER, count=1)]
+    req.items = [ItemRequest(item="toolbox_A", count=1), ItemRequest(item="toolbox_B", count=1)]
     res = cli.call(WorkRequest, names.WORK_REQUEST, req)
     if not res.accepted:
         print(f'[smoke] 요청 거절: {res.message}')

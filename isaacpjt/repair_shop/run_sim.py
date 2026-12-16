@@ -33,7 +33,7 @@ parser.add_argument('--environment', choices=('legacy', 'unified'), default='leg
                     help='Opt into the trial payload and tray layout')
 parser.add_argument('--live-exchange', help=argparse.SUPPRESS)
 parser.add_argument('--skill-plan', help='Standalone stage YAML; requires one robot and rendering')
-parser.add_argument('--tray-profile', choices=('stable', 'pocket'))
+parser.add_argument('--tray-profile', choices=('pocket',))
 parser.add_argument('--robots', help='Comma-separated robot names from sim_config.yaml')
 parser.add_argument('--navigation-robots',
                     help='Comma-separated subset of spawned robots with navigation enabled')

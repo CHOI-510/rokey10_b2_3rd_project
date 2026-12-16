@@ -250,7 +250,7 @@ class ControlNode(Node):
                 if why:
                     return why                      # 배정 · 이동 · 재고 차감 전에 거절
         for i in items:
-            if i not in known or known[i]['pick_from'] == 'workplace':
+            if i not in known or known[i].get('legacy') or known[i]['pick_from'] == 'workplace':
                 return f'요청할 수 없는 품목: {i}'
             requirement = known[i].get('requires')
             if requirement and not any(self.allocator.matches(r, requirement) for r in self.robots.values()):

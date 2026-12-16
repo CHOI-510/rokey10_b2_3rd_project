@@ -1,5 +1,5 @@
 # Dimensions from #52. Coordinates are [xmin, xmax, ymin, ymax, depth] in mid_mount, m.
-default: stable
+default: pocket
 profiles:
   stable: {pedestal: column}
   pocket:

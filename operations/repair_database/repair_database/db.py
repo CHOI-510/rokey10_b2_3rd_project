@@ -220,7 +220,8 @@ class RepairDB:
                     self._exec('UPDATE inventory SET location=?, min_count=? WHERE item=?',
                                (d.get('location', ''), int(d.get('min', 0)), item))
         return {'inventory': {r['item']: {'location': r['location'], 'count': r['count'], 'min': r['min_count']}
-                              for r in self._all('SELECT * FROM inventory ORDER BY item')}}
+                              for r in self._all('SELECT * FROM inventory ORDER BY item')
+                              if r['item'] in (yaml_cfg.get('inventory') or {})}}
 
     @_record
     def save_inventory(self, item: str, count: int):

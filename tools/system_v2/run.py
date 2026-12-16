@@ -47,14 +47,14 @@ def main():
     system.add_argument('--nav-vision-weights', type=Path, help='Local YOLO11n weights on the navigation host')
     standalone = commands.add_parser('standalone')
     standalone.add_argument('--plan', type=Path, required=True)
-    standalone.add_argument('--tray-profile', choices=('stable', 'pocket'), default='pocket')
+    standalone.add_argument('--tray-profile', choices=('pocket',), default='pocket')
     standalone.add_argument('--domain', type=int, required=True)
     standalone.add_argument('--headless', action='store_true')
     standalone.add_argument('--live', action='store_true')
-    commands.choices['sim'].add_argument('--tray-profile', choices=('stable', 'pocket'))
+    commands.choices['sim'].add_argument('--tray-profile', choices=('pocket',))
     commands.choices['navigation'].add_argument('--nav-profile', choices=('baseline', 'anticipatory'), default='baseline')
     system.add_argument('--nav-profile', choices=('baseline', 'anticipatory'), default='baseline')
-    system.add_argument('--tray-profile', choices=('stable', 'pocket'), default='pocket')
+    system.add_argument('--tray-profile', choices=('pocket',), default='pocket')
     system.add_argument('--host', choices=('gpu_a', 'gpu_b', 'ops', 'control'))
     system.add_argument('--layout', choices=('solo', 'two', 'three', 'three_nav', 'three_split'))
     system.add_argument('--fake', action='store_true')
@@ -159,14 +159,12 @@ def main():
         if args.nav_vision_weights:
             argv.append(f'nav_vision_weights:={args.nav_vision_weights.resolve()}')
         if args.toolbox_direct_approach:
-            if args.fake or args.tray_profile == 'stable':
+            if args.fake:
                 parser.error('--toolbox-direct-approach requires the real Pocket simulation')
             argv += ['toolbox_direct_approach:=true']
         if args.cooperative_transport:
             argv += ['cooperative_transport:=true']
         if args.toolbox_batch_cleanup:
-            if args.tray_profile != 'pocket':
-                parser.error('--toolbox-batch-cleanup requires Pocket trays')
             argv.append('toolbox_batch_cleanup:=true')
         if args.toolbox_supply_only:
             argv += ['toolbox_supply_only:=true']
