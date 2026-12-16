@@ -1,0 +1,54 @@
+{
+  "scenario": "beside",
+  "item": "toolbox_A",
+  "obstacles": [
+    {
+      "name": "toolbox_B",
+      "lo": [
+        1.71,
+        2.281,
+        0.45
+      ],
+      "hi": [
+        2.03,
+        2.419,
+        0.692
+      ]
+    }
+  ],
+  "verdict": "PASS",
+  "reason": "",
+  "default_spot_blocked": [
+    "toolbox_B"
+  ],
+  "planned_slot": {
+    "x": 1.8749999761581422,
+    "y": 2.5199998986721037,
+    "size": [
+      0.33,
+      0.14
+    ]
+  },
+  "planned_overlaps": [],
+  "planned_in_tray": true,
+  "approach_m": 0.0,
+  "base_return_err_m": 0.017,
+  "final_item": {
+    "lo": [
+      1.73,
+      2.453,
+      0.45
+    ],
+    "hi": [
+      2.051,
+      2.588,
+      0.692
+    ]
+  },
+  "final_overlaps": [],
+  "final_on_tray": true,
+  "obstacle_shift_m": {
+    "toolbox_B": 0.0
+  },
+  "disturbed": []
+}

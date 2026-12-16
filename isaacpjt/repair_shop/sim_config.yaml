@@ -232,6 +232,14 @@ arm:
   grasp_quat: [0.0, 0.927184, 0.374607, 0.0]
   teleport_drop: 0.03
   step_timeout: 35.0          # 팔 단계별 sim 초 (wall 90 s 상한)
+  # 작업자 트레이 스캔 배치 (place tray · 코드 기본값. 바꿀 때만 주석을 푼다)
+  # tray_scan: true                # false = 스캔 없이 place_targets.tray 고정 좌표에 놓는다 (이전 동작)
+  # tray_scan_tilt_deg: 45.0       # 스캔 시선 각 (수평 대비 내려다보는 각)
+  # tray_scan_dist_h: 0.80         # 스캔 카메라의 트레이 중심 기준 수평 거리 (m)
+  # tray_reach_m: 1.15             # 제자리에서 놓을 수 있는 로봇 베이스 기준 반경 (m)
+  # tray_base_drive: true          # false = 먼 자리일 때 베이스 전진을 쓰지 않는다 (제자리에서 닿는 자리만)
+  # tray_base_clearance: 0.10      # 전진 시 차체 앞면과 트레이 가장자리 사이 최소 여유 (m)
+  # tray_obstacle_max_h: 0.30      # 트레이 위 가장 높은 물품 높이 (m) · 이 위로 지나간다
 
 # ── 차량 경로 · 장비 (equipment_link.py · lift_setup.py) ──────────
 # 키 = repair_common/config/equipment.yaml 의 장비 이름. ROS 쪽: ros2 launch repair_equipment fake_equipment.launch.py real:=lift_1,lift_2

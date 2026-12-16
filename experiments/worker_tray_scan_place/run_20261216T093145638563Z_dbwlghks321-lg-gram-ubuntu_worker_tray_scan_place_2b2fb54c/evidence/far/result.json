@@ -1,0 +1,96 @@
+{
+  "scenario": "far",
+  "item": "toolbox_A",
+  "obstacles": [
+    {
+      "name": "box_s1",
+      "lo": [
+        1.85,
+        2.25,
+        0.45
+      ],
+      "hi": [
+        2.09,
+        2.43,
+        0.6
+      ]
+    },
+    {
+      "name": "box_s2",
+      "lo": [
+        1.85,
+        2.47,
+        0.45
+      ],
+      "hi": [
+        2.09,
+        2.65,
+        0.6
+      ]
+    },
+    {
+      "name": "box_s3",
+      "lo": [
+        1.85,
+        2.69,
+        0.45
+      ],
+      "hi": [
+        2.09,
+        2.87,
+        0.6
+      ]
+    },
+    {
+      "name": "toolbox_B",
+      "lo": [
+        1.39,
+        2.231,
+        0.45
+      ],
+      "hi": [
+        1.71,
+        2.369,
+        0.692
+      ]
+    }
+  ],
+  "verdict": "PASS",
+  "reason": "",
+  "default_spot_blocked": [
+    "box_s2"
+  ],
+  "planned_slot": {
+    "x": 1.5649999761581421,
+    "y": 2.5799998986721038,
+    "size": [
+      0.33,
+      0.14
+    ]
+  },
+  "planned_overlaps": [],
+  "planned_in_tray": true,
+  "approach_m": 0.245,
+  "base_return_err_m": 0.018,
+  "final_item": {
+    "lo": [
+      1.431,
+      2.503,
+      0.45
+    ],
+    "hi": [
+      1.752,
+      2.644,
+      0.692
+    ]
+  },
+  "final_overlaps": [],
+  "final_on_tray": true,
+  "obstacle_shift_m": {
+    "box_s1": 0.0,
+    "box_s2": 0.0,
+    "box_s3": 0.0,
+    "toolbox_B": 0.0
+  },
+  "disturbed": []
+}
