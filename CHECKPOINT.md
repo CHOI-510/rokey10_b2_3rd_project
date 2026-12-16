@@ -156,3 +156,28 @@ export SEG13_WEIGHTS=/absolute/path/to/seg13/best.pt
 | GPU BLOCKED | 모델 기반 A/B 파지·운송, 판매대 파지, 협동 범퍼 및 전방 YOLO 감속. 실제 Nav2 도착은 freshness 및 DDS 메시지 수신 재현 확인이 필요하다. 집 PC에서 관측된 Fast DDS SHM 경고의 정확한 인과관계는 미확정이다. |
 
 증거와 명령은 집 개발 PC `/home/eunjeong/pr112_recovery/evidence/`의 각 Run과 `scripts/`에 있다. 초기 OpenUSD/Pillow 경로, 테스트 fixture, WebSocket 기동 시점 실패 로그도 보존했다. GPU 재개 순서는 승인 모델 경로 확인 → 단일 로봇 풀 사이클 → A/B 일괄 회수 → 안전 조건이 확보된 기능 순이다.
+
+## Pocket 운영 정리 및 #121 인수
+
+| 항목 | 반영 상태 |
+|---|---|
+| Pocket·운영 재고 | `23015a3`, `eb26d3d`: Common 기본 Pocket 및 운영 CLI/launch Pocket 한정. 운영 재고에서 part_A, driver, wrench, socket_wrench 제외. 기존 SQLite 재고 행과 작업 기록은 보존하며 현재 카탈로그 품목만 관제에 전송. 구형 USD/맵을 함께 실행하는 launch override 거절(`ca5d342`). |
+| #121 | 원본 `d051a11`의 retail_grasp와 실험 22 Run을 `1f663ac`에 이관. 원본 최종 배치 5/6. 3층(index 2) engine_oil 팔뚝 충돌, 전구박스 개구 폭 제한 유지. `488ebad`에서 공통 스킬 실행기의 측정 pose 기반 retail replay와 기존 tray depth fit 연결. 운영 PickPlace는 실측 도킹·정밀 관측·하역 계약 확보 전 차단. |
+| #114·흡착 | 병행 브랜치의 `3669cd8`/ `5ce8482`/ `eabf683` 이관. 예약·Drive Gate를 사용하는 먼자리 접근/복귀와 SurfaceGripper PickPlace가 각각 승인된 프로파일을 읽는다. `mobile_approaches`, `suction_transfers`는 실측 자료가 없어 빈 상태다. |
+| #111 | 이전 A/B 전용 슬롯·일괄 CLEANUP 유지. 원본 홈 걸림 복구는 인접 적재물과의 접촉·파지 경로 확인 전 자동 실행 보류. 한 프레임 다중 검출 미연결. |
+| #116 | 교육장 자료 `99b4610`의 [28개 비교표](docs/training_handoff/PR116_PARKING.md)를 보존했다. 27개는 정적 스크리닝만 통과했고 leader는 안전 지도 18셀 및 USD 0.059 m 간섭. 대체 집결안도 도킹 스윕에서 예약 경계를 벗어나므로 위치 파일을 변경하지 않았다. |
+| 주행 | 이전 왕복 증거는 `4c7f749` 기반의 미커밋 개선, GUI, lateral 보정 YAML과 scan refinement 사용. 이번 실행은 Pocket headless 및 현 운영 센서 프로파일. freshness를 유지하며 steady clock, source stamp/age와 Gate 이유 진단을 추가(`b2b6745`, `d6b6d64`). `--no-cctv`는 센서 분리 진단용(`bb7535b`). 이전 실험의 중복 MoveTo 프로세스를 정리했고 관제와 최종 cmd_vel 중복 가드 추가(`ca5d342`, `9959268`). |
+
+공통 참조는 `assets.yaml`의 운영 USD, `robots.yaml` 및 `robots/{robot_instances,robot_models,trays}.yaml`의 로봇·Pocket, `locations.yaml`의 Nav2·스폰·관제·Skill 정차점, `shop*.yaml/pgm` 지도, `inventory.yaml`의 운영 목록, `vision/models.yaml`의 모델 클래스와 `manipulation/{skills,observation_profiles}.yaml`의 Skill 설정이다. 센서·휠 YAML은 위 GPU A 명령에서 같은 로봇·장면에 맞춘 두 파일을 함께 지정한다.
+
+```bash
+export ROS_DOMAIN_ID=141
+export REPAIR_RETAIL_WEIGHTS=/absolute/path/to/retail_3cls_seg_v2_best.pt
+./run.sh system --robots 1 --domain 141 --headless --no-cctv \
+  --sensor-config isaacpjt/repair_shop/config/robot1_sensor_input_lidar_icp.yaml \
+  --wheel-kinematics-file robotics/repair_navigation/params/robot1_wheel_kinematics_lidar_icp.yaml
+# 같은 환경의 별도 터미널
+./run.sh check --runtime --robots robot1 --timeout 120 --wait-ready --diagnostics
+```
+
+집 PC 확인에서는 유선 프로파일과 `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`을 사용했다. 승인 모델 미확보로 #121 추론·PickPlace와 #111·#114·흡착 후속 물리 시험은 이번 범위에서 보류했다. CPU 집중 Run `run_20261216T233723593183Z_jeong_v2-pocket-intake_ae575965`에서 관제·DB 25개, 원본 retail 계산 15개, 흡착 상태 2개 PASS. 기존 272·73개, 스폰·지도 검사 재실행 없음.
