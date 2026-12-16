@@ -100,6 +100,8 @@ if args.skill_plan:
         cfg['standalone_fixture'] = plan.get('fixture')
     except (OSError, KeyError, ValueError, TypeError, yaml.YAMLError) as exc:
         parser.error(f'--skill-plan: {exc}')
+    # spawn_world disables the standalone robot's drive graph, including LaserTF.
+    navigation_robots = set()
     standalone = StandalonePlan(plan['stages'], exchange=args.live_exchange)
     cfg['worker_walk']['enabled'] = False
     cfg['unified_env']['bumper_transport']['enabled'] = False
