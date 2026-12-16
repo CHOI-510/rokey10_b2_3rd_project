@@ -241,6 +241,13 @@ class RobotArm:
 def main(resources):
     cfg['physics_lidar'] = args.physics_lidar
     world = spawn_world(cfg)                 # 환경 · 로봇 · 품목 (spawn_from_config: false 면 env_usd 만)
+    worker_runner = None
+    worker_cfg = cfg.get('worker_walk', {})
+    if worker_cfg.get('enabled', False):
+        from isaacsim.core.utils.stage import get_current_stage
+        from worker_motion import WorkerWalkRunner
+
+        worker_runner = WorkerWalkRunner(get_current_stage(), worker_cfg)
     equip_cfg = {}
     if cfg.get('equipment'):                 # 리프트 등 장비는 Play 전에 장면에 불러온다 (equipment_link · lift_setup)
         from equipment_link import spawn_equipment
@@ -469,6 +476,14 @@ def main(resources):
         sim_time = world.current_time if world.is_playing() else None
         for e in equipment:
             e.step(sim_time)
+        if worker_runner is not None:
+            vehicle_busy = any(
+                runner.eid in worker_runner.vehicle_ids
+                and equip_cfg.get(runner.eid, {}).get('kind') == 'vehicle'
+                and runner.cur is not None
+                for runner in equipment
+            )
+            worker_runner.step(sim_time, vehicle_busy)
 
 
 if __name__ == '__main__':

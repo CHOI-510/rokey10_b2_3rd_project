@@ -114,6 +114,15 @@ def spawn_world(cfg):
     if cfg.get('environment') == 'unified':
         from unified_env import setup_trial_payloads
         setup_trial_payloads(get_current_stage(), cfg)         # main #45 시험 품목 (opt-in)
+    if (cfg.get('shop_design') or {}).get('enabled', True):
+        stage = get_current_stage()
+        from shop_design import apply_design_layer
+        apply_design_layer(stage, os.path.join(HERE, 'assets', 'shop_design.usda'))
+        with Usd.EditContext(stage, stage.GetSessionLayer()):
+            from tray_setup import set_tray_surface_height
+            set_tray_surface_height(stage, cfg.get('tray_surface_height', 0.45))
+        from customer_setup import add_customer
+        add_customer(stage, cfg.get('customer', {}))
     render_hz = float(cfg.get('rendering_hz', 30.0))
     world = World(
         physics_dt=1.0 / 240.0, rendering_dt=1.0 / render_hz, stage_units_in_meters=1.0,

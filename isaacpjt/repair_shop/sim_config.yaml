@@ -10,6 +10,27 @@ camera:
   height: 403
   rate_hz: 5
 
+# Visual shop layer and human assets; these settings do not alter robot or vehicle routes.
+shop_design:
+  enabled: true
+tray_surface_height: 0.45
+worker_walk:
+  enabled: true
+  prim: /World/Worker1
+  waypoint: [3.0, 2.6]
+  table_front: [5.68, -7.2]
+  speed_mps: 0.75
+  endpoint_pause_s: 1.0
+  vehicle_ids: [car_1, car_2]
+customer:
+  enabled: true
+  prim: /World/Customer_F_Business_02
+  asset: Isaac/People/Characters/F_Business_02/F_Business_02.usd
+  position: [15.4, -6.3, 0.125]
+  look_at: [12.3, -8.79]
+  forward_yaw_offset_deg: 90
+  scale: 0.92
+
 robots:                             # spawn = locations.yaml charge_A~D 와 같은 값 (테스트가 비교)
   - name: robot1
     prim: /World/robot1
