@@ -14,9 +14,12 @@ def robot_list(count, parser):
     path = ROOT / 'repair_common/config/robots.yaml'
     config = yaml.safe_load(path.read_text(encoding='utf-8'))
     active = config['active']
-    if not 1 <= count <= len(active):
-        parser.error(f'--robots must be between 1 and {len(active)}')
-    return ','.join(active[:count])
+    if count is None:
+        return ','.join(active)
+    available = [*active, *(name for name in config['robots'] if name not in active)]
+    if not 1 <= count <= len(available):
+        parser.error(f'--robots must be between 1 and {len(available)}')
+    return ','.join(available[:count])
 
 
 def main():
@@ -82,9 +85,7 @@ def main():
             parser.error('ROS domain must be 0–232')
         os.environ['ROS_DOMAIN_ID'] = str(args.domain)
     count = getattr(args, 'robots', None)
-    if count is None and args.command in ('sim', 'system'):
-        count = 3
-    robots = robot_list(count, parser) if count is not None else ''
+    robots = robot_list(count, parser) if count is not None or args.command in ('sim', 'system') else ''
     isaac_args = []
     if getattr(args, 'headless', False):
         isaac_args += ['--headless', '--play-on-start']
