@@ -24,7 +24,8 @@ from launch_ros.actions import Node
 from repair_common import deploy
 from repair_common.config_loader import _config_dir, load_robots
 
-PASS_NAV = ('scan_refine', 'lidar_icp', 'sensor_odom', 'manip_task', 'require_sim_mode', 'nav_profile')
+PASS_NAV = ('scan_refine', 'lidar_icp', 'sensor_odom', 'manip_task', 'require_sim_mode', 'nav_profile',
+            'wheel_kinematics_file')
 
 
 def _repo_root():
@@ -158,6 +159,8 @@ def generate_launch_description():
         d('scan_refine', default_value='false'),
         d('lidar_icp', default_value='false'),
         d('sensor_odom', default_value='false'),
+        d('wheel_kinematics_file', default_value=str(
+            Path(get_package_share_directory('repair_navigation')) / 'params/wheel_kinematics.yaml')),
         d('require_sim_mode', default_value='true'),
         OpaqueFunction(function=setup),
     ])

@@ -1,6 +1,7 @@
 """Dispatch System V2 commands to existing ROS and Isaac entry points."""
 import argparse
 import os
+import shlex
 from pathlib import Path
 import sys
 
@@ -25,7 +26,13 @@ def main():
         sub = commands.add_parser(command)
         sub.add_argument('--robots', type=int)
         sub.add_argument('--domain', type=int, default=int(os.getenv('ROS_DOMAIN_ID', '136')))
-    commands.choices['sim'].add_argument('--headless', action='store_true')
+    for command in ('sim', 'system'):
+        sub = commands.choices[command]
+        sub.add_argument('--headless', action='store_true')
+        sub.add_argument('--sensor-config', type=Path, help='Existing Isaac sensor calibration YAML')
+    system = commands.choices['system']
+    system.add_argument('--wheel-kinematics-file', type=Path, help='Existing ROS wheel calibration YAML')
+    system.add_argument('--lidar-icp', action='store_true')
     standalone = commands.add_parser('standalone')
     standalone.add_argument('--plan', type=Path, required=True)
     standalone.add_argument('--tray-profile', choices=('stable', 'pocket'), default='pocket')
@@ -34,9 +41,8 @@ def main():
     standalone.add_argument('--live', action='store_true')
     commands.choices['sim'].add_argument('--tray-profile', choices=('stable', 'pocket'))
     commands.choices['navigation'].add_argument('--nav-profile', choices=('baseline', 'anticipatory'), default='baseline')
-    system = commands.choices['system']
     system.add_argument('--nav-profile', choices=('baseline', 'anticipatory'), default='baseline')
-    system.add_argument('--tray-profile', choices=('stable', 'pocket'))
+    system.add_argument('--tray-profile', choices=('stable', 'pocket'), default='pocket')
     system.add_argument('--host', choices=('gpu_a', 'gpu_b', 'ops', 'control'))
     system.add_argument('--layout', choices=('solo', 'two', 'three', 'three_nav', 'three_split'))
     system.add_argument('--fake', action='store_true')
@@ -52,6 +58,16 @@ def main():
     skill.add_argument('--item')
     args = parser.parse_args()
 
+    if args.command == 'system' and (
+            bool(args.sensor_config) != bool(args.wheel_kinematics_file)
+            or (args.lidar_icp and not args.sensor_config)
+            or (args.fake and args.sensor_config)):
+        parser.error('sensor mode requires both calibration files and real navigation')
+    for name in ('sensor_config', 'wheel_kinematics_file'):
+        path = getattr(args, name, None)
+        if path is not None and not path.is_file():
+            parser.error(f'calibration file missing: {path}')
+
     if args.command == 'system' or (args.command == 'standalone' and args.live):
         from overlay import verify
 
@@ -63,7 +79,15 @@ def main():
         if not 0 <= args.domain <= 232:
             parser.error('ROS domain must be 0–232')
         os.environ['ROS_DOMAIN_ID'] = str(args.domain)
-    robots = robot_list(args.robots, parser) if getattr(args, 'robots', None) is not None else ''
+    count = getattr(args, 'robots', None)
+    if count is None and args.command in ('sim', 'system'):
+        count = 3
+    robots = robot_list(count, parser) if count is not None else ''
+    isaac_args = []
+    if getattr(args, 'headless', False):
+        isaac_args += ['--headless', '--play-on-start']
+    if getattr(args, 'sensor_config', None):
+        isaac_args += ['--physics-lidar', '--sensor-config', str(args.sensor_config.resolve())]
     launch = ['ros2', 'launch', 'repair_bringup']
     if args.command == 'standalone':
         argv = [str(ROOT / 'isaacpjt/repair_shop/run_isaac.sh'), '--robots', 'robot1',
@@ -79,16 +103,22 @@ def main():
             argv += ['--robots', robots]
         if args.tray_profile:
             argv += ['--tray-profile', args.tray_profile]
-        if args.headless:
-            argv += ['--headless']
+        argv += isaac_args
+        if args.sensor_config:
+            argv += ['--sensor-odom']
     elif args.command == 'navigation':
         argv = launch + ['pc_a.launch.py', f'robots:={robots}', 'fake_manip:=true', 'equipment:=false', f'nav_profile:={args.nav_profile}']
     elif args.command == 'system':
         layout = args.layout or ('two' if args.host else 'solo')
         host = 'ops' if args.host == 'control' else args.host or 'gpu_a'
         argv = launch + ['up.launch.py', f'layout:={layout}', f'host:={host}', f'robots:={robots}', f'nav_profile:={args.nav_profile}']
-        if args.tray_profile:
-            argv += [f'tray_profile:={args.tray_profile}']
+        argv += [f'tray_profile:={args.tray_profile}']
+        if isaac_args:
+            argv += [f'isaac_args:={shlex.join(isaac_args)}']
+        if args.sensor_config:
+            argv += ['sensor_odom:=true', f'wheel_kinematics_file:={args.wheel_kinematics_file.resolve()}']
+        if args.lidar_icp:
+            argv += ['lidar_icp:=true']
         if args.toolbox_supply_only:
             argv += ['toolbox_supply_only:=true']
         if args.fake:
