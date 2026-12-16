@@ -7,7 +7,7 @@ import time
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import String
-from std_srvs.srv import Trigger
+from std_srvs.srv import Empty, Trigger
 
 from repair_common import names
 from repair_common.config_loader import ConfigLoader
@@ -25,6 +25,10 @@ class RuntimePreflight:
         self.sent = 0.0
         self.drive_client = node.create_client(
             Trigger, names.ns(robot.id, 'move_to_server/drive_ready'), callback_group=cb)
+        self.amcl_update = node.create_client(
+            Empty, names.ns(robot.id, 'request_nomotion_update'), callback_group=cb)
+        self.amcl_pending = None
+        self.amcl_sent = 0.0
         self.pub = node.create_publisher(String, names.ns(robot.id, 'runtime_preflight'), 10)
         node.create_subscription(String, names.ns(robot.id, 'arm_readiness'), self._arm, 10, callback_group=cb)
         node.create_subscription(LaserScan, names.ns(robot.id, 'scan'), self._scan,
@@ -87,8 +91,26 @@ class RuntimePreflight:
             missing.append('control_or_load')
         return missing
 
+    def _refresh_localization(self, now):
+        # AMCL skips pose publication while the base remains below its motion thresholds.
+        # Ask AMCL to process a live scan before the last pose expires.
+        if self.amcl_pending is not None:
+            if not self.amcl_pending.done() and now - self.amcl_sent <= self.timeout:
+                return
+            self.amcl_pending.cancel()
+            self.amcl_pending = None
+        scan = self.samples.get('scan')
+        pose = self.samples.get('localization')
+        refresh_period = self.timeout / 2
+        if (scan and scan[2] and now - scan[1] <= self.timeout
+                and (not pose or now - pose[1] >= refresh_period)
+                and now - self.amcl_sent >= refresh_period and self.amcl_update.service_is_ready()):
+            self.amcl_sent = now
+            self.amcl_pending = self.amcl_update.call_async(Empty.Request())
+
     def _poll(self):
         now = time.monotonic()
+        self._refresh_localization(now)
         if self.pending is not None:
             if self.pending.done() or now - self.sent > self.timeout:
                 try:
