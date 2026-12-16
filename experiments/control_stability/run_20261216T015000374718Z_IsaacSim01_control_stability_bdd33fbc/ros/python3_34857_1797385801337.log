@@ -1,0 +1,8 @@
+[INFO] [1797385801.490971400] [control_node]: 관제 시작 · 로봇 3대(robot1,robot2,robot3) · 장비 4대 · 이동 reservations · DB /home/rokey/verify_control_ws/src/repair_project/experiments/control_stability/run_20261216T015000374718Z_IsaacSim01_control_stability_bdd33fbc/fake.db
+[INFO] [1797385808.115573240] [control_node]: T001 접수 · part_A→robot1, driver→robot2
+[INFO] [1797385835.991432495] [control_node]: lift_1_tray 사용 중 (robot1) → 대기
+[INFO] [1797385849.446517070] [control_node]: 운반 완료 · 정비 시작 · 2대 작업장 대기
+[INFO] [1797385849.529106062] [control_node]: T001 정비 완료 → 회수 시작
+[INFO] [1797385849.529198019] [control_node]: 정비 완료 → 대기 로봇 2대 회수 시작
+[INFO] [1797385849.530312968] [control_node]: lift_1_tray 사용 중 (robot1) → 대기
+[INFO] [1797385909.964220982] [control_node]: 작업 SUCCESS · 완료

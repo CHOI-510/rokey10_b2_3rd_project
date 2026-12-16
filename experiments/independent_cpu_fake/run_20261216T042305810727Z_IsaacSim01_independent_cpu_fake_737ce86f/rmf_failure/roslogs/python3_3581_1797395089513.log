@@ -1,0 +1,3 @@
+[INFO] [1797395089.567569288] [robot1.fake_move_to_server]: [fake] robot1 move_to 준비 · 시작 위치 charge_A
+[INFO] [1797395090.985417561] [robot1.fake_move_to_server]: [fake] MoveTo goal mode='' x=-12.50 y=-7.70
+[WARN] [1797395096.392320934] [robot1.fake_move_to_server]: [fake] 이동 실패 (fail_rate)

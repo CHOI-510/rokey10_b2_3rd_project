@@ -1,0 +1,4 @@
+[INFO] [1797385823.752278018] [robot2.fake_pick_place_server]: [fake] PICK driver @ robot2/base_link
+[INFO] [1797385843.219782152] [robot2.fake_pick_place_server]: [fake] PLACE driver → tray
+[INFO] [1797385859.754116043] [robot2.fake_pick_place_server]: [fake] PICK driver @ robot2/base_link
+[INFO] [1797385877.690028973] [robot2.fake_pick_place_server]: [fake] PLACE driver → rack

@@ -1,0 +1,60 @@
+[INFO] [launch]: All log files can be found below /work/rmf_failure/roslogs/2026-12-16-04-24-49-379662-523a0ced9f10-3577
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [rmf_traffic_schedule-1]: process started with pid [3580]
+[INFO] [fake_move_to_server-2]: process started with pid [3581]
+[INFO] [adapter-3]: process started with pid [3582]
+[rmf_traffic_schedule-1] [INFO] [1797395089.428342586] [rmf_traffic_schedule_node_4ded5769_317a_49ac_9187_d3186670c5d9]: Successfully loaded logfile .rmf_schedule_node.yaml 
+[rmf_traffic_schedule-1] [INFO] [1797395089.429938586] [rmf_traffic_schedule_node_4ded5769_317a_49ac_9187_d3186670c5d9]: Set up heartbeat on /rmf_traffic/heartbeat with liveliness lease duration of 10000 ms and deadline of 10000 ms
+[rmf_traffic_schedule-1] [INFO] [1797395089.434437277] [rmf_traffic_schedule_node_4ded5769_317a_49ac_9187_d3186670c5d9]: Beginning traffic schedule node
+[fake_move_to_server-2] [INFO] [1797395089.567569288] [robot1.fake_move_to_server]: [fake] robot1 move_to 준비 · 시작 위치 charge_A
+[adapter-3] Your navigation graph does not provide lift information. This may cause problems with behaviors around lifts. Please consider regenerating your navigration graph with the latest version of rmf_building_map_tools (from the rmf_traffic_editor repo).
+[adapter-3] [retreat_to_charger_interval] value is not provided, default to 10 seconds
+[adapter-3] No known task capabilities found in config file [/tmp/independent_ws/install/share/repair_rmf/config/fake.fleet.yaml]
+[adapter-3] Finishing request: nothing
+[adapter-3] Fleet is not configured to perform any finishing request
+[adapter-3] Maximum delay is not provided, default to 10.0
+[rmf_traffic_schedule-1] [INFO] [1797395089.763929211] [rmf_traffic_schedule_node_4ded5769_317a_49ac_9187_d3186670c5d9]: Registered new query [1]
+[adapter-3] [INFO] [1797395089.764592947] [repair_fleet_adapter]: Registering to query topic rmf_traffic/query_update_1
+[adapter-3] [INFO] [1797395089.773555852] [repair_fleet_adapter]: Attempting to connect to ws://127.0.0.1:41129/_internal
+[adapter-3] [INFO] [1797395089.773892669] [repair_fleet_adapter]: Finished configuring Easy Full Control adapter for fleet [repair]
+[adapter-3] [INFO] [1797395089.775523366] [repair_fleet_adapter]: Succesfully connected to ws://127.0.0.1:41129/_internal
+[adapter-3] [INFO] [1797395089.775540444] [repair_fleet_adapter]: Connected to server
+[adapter-3] [INFO] [1797395089.775547705] [repair_fleet_adapter]: Sent all updates
+[adapter-3] [INFO] [1797395089.775550170] [repair_fleet_adapter]: Attempting queue flush if connected
+[adapter-3] [INFO] [1797395089.776201516] [repair_fleet_adapter]: Mirror handling new sync of 1 queries from schedule node [4ded5769-317a-49ac-9187-d3186670c5d9]
+[adapter-3] [INFO] [1797395089.883716654] [repair_fleet_adapter]: Adding robot [robot1] to fleet [repair].
+[rmf_traffic_schedule-1] [INFO] [1797395089.884293888] [rmf_traffic_schedule_node_4ded5769_317a_49ac_9187_d3186670c5d9]: Registered participant [0] named [robot1] owned by [repair]
+[adapter-3] [INFO] [1797395089.885493357] [repair_fleet_adapter]: Added a robot named [robot1] with participant ID [0]
+[adapter-3] [INFO] [1797395089.886099817] [repair_fleet_adapter]: Successfully added robot [robot1] to the fleet [repair].
+[adapter-3] [INFO] [1797395089.886151846] [repair_fleet_adapter]: Charger waypoint for robot [repair/robot1] set to index [0]
+[adapter-3] [INFO] [1797395089.891452353] [repair_rmf_bridge]: REGISTERED robot1 pose=(-8.5, -6.0, 1.571) soc=1.00
+[adapter-3] [INFO] [1797395089.891627434] [repair_rmf_bridge]: DIRECT_TASKS enabled
+[adapter-3] [INFO] [1797395090.806623945] [repair_fleet_adapter]: Direct request [poc1-bbb8044c-1783-47da-a628-3edbb657911d] successfully queued for robot [robot1]
+[adapter-3] [INFO] [1797395090.885827524] [repair_fleet_adapter]: Beginning next task [poc1-bbb8044c-1783-47da-a628-3edbb657911d] for robot [repair/robot1]
+[adapter-3] [INFO] [1797395090.885976643] [repair_fleet_adapter]: Selecting a new go_to_place location from [1] choices for robot [repair/robot1]
+[adapter-3] [INFO] [1797395090.885999873] [repair_fleet_adapter]: Got distance from [1] as 5.432828
+[adapter-3] [INFO] [1797395090.886027724] [repair_fleet_adapter]: Planning for [repair/robot1] to [test_goal] from one of these locations:
+[adapter-3]  -- L1 <-8.5   -6> [charge_A] | on waypoint | orientation 90.0117
+[adapter-3] [INFO] [1797395090.886096111] [repair_fleet_adapter]: Beginning new task [poc1-bbb8044c-1783-47da-a628-3edbb657911d] for [repair/robot1]. Remaining queue size: 0
+[adapter-3] [INFO] [1797395090.886323428] [repair_fleet_adapter]: Executing go_to_place [test_goal] for robot [repair/robot1]
+[adapter-3] [INFO] [1797395090.984243995] [repair_rmf_bridge]: NAVIGATE task=poc1-bbb8044c-1783-47da-a628-3edbb657911d target=(-12.5, -7.7, 0.40187064744045653)
+[fake_move_to_server-2] [INFO] [1797395090.985417561] [robot1.fake_move_to_server]: [fake] MoveTo goal mode='' x=-12.50 y=-7.70
+[adapter-3] [INFO] [1797395090.987296518] [repair_rmf_bridge]: GOAL_ACCEPTED task=poc1-bbb8044c-1783-47da-a628-3edbb657911d uuid=f738db3fd48a47a9b1af89139794dd96
+[fake_move_to_server-2] [WARN] [1797395096.392320934] [robot1.fake_move_to_server]: [fake] 이동 실패 (fail_rate)
+[adapter-3] [INFO] [1797395096.394084805] [repair_rmf_bridge]: ACTION_RESULT task=poc1-bbb8044c-1783-47da-a628-3edbb657911d status=6 success=False
+[adapter-3] [INFO] [1797395096.394476971] [repair_rmf_bridge]: DIRECT_TASKS disabled
+[adapter-3] [WARN] [1797395096.394759153] [repair_rmf_bridge]: STOP reason=move_to_failed task=poc1-bbb8044c-1783-47da-a628-3edbb657911d
+[adapter-3] [INFO] [1797395096.394932022] [repair_fleet_adapter]: Canceling go_to_place for robot [repair/robot1]
+[adapter-3] [INFO] [1797395096.396675751] [repair_rmf_bridge]: ACTION_CANCEL_ACK accepted=False
+[adapter-3] [INFO] [1797395096.397479354] [repair_rmf_bridge]: RMF_CANCEL task=poc1-bbb8044c-1783-47da-a628-3edbb657911d reason=move_to_failed accepted=True
+[adapter-3] [INFO] [1797395096.484273266] [repair_rmf_bridge]: DIRECT_TASKS enabled
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [adapter-3]: sending signal 'SIGINT' to process[adapter-3]
+[INFO] [fake_move_to_server-2]: sending signal 'SIGINT' to process[fake_move_to_server-2]
+[INFO] [rmf_traffic_schedule-1]: sending signal 'SIGINT' to process[rmf_traffic_schedule-1]
+[rmf_traffic_schedule-1] [INFO] [1797395096.508033028] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[rmf_traffic_schedule-1] [INFO] [1797395096.508246603] [rmf_traffic_schedule_node_4ded5769_317a_49ac_9187_d3186670c5d9]: Closing down traffic schedule node
+[adapter-3] [INFO] [1797395096.584222872] [repair_rmf_bridge]: DIRECT_TASKS disabled
+[INFO] [fake_move_to_server-2]: process has finished cleanly [pid 3581]
+[INFO] [rmf_traffic_schedule-1]: process has finished cleanly [pid 3580]
+[INFO] [adapter-3]: process has finished cleanly [pid 3582]

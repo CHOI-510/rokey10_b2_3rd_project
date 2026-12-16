@@ -1,0 +1,4 @@
+DIRECT_RESPONSE waypoint=test_goal response={'state': {'assigned_to': {'group': 'repair', 'name': 'robot1'}, 'booking': {'id': 'poc1-ea309917-3d2e-48d1-8fdf-df8b47a29114', 'unix_millis_earliest_start_time': 1797395104021}, 'detail': {'category': 'go_to_place', 'phases': [{'activity': {'category': 'go_to_place', 'description': {'one_of': [{'waypoint': 'test_goal'}]}}}]}, 'dispatch': {'status': 'queued'}, 'status': 'queued'}, 'success': True}
+DIRECT_RESPONSE waypoint=charge_A response={'errors': [{'category': 'Uncommissioned', 'code': 20, 'detail': 'The robot [robot1] in fleet [repair] is not commissioned to perform direct tasks.'}], 'success': False}
+PASS stale: task=poc1-ea309917-3d2e-48d1-8fdf-df8b47a29114 status=canceled robot=robot1 max_displacement_m=0.140 pose=(-8.629032258064516, -6.054838709677419)
+PASS stale: all three launch processes exited cleanly

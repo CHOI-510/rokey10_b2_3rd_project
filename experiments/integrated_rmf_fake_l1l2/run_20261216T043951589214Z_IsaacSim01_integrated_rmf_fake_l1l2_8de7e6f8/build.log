@@ -1,0 +1,27 @@
+Starting >>> repair_common
+Starting >>> repair_interfaces
+Finished <<< repair_common [0.67s]
+Starting >>> repair_database
+Finished <<< repair_database [0.66s]
+[Processing: repair_interfaces]
+Finished <<< repair_interfaces [32.9s]
+Starting >>> repair_navigation
+Starting >>> repair_control
+Finished <<< repair_navigation [0.83s]
+Starting >>> repair_equipment
+Finished <<< repair_control [0.83s]
+Starting >>> repair_gui
+Finished <<< repair_equipment [0.79s]
+Starting >>> repair_manipulator
+Finished <<< repair_gui [0.79s]
+Starting >>> repair_vision
+Finished <<< repair_manipulator [0.80s]
+Starting >>> repair_web
+Finished <<< repair_vision [0.92s]
+Starting >>> repair_rmf
+Finished <<< repair_web [0.68s]
+Starting >>> repair_bringup
+Finished <<< repair_rmf [0.69s]
+Finished <<< repair_bringup [0.68s]
+
+Summary: 12 packages finished [36.8s]
