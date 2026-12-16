@@ -16,6 +16,8 @@ grasp_mode (sim_config.yaml)
   attach  : 그리퍼를 닫는 순간 공구 물리를 끄고(kinematic) 그리퍼 끝을 따라오게 함 → 놓을 때 해제 (0.5차)
   physics : 실제 마찰 파지. 들고 나서 물체가 올라왔는지로 성공 판정 (나중 · 지환)
 """
+import math
+import os
 import time
 
 import numpy as np
@@ -304,6 +306,11 @@ TOOL_TABLE_Z = 0.80   # 공구 정리대(/World/ToolTable) 상판 · 작업자 �
 # 0.80m 공구함 상판 모서리 회피용 고공 경유 자세 및 후방 베이스 트레이 선회 경유 자세 (task-876 실물리 검증 통과 값)
 _TABLE_CLEAR_Q = np.deg2rad([18.0, -100.0, 75.0, 115.0, 90.0, -24.0])
 _BASE_TRAY_VIA_Q = np.deg2rad([160.0, -95.0, 105.0, 80.0, 90.0, 0.0])
+# 작업자 트레이 스캔: 접은 스캔 홈 → 카메라가 트레이 중심을 사선(기본 45°)으로 내려다보는 TCP 자세 (PR #111 의 --return-to-shelf 방식)
+_TRAY_SCAN_HOME_Q = np.deg2rad([0, -95, 130, 55, 90, 0])
+# 작업자 트레이 위에 있을 수 있는 가장 높은 물품 = 흡착 박스 L (assets.yaml stock_box_l z 0.30 m). 스캔 높이 추정 대신 이 값 기준으로 위를 지나간다
+_TRAY_MAX_OBSTACLE_H = 0.30
+_TRAY_SCAN_DIST_H = 0.80          # 트레이 중심에서 로봇 쪽으로 물러난 카메라 수평 거리 (m) · 0.55 는 로봇 쪽 가까운 칸이 사각이라 0.80
 _SIDE_FRONT_VIA_Q = np.deg2rad([20.0, -100.0, 50.0, -40.0, -90.0, 0.0])
 _SIDE_REAR_VIA_Q = np.deg2rad([115.0, -95.0, 90.0, -85.0, -90.0, 0.0])
 
@@ -521,12 +528,15 @@ class ArmTask:
     held: 로봇별로 run_sim.py 가 유지하는 dict. pick 으로 잡은 물체를 place 때까지 기억한다.
     """
 
-    def __init__(self, cid, op, arg, motion, robot_cfg, cfg, held, cv_pose=None):
+    def __init__(self, cid, op, arg, motion, robot_cfg, cfg, held, cv_pose=None, base_drive=None):
         self.cid, self.op, self.arg = cid, op, arg
         self.m, self.rcfg, self.cfg = motion, robot_cfg, cfg
         self.held = held
         self.cv_pose = cv_pose
         self.arm = cfg['arm']
+        # 베이스 전진/후진: Nav2 없이 메카넘 바퀴 속도를 직접 준다(cmd_vel 과 같은 단순 주행). 훅으로 덮어쓸 수 있다 · arm.tray_base_drive: false 면 끔
+        self.base_drive = base_drive or (self._wheel_drive if cfg['arm'].get('tray_base_drive', True) else None)
+        self._wheel_state = None
         self.attach = cfg.get('grasp_mode', 'attach') == 'attach'
         self.quat = np.array(self.arm['grasp_quat'], dtype=float)
         base = world_pose(robot_base_path(robot_cfg))      # grasp_quat · offset 은 '로봇이 보는 방향' 기준
@@ -546,6 +556,34 @@ class ArmTask:
 
     # 단계 목록 = (이름, 함수) · 함수는 'running' | 'done' | 'fail'
     def _plan(self):
+        plan = self._plan_base()
+        # 작업자 트레이(tray)에 내려놓을 때: 로봇 트레이에서 집기 전에(팔이 빈 상태) 트레이를 한 번 스캔해 빈 자리를 정한다
+        if (self.op != 'pick' and self.arg == 'tray' and self.held.get('item') and self.held.get('in_base_tray')
+                and self.arm.get('tray_scan', True)):
+            plan = [
+                ('open_pre_scan', lambda: self.m.gripper(False)),
+                ('tray_scan_clear', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
+                ('tray_scan_home', lambda: self.m.goto_joints(_TRAY_SCAN_HOME_Q)),
+                ('tray_scan_pose', self._goto_tray_scan_pose),
+                ('tray_scan', self._scan_worker_tray),
+                ('tray_scan_return', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
+            ] + plan
+            # 스캔으로 정한 자리로 갈 때는 장애물 위로 올라간 채 이동하고 수직으로 내린다 (옆으로 밀어 넘어뜨리지 않게)
+            clear = lambda: self._goto_place(getattr(self, '_scan_clear_dz', self.arm['approach_height']))   # noqa: E731
+            out = []
+            for name, fn in plan:
+                if name == 'above':
+                    out.append(('above_clear', clear))
+                out.append((name, fn))
+                if name == 'tray_pick_clear':        # 팔이 로봇 위에 모인 채 물품을 쥔 상태 → 팔이 안 닿는 자리면 여기서 앞으로 이동
+                    out.append(('approach_drive', lambda: self._drive_to(getattr(self, '_scan_approach_m', 0.0))))
+                if name == 'up':
+                    out.append(('up_clear', clear))
+                    out.append(('retreat_drive', lambda: self._drive_to(0.0)))   # 팔을 올린 채 원위치로 후진 → 이후 팔 회전·홈 복귀
+            plan = out
+        return plan
+
+    def _plan_base(self):
         if self.op == 'pick':
             item = self.cfg['items'].get(self.arg)
             if item is None:
@@ -684,6 +722,184 @@ class ArmTask:
                 ('verify_place', self._verify_place),
                 ('home', self.m.home)]
 
+    _TRAY_NAMES = ('Tray1', 'Tray2')
+
+    def _worker_tray_surface(self):
+        """기본 놓을 곳(place_targets.tray)이 속한 작업자 트레이의 (bounds, 윗면 z). 못 찾으면 None."""
+        nominal = self._rel(self.target['offset'])
+        for name in self._TRAY_NAMES:
+            box = _live_world_aabb(f'/World/{name}/Top')
+            if box is None:
+                continue
+            lo, hi = box
+            if lo[0] - 0.05 <= nominal[0] <= hi[0] + 0.05 and lo[1] - 0.05 <= nominal[1] <= hi[1] + 0.05:
+                return (float(lo[0]), float(hi[0]), float(lo[1]), float(hi[1])), float(hi[2])
+        return None
+
+    def _goto_tray_scan_pose(self):
+        """카메라가 트레이 중심을 사선으로 내려다보는 TCP 자세로 이동 (도달 불가면 각도를 바꿔 시도). 목표는 처음 한 번만 계산한다."""
+        goal = getattr(self, '_tray_scan_goal', None)
+        if goal is None:
+            surf = self._worker_tray_surface()
+            if surf is None:
+                self.reason = 'worker_tray_not_found'
+                return 'fail'
+            (x0, x1, y0, y1), z = surf
+            cam_path = f'{self.rcfg["prim"]}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color'
+            cp, cq = world_pose(cam_path)
+            tp, tq = world_pose(self.rcfg['tcp_prim'])
+            tool_r = _quat_to_rotm(tq)
+            rel_p = tool_r.T @ (np.asarray(cp) - np.asarray(tp))
+            rel_r = tool_r.T @ _quat_to_rotm(cq)
+            center = np.array([(x0 + x1) / 2, (y0 + y1) / 2, z + 0.10])
+            back = np.append(np.asarray(self.base_p[:2], float) - center[:2], 0.0)
+            back /= max(1e-9, float(np.linalg.norm(back)))
+            base_tilt = float(self.arm.get('tray_scan_tilt_deg', 45.0))
+            dist_h = float(self.arm.get('tray_scan_dist_h', _TRAY_SCAN_DIST_H))
+            for tilt in (base_tilt, base_tilt + 10, base_tilt - 10, base_tilt + 20):
+                t = math.radians(tilt)
+                cam_pos = center + back * dist_h + np.array([0.0, 0.0, dist_h * math.tan(t)])
+                zc = (cam_pos - center) / np.linalg.norm(cam_pos - center)
+                xc = np.cross([0.0, 0.0, 1.0], zc)
+                xc /= np.linalg.norm(xc)
+                yc = np.cross(zc, xc)
+                tool = np.column_stack((xc, yc, zc)) @ rel_r.T
+                pos = cam_pos - tool @ rel_p
+                quat = _rotm_to_quat(tool)
+                if self.m.can_reach(pos, quat):
+                    goal = (pos, quat)
+                    print(f'[arm_link] [{self.rcfg.get("name")}] 트레이 스캔 자세: 시선 {tilt:.0f}° 사선 · 카메라 {np.round(cam_pos, 3).tolist()}', flush=True)
+                    break
+            if goal is None:
+                self.reason = 'tray_scan_pose_unreachable'
+                return 'fail'
+            self._tray_scan_goal = goal
+        return self.m.goto(*goal)
+
+    def _max_advance(self, bounds):
+        """차체 앞면 ~ 트레이 가까운 가장자리 사이 거리에서 여유(arm.tray_base_clearance, 기본 0.10 m)를 뺀 전진 한도. 상한 arm.tray_base_advance_max."""
+        box = _live_world_aabb(f'{robot_base_path(self.rcfg)}')
+        if box is None:
+            return 0.0
+        fwd = q_rot(self.base_yaw, np.array([1.0, 0.0, 0.0]))[:2]
+        fwd = fwd / max(1e-9, float(np.linalg.norm(fwd)))
+        corners = lambda lo, hi: [(x, y) for x in (lo[0], hi[0]) for y in (lo[1], hi[1])]    # noqa: E731
+        front = max(float(np.dot(c, fwd)) for c in corners(box[0][:2], box[1][:2]))
+        x0, x1, y0, y1 = bounds
+        near = min(float(np.dot(c, fwd)) for c in [(x0, y0), (x0, y1), (x1, y0), (x1, y1)])
+        gap = near - front
+        return float(max(0.0, min(float(self.arm.get('tray_base_advance_max', 0.5)), gap - float(self.arm.get('tray_base_clearance', 0.10)))))
+
+    def _wheel_drive(self, forward_m):
+        """작업 시작 위치 기준 forward_m 만큼 앞으로 (0 = 원위치). 메카넘 4륜 속도 목표를 직접 준다(cmd_vel 과 같은 단순 주행 · 방향은 시작 방향 유지)."""
+        from coop.leader_follower_ctrl import RIDGEBACK_WHEEL_NAMES, MecanumFormationDriver
+        st = self._wheel_state
+        if st is None:
+            dofs = list(self.m.robot.dof_names)
+            yaw0 = float(2.0 * math.atan2(self.base_yaw[3], self.base_yaw[0]))
+            st = self._wheel_state = {'idx': np.array([dofs.index(w) for w in RIDGEBACK_WHEEL_NAMES], dtype=np.int32),
+                                      'yaw0': yaw0, 'fwd': np.array([math.cos(yaw0), math.sin(yaw0)]), 'goal': None}
+        if st['goal'] != round(float(forward_m), 4):
+            st['goal'] = round(float(forward_m), 4)
+            st['driver'] = MecanumFormationDriver(self.base_p[:2] + st['fwd'] * float(forward_m), st['yaw0'],
+                                                  v_max=0.15, w_max=0.3, pos_tol_m=0.02)
+            print(f'[arm_link] [{self.rcfg.get("name")}] 베이스 이동: 시작 위치 기준 전진 {forward_m:.2f} m (바퀴 속도 직접 구동)', flush=True)
+        bp = world_pose(robot_base_path(self.rcfg))
+        cur_yaw = float(math.atan2(2.0 * (bp[1][0] * bp[1][3] + bp[1][1] * bp[1][2]), 1.0 - 2.0 * (bp[1][2] ** 2 + bp[1][3] ** 2)))
+        wheels, arrived, _pe, _ye = st['driver'].compute(bp[0][:2], cur_yaw)
+        self.m.robot.set_dof_velocity_targets(np.asarray(wheels, float).reshape(1, 4), dof_indices=st['idx'])
+        return 'done' if arrived else 'running'
+
+    def _stop_wheels(self):
+        st = self._wheel_state
+        if st is not None and st.get('goal') is not None:
+            self.m.robot.set_dof_velocity_targets(np.zeros((1, 4)), dof_indices=st['idx'])
+            st['goal'] = None
+
+    def _drive_to(self, forward_m):
+        """베이스를 작업 시작 위치 기준 forward_m 만큼 앞으로 (0 이면 원위치). 필요 없으면 즉시 done."""
+        if float(getattr(self, '_scan_approach_m', 0.0)) <= 1e-3:
+            return 'done'
+        if self.base_drive is None:
+            self.reason = 'worker_tray_needs_approach'
+            return 'fail'
+        return self.base_drive(float(forward_m))
+
+    def _scan_worker_tray(self):
+        """깊이 스캔 → 점유 격자 → 들고 있는 물품 발자국이 들어가는 가장 가까운 빈 자리 → self._scan_slot."""
+        import worker_tray_layout as wtl
+        from worker_tray_scan import TrayScanner
+        if getattr(self, '_tray_scanner', None) is None:
+            surf = self._worker_tray_surface()
+            if surf is None:
+                self.reason = 'worker_tray_not_found'
+                return 'fail'
+            self._tray_surface = surf
+            cam_prim = f'{self.rcfg["prim"]}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color'
+            self._tray_scanner = TrayScanner(cam_prim, world_pose)
+        scanner = self._tray_scanner
+        shot = scanner.poll()
+        if scanner.error:
+            self.reason = scanner.error
+            return 'fail'
+        if shot is None:
+            return 'running'
+        bounds, surface_z = self._tray_surface
+        occupied, seen = wtl.occupancy_from_depth(
+            shot['depth'], shot['camera_position'], shot['camera_rotation'], shot['fx'], shot['fy'],
+            surface_z_m=surface_z, bounds=bounds)
+        dbg = os.environ.get('TRAY_SCAN_DEBUG_DIR')
+        if dbg:                                    # 시험용: 스캔 입력과 점유 격자를 저장해 눈으로 확인한다
+            np.savez(os.path.join(dbg, 'tray_scan.npz'), depth=shot['depth'], cam_pos=shot['camera_position'],
+                     cam_rot=shot['camera_rotation'], fx=shot['fx'], occupied=occupied, seen=seen,
+                     bounds=np.array(bounds), surface_z=surface_z)
+        box = _live_world_aabb(self.held['item'])
+        if box is None:
+            self.reason = 'held_item_size_unknown'
+            return 'fail'
+        footprint = (float(box[1][0] - box[0][0]), float(box[1][1] - box[0][1]))
+        nominal = self._rel(self.target['offset'])
+        reach = float(self.arm.get('tray_reach_m', 1.15))
+        max_adv = self._max_advance(bounds) if self.base_drive is not None else 0.0   # 차체 앞면이 트레이 가장자리에 닿지 않는 전진 한도
+        base_xy = (float(self.base_p[0]), float(self.base_p[1]))
+
+        def plan(radius):
+            return wtl.plan_slot(occupied, seen, footprint, bounds=bounds, reference_xy=(float(nominal[0]), float(nominal[1])),
+                                 allow_rotate=False, reach_xy=base_xy, reach_radius_m=radius)
+        slot = plan(reach)
+        approach = 0.0
+        if slot is None and max_adv > 0:                      # 제자리에서는 안 닿음 → 들고 앞으로 이동해서 놓는다
+            slot = plan(reach + max_adv)
+            if slot is not None:
+                fwd_v = q_rot(self.base_yaw, np.array([1.0, 0.0, 0.0]))[:2]
+                fwd_v = fwd_v / max(1e-9, float(np.linalg.norm(fwd_v)))
+                rel = np.array([slot.x_m - base_xy[0], slot.y_m - base_xy[1]])
+                lat = float(rel[0] * -fwd_v[1] + rel[1] * fwd_v[0])
+                approach = float(rel @ fwd_v) - math.sqrt(max(reach ** 2 - lat ** 2, 0.0)) + 0.03
+                if approach > max_adv:
+                    slot, approach = None, 0.0
+                approach = max(0.0, approach)
+        self._scan_approach_m = approach
+        print(f'[arm_link] [{self.rcfg.get("name")}] 작업자 트레이 스캔: 점유 {int(occupied.sum())}칸 · 미관측 {int((~seen).sum())}칸 '
+              f'· 물품 {footprint[0]:.2f}x{footprint[1]:.2f} m → 자리 {slot} · 전진 {approach:.2f} m', flush=True)
+        self._tray_scanner = None
+        if slot is None:
+            self.reason = 'worker_tray_no_free_space'
+            return 'fail'
+        self._scan_slot = slot
+        # 들고 가는 물품 바닥이 트레이 위에 있을 수 있는 가장 높은 물품(_TRAY_MAX_OBSTACLE_H)보다 높게 이동한 뒤 수직으로 내린다
+        obstacle_h = float(self.arm.get('tray_obstacle_max_h', _TRAY_MAX_OBSTACLE_H))
+        self._scan_clear_dz = max(float(self.arm['approach_height']), obstacle_h + 0.06)
+        print(f'[arm_link] [{self.rcfg.get("name")}] 접근 높이 +{self._scan_clear_dz:.2f} m (트레이 위 최고 물품 높이 {obstacle_h:.2f} m 기준)', flush=True)
+        return 'done'
+
+    def _apply_scan_slot(self, pos):
+        """스캔으로 정한 자리가 있으면 놓을 xy 를 그 자리로 바꾼다 (높이는 그대로)."""
+        slot = getattr(self, '_scan_slot', None)
+        if slot is not None:
+            pos[0], pos[1] = slot.x_m, slot.y_m
+        return pos
+
     def _rel(self, offset):
         """로봇 기준 [앞, 왼쪽, 높이(바닥 기준)] → 월드 좌표."""
         f, l, z = (float(v) for v in offset)
@@ -721,6 +937,8 @@ class ArmTask:
         elif self.timer.remaining(sim_now, time.monotonic()) <= 0:
             self.done, self.ok = True, False
             self.reason = f'timeout_{name}'
+        if name in ('approach_drive', 'retreat_drive') and (r != 'running' or self.done):
+            self._stop_wheels()              # 도착 · 실패 · 시간 초과 어느 쪽이든 바퀴를 멈춘다
 
     def _compute_generalized_top_grasp(self, prim_path: str, ref_quat: np.ndarray, min_surf_z: float = None):
         """PR #35/PR #40 일반화 상단 파지 계획기: 물체 위치·회전(0~360°)이 바뀌어도 실시간 3D 점군 PCA 주축과
@@ -1188,6 +1406,7 @@ class ArmTask:
                     return 'fail'
                 pos = p[0].copy()
                 surf_z = float(top_z(self.target['prim']) or pos[2])
+            self._apply_scan_slot(pos)
             neck_h = float(self.held.get('neck_h', 0.082))
             aw = q_rot(self.base_yaw, np.array([1.0, 0.0, 0.0]))
             aw[2] = 0.0
@@ -1316,6 +1535,7 @@ class ArmTask:
                 pos = p[0].copy()
                 top = top_z(self.target['prim'])             # 모양 있으면 윗면, 빈 Xform 이면 그 높이
                 pos[2] = (top if top is not None else pos[2])
+            self._apply_scan_slot(pos)
             self._place_surface_z = float(pos[2])
             pos[2] += self.target.get('above', 0.03)
             if self.held.get('item_id') in TOOLBOX_ITEMS:
