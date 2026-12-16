@@ -80,8 +80,8 @@ ISAAC=~/isaacsim ./run.sh --out /tmp/ret_A  --items toolbox_A --return-to-shelf 
 
 흐름 (`toolbox_body_grasp_test.py` 의 `--return-to-shelf` 분기)
 1. **적재 반복** (`PHASE='load'`, `toolbox_grasp_sequence.py`): 트레이 위 45° 사선 스캔 → 두 모델(`toolbox_AB_seg_best.pt` · `retail_3cls_seg_best.pt`) 탐지 → 신뢰도 높은 쪽만 남기는 교차 클래스 억제 → 아직 안 실은 공구상자 중 가장 가까운 것 선택 → 상공 깊이 CV 몸통 파지 → 홈에 삽입. 하나 싣고 다시 스캔한다. 수직(90°)으로 보면 A/B 윗면이 비슷해 구분이 안 되므로 사선으로 본다.
-2. **운송 1회**: 로봇 + 홈에 실린 모든 상자. 시험에서는 순간이동(`teleport_base`)으로 대체했다 (실제 = Nav2 주행).
-3. **하역** (`PHASE='unload'`, `toolbox_unload_prelude.py`): 책상 앞(정차 0.80 m)에서 홈의 상자를 집어(홈 pose·상자 규격으로 파지점 계산 — CV 아님) 책상 원위치에 내려놓는다. 품목마다 책상 위 위치가 달라 하역 사이에 이동 자세 정리(`stow_before_move`)를 한다.
+2. **운송 1회**: 로봇 + 홈에 실린 모든 상자. 트레이 앞 → 책상 앞 장거리 이동은 시험에서 순간이동(`teleport_base`)으로 대체했다 (실제 = Nav2 주행).
+3. **하역** (`PHASE='unload'`, `toolbox_unload_prelude.py`): 책상 앞(정차 0.80 m)에서 홈의 상자를 집어(홈 pose·상자 규격으로 파지점 계산 — CV 아님) 책상 원위치에 내려놓는다. 품목마다 책상 위 위치가 달라 하역 사이에 이동 자세 정리(`stow_before_move`)를 한다. 다음 상자 위치로 가는 같은 책상 앞의 짧은 이동은 순간이동 없이 **메카넘 4륜 속도를 직접 주는 단순 구동**(`desk_drive.MecanumDeskDrive`, 틱 단위 `step()` → `ArmTask` 에서 그대로 호출 가능)으로 간다.
 4. **홈 걸림 복구** (`--recover-tries`, `toolbox_regrasp_prelude.py`): 삽입이 걸려 기울면 놓은 채 로봇 트레이를 스캔(`scan_slot_tilt`, 손목 깊이)해 기울기를 분석하고, 낮은 쪽을 파지해 살짝 들었다 놓은 뒤 다시 스캔해 확인한다. 바로 재시도하지 않는다.
 
 공통: 공전 경로는 관절 연속성을 검사해 IK 분기 뒤집힘을 피한다 (`_chain_ok`, 후보 4개: 공전 방향 × 손목 π). 운반 높이는 먼 상자에서 팔 도달 한계를 넘지 않게 점진적으로 올린다.

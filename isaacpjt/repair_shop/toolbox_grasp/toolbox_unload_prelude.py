@@ -12,7 +12,13 @@ _box_live = item_state()[0]
 log(f'하역 시작: 상자가 홈에 있음 (홈-상자 거리 {np.linalg.norm(_box_live[:2] - _slot_live[:2]) * 1000:.0f} mm) · 로봇 → 책상 앞 {np.round(base_d, 2).tolist()}')
 motion.gripper(False)
 step(30)
-teleport_base(base_d, yaw_d, carry_rbs=[resolve_rigid_body_path(ITEM_PRIMS[n_]) for n_ in LOADED_REMAINING])   # 홈에 실린 모든 상자를 같은 강체 변환으로 함께 이동
+if UNLOAD_IDX == 0:
+    # 트레이 앞 → 책상 앞 운송(장거리)은 Nav2 몫이라 시험에서는 순간이동으로 대체. 홈에 실린 모든 상자를 같은 강체 변환으로 함께 이동
+    teleport_base(base_d, yaw_d, carry_rbs=[resolve_rigid_body_path(ITEM_PRIMS[n_]) for n_ in LOADED_REMAINING])
+else:
+    # 같은 책상 앞에서 다음 상자 위치로 가는 짧은 이동은 순간이동 없이 메카넘 4륜 속도 구동으로 간다
+    if not drive_base(base_d, yaw_d):
+        finish('desk_drive_failed')
 fwd, left, yaw_r, base_xy = fwd_d, left_d, yaw_d, base_d
 step(90)
 _slot_live = np.array(world_pose(slots[slot_name])[0], float)

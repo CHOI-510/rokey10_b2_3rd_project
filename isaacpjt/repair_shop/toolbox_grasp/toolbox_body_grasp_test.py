@@ -941,6 +941,26 @@ def scan_slot_tilt(sname):
     return info_
 
 
+def drive_base(goal_xy, goal_yaw):
+    """책상 앞 평행 이동: 메카넘 4륜 속도 직접 구동 (desk_drive.MecanumDeskDrive). 상자는 홈에 실린 채 따라간다."""
+    from desk_drive import MecanumDeskDrive
+
+    def base_pose_():
+        bp_, bq_ = world_pose(f'{rprim}/base_link')
+        R_ = _quat_to_rotm(bq_)
+        return np.asarray(bp_[:2], float), math.atan2(R_[1, 0], R_[0, 0])
+
+    drv = MecanumDeskDrive(motion.robot, base_pose_, goal_xy, goal_yaw)
+    while True:
+        r_ = drv.step(sim_t[0])
+        if r_ != 'running':
+            break
+        step()
+    step(60)
+    log(f'  메카넘 구동 이동: {r_} · 남은 거리 {drv.dist:.3f} m · yaw 오차 {math.degrees(drv.dyaw):.1f}°')
+    return r_ == 'done'
+
+
 def stow_before_move(item):
     """이동(운송) 전 자세 정리: 책상 위에 있던 팔을 접은 자세로 모았다가 다음 품목의 '홈 위 준비 자세'로 돌려 둔다.
     실제 로봇은 팔을 이동 자세로 두고 주행하므로 순간이동(주행 대역) 전에 해야 한다."""
@@ -1062,6 +1082,7 @@ if args.return_to_shelf:
     for _idx, _it in enumerate(list(LOADED)):
         if _idx > 0:
             stow_before_move(_it)                       # 앞 품목을 놓은 팔을 이동 자세로 정리한 뒤 다음 책상 앞으로 이동
+        UNLOAD_IDX = _idx
         args.item = _it
         slot_name = _it
         item_prim = ITEM_PRIMS[_it]
