@@ -67,3 +67,10 @@ stages:
 - PASS · 계약 119건, 홈 트레이 합성 및 사전 검사 `run_20261216T084828345903Z_jeong_verified_941ee854`. 테스트에는 기존 주행·비전·bringup 계약도 포함한다.
 - PASS · 설치된 두 비전 역할 노드에서 `diagnostic_msgs/msg/DiagnosticArray`의 MODEL MISSING 수신. 영상 추론 결과는 미검증. `run_20261216T084905107106Z_jeong_roles_5ec7e220`. 최초 실행의 ROS CLI 타입 자동 탐색 실패는 명시 타입으로 재실행했다.
 - PASS · 단위 267건 및 Fake 공급·회수·복귀. 격리 도메인 211, 133.811 s wall, 종료 0. `run_20261216T084834021580Z_jeong_smoke_d8be5cd0`. 원본 로그·설정은 개발 PC `/tmp/repair-v2-followup/`에 있다.
+
+## 운영 안정화 후속
+
+- Jazzy 빌드 11개 PASS · run_20261216T090142632704Z_jeong_build_e0882b00.
+- 변경 대상 계약 48건, 소스 및 USD 검사 PASS · run_20261216T090544023251Z_jeong_focused_a6947813. 최초 집중 실행의 Isaac 스텁 캐시 간섭을 교정했다.
+- 이전 중간 커밋에서 단위 269건, Fake 공급·회수·복귀 PASS · run_20261216T090240519199Z_jeong_smoke_be3370f7. 마지막 변경 후 중복 전수 검증은 수행하지 않았다.
+- 로봇이 연결되지 않은 Runtime CLI는 UNKNOWN 및 종료 2를 반환했다. 실제 READY, Stow·Fixture 및 Live 카메라 물리는 미검증이다. 원본 실행 로그와 설정은 개발 PC /tmp/repair-v2-ops에 보존했다.

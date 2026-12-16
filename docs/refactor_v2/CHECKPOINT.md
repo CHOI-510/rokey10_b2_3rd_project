@@ -26,3 +26,7 @@
 - Draft 검토 후 물리·배포 실증, 관측 제어권 통합과 세부 스킬 이관이 남아 있다.
 
 - PR #112 후속 · `e2c4e63`, `7a7581d`. 홈 트레이 선택, 공통 팔 모델, 관측 소유권, 분리 실행 단계, 역할별 비전 진단과 선제 회피 프로파일을 연결했다. 기존 PR을 유지한다. 항목별 상태는 ARCHITECTURE의 완료표, 실측·잔여 검증은 VALIDATION을 참조한다.
+
+- 운영 안정화 후속 · Runtime Preflight 및 실제 Stow ACK 기반 배정, pocket 공구 공급 플랜, 단계별 팔 실행과 Live Detect, 슬롯 기준 재파지를 연결했다. 시연은 reservations + Nav2 고정이다. 연구 확장 관련 추가 조사·수정·검증은 종료했다.
+- 완료 확인: Jazzy 빌드 11개, 변경 계약 48건, 소스·USD Preflight PASS. 앞선 후속의 CPU 269건과 Fake 공급·회수·복귀 PASS. 실제 Runtime READY, GPU 물리, 적재 포함 안전 범위는 NOT TESTED.
+- 미완료: 범퍼 개별 Standalone, 타입별 Recovery, 전구 파지, 작업대 정밀 회수, 독립 적재/재파지용 검증 상태 Fixture, #111 반환 물리 이관. SCENARIO_MATRIX, SKILL_CATALOG, TEAM_HANDOFF, GPU_ACCEPTANCE 참조.

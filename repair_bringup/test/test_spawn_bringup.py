@@ -208,6 +208,8 @@ def test_sensor_lifecycle_closes_resources_in_order(tmp_path, monkeypatch, fail)
          robot_base_path=Mock(),
          set_world_pose=Mock(), world_pose=Mock(return_value=None))
     stub('arm_motion', ArmMotion=Mock())
+    monkeypatch.delitem(sys.modules, "bridges.manipulator_bridge", raising=False)
+    monkeypatch.delitem(sys.modules, "bridges.skill_registry", raising=False)
 
     def sensor(namespace, **_kwargs):
         if fail and namespace == 'robot2':
