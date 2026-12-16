@@ -1,0 +1,3 @@
+DIRECT_RESPONSE waypoint=test_goal response={'state': {'assigned_to': {'group': 'repair', 'name': 'robot1'}, 'booking': {'id': 'poc1-8812ac21-a8d8-4a75-9859-3130538e73e9', 'unix_millis_earliest_start_time': 1797395087045}, 'detail': {'category': 'go_to_place', 'phases': [{'activity': {'category': 'go_to_place', 'description': {'one_of': [{'waypoint': 'test_goal'}]}}}]}, 'dispatch': {'status': 'queued'}, 'status': 'queued'}, 'success': True}
+PASS cancel: task=poc1-8812ac21-a8d8-4a75-9859-3130538e73e9 status=canceled robot=robot1 max_displacement_m=0.140 pose=(-8.629032258064516, -6.054838709677419)
+PASS cancel: all three launch processes exited cleanly

@@ -40,6 +40,17 @@ described in [experiments/README.md](experiments/README.md).
   in handoff. Keep running the feature if recording fails and report the
   artifact failure separately.
 
+## 기본 관제와 Open-RMF
+
+기본 빌드와 시연은 [환경 세팅](docs/SETUP.md)의 `reservations` + Nav2 경로를 사용한다. Open-RMF는 [선택 확장 실행 절차](repair_openrmf/RMF_RUNBOOK.md)를 따른다. 구현 경계는 [아키텍처](docs/ARCHITECTURE.md), 당시 검증 근거는 [테스트와 완료 기준](docs/TESTING.md)에 둔다.
+
 ## PR #51 통합 기준
 
 [PR #51 통합 상태](docs/PR51_BASELINE.md) · [실행 매뉴얼](docs/PR51_RUNBOOK.md)
+
+## Assets and layout
+
+에셋 경로 · 크기는 `repair_common/config/assets.yaml`, 로봇 자리는 `locations.yaml` 한 곳에만 적는다.
+규칙과 바꾸는 순서는 [docs/OPS_CONFIG.md 「에셋 · 배치를 바꿀 때」](docs/OPS_CONFIG.md#에셋--배치를-바꿀-때-전원-공통). 장면 · 에셋 · 좌표 · 지도를 건드린
+PR 은 올리기 전에 최신 main 을 합치고 `./test.sh` 와 `python3 tools/layout/check_shop.py` 를 통과시킨다.
+로컬 복사본의 에셋 파일을 통째로 커밋하지 않는다 (#76 · #97 에서 옛 공구상자가 되살아났다).

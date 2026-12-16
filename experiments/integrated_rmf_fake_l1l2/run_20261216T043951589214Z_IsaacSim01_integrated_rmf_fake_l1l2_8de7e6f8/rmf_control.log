@@ -1,0 +1,78 @@
+[INFO] [launch]: All log files can be found below /work/ros_logs/2026-12-16-04-40-33-458029-c72e84dac8ce-2719
+[INFO] [launch]: Default logging verbosity is set to INFO
+[rmf.launch] 허용 목적지 27곳 · graph /work/graph · DB /work/db/control_rmf.sqlite
+[rmf.launch] graph 상세: [] 는 실주행 제외
+[INFO] [rmf_traffic_schedule-1]: process started with pid [2723]
+[INFO] [task_state_relay-2]: process started with pid [2724]
+[INFO] [adapter-3]: process started with pid [2725]
+[INFO] [control_node-4]: process started with pid [2726]
+[rmf_traffic_schedule-1] [INFO] [1797396033.689671921] [rmf_traffic_schedule_node_ea00dce6_2695_417d_87f8_fb8e4e42053e]: Successfully loaded logfile .rmf_schedule_node.yaml 
+[rmf_traffic_schedule-1] [INFO] [1797396033.691317115] [rmf_traffic_schedule_node_ea00dce6_2695_417d_87f8_fb8e4e42053e]: Set up heartbeat on /rmf_traffic/heartbeat with liveliness lease duration of 10000 ms and deadline of 10000 ms
+[rmf_traffic_schedule-1] [INFO] [1797396033.696586568] [rmf_traffic_schedule_node_ea00dce6_2695_417d_87f8_fb8e4e42053e]: Beginning traffic schedule node
+[adapter-3] Your navigation graph does not provide lift information. This may cause problems with behaviors around lifts. Please consider regenerating your navigration graph with the latest version of rmf_building_map_tools (from the rmf_traffic_editor repo).
+[adapter-3] [retreat_to_charger_interval] value is not provided, default to 10 seconds
+[adapter-3] No known task capabilities found in config file [/work/graph/fleet.yaml]
+[adapter-3] Finishing request: nothing
+[adapter-3] Fleet is not configured to perform any finishing request
+[adapter-3] Maximum delay is not provided, default to 10.0
+[control_node-4] [INFO] [1797396034.034454227] [control_node]: 관제 시작 · 로봇 2대(robot1,robot2) · 장비 4대 · 이동 rmf · DB /work/db/control_rmf.sqlite
+[rmf_traffic_schedule-1] [INFO] [1797396034.099643540] [rmf_traffic_schedule_node_ea00dce6_2695_417d_87f8_fb8e4e42053e]: Registered new query [1]
+[adapter-3] [INFO] [1797396034.100545105] [repair_fleet_adapter]: Registering to query topic rmf_traffic/query_update_1
+[adapter-3] [INFO] [1797396034.111852438] [repair_fleet_adapter]: Mirror handling new sync of 1 queries from schedule node [ea00dce6-2695-417d-87f8-fb8e4e42053e]
+[adapter-3] [INFO] [1797396034.115413190] [repair_fleet_adapter]: Attempting to connect to ws://127.0.0.1:7878/_internal
+[adapter-3] [INFO] [1797396034.116015413] [repair_fleet_adapter]: Finished configuring Easy Full Control adapter for fleet [repair]
+[adapter-3] [INFO] [1797396034.116425886] [repair_fleet_adapter]: Succesfully connected to ws://127.0.0.1:7878/_internal
+[adapter-3] [INFO] [1797396034.116441653] [repair_fleet_adapter]: Connected to server
+[adapter-3] [INFO] [1797396034.116447626] [repair_fleet_adapter]: Sent all updates
+[adapter-3] [INFO] [1797396034.116450330] [repair_fleet_adapter]: Attempting queue flush if connected
+[adapter-3] [INFO] [1797396034.229498488] [repair_fleet_adapter]: Adding robot [robot1] to fleet [repair].
+[rmf_traffic_schedule-1] [INFO] [1797396034.230802509] [rmf_traffic_schedule_node_ea00dce6_2695_417d_87f8_fb8e4e42053e]: Registered participant [0] named [robot1] owned by [repair]
+[adapter-3] [INFO] [1797396034.234095181] [repair_fleet_adapter]: Added a robot named [robot1] with participant ID [0]
+[adapter-3] [INFO] [1797396034.235133553] [repair_fleet_adapter]: Successfully added robot [robot1] to the fleet [repair].
+[adapter-3] [INFO] [1797396034.235190836] [repair_fleet_adapter]: Charger waypoint for robot [repair/robot1] set to index [21]
+[adapter-3] [INFO] [1797396034.254329674] [repair_rmf_bridge]: REGISTERED robot1 pose=(-8.5, -6.0, 1.571) soc=1.00
+[adapter-3] [INFO] [1797396034.254811704] [repair_rmf_bridge]: DIRECT_TASKS enabled
+[adapter-3] [INFO] [1797396054.101751105] [repair_fleet_adapter]: Requesting new schedule update because update timed out
+[adapter-3] [INFO] [1797396054.101836235] [repair_fleet_adapter]: [rmf_traffic_ros2::MirrorManager::request_update] Requesting changes for query ID [1] since beginning of recorded history
+[rmf_traffic_schedule-1] [INFO] [1797396054.109853318] [rmf_traffic_schedule_node_ea00dce6_2695_417d_87f8_fb8e4e42053e]: [ScheduleNode::update_mirrors] Sending remedial update starting from the beginning going to 1 for query 1
+[control_node-4] [INFO] [1797396068.872023684] [control_node]: 소환 robot1 → lift_1_wait
+[adapter-3] [INFO] [1797396068.880654180] [repair_fleet_adapter]: Direct request [repair-control-752093b2-bf71-49ca-ac2e-26e90d577159] successfully queued for robot [robot1]
+[control_node-4] [INFO] [1797396068.983012592] [control_node]: RMF 작업 repair-control-752093b2-bf71-49ca-ac2e-26e90d577159 → lift_1_wait
+[adapter-3] [INFO] [1797396069.234707350] [repair_fleet_adapter]: Beginning next task [repair-control-752093b2-bf71-49ca-ac2e-26e90d577159] for robot [repair/robot1]
+[adapter-3] [INFO] [1797396069.235139194] [repair_fleet_adapter]: Selecting a new go_to_place location from [1] choices for robot [repair/robot1]
+[adapter-3] [INFO] [1797396069.235181876] [repair_fleet_adapter]: Got distance from [10] as 25.000000
+[adapter-3] [INFO] [1797396069.235285175] [repair_fleet_adapter]: Planning for [repair/robot1] to [lift_1_wait] from one of these locations:
+[adapter-3]  -- L1 <-8.5   -6> [charge_A] | on waypoint | orientation 90.0117
+[adapter-3] [INFO] [1797396069.235503271] [repair_fleet_adapter]: Beginning new task [repair-control-752093b2-bf71-49ca-ac2e-26e90d577159] for [repair/robot1]. Remaining queue size: 0
+[adapter-3] [INFO] [1797396069.291953321] [repair_fleet_adapter]: Executing go_to_place [lift_1_wait] for robot [repair/robot1]
+[adapter-3] [INFO] [1797396069.329918434] [repair_rmf_bridge]: NAVIGATE task=repair-control-752093b2-bf71-49ca-ac2e-26e90d577159 target=(-8.5, -3.8, 0.0)
+[adapter-3] [INFO] [1797396069.333502902] [repair_rmf_bridge]: GOAL_ACCEPTED task=repair-control-752093b2-bf71-49ca-ac2e-26e90d577159 uuid=957eb5b98fc44b48b9951aa26018b913
+[adapter-3] [INFO] [1797396072.036827280] [repair_rmf_bridge]: ACTION_RESULT task=repair-control-752093b2-bf71-49ca-ac2e-26e90d577159 status=4 success=True
+[adapter-3] [INFO] [1797396072.130035229] [repair_rmf_bridge]: MOVE_COMPLETE task=repair-control-752093b2-bf71-49ca-ac2e-26e90d577159 pose=(-8.5, -3.8, 0.0)
+[adapter-3] [INFO] [1797396072.229755305] [repair_rmf_bridge]: NAVIGATE task=repair-control-752093b2-bf71-49ca-ac2e-26e90d577159 target=(4.3, -3.8, 1.5707963267948966)
+[adapter-3] [INFO] [1797396072.232789432] [repair_rmf_bridge]: GOAL_ACCEPTED task=repair-control-752093b2-bf71-49ca-ac2e-26e90d577159 uuid=2900961bbce14ddb972ad836e1a24a6e
+[adapter-3] [INFO] [1797396088.253590094] [repair_rmf_bridge]: ACTION_RESULT task=repair-control-752093b2-bf71-49ca-ac2e-26e90d577159 status=4 success=True
+[adapter-3] [INFO] [1797396088.330332962] [repair_rmf_bridge]: MOVE_COMPLETE task=repair-control-752093b2-bf71-49ca-ac2e-26e90d577159 pose=(4.300000000000001, -3.8, 1.5707963267948963)
+[adapter-3] [INFO] [1797396088.430189133] [repair_rmf_bridge]: NAVIGATE task=repair-control-752093b2-bf71-49ca-ac2e-26e90d577159 target=(4.3, 1.2, 1.5707963267948966)
+[adapter-3] [INFO] [1797396088.432515649] [repair_rmf_bridge]: GOAL_ACCEPTED task=repair-control-752093b2-bf71-49ca-ac2e-26e90d577159 uuid=86dce9523d414c28a298e6943d9302a9
+[adapter-3] [INFO] [1797396094.639334969] [repair_rmf_bridge]: ACTION_RESULT task=repair-control-752093b2-bf71-49ca-ac2e-26e90d577159 status=4 success=True
+[adapter-3] [INFO] [1797396094.730125558] [repair_rmf_bridge]: MOVE_COMPLETE task=repair-control-752093b2-bf71-49ca-ac2e-26e90d577159 pose=(4.3, 1.2000000000000002, 1.5707963267948963)
+[control_node-4] [INFO] [1797396095.776191860] [control_node]: RMF 정지 확인 · 이동 예약 해제
+[control_node-4] [INFO] [1797396096.021939441] [control_node]: 소환 robot1 → stock_wait
+[adapter-3] [INFO] [1797396096.028065364] [repair_fleet_adapter]: Direct request [repair-control-910ad048-68e5-4250-b719-8df1022ab126] successfully queued for robot [robot1]
+[control_node-4] [INFO] [1797396096.029991379] [control_node]: 소환 robot2 → waste_wait
+[control_node-4] [INFO] [1797396096.128022118] [control_node]: RMF 작업 repair-control-910ad048-68e5-4250-b719-8df1022ab126 → stock_wait
+[adapter-3] [INFO] [1797396096.234544951] [repair_fleet_adapter]: Beginning next task [repair-control-910ad048-68e5-4250-b719-8df1022ab126] for robot [repair/robot1]
+[adapter-3] [INFO] [1797396096.234773447] [repair_fleet_adapter]: Selecting a new go_to_place location from [1] choices for robot [repair/robot1]
+[adapter-3] [INFO] [1797396096.234784854] [repair_fleet_adapter]: Got distance from [1] as 22.937500
+[adapter-3] [INFO] [1797396096.234835138] [repair_fleet_adapter]: Planning for [repair/robot1] to [stock_wait] from one of these locations:
+[adapter-3]  -- L1 <4.3 1.2> [lift_1_wait] | on waypoint | orientation 90
+[adapter-3] [INFO] [1797396096.234925141] [repair_fleet_adapter]: Beginning new task [repair-control-910ad048-68e5-4250-b719-8df1022ab126] for [repair/robot1]. Remaining queue size: 0
+[adapter-3] [INFO] [1797396096.273898848] [repair_fleet_adapter]: Executing go_to_place [stock_wait] for robot [repair/robot1]
+[adapter-3] [INFO] [1797396096.330105283] [repair_rmf_bridge]: NAVIGATE task=repair-control-910ad048-68e5-4250-b719-8df1022ab126 target=(4.3, -2.2, 3.141592653589793)
+[adapter-3] [INFO] [1797396096.332215214] [repair_rmf_bridge]: GOAL_ACCEPTED task=repair-control-910ad048-68e5-4250-b719-8df1022ab126 uuid=d0a2fda3850440dc91e8cf643981ad94
+[adapter-3] [INFO] [1797396100.539497884] [repair_rmf_bridge]: ACTION_RESULT task=repair-control-910ad048-68e5-4250-b719-8df1022ab126 status=4 success=True
+[adapter-3] [INFO] [1797396100.631448726] [repair_rmf_bridge]: MOVE_COMPLETE task=repair-control-910ad048-68e5-4250-b719-8df1022ab126 pose=(4.3, -2.2, 3.141592653589793)
+[adapter-3] [INFO] [1797396100.729884286] [repair_rmf_bridge]: NAVIGATE task=repair-control-910ad048-68e5-4250-b719-8df1022ab126 target=(-6.95, -2.2, 1.5707963267948966)
+[adapter-3] [INFO] [1797396100.731527874] [repair_rmf_bridge]: GOAL_ACCEPTED task=repair-control-910ad048-68e5-4250-b719-8df1022ab126 uuid=dad437e3b22d4d59a995ac6731950d2c
+[control_node-4] [ERROR] [1797396101.052003011] [control_node]: RMF 이동 거절: RMF 응답 없음 · 예약 유지

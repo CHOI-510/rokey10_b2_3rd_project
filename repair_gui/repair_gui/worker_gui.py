@@ -12,6 +12,7 @@
 ROS 는 백그라운드 스레드에서 spin, 화면은 QTimer 로 300 ms 마다 최신 상태를 그린다.
 작업자용 태블릿 화면은 repair_web (웹 + rosbridge).
 """
+import json
 import signal
 import sys
 import threading
@@ -32,9 +33,10 @@ from std_srvs.srv import SetBool
 from repair_common import names
 from repair_common.config_loader import load_equipment, load_locations, load_robots
 
-from . import ops_view
+from . import ops_view, ui_scale
 from .db_view import DbDashboard
 from .map_widget import ShopMap
+from .ui_scale import css, px
 
 # ── 색 (한 곳에서만 정의)
 C_OK, C_BLUE, C_PURPLE, C_WARN, C_BAD, C_MUTED = '#1f8a4c', '#2563b8', '#6d4bc2', '#b7791f', '#c2382f', '#6b7a8c'
@@ -65,8 +67,11 @@ TASK_STATE = {
     TaskState.CANCELED: ('취소', C_MUTED),
 }
 LEVEL_COLOR = {'warn': C_WARN, 'error': C_BAD}
+CAM_W, CAM_H = 640, 403            # 로봇 카메라 영상 비율 (nav_cam · wrist_cam)
+CAM_CROP = 0.15                    # 이만큼까지는 잘라서 칸을 채우고, 넘으면 여백을 두고 전부 보여 준다
 CAM_LABEL = {'nav_cam': '주행 카메라', 'wrist_cam': '손목 카메라'}
 
+# 크기는 기준 px 로 적는다 · 화면에 쓸 때 ui_scale.css() 가 키운다
 STYLE = f"""
 QMainWindow, QWidget#root {{ background:{C_BG}; }}
 QWidget {{ color:{C_TEXT}; font-size:13px; }}
@@ -76,24 +81,29 @@ QLabel#sub {{ color:{C_SUB}; }}
 QLabel#chip {{ background:#e9eef5; border-radius:10px; padding:3px 10px; color:{C_SUB}; font-weight:600; }}
 QLabel#cam {{ background:#0f141b; color:#8fa1b8; border-radius:6px; }}
 QTabWidget::pane {{ border:1px solid {C_LINE}; border-radius:8px; background:{C_CARD}; top:-1px; }}
-QTabBar::tab {{ background:transparent; padding:7px 14px; color:{C_SUB}; font-weight:600; border:none; }}
+QTabBar::tab {{ background:transparent; padding:8px 12px; color:{C_SUB}; font-weight:600; border:none; }}
 QTabBar::tab:selected {{ color:{C_BLUE}; border-bottom:2px solid {C_BLUE}; }}
 QGroupBox {{ border:1px solid {C_LINE}; border-radius:8px; margin-top:14px; padding:10px 8px 8px 8px;
              background:{C_CARD}; font-weight:700; }}
 QGroupBox::title {{ subcontrol-origin:margin; left:10px; padding:0 4px; color:{C_SUB}; }}
-QPushButton {{ background:#ffffff; border:1px solid #c9d1dc; border-radius:6px; padding:6px 10px; }}
+QPushButton {{ background:#ffffff; border:1px solid #c9d1dc; border-radius:6px; padding:8px 10px; font-weight:600; }}
 QPushButton:hover {{ background:#eef3fa; border-color:{C_BLUE}; }}
 QPushButton:pressed {{ background:#dbe6f5; }}
 QPushButton:disabled {{ color:#a7b0bc; background:#f4f6f9; border-color:#e1e6ec; }}
 QPushButton#primary {{ background:{C_BLUE}; color:white; border:none; font-weight:700; }}
 QPushButton#primary:hover {{ background:#1d4f94; }}
 QPushButton#danger {{ color:{C_BAD}; }}
-QPushButton#pagebtn {{ border-radius:14px; padding:5px 14px; font-weight:700; color:{C_SUB}; }}
+QPushButton#pagebtn {{ border-radius:15px; padding:7px 16px; font-weight:700; color:{C_SUB}; }}
 QPushButton#pagebtn:checked {{ background:{C_TEXT}; color:white; border-color:{C_TEXT}; }}
 QPushButton#estop {{ background:{C_BAD}; color:white; border:none; font-weight:800; font-size:15px;
-                     padding:8px 26px; border-radius:8px; }}
+                     padding:10px 28px; border-radius:8px; }}
 QPushButton#estop:checked {{ background:#6e1a15; }}
-QComboBox, QLineEdit {{ background:white; border:1px solid #c9d1dc; border-radius:6px; padding:4px 8px; }}
+QComboBox, QLineEdit {{ background:white; border:1px solid #c9d1dc; border-radius:6px; padding:5px 8px; }}
+QComboBox::drop-down {{ border:none; width:20px; }}
+QCheckBox {{ spacing:8px; }}
+QCheckBox::indicator {{ width:16px; height:16px; border:2px solid #8fa1b8; border-radius:4px; background:white; }}
+QCheckBox::indicator:checked {{ background:{C_BLUE}; border-color:{C_BLUE}; }}
+QCheckBox::indicator:disabled {{ border-color:#d5dbe3; background:#f4f6f9; }}
 QTableWidget {{ background:white; border:none; gridline-color:#edf0f4; selection-background-color:#dbe6f5;
                 selection-color:{C_TEXT}; }}
 QHeaderView::section {{ background:#f6f8fb; border:none; border-bottom:1px solid {C_LINE}; padding:5px;
@@ -206,7 +216,7 @@ def _table(headers):
     h.setSectionResizeMode(QtWidgets.QHeaderView.Stretch)
     h.setHighlightSections(False)
     t.verticalHeader().setVisible(False)
-    t.verticalHeader().setDefaultSectionSize(30)
+    t.verticalHeader().setDefaultSectionSize(px(30))
     t.setShowGrid(False)
     t.setAlternatingRowColors(True)
     t.setStyleSheet('alternate-background-color:#f8fafc;')
@@ -236,7 +246,7 @@ def _card(layout_cls=QtWidgets.QVBoxLayout):
 
 def _badge(label: QtWidgets.QLabel, text, color):
     label.setText(text)
-    label.setStyleSheet(f'background:{color};color:white;border-radius:9px;padding:2px 10px;font-weight:700;')
+    label.setStyleSheet(css(f'background:{color};color:white;border-radius:10px;padding:3px 10px;font-weight:700;'))
 
 
 def _btn(text, slot, kind=''):
@@ -245,6 +255,18 @@ def _btn(text, slot, kind=''):
         b.setObjectName(kind)
     b.clicked.connect(slot)
     return b
+
+
+def fit_frame(pix, size):
+    """카메라 칸에 맞춘 영상. 비율이 조금만 다르면 가운데를 잘라 여백 없이 채운다."""
+    if pix.isNull() or size.isEmpty():
+        return pix
+    a, b = pix.width() / pix.height(), size.width() / size.height()
+    if 1 - min(a, b) / max(a, b) > CAM_CROP:
+        return pix.scaled(size, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
+    big = pix.scaled(size, QtCore.Qt.KeepAspectRatioByExpanding, QtCore.Qt.SmoothTransformation)
+    return big.copy((big.width() - size.width()) // 2, (big.height() - size.height()) // 2,
+                    size.width(), size.height())
 
 
 class RobotCard(QtWidgets.QFrame):
@@ -258,7 +280,7 @@ class RobotCard(QtWidgets.QFrame):
         lay.setContentsMargins(12, 10, 12, 12)
         lay.setSpacing(6)
         top = QtWidgets.QHBoxLayout()
-        name = QtWidgets.QLabel(f'<b style="font-size:16px">{rid}</b>  <span style="color:{C_SUB}">{hardware or ""}</span>')
+        name = QtWidgets.QLabel(css(f'<b style="font-size:16px">{rid}</b>  <span style="color:{C_SUB}">{hardware or ""}</span>'))
         self.state = QtWidgets.QLabel()
         top.addWidget(name)
         top.addStretch()
@@ -268,9 +290,9 @@ class RobotCard(QtWidgets.QFrame):
         self.bat = QtWidgets.QProgressBar()
         self.bat.setRange(0, 100)
         self.bat.setTextVisible(False)
-        self.bat.setFixedHeight(8)
+        self.bat.setFixedHeight(px(9))
         self.bat_txt = QtWidgets.QLabel('-')
-        self.bat_txt.setFixedWidth(40)
+        self.bat_txt.setFixedWidth(px(42))
         row.addWidget(self.bat, 1)
         row.addWidget(self.bat_txt)
         lay.addLayout(row)
@@ -284,9 +306,22 @@ class RobotCard(QtWidgets.QFrame):
             self.cam = QtWidgets.QLabel('카메라 꺼짐')
             self.cam.setObjectName('cam')
             self.cam.setAlignment(QtCore.Qt.AlignCenter)
-            self.cam.setMinimumSize(240, 150)
+            self.cam.setMinimumSize(200, 110)
             self.cam.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
             lay.addWidget(self.cam, 1)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._limit_height()
+
+    def _limit_height(self):
+        """카메라 칸이 영상보다 길어지지 않게 (위아래 검은 여백 방지)."""
+        if self.cam is not None:
+            w = self.width() - 24
+            h = max(110, round(w * CAM_H / CAM_W))
+            self.cam.setMaximumHeight(h)
+            rest = sum(x.sizeHint().height() for x in (self.state, self.bat_txt)) + self.info.heightForWidth(w)
+            self.setMaximumHeight(h + rest + 22 + 4 * self.layout().spacing())      # 남는 높이는 아래 표 · 로그로
 
     def update_robot(self, r):
         if r is None:
@@ -303,6 +338,7 @@ class RobotCard(QtWidgets.QFrame):
         role = getattr(r, 'role', '')
         self.info.setText(f'위치 <b>{r.location or "-"}</b> · 작업 <b>{r.task_id or "없음"}</b><br>'
                           f'제어권 {ctrl}{" · 역할 " + role if role else ""}')
+        self._limit_height()
 
     def show_frame(self, topic, camera, frame, robot_state_text):
         if self.cam is None:
@@ -318,19 +354,20 @@ class RobotCard(QtWidgets.QFrame):
         img = QtGui.QImage(bytes(frame.data), frame.width, frame.height, frame.step, QtGui.QImage.Format_RGB888)
         if frame.encoding == 'bgr8':
             img = img.rgbSwapped()
-        pix = QtGui.QPixmap.fromImage(img).scaled(self.cam.size(), QtCore.Qt.KeepAspectRatio,
-                                                  QtCore.Qt.SmoothTransformation)
+        pix = fit_frame(QtGui.QPixmap.fromImage(img), self.cam.size())
         p = QtGui.QPainter(pix)                     # 어떤 카메라인지 왼쪽 위에 표시
         f = p.font()
-        f.setPixelSize(12)
+        f.setPixelSize(px(12))
         p.setFont(f)
         label = f'● {CAM_LABEL.get(camera, camera)}'
-        w = p.fontMetrics().horizontalAdvance(label) + 12
-        p.fillRect(4, 4, w, 20, QtGui.QColor(0, 0, 0, 160))
+        fm = p.fontMetrics()
+        w = fm.horizontalAdvance(label) + 12
+        base = 4 + (px(20) + fm.ascent() - fm.descent()) // 2
+        p.fillRect(4, 4, w, px(20), QtGui.QColor(0, 0, 0, 160))
         p.setPen(QtGui.QColor('#ff6b5e'))
-        p.drawText(10, 19, '●')
+        p.drawText(10, base, '●')
         p.setPen(QtGui.QColor('white'))
-        p.drawText(10 + p.fontMetrics().horizontalAdvance('● '), 19, CAM_LABEL.get(camera, camera))
+        p.drawText(10 + p.fontMetrics().horizontalAdvance('● '), base, CAM_LABEL.get(camera, camera))
         p.end()
         self.cam.setPixmap(pix)
 
@@ -346,8 +383,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self.eq_cfg, self.routes = eq.get('equipment') or {}, eq.get('routes') or {}
         self.log = ops_view.EventLog()
         self.setWindowTitle('정비소 로봇 관제 · B2')
-        self.resize(1600, 960)
-        self.setStyleSheet(STYLE)
+        screen = QtWidgets.QApplication.primaryScreen().size()
+        ui_scale.setup(screen.width(), screen.height())
+        self.resize(min(screen.width(), px(1420)), min(screen.height(), px(800)))
+        self.setStyleSheet(css(STYLE) + f'''
+QComboBox::down-arrow {{ image:url({ui_scale.icon('down', C_SUB)}); width:{px(12)}px; height:{px(12)}px; }}
+QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
+''')
 
         root = QtWidgets.QWidget()
         root.setObjectName('root')
@@ -359,9 +401,9 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.move_banner = QtWidgets.QLabel()          # 차량 이동 중 경고 띠
         self.move_banner.setAlignment(QtCore.Qt.AlignCenter)
-        self.move_banner.setStyleSheet('background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #ffc928,stop:1 #ffb000);'
+        self.move_banner.setStyleSheet(css('background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #ffc928,stop:1 #ffb000);'
                                        'color:#3a2a00;font-size:15px;font-weight:800;padding:7px;'
-                                       'border:2px solid #3a2a00;border-radius:8px')
+                                       'border:2px solid #3a2a00;border-radius:8px'))
         self.move_banner.hide()
         v.addWidget(self.move_banner)
 
@@ -386,18 +428,18 @@ class MainWindow(QtWidgets.QMainWindow):
             c = RobotCard(rid, self.robot_cfg[rid].get('hardware'), rid in ops_view.CAMERA_ROBOTS)
             self.cards[rid] = c
             cards.addWidget(c, 1)
-        cl.addLayout(cards, 5)
+        cl.addLayout(cards, 6)
         low = QtWidgets.QSplitter(QtCore.Qt.Horizontal)
         low.setChildrenCollapsible(False)
         low.addWidget(self._status_tabs())
         low.addWidget(self._log_panel())
         low.setSizes([560, 520])
-        cl.addWidget(low, 6)
+        cl.addWidget(low, 5)
         split.addWidget(center)
 
         split.addWidget(self._control_tabs())
         split.setStretchFactor(0, 1)
-        split.setSizes([1220, 380])
+        split.setSizes([px(890), px(385)])
 
         self.statusBar().showMessage('준비')
         self.timer = QtCore.QTimer(self)
@@ -442,7 +484,8 @@ class MainWindow(QtWidgets.QMainWindow):
     def _status_tabs(self):
         tabs = QtWidgets.QTabWidget()
         # 지도 (RMF lane · 닫힌 lane · 구역 잠금 · 대피 자리 · 로봇)
-        self.shop_map = ShopMap(robot_color=lambda r: ROBOT_STATE.get(r.state, ('', C_MUTED))[1])
+        map_json = self.node.declare_parameter('map_json', '').value
+        self.shop_map = ShopMap(layout=json.loads(map_json) if map_json else None, robot_color=lambda r: ROBOT_STATE.get(r.state, ('', C_MUTED))[1])
         tabs.addTab(self.shop_map, '지도')
         # 작업
         w = QtWidgets.QWidget()
@@ -489,7 +532,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.ops_state.setAlignment(QtCore.Qt.AlignTop | QtCore.Qt.AlignLeft)
         for title, t in (('작업장 세션', self.session_table), ('대기열', self.queue_table)):
             lay.addWidget(QtWidgets.QLabel(f'<b>{title}</b>'))
-            t.setMinimumHeight(110)
+            t.setMinimumHeight(px(110))
             lay.addWidget(t, 1)
         lay.addWidget(self.ops_state)
         self.ops_tab_index = tabs.addTab(self._scroll(w), '운영 상태')
@@ -529,8 +572,8 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _control_tabs(self):
         tabs = QtWidgets.QTabWidget()
-        tabs.setMinimumWidth(360)
-        tabs.setMaximumWidth(460)
+        tabs.setMinimumWidth(px(370))
+        tabs.setMaximumWidth(px(400))
 
         # 작업 요청
         w = QtWidgets.QWidget()
@@ -546,10 +589,11 @@ class MainWindow(QtWidgets.QMainWindow):
             chk = QtWidgets.QCheckBox(c.get('name', item))
             rob = QtWidgets.QComboBox()
             rob.addItems(['자동 배정'] + robots_for(c, self.robot_cfg))   # 품목 requires 에 맞는 로봇만
+            chk.setMinimumHeight(px(33))          # 옆 선택 칸과 높이 맞춤
             f.addRow(chk, rob)
             self.item_rows.append((item, chk, rob))
         b = _btn('작업 요청', self.on_request, 'primary')
-        b.setMinimumHeight(38)
+        b.setMinimumHeight(px(48))
         f.addRow(b)
         tabs.addTab(self._scroll(w), '작업 요청')
 
@@ -561,13 +605,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self.ops_btns = []
         for i, (label, cmd, items, need) in enumerate(ops_view.OPS_BUTTONS):
             b = _btn(label, lambda _, c=cmd, it=items: self.on_ops(c, list(it)))
-            b.setMinimumHeight(40)
+            b.setMinimumHeight(px(48))
             gl.addWidget(b, 1 + i // 2, i % 2)
             self.ops_btns.append((b, need, label))
         r = 1 + (len(ops_view.OPS_BUTTONS) + 1) // 2
         b = _btn('정비 완료 (세션)', lambda: self.node.call('done', self._done_req(self.workplace.currentText())),
                  'primary')
-        b.setMinimumHeight(40)
+        b.setMinimumHeight(px(48))
         gl.addWidget(b, r, 0, 1, 2)
         self.ops_hint = QtWidgets.QLabel('')
         self.ops_hint.setObjectName('sub')
@@ -588,7 +632,7 @@ class MainWindow(QtWidgets.QMainWindow):
         f.addRow('로봇', self.summon_robot)
         f.addRow('장소', self.summon_loc)
         b = _btn('소환', self.on_summon, 'primary')
-        b.setMinimumHeight(38)
+        b.setMinimumHeight(px(48))
         f.addRow(b)
         b = _btn('격리 해제 (작업자가 보닛 닫힘 · 흡착 해제 확인)', self.on_release, 'danger')
         b.setToolTip('보닛 유지 중 실패 등으로 격리된 로봇은 소환이 막힌다 · 실행부 안전을 눈으로 확인한 뒤 누른다')
@@ -851,6 +895,7 @@ class MainWindow(QtWidgets.QMainWindow):
             lvl = {'warn': '⚠', 'error': '✖'}.get(e.level, '·')
             it = QtWidgets.QListWidgetItem(
                 f'{time.strftime("%H:%M:%S", time.localtime(e.stamp))} {lvl} {cat:<12} {tag:<14} {e.message}')
+            it.setToolTip(e.message)              # 칸이 좁아 잘리면 마우스를 올려 전체를 본다
             if e.level in LEVEL_COLOR:
                 it.setForeground(QtGui.QColor(LEVEL_COLOR[e.level]))
             self.alerts.addItem(it)
@@ -887,7 +932,7 @@ def main():
     watchdog.start(200)
 
     win = MainWindow(node)
-    win.show()
+    win.showMaximized()
     code = app.exec_()
     ex.shutdown(timeout_sec=1.0)
     node.destroy_node()

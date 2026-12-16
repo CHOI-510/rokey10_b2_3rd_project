@@ -1,0 +1,19 @@
+[INFO] [launch]: All log files can be found below /work/ros_logs/2026-12-16-04-40-29-492629-c72e84dac8ce-2571
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [fake_move_to_server-1]: process started with pid [2577]
+[INFO] [fake_pick_place_server-2]: process started with pid [2578]
+[INFO] [fake_manip_task_server-3]: process started with pid [2579]
+[INFO] [fake_move_to_server-4]: process started with pid [2580]
+[INFO] [fake_pick_place_server-5]: process started with pid [2581]
+[INFO] [fake_manip_task_server-6]: process started with pid [2582]
+[INFO] [fake_equipment_server-7]: process started with pid [2583]
+[INFO] [fake_equipment_server-8]: process started with pid [2584]
+[INFO] [fake_equipment_server-9]: process started with pid [2585]
+[INFO] [fake_equipment_server-10]: process started with pid [2586]
+[fake_move_to_server-1] [INFO] [1797396030.582869109] [robot1.fake_move_to_server]: [fake] robot1 move_to 준비 · 시작 위치 charge_A
+[fake_move_to_server-4] [INFO] [1797396030.587305308] [robot2.fake_move_to_server]: [fake] robot2 move_to 준비 · 시작 위치 charge_B
+[fake_move_to_server-1] [INFO] [1797396069.331582438] [robot1.fake_move_to_server]: [fake] MoveTo goal mode='' x=-8.50 y=-3.80
+[fake_move_to_server-1] [INFO] [1797396072.231834144] [robot1.fake_move_to_server]: [fake] MoveTo goal mode='' x=4.30 y=-3.80
+[fake_move_to_server-1] [INFO] [1797396088.431031436] [robot1.fake_move_to_server]: [fake] MoveTo goal mode='' x=4.30 y=1.20
+[fake_move_to_server-1] [INFO] [1797396096.331406783] [robot1.fake_move_to_server]: [fake] MoveTo goal mode='' x=4.30 y=-2.20
+[fake_move_to_server-1] [INFO] [1797396100.730786633] [robot1.fake_move_to_server]: [fake] MoveTo goal mode='' x=-6.95 y=-2.20

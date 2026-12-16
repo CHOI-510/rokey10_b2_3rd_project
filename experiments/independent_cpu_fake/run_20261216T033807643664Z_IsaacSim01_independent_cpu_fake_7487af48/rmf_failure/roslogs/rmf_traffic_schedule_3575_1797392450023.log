@@ -1,0 +1,6 @@
+[INFO] [1797392450.032280205] [rmf_traffic_schedule_node_d855953d_7fd7_457f_827a_918a9f157d46]: Successfully loaded logfile .rmf_schedule_node.yaml 
+[INFO] [1797392450.033852451] [rmf_traffic_schedule_node_d855953d_7fd7_457f_827a_918a9f157d46]: Set up heartbeat on /rmf_traffic/heartbeat with liveliness lease duration of 10000 ms and deadline of 10000 ms
+[INFO] [1797392450.038387786] [rmf_traffic_schedule_node_d855953d_7fd7_457f_827a_918a9f157d46]: Beginning traffic schedule node
+[INFO] [1797392450.340701360] [rmf_traffic_schedule_node_d855953d_7fd7_457f_827a_918a9f157d46]: Registered new query [1]
+[INFO] [1797392470.352566421] [rmf_traffic_schedule_node_d855953d_7fd7_457f_827a_918a9f157d46]: [ScheduleNode::update_mirrors] Sending remedial update starting from the beginning going to 0 for query 1
+[INFO] [1797392484.859566334] [rclcpp]: signal_handler(SIGINT/SIGTERM)

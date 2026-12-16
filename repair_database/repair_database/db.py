@@ -9,8 +9,6 @@
   waits         장소 예약 대기 (누가 · 어디서 · 누구 때문에 · 몇 초) — 다중 로봇 병목 측정
   events        알림 로그 (재시도 · 대기 · 비상정지 · 실패 …)
   equipment_log 장비 명령 이력 (리프트 · 차량 · 결과 · 소요시간)
-  rmf_requests  move_backend:=rmf 의 요청 원장 (request_ledger.py · 재시작 뒤 격리 근거)
-  rmf_execution_grants  요청별 목적지 기록 (원장이 함께 쓴다)
 
 쓰기 규칙
   - 연결 하나를 RLock 으로 감싼다 (관제는 멀티스레드 · check_same_thread=False · WAL · busy_timeout).
@@ -56,14 +54,6 @@ CREATE TABLE IF NOT EXISTS task_robots (
 CREATE TABLE IF NOT EXISTS waits (
     id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, robot_id TEXT, location TEXT, holder TEXT,
     started_at REAL, ended_at REAL, outcome TEXT);
-CREATE TABLE IF NOT EXISTS rmf_requests (
-    request_id TEXT PRIMARY KEY, payload_hash TEXT NOT NULL, request_type TEXT NOT NULL, scope TEXT NOT NULL,
-    wire_request_id TEXT NOT NULL UNIQUE, robot_id TEXT NOT NULL, destination TEXT NOT NULL,
-    created_at REAL NOT NULL, submitted_at REAL, updated_at REAL NOT NULL, phase TEXT NOT NULL,
-    booking_id TEXT, final_status TEXT, response_json TEXT, error TEXT, released_at REAL, task_id TEXT);
-CREATE TABLE IF NOT EXISTS rmf_execution_grants (
-    wire_request_id TEXT PRIMARY KEY, x REAL NOT NULL, y REAL NOT NULL,
-    bounds_json TEXT, consumed_at REAL);
 CREATE TABLE IF NOT EXISTS sessions (
     session_id TEXT PRIMARY KEY, workplace TEXT, opened_at REAL, closed_at REAL, state TEXT,
     robots TEXT, maintenance_done INTEGER DEFAULT 0, note TEXT);
@@ -170,11 +160,6 @@ class RepairDB:
             return
         self._con.executescript(SCHEMA)          # CREATE … IF NOT EXISTS 만 있어서 여러 번 해도 안전
         with self.transaction():
-            # L1 · L2 실험에서 먼저 만든 원장 표에는 없는 열
-            for table, column, kind in (('rmf_requests', 'task_id', 'TEXT'),
-                                        ('rmf_execution_grants', 'bounds_json', 'TEXT')):
-                if column not in [c['name'] for c in self._all(f'PRAGMA table_info({table})')]:
-                    self._con.execute(f'ALTER TABLE {table} ADD COLUMN {column} {kind}')
             # v10 (최종 운영): 작업유형 · session_id · 실패사유 / 로봇 역할 / 이벤트 category (NULL 허용 · 하위호환)
             for table, column, kind in (('tasks', 'task_type', 'TEXT'), ('tasks', 'session_id', 'TEXT'),
                                         ('tasks', 'fail_reason', 'TEXT'), ('task_robots', 'role', 'TEXT'),

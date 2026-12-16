@@ -1,0 +1,32 @@
+[INFO] [1797395097.806268764] [repair_fleet_adapter]: Registering to query topic rmf_traffic/query_update_1
+[INFO] [1797395097.819199152] [repair_fleet_adapter]: Mirror handling new sync of 1 queries from schedule node [e69a3f0e-7e5f-462a-9327-ec24eee80c50]
+[INFO] [1797395097.823027712] [repair_fleet_adapter]: Attempting to connect to ws://127.0.0.1:57523/_internal
+[INFO] [1797395097.823694085] [repair_fleet_adapter]: Finished configuring Easy Full Control adapter for fleet [repair]
+[INFO] [1797395097.824849061] [repair_fleet_adapter]: Succesfully connected to ws://127.0.0.1:57523/_internal
+[INFO] [1797395097.824871516] [repair_fleet_adapter]: Connected to server
+[INFO] [1797395097.824879006] [repair_fleet_adapter]: Sent all updates
+[INFO] [1797395097.824881629] [repair_fleet_adapter]: Attempting queue flush if connected
+[INFO] [1797395097.941719548] [repair_fleet_adapter]: Adding robot [robot1] to fleet [repair].
+[INFO] [1797395097.944165464] [repair_fleet_adapter]: Added a robot named [robot1] with participant ID [0]
+[INFO] [1797395097.945044340] [repair_fleet_adapter]: Successfully added robot [robot1] to the fleet [repair].
+[INFO] [1797395097.945093101] [repair_fleet_adapter]: Charger waypoint for robot [repair/robot1] set to index [0]
+[INFO] [1797395097.964979668] [repair_rmf_bridge]: REGISTERED robot1 pose=(-8.5, -6.0, 1.571) soc=1.00
+[INFO] [1797395097.965560463] [repair_rmf_bridge]: DIRECT_TASKS enabled
+[INFO] [1797395098.858275009] [repair_fleet_adapter]: Direct request [poc1-abf49b97-7222-45c8-a88b-d4cf94e09642] successfully queued for robot [robot1]
+[INFO] [1797395098.944647150] [repair_fleet_adapter]: Beginning next task [poc1-abf49b97-7222-45c8-a88b-d4cf94e09642] for robot [repair/robot1]
+[INFO] [1797395098.944799516] [repair_fleet_adapter]: Selecting a new go_to_place location from [1] choices for robot [repair/robot1]
+[INFO] [1797395098.944814288] [repair_fleet_adapter]: Got distance from [1] as 5.432828
+[INFO] [1797395098.944841163] [repair_fleet_adapter]: Planning for [repair/robot1] to [test_goal] from one of these locations:
+ -- L1 <-8.5   -6> [charge_A] | on waypoint | orientation 90.0117
+[INFO] [1797395098.944911297] [repair_fleet_adapter]: Beginning new task [poc1-abf49b97-7222-45c8-a88b-d4cf94e09642] for [repair/robot1]. Remaining queue size: 0
+[INFO] [1797395098.945529082] [repair_fleet_adapter]: Executing go_to_place [test_goal] for robot [repair/robot1]
+[INFO] [1797395099.042245115] [repair_rmf_bridge]: NAVIGATE task=poc1-abf49b97-7222-45c8-a88b-d4cf94e09642 target=(-12.5, -7.7, 0.40187064744045653)
+[INFO] [1797395099.043922034] [repair_rmf_bridge]: GOAL_ACCEPTED task=poc1-abf49b97-7222-45c8-a88b-d4cf94e09642 uuid=3aed7904fc344d53975086d87716f6df
+[INFO] [1797395101.142192969] [repair_rmf_bridge]: DIRECT_TASKS disabled
+[WARN] [1797395101.142539771] [repair_rmf_bridge]: STOP reason=goal_timeout task=poc1-abf49b97-7222-45c8-a88b-d4cf94e09642
+[INFO] [1797395101.142722993] [repair_fleet_adapter]: Canceling go_to_place for robot [repair/robot1]
+[INFO] [1797395101.143504697] [repair_rmf_bridge]: RMF_CANCEL task=poc1-abf49b97-7222-45c8-a88b-d4cf94e09642 reason=goal_timeout accepted=True
+[INFO] [1797395101.144346544] [repair_rmf_bridge]: ACTION_CANCEL_ACK accepted=True
+[INFO] [1797395101.147161084] [repair_rmf_bridge]: ACTION_RESULT task=poc1-abf49b97-7222-45c8-a88b-d4cf94e09642 status=5 success=False
+[INFO] [1797395101.242149444] [repair_rmf_bridge]: DIRECT_TASKS enabled
+[INFO] [1797395101.742112868] [repair_rmf_bridge]: DIRECT_TASKS disabled

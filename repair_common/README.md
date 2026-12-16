@@ -1,6 +1,6 @@
 # repair_common · 공통 이름과 설정
 
-> 기준: main (2026-12-16 · #93 머지 후). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: main `17dd8f8` (#105 병합). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 은정 · PC A/B/C 공통 라이브러리. `names.py`는 절대/상대 ROS 이름, 품목 ID, base frame 생성 규칙을 제공한다. `config_loader.py`는 YAML을 읽어 Python dict 또는 장소의 x·y·yaw를 반환한다.
 
@@ -9,8 +9,10 @@
 | `locations.yaml` | 관제·화면. 장소, 대기 지점, 작업장, 품목 연계 |
 | `robots.yaml` | 관제·화면·PC A launch. 로봇 네임스페이스, 장착(`hardware`: robot1 · 2 `gripper`, robot3 · 4 `suction`), 충전 위치, 배터리 설정 |
 | `inventory.yaml` | DB 초기값. 품목 수량·위치·최소치(신규 7종은 0). 운영 수량은 SQLite에 저장 |
-| `rmf_policy.yaml` · `rmf_fleet.yaml` · `rmf_topology.yaml` | `rmf.launch.py` · RMF 백엔드. `repair_rmf` pin · Dispatcher 입찰 시간 · 협동 집결 지점(`rmf_policy`), fleet 속도 한계(`rmf_fleet`), nav graph 를 만들 lane 연결(`rmf_topology`) |
+| `cooperative_policy.yaml` | 공통 협동 운반의 집결 위치와 경로 구역 |
 | `equipment.yaml` | 관제 · GUI · 웹 · 장비 서버. 리프트 1 · 2 · 차량(car_1 · car_2) · 명령과 대상 · 차량 시작 위치 · 건물 밖 주차 자리 |
+
+RMF fleet·policy·topology 설정은 [repair_openrmf](../repair_openrmf/RMF_RUNBOOK.md)에 있다.
 
 `locations.yaml` `items.*.requires` 는 그 품목을 집을 수 있는 장착(`gripper` · `suction`)이며 관제 · GUI · 웹 배정이 `robots.yaml` `hardware` 와 비교한다. 신규 7종 중 공구상자 A · B · 전구박스 · 엔진오일통 · 워셔액통은 `gripper`, 재고박스 소 · 대는 `suction` 이다. `test_config.py` 가 7종 등록과 장착 일치를 검사한다.
 `locations.yaml` 추가 항목: `workplaces.*.park` (작업장 옆 대기 칸) · `workplaces.*.lift` (정비구역 리프트) · `scenario.after_deliver` (stay · return) · `scenario.require_vehicle` · `zones` (차량 동선 구역: `rect` · `places` · `label` · **rect 는 임시값**).

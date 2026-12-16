@@ -66,7 +66,9 @@ class ScenarioRunner:
     # ── 작업 전체
     def _run(self):
         t, tm = self.task, self.node.tasks
-        stay = tm.after_deliver() == 'stay'
+        supply_only = (getattr(self.node, 'toolbox_supply_only', False)
+                       and len(t.items) == 1 and t.items[0] in ('toolbox_A', 'toolbox_B'))
+        stay = tm.after_deliver() == 'stay' and not supply_only
         # 다른 작업 로봇이 쓰고 있는 대기 칸은 빼고 배정 (못 받은 로봇은 복귀 → 회수 때 재배정).
         # 접수 단계에서 정비구역당 1건으로 막지만, 막힌 경로로 들어와도 교착하지 않게 한 번 더.
         owners = self.node.reservations.snapshot()
@@ -74,9 +76,9 @@ class ScenarioRunner:
         slots = iter([p for p in (tm.parks(t) if stay else []) if owners.get(p) in (None, *mine)])
         session_robots = []
         jobs, stayers, rest = [], [], []         # stayers: (로봇, 회수 품목) · rest: 새로 배정할 회수 품목
-        manip = [self._manip_item(i) for i in t.items]
+        manip = [not supply_only and self._manip_item(i) for i in t.items]
         for (r, item), use_manip in zip(zip(self.robots, t.items), manip):
-            ret = None if use_manip else tm.return_item_of(item)      # ManipTask 공급은 정리가 별도 명령 → 회수 단계 없음
+            ret = None if use_manip or supply_only else tm.return_item_of(item)      # ManipTask 공급은 정리가 별도 명령 → 회수 단계 없음
             park = next(slots, None) if (stay and (ret or use_manip)) else None   # 대기 칸이 모자라면 그 로봇은 복귀
             plan = tm.plan_deliver_manip(t, item, r, park) if use_manip else tm.plan_deliver(t, item, r, park)
             jobs.append((r, item, plan, True, park is not None))
@@ -96,6 +98,9 @@ class ScenarioRunner:
         if not ok:
             self._release([r for r, _ in parked], '운반 실패')
             return self._finish(TaskState.FAILED, '운반 실패 · 확인 필요')
+
+        if supply_only:
+            return self._finish(TaskState.SUCCESS, '편도 공급 완료 · 충전소 복귀')
 
         if manip and all(manip):                  # 공급 완료 = 작업 SUCCESS · 대기 로봇은 작업장 세션에 남는다
             sessions = getattr(self.node, 'sessions', None)

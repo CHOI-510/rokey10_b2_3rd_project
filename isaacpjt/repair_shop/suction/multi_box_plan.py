@@ -7,11 +7,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from shop_config import size_m  # noqa: E402
 
 TRAY_X = (-.580, -.300)
 TRAY_Y = (-.360, .360)
-# footprint x, y, height after rotation to fit the tray
-BOX = {'L': (.26, .34, .30), 'S': (.24, .18, .15)}
+# footprint x, y, height after rotation to fit the tray (L is turned 90 deg) · sizes from repair_common/config/assets.yaml
+_L, _S = size_m('stock_box_l'), size_m('stock_box_s')
+BOX = {'L': (_L[1], _L[0], _L[2]), 'S': _S}
 CAPACITY = (('L', 'L'), ('L', 'S', 'S'), ('S', 'S', 'S'))
 WALL_CLEARANCE = .003
 CLEARANCE = .007

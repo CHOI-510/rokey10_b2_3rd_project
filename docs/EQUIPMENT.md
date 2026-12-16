@@ -1,12 +1,12 @@
 # 장비 · 리프트 1 · 2 · 차량
 
-> 기준: main (2026-12-16 · #93 머지 후). [아키텍처 · 장비 시퀀스](ARCHITECTURE.md#장비) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+> 기준: main `17dd8f8` (#105 병합). [아키텍처 · 장비 시퀀스](ARCHITECTURE.md#장비) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
 
 | 장비 | 구현 | 검증 |
 |---|---|---|
 | 리프트 1 · 2 | 관제 · GUI · 웹 · DB · fake · Isaac `LiftMotion` (#22) | Isaac 단독 · 동시 · 반복 승강 · 정지 후 복구 9건 `ok` ([기록](../experiments/issue_022_lift_integration/comparison_report.md)) |
 | 차량 2대 | 관제 · GUI · 웹 · DB · fake · Isaac `VehicleMotion` (#38) | Isaac 부분: car_1 → lift_1 입고 · 차량 실은 승강 · car_1 출고 각 1회 `ok`. car_2 입고는 입구 바닥 경계에서 정지, 출고 timeout 실패 기록 있음 ([기록](../experiments/vehicle_inout/)) |
-| RMF lane closure (L3-A) | `rmf.launch.py zone_lanes:=true` (#60 · #70) | Fake 2대만 ([RMF 실행](RMF_RUNBOOK.md)) |
+| RMF lane closure (L3-A) | `rmf.launch.py zone_lanes:=true` (#60 · #70) | Fake 2대만 ([RMF 실행](../repair_openrmf/RMF_RUNBOOK.md)) |
 
 
 로봇 시나리오와 별개로 **관리자 GUI · 작업자 웹 · CLI 에서 수동 조작**하는 정비소 설비. 로봇 배정 대상이 아니다 (`robots.yaml` 과 별개).
@@ -90,7 +90,7 @@ GUI · 웹 · CLI ──/equipment/command (EquipmentCommand · 서비스)──
 - 흐름 (2차 목표): 차량 입고 → (리프트 올리기) → 작업 요청 · 로봇 운반 → 정비 완료 · 회수 → (리프트 내리기) → 출고.
   지금은 각 단계를 버튼으로 누른다. 자동으로 이어 붙일지는 2차에서 결정.
 - Isaac 쪽 차량(`VehicleMotion`)은 #38 로 들어왔다(아래 「Isaac 약속」). 차량 동작이 불안할 때는 fake 로 돌린다 (`real:=lift_1,lift_2` 처럼 차량만 빼고).
-- `move_backend:=rmf` 에서 `zone_lanes:=true` 면 구역 잠금이 RMF lane closure 로도 나가고, `lane_ack` 를 받은 뒤에만 장비 명령을 보낸다. 차량 경로는 리프트별(`vehicle_route_lift1` · `vehicle_route_lift2`)로 닫는다 ([RMF 실행](RMF_RUNBOOK.md)).
+- `move_backend:=rmf` 에서 `zone_lanes:=true` 면 구역 잠금이 RMF lane closure 로도 나가고, `lane_ack` 를 받은 뒤에만 장비 명령을 보낸다. 차량 경로는 리프트별(`vehicle_route_lift1` · `vehicle_route_lift2`)로 닫는다 ([RMF 실행](../repair_openrmf/RMF_RUNBOOK.md)).
 
 차량 입출고 실행 절차와 정지 증상별 로그 판독은 [자동차 입출고 트러블슈팅](VEHICLE_INOUT_TROUBLESHOOTING.md)을 참고한다.
 

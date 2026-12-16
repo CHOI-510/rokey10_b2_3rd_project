@@ -66,8 +66,14 @@ def test_spawn_centers_match_amcl_homes():
     spawns = load_config()['robots']
     for entry in spawns:
         home = locations[robots[entry['name']]['home']]
-        assert entry['spawn'] == [home[key] for key in ('x', 'y', 'yaw')]
-    assert min(dist(a['spawn'][:2], b['spawn'][:2]) for a, b in combinations(spawns, 2)) == pytest.approx(2.6)
+        assert entry['spawn'] == pytest.approx([home[key] for key in ('x', 'y', 'yaw')], abs=1e-3)
+    actual_home_spacing = min(
+        dist([locations[robots[a['name']]['home']][key] for key in ('x', 'y')],
+             [locations[robots[b['name']]['home']][key] for key in ('x', 'y')])
+        for a, b in combinations(spawns, 2)
+    )
+    assert min(dist(a['spawn'][:2], b['spawn'][:2]) for a, b in combinations(spawns, 2)) \
+        == pytest.approx(actual_home_spacing)
 
 
 def test_missing_sensor_integration_fails_before_isaac_import():
@@ -103,7 +109,10 @@ def test_ground_truth_amcl_params_are_isolated(monkeypatch):
     try:
         assert first != second
         pose = yaml.safe_load(first.read_text())['amcl']['ros__parameters']['initial_pose']
-        assert pose == {'x': -15.5, 'y': -10.3, 'z': 0.0, 'yaw': 1.570796}
+        locations = yaml.safe_load((ROOT / 'repair_common/config/locations.yaml').read_text())['locations']
+        home = locations[yaml.safe_load((ROOT / 'repair_common/config/robots.yaml').read_text())
+                         ['robots']['robot3']['home']]
+        assert pose == {**{key: home[key] for key in ('x', 'y', 'yaw')}, 'z': 0.0}
     finally:
         first.unlink()
         second.unlink()
@@ -113,7 +122,9 @@ def test_sensor_launch_rejects_unverified_wheels(monkeypatch):
     module = load_launch('robot', monkeypatch)
     context = LaunchContext()
     context.launch_configurations.update(
-        ns='robot4', use_fake='false', fake_nav='', sensor_odom='true', require_sim_mode='true',
+        ns='robot4', use_fake='false', fake_nav='', nav='true', manip='false',
+        sensor_odom='true', require_sim_mode='true',
+        lidar_icp='false',
         wheel_kinematics_file=str(ROOT / 'repair_navigation/params/wheel_kinematics.yaml'))
     with pytest.raises(RuntimeError, match='verified wheel_names'):
         module._setup(context)

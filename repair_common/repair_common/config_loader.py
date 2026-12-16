@@ -42,6 +42,11 @@ def load_equipment() -> dict:
     return _load('equipment.yaml')
 
 
+def load_cctv() -> dict:
+    """Isaac CCTV camera placement and image topic configuration."""
+    return _load('cctv.yaml')
+
+
 def location_xyyaw(locs: dict, name: str):
     d = locs['locations'][name]
     return float(d['x']), float(d['y']), float(d['yaw'])
@@ -62,6 +67,6 @@ def active_robot_ids(robots_cfg: dict) -> list:
     return list(robots_cfg.get('active') or robots_cfg['robots'])
 
 
-def load_policy() -> dict:
-    """rmf_policy.yaml (RMF · 협동 stage · route_zones)"""
-    return _load('rmf_policy.yaml')
+def load_cooperative_policy() -> dict:
+    """cooperative_policy.yaml (RMF · 협동 stage · route_zones)"""
+    return _load('cooperative_policy.yaml')

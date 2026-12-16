@@ -16,7 +16,7 @@ class TimedSummonRunner(SummonRunner):
 
     def _run(self):
         r, started = self.robot, time.time()
-        if self.node.mover.name == 'rmf':
+        if getattr(self.node.mover, 'manages_summon', False):
             self._run_rmf()
         else:
             super()._run()

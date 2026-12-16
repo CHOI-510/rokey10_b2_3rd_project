@@ -26,9 +26,9 @@ from std_srvs.srv import SetBool, Trigger
 
 from repair_common import names
 from repair_common.config_loader import (active_robot_ids, load_capabilities, load_equipment, load_inventory,
-                                         load_locations, load_policy, load_robots)
+                                         load_locations, load_cooperative_policy, load_robots)
 
-from .allocator import Allocator, run_bid
+from .allocator import Allocator
 from .battery_model import BatteryModel
 from .capabilities import Capabilities
 from .clients import DetectClient, RobotHandle
@@ -37,7 +37,7 @@ from repair_database.db import default_path, open_db
 from .evacuation import Evacuation
 from .events import EventLog
 from .inventory import Inventory
-from .move_backend import make_backend
+from .move_backend import BACKENDS
 from .ops import Ops, SessionManager
 from .reservations import Reservations
 from .scenario_fsm import ScenarioRunner
@@ -62,7 +62,7 @@ def safe(handler):
 
 
 class ControlNode(Node):
-    def __init__(self):
+    def __init__(self, backend_factory=None):
         super().__init__('control_node')
         self.cb = ReentrantCallbackGroup()
         self.lock = threading.RLock()
@@ -95,20 +95,25 @@ class ControlNode(Node):
         self.capabilities = Capabilities(load_capabilities(), str(self.declare_parameter('capabilities_profile', 'real').value))
         self.real_mode = bool(self.declare_parameter('real_mode', False).value)    # True 면 provisional 장소 이동 거절
         apply_demo = bool(self.declare_parameter('apply_demo_inventory', False).value)
+        self.toolbox_supply_only = self.declare_parameter('toolbox_supply_only', False).value
         self.pick_retry_sec = float(self.declare_parameter('pick_retry_sec', 2.0).value)
 
         self.locs = load_locations()
         robots_cfg = load_robots()
         # 가동 로봇: PC A 에서 실제로 띄운 로봇만 (pc_a robots:= 와 같은 값) · 비우면 robots.yaml 전부
         active = [s.strip() for s in str(self.declare_parameter('robots', '').value).split(',') if s.strip()]
-        move_backend = self.declare_parameter('move_backend', 'reservations').value
-        if move_backend == 'rmf' and not active:
-            raise RuntimeError('move_backend:=rmf 는 robots:= 로 RMF fleet 로봇을 지정해야 함 (rmf.launch.py 와 같게)')
+        move_backend = self.declare_parameter('move_backend', backend_factory.name if backend_factory else 'reservations').value
+        factories = {**BACKENDS, **({backend_factory.name: backend_factory} if backend_factory else {})}
+        if move_backend not in factories:
+            raise RuntimeError(f'이동 backend를 사용할 수 없음: {move_backend}')
+        factory = factories[move_backend]
+        if getattr(factory, 'requires_explicit_robots', False) and not active:
+            raise RuntimeError(f'{move_backend}: robots:= 지정이 필요합니다')
         unknown = [r for r in active if r not in robots_cfg['robots']]
         if unknown:
             raise RuntimeError(f'robots.yaml 에 없는 로봇: {unknown}')
         self.provisional = {n for n, d in self.locs['locations'].items() if d.get('status') == 'provisional'}
-        active = active or ([] if move_backend == 'rmf' else active_robot_ids(robots_cfg))
+        active = active or active_robot_ids(robots_cfg)
         self.robots = {rid: RobotHandle(self, rid, rc, self.locs, self.cb)
                        for rid, rc in robots_cfg['robots'].items() if not active or rid in active}
         self.detector = DetectClient(self, self.cb)
@@ -118,7 +123,7 @@ class ControlNode(Node):
         self.battery_safe_min = float(robots_cfg['battery'].get('safe_min', 0.0))
         self.table_retry_sec = float(self.declare_parameter('table_retry_sec', 5.0).value)
         self.sessions = SessionManager(self)
-        self.policy = load_policy()
+        self.policy = load_cooperative_policy()
         self.ops = Ops(self)
         self.evac = Evacuation(self)
         self.inventory = Inventory(self.db.load_inventory(load_inventory()), on_change=self.db.save_inventory)
@@ -128,7 +133,7 @@ class ControlNode(Node):
         self.reservations = Reservations(self.locs.get('zones'))
         for r in self.robots.values():
             self.reservations.try_acquire(r.home, r.id)
-        self.mover = make_backend(move_backend, self)
+        self.mover = factory(self)
         self.equipment = EquipmentManager(
             self, load_equipment(), lambda eid: EquipmentClient(self, eid, self.cb),
             bays={wp: c['lift'] for wp, c in self.locs['workplaces'].items() if c.get('lift')})
@@ -209,7 +214,7 @@ class ControlNode(Node):
                 r.task_id = task.id
             if bid:
                 task.state, task.step = TaskState.ALLOCATING, 'RMF 입찰 중'
-                threading.Thread(target=run_bid, daemon=True, args=(
+                threading.Thread(target=self.mover.run_bid, daemon=True, args=(
                     self, task, lambda rs: ScenarioRunner(self, task, rs).start(),
                     lambda note: ScenarioRunner(self, task, [])._finish(TaskState.CANCELED, note))).start()
                 pairs = f'{items[0]} → RMF 입찰'
@@ -331,7 +336,7 @@ class ControlNode(Node):
         if hasattr(mover, 'can_go') and not mover.can_go(location):
             return False, 'RMF graph에서 승인되지 않은 목적지'
         with self.lock:
-            if getattr(mover, 'name', '') == 'rmf' and self.estop:
+            if getattr(mover, 'external_traffic', False) and self.estop:
                 return False, '비상정지 중 · 해제 후 다시 소환'
             if not r.online():
                 return False, f'{r.id} 주행 · 팔 서버 없음 (PC A 에서 안 띄움)'
@@ -416,9 +421,9 @@ def i_blocked(node, items, workplace):
     return f'임시(provisional) 좌표는 real_mode 에서 이동 불가: {", ".join(bad)}' if bad else None
 
 
-def main():
+def main(backend_factory=None):
     rclpy.init()
-    node = ControlNode()
+    node = ControlNode(backend_factory)
     ex = MultiThreadedExecutor(num_threads=8)
     ex.add_node(node)
     try:

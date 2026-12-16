@@ -1,0 +1,52 @@
+{
+  "model_names": {
+    "0": "bulb_box",
+    "1": "engine_oil",
+    "2": "washer_fluid"
+  },
+  "device": "cpu",
+  "cuda_available": false,
+  "source": "/home/rokey/Downloads/asset-final-15.jpeg",
+  "source_content": "generic two-cell concrete masonry block, outside target classes",
+  "predictions": [
+    {
+      "requested_class": "bulb_box",
+      "elapsed_s": 0.106,
+      "confidence": 0.0,
+      "mask_pixels": 0,
+      "meta": {
+        "select": "conf",
+        "n_candidates": 0,
+        "conf_floor": 0.15,
+        "imgsz": 640,
+        "device": "cpu"
+      }
+    },
+    {
+      "requested_class": "engine_oil",
+      "elapsed_s": 0.043,
+      "confidence": 0.0,
+      "mask_pixels": 0,
+      "meta": {
+        "select": "conf",
+        "n_candidates": 0,
+        "conf_floor": 0.15,
+        "imgsz": 640,
+        "device": "cpu"
+      }
+    },
+    {
+      "requested_class": "washer_fluid",
+      "elapsed_s": 0.034,
+      "confidence": 0.0,
+      "mask_pixels": 0,
+      "meta": {
+        "select": "conf",
+        "n_candidates": 0,
+        "conf_floor": 0.15,
+        "imgsz": 640,
+        "device": "cpu"
+      }
+    }
+  ]
+}

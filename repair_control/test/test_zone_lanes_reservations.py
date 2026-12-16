@@ -68,7 +68,7 @@ def test_on_held_transit_blocks_lock_and_new_moves():
 
 def test_on_robot_inside_zone_still_refused():
     res, _ = make()
-    ok, why = res.lock_zones(['lane_lift_1'], 'car_1', [Robot('robot1', (2.93, 5.57), 'lift_1_tray')])
+    ok, why = res.lock_zones(['lane_lift_1'], 'car_1', [Robot('robot1', (2.93, 2.57), 'lift_1_tray')])
     assert not ok and 'lift_1_tray' in why                       # 기존 _robot_in 검사 유지
 
 
@@ -110,62 +110,3 @@ def test_equipment_command_not_sent_without_lane_ack(monkeypatch):
     assert clients['car_1'].calls == []                                # 차는 움직이지 않음
     assert 'lane' in m.items['car_1'].message
     assert node.reservations.zone_snapshot() == {} and sent[-1] == {}  # 잠금 해제 · lane 다시 열기 요청
-
-
-# ── rmf_backend: 스냅샷 발행 · ack 동기
-def test_rmf_io_zone_seq_and_ack():
-    import json
-    import threading
-    from types import SimpleNamespace
-    from repair_control import rmf_backend
-    io = rmf_backend.RmfIo.__new__(rmf_backend.RmfIo)
-    out = []
-    io._zone_lock, io._zone_sent, io._zone_acked, io._zone_seq = threading.Lock(), 0, 0, 1000
-    io._String = lambda data: SimpleNamespace(data=data)
-    io._zone_pub = SimpleNamespace(publish=out.append)
-    assert not io.lanes_synced()                                   # 아직 아무것도 안 보냄 → 이동 보류
-    io.publish_zones({'lane_lift_1': 'car_1'})
-    assert json.loads(out[-1].data) == {'seq': 1001, 'zones': {'lane_lift_1': 'car_1'}}
-    assert not io.lanes_synced()
-    io._on_lane_ack(SimpleNamespace(data=json.dumps({'seq': 1001, 'closed': [48, 49]})))
-    assert io.lanes_synced()
-    io.publish_zones({})
-    assert not io.lanes_synced()                                   # 새 스냅샷은 다시 ack 필요
-    io._on_lane_ack(SimpleNamespace(data='not json'))              # 깨진 ack 는 무시
-    io._on_lane_ack(SimpleNamespace(data=json.dumps({'seq': 1000})))  # 옛 ack 는 되돌리지 않음
-    assert not io.lanes_synced()
-    io._on_lane_ack(SimpleNamespace(data=json.dumps({'seq': 1002, 'closed': []})))
-    assert io.lanes_synced()
-
-
-def test_backend_enables_zone_lanes_and_publishes_startup_snapshot():
-    from fakes import FakeNode
-    from repair_control import rmf_backend
-    from test_rmf_backend import Io
-
-    class ZoneIo(Io):
-        def __init__(self, locs):
-            super().__init__(locs)
-            self.published, self.acked = [], False
-
-        def enable_zone_lanes(self):
-            pass
-
-        def publish_zones(self, zones):
-            self.published.append(dict(zones))
-
-        def lanes_synced(self):
-            return self.acked
-
-    node = FakeNode()
-    node.reservations = Reservations(ZONES)
-    backend = rmf_backend.RmfBackend(node, io=ZoneIo(node.locs))
-    backend._enable_zone_lanes()
-    res = node.reservations
-    assert res.zone_lanes and backend.io.published == [{}]
-    assert not res.start_transit('robot1')                           # adapter ack 전
-    backend.io.acked = True
-    assert res.start_transit('robot1')
-    res.end_transit('robot1')
-    assert res.lock_zones(['lane_lift_1'], 'car_1', [])[0]
-    assert backend.io.published[-1] == {'lane_lift_1': 'car_1'}

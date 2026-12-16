@@ -1,6 +1,6 @@
 # 공구상자 몸통 수직 파지 → 트레이 홈 넣기 시험
 
-PR #65 의 공구상자 USD(`assets/toolbox/Toolbox_A/B_Gripper.usda` · 폭 110 mm · 손잡이 없음)를
+PR #65 의 공구상자 USD(`assets.yaml` 의 `toolbox_A` · `toolbox_B` · 폭 110 mm · 손잡이 없음)를
 robot1 의 2F-140 이 **위에서 수직으로 몸통을 집어** 베이스 트레이의 `slot_toolbox_A/B` 에 넣는 standalone 시험.
 ROS · HMI · RMF 를 거치지 않는다. 관제가 주는 입력은 상자 '보관 위치' xy 뿐이고, 상자 위치·자세는 손목 D455 깊이 영상(CV)으로 찾는다 (GT 는 판정·기록에만 사용).
 
@@ -65,3 +65,28 @@ ISAAC=~/isaacsim isaacpjt/repair_shop/toolbox_grasp/run.sh --out /tmp/tb_A0 [--i
 - `--search-mm 0` 이면 넣기 재시도 탐색을 끈다.
 - `--record 0.25` 로 프레임 저장 후 `make_gif.py <run_dir>` 로 GIF 생성.
 - 실행 로직은 `toolbox_grasp_sequence.py` 에 있고, `toolbox_body_grasp_test.py` 가 대상별로 `exec` 한다.
+
+## 관제 편도 공급 (PR #106)
+
+운영 경로는 기존 reservations/Nav2와 PickPlace를 사용한다. `toolbox_supply_only:=true`인 관제에 공구상자 A 또는 B 한 종류를 한 번에 요청하면 기존 공급 계획으로 배치 후 충전소까지 복귀하고, 같은 작업은 「편도 공급 완료」로 닫힌다. 일반 작업의 정책은 기존 설정을 따른다.
+
+빌드한 동일 커밋의 ROS 환경에서 각 명령을 별도 터미널에서 실행한다. 개인 ROS 도메인은 모든 터미널에서 같게 설정한다. `TOOLBOX_WEIGHTS`는 실제 `toolbox_AB_seg_best.pt` 경로로 지정한다.
+
+```bash
+# Isaac 터미널
+bash isaacpjt/repair_shop/run_isaac.sh --robots robot1
+# ROS 터미널 1 · Isaac의 clock과 scan 수신 후
+ros2 launch repair_bringup pc_a.launch.py robots:=robot1
+# ROS 터미널 2 · 비전
+test -r "${TOOLBOX_WEIGHTS:?toolbox_AB_seg_best.pt 경로 필요}"
+ros2 launch repair_bringup pc_c.launch.py toolbox_weights:="$TOOLBOX_WEIGHTS" depth_fallback:=off
+# ROS 터미널 3 · 관제 (실행 전 별도 DB 선택)
+ros2 run repair_control control_node --ros-args -p robots:=robot1 -p toolbox_supply_only:=true \
+  -p apply_demo_inventory:=true -p db_path:=/tmp/toolbox-supply.db
+# ROS 터미널 4 · 장비 및 robot1 준비 후
+ros2 run repair_control cli request toolbox_A --workplace lift_1 --robots robot1
+ros2 run repair_control cli status
+ros2 run repair_database db_report --db /tmp/toolbox-supply.db
+```
+
+YOLO 클래스 일치, PhysX 파지와 트레이 안착, 팔 수납 뒤 출발, 작업대 재파지 및 배치, 충전소 복귀, 관제와 DB의 작업 결과를 순서대로 확인한다. 별도 회수 명령은 발행하지 않는다. 운영 연결의 실제 Isaac 실행은 NOT TESTED다. 최신 장면의 접근 위치에서 가시성과 팔 도달성, 선택된 객체 인스턴스 일치, 트레이 정렬·안착은 첫 실행 확인 대상이다. 트레이에서 물체가 이동하면 계획한 재파지 위치를 임의 보정하지 않고 실패 처리한다.

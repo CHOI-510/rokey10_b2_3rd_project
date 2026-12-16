@@ -367,8 +367,8 @@ class FormationTransportController:
         """픽업 거치대 후진 이탈 -> (선택: 무장애 통로 경유점) -> 수령 거치대 진입 다구간 궤적을 생성한다.
 
         corridor_waypoints: [(x, y, heading_rad_or_None), ...]
-          - 정비소 본 장면처럼 픽업 구역(-13.2, 9.4)과 수령 구역(4.3, 5.6 / 15.3, 5.6) 사이에
-            TransferStation · Station1(리프트) 등이 있을 때 중앙 무장애 통로(y=-1.5m)를 경유한다.
+          - 정비소 본 장면처럼 픽업 거치대와 수령 거치대(sim_config.yaml bumper_transport) 사이에
+            TransferStation · Station1(리프트) 등이 있을 때 큰 길(corridor_xy)을 경유한다.
           - None 이면 기존 PR #36 3구간 직선 궤적과 100% 동일하게 동작한다.
         """
         c_dest, _, dtheta_dest = self.compute_place_formation_pose(place_xy, place_yaw_rad)

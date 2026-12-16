@@ -4,7 +4,7 @@ import time
 
 from repair_interfaces.msg import RobotState
 
-from repair_common.config_loader import load_capabilities, load_inventory, load_locations, load_policy, load_robots
+from repair_common.config_loader import load_capabilities, load_inventory, load_locations, load_cooperative_policy, load_robots
 from repair_control.allocator import Allocator
 from repair_control.capabilities import Capabilities
 from repair_control.evacuation import Evacuation
@@ -127,7 +127,7 @@ class FakeNode:
         self.battery_safe_min = 0.0
         self.table_retry_sec = 0.01
         self.sessions = SessionManager(self)
-        self.policy = load_policy()
+        self.policy = load_cooperative_policy()
         self.ops = Ops(self)
         self.evac = Evacuation(self)
         self._log = _Log()

@@ -1,0 +1,21 @@
+{
+  "run_id": "run_20261216T014123Z_IsaacSim01_shop_vehicle_clearance",
+  "experiment": "vehicle_inout",
+  "host": "IsaacSim01",
+  "platform": "Linux-6.14.0-27-generic-x86_64-with-glibc2.39",
+  "branch": "codex/shop-layout-vehicle-inout",
+  "commit": "ad9b8a80c00acf71cba700482e6f027b03735c56",
+  "dirty": true,
+  "dirty_paths": "M isaacpjt/repair_shop/assets/environment_setting_robot1_nav_05.usd\n M isaacpjt/repair_shop/equipment_link.py\n M isaacpjt/repair_shop/sim_config.yaml\n M repair_common/config/locations.yaml\n M repair_equipment/asset/Toolbox_A_Gripper.usda\n M repair_equipment/asset/Toolbox_B_Gripper.usda\n M tools/experiment/check_vehicle_routes.py\n?? experiments/vehicle_inout/run_20261216T014123Z_IsaacSim01_shop_vehicle_clearance/\n?? repair_equipment/asset/Rear_Bumper.usd",
+  "started": "2026-12-16T01:41:23Z",
+  "finished": "2026-12-16T01:41:23Z",
+  "status": "PASS",
+  "exit_code": 0,
+  "command": "IsaacKit python tools/experiment/check_vehicle_routes.py",
+  "condition": "Offline USD and kinematic route checks; no live PhysX run",
+  "purpose": "Verify compact repair shop geometry and lift vehicle routes before PR",
+  "configuration": "config/sim_config.yaml; config/locations.yaml",
+  "diff": "config/worktree.diff",
+  "evidence": "logs/routes_final.json",
+  "live_isaac": "PID 30581 started before these edits; not restarted or controlled"
+}

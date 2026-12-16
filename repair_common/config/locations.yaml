@@ -6,41 +6,41 @@
 #       한 장소 = 한 로봇. 관제가 예약해서 겹치지 않게 한다 (repair_control/reservations.py)
 
 locations:
-  # 좌표 = #85 새 맵(shop_collision) 기준 · 정비소 좌표 배치 도구에서 정함 (12/15) · status: provisional = 추정 (실측 확정 시 값만 교체 · real_mode 이동 거절)
+  # 좌표 = #97 줄인 정비소(위쪽 벽 y 7 m) 기준 · 장면 = #100 (12/16) · 장면과 맞는지는 tools/layout/check_shop.py 가 검사 · status: provisional = 추정 (실측 확정 시 값만 교체 · real_mode 이동 거절)
   # 부품창고 (LargeWarehouse 선반 · 흡착 재고박스)
-  stock:                     {x: -8.55, y: 1.5, yaw: 3.142, wait: stock_wait, status: provisional}
-  stock_wait:                {x: -8.55, y: -0.1, yaw: 3.142, status: provisional}
-  # 범퍼 보관대 · 2대 협동 집결 (cooperative_bridge_server BUMPER_STAGE_* 와 같은 값)
-  coop_stage_leader:         {x: -8.04, y: 6.3, yaw: 1.571}
-  coop_stage_follower:       {x: -5.56, y: 6.3, yaw: 1.571}
+  stock:                     {x: -8.55, y: -0.5, yaw: 3.142, wait: stock_wait, status: provisional}
+  stock_wait:                {x: -8.55, y: -2.0, yaw: 3.142, status: provisional}
+  # 범퍼 보관대 · 2대 협동 집결 = sim_config pickup_stand 에서 좌우 1.24 m · 뒤로 2.2 m
+  coop_stage_leader:         {x: -8.49, y: 0.9, yaw: 1.571}
+  coop_stage_follower:       {x: -6.01, y: 0.9, yaw: 1.571}
   # 공구정리대 1 · 2 (각 공구상자 A2 · B2 · 비전 파지) · 1 은 기존 이름 tool_rack 유지
   tool_rack:                 {x: 5.7, y: -6.85, yaw: -1.571, status: provisional}
-  tool_rack_2:               {x: 8.9, y: -6.85, yaw: -1.571, status: provisional}
+  tool_rack_2:               {x: 7.14, y: -6.85, yaw: -1.571, status: provisional}
   # 판매대 (PartsRack · 전구박스 · 엔진오일 · 워셔액)
   retail_shelf:              {x: 12.0, y: -7.35, yaw: -1.571, wait: retail_shelf_wait}
   retail_shelf_wait:         {x: 13.6, y: -7.35, yaw: -1.571, status: provisional}
   retail_shelf_search_start: {x: 10.75, y: -7.35, yaw: -1.571, status: provisional}
   # 정비구역 1 · 리프트-작업대-로봇 · 대기는 조금 아래
-  lift_1_tray:               {x: 2.93, y: 5.57, yaw: 3.142, wait: lift_1_wait}
+  lift_1_tray:               {x: 2.93, y: 2.57, yaw: 3.142, wait: lift_1_wait}
   lift_1_wait:               {x: 4.3, y: 1.2, yaw: 1.571, status: provisional}
-  lift_1_bonnet:             {x: -2.2, y: 2.3, yaw: 1.571, status: provisional}
-  lift_1_pour:               {x: -0.4, y: 2.3, yaw: 1.571, status: provisional}
+  lift_1_bonnet:             {x: -2.2, y: -0.7, yaw: 1.571, status: provisional}
+  lift_1_pour:               {x: -0.4, y: -0.7, yaw: 1.571, status: provisional}
   # 정비구역 2
-  lift_2_tray:               {x: 13.93, y: 5.64, yaw: 3.142, wait: lift_2_wait}
-  lift_2_wait:               {x: 12.33, y: 2.6, yaw: 1.571, status: provisional}
-  lift_2_bonnet:             {x: 9.4, y: 2.3, yaw: 1.571, status: provisional}
-  lift_2_pour:               {x: 11.0, y: 2.3, yaw: 1.571, status: provisional}
+  lift_2_tray:               {x: 13.93, y: 2.64, yaw: 3.142, wait: lift_2_wait}
+  lift_2_wait:               {x: 15.3, y: 1.2, yaw: 1.571, status: provisional}
+  lift_2_bonnet:             {x: 9.4, y: -0.7, yaw: 1.571, status: provisional}
+  lift_2_pour:               {x: 11.0, y: -0.7, yaw: 1.571, status: provisional}
   # 공용 범퍼 거치대 (정비구역 1 · 2 사이 · 보관대와 같은 2대 배치)
-  bumper_rack_park_1:        {x: 3.06, y: 3.4, yaw: 1.571, status: provisional}
-  bumper_rack_park_2:        {x: 5.54, y: 3.4, yaw: 1.571, status: provisional}
+  bumper_rack_park_1:        {x: 3.06, y: 0.4, yaw: 1.571, status: provisional}
+  bumper_rack_park_2:        {x: 5.54, y: 0.4, yaw: 1.571, status: provisional}
   # 쓰레기통 (ScrapStorage)
-  waste:                     {x: 16.9, y: 6.9, yaw: 1.571, wait: waste_wait, status: provisional}
-  waste_wait:                {x: 16.9, y: 5.0, yaw: 1.571, status: provisional}
-  # 충전소 (#85 실측)
-  charge_A:                  {x: -8.5, y: -6.0, yaw: 1.571}
-  charge_B:                  {x: -6.4, y: -6.0, yaw: 1.571}
-  charge_C:                  {x: -4.3, y: -6.0, yaw: 1.571}
-  charge_D:                  {x: -2.2, y: -6.0, yaw: 1.571}
+  waste:                     {x: 16.9, y: 3.9, yaw: 1.571, wait: waste_wait, status: provisional}
+  waste_wait:                {x: 16.9, y: 2.0, yaw: 1.571, status: provisional}
+  # 충전소 · 아래쪽 벽(y -9)에서 1.0 m · 로봇 간격 2.6 m · sim_config robots.spawn 과 같은 값
+  charge_A:                  {x: -8.5, y: -8.0, yaw: 1.571}
+  charge_B:                  {x: -5.9, y: -8.0, yaw: 1.571}
+  charge_C:                  {x: -3.3, y: -8.0, yaw: 1.571}
+  charge_D:                  {x: -0.7, y: -8.0, yaw: 1.571}
   # 차량 · 협동 경로 잠금 시 자동 대피
   refuge_west:               {x: -5.3, y: 2.0, yaw: 0.0, status: provisional}
   refuge_east:               {x: 7.0, y: 1.0, yaw: 0.0, status: provisional}
@@ -64,16 +64,16 @@ zones:
   vehicle_entrance: {label: 차량 출입구, rect: [15.5, -4.3, 28.0, -1.7]}      # 두 차량이 주 진입로를 동시에 쓰지 않게 하는 잠금
   vehicle_route_lift1: {label: 정비구역 1 차량 경로 (큰 길), rect: [-3.4, -4.3, 18.2, -1.4]}
   vehicle_route_lift2: {label: 정비구역 2 차량 경로 (큰 길), rect: [7.6, -4.3, 18.2, -1.4]}
-  vehicle_arc_lift1: {label: 정비구역 1 차량 회전 (큰 길 → 리프트), rect: [-3.4, -4.3, 3.4, 2.4]}
-  vehicle_arc_lift2: {label: 정비구역 2 차량 회전, rect: [7.6, -4.3, 14.4, 2.4]}
+  vehicle_arc_lift1: {label: 정비구역 1 차량 회전 (큰 길 → 리프트), rect: [-3.4, -4.3, 3.4, 4.0]}
+  vehicle_arc_lift2: {label: 정비구역 2 차량 회전, rect: [7.6, -4.3, 14.4, 4.0]}
   shelf_search: {label: 판매대 탐색 구역, places: [retail_shelf, retail_shelf_search_start]}   # shelf_search_pick 동안 잠금 (탐색 범위 = zone 하나)
   # 협동 범퍼 운반 (보관대 → 서쪽 통로 → 큰 길 → 공용 거치대 · 2대 옆걸음 · 로봇 좌우 1.24 m) · 잠그기 전에 구역 안 로봇은 refuge 로 자동 대피
-  bumper_route_west: {label: 범퍼 운반 경로 (서쪽 통로), rect: [-8.8, -3.9, -4.9, 6.4], places: [coop_stage_leader, coop_stage_follower]}
-  bumper_route_road: {label: 범퍼 운반 경로 (큰 길), rect: [-8.8, -3.9, 6.3, -2.1]}
-  bumper_route_rack: {label: 범퍼 운반 경로 (공용 거치대), rect: [2.3, -3.9, 6.3, 4.0], places: [bumper_rack_park_1, bumper_rack_park_2]}
-  waste_route: {label: 폐기 경로 (waste), rect: [16.0, 5.9, 17.8, 7.7], places: [waste]}
-  lane_lift_1: {label: 정비구역 1 진입로, rect: [2.0, 1.6, 6.3, 6.5], places: [lift_1_tray, bumper_rack_park_1, bumper_rack_park_2]}
-  lane_lift_2: {label: 정비구역 2 진입로, rect: [12.9, 1.6, 14.9, 6.5], places: [lift_2_tray]}
+  bumper_route_west: {label: 범퍼 운반 경로 (서쪽 통로), rect: [-9.2, -5.0, -4.9, 2.8], places: [coop_stage_leader, coop_stage_follower]}
+  bumper_route_road: {label: 범퍼 운반 경로 (큰 길), rect: [-9.2, -5.0, 6.3, -0.4]}
+  bumper_route_rack: {label: 범퍼 운반 경로 (공용 거치대), rect: [2.3, -5.0, 6.3, 2.0], places: [bumper_rack_park_1, bumper_rack_park_2]}
+  waste_route: {label: 폐기 경로 (waste), rect: [16.0, 2.9, 17.8, 4.7], places: [waste]}
+  lane_lift_1: {label: 정비구역 1 진입로, rect: [2.0, 1.6, 6.3, 3.5], places: [lift_1_tray, bumper_rack_park_1, bumper_rack_park_2]}
+  lane_lift_2: {label: 정비구역 2 진입로, rect: [12.9, 1.6, 14.9, 3.5], places: [lift_2_tray]}
 
 # 운반 후 로봇 처리
 #   stay   : 작업장 대기 칸에서 WAITING → 정비 완료 시 같은 로봇이 회수 (원래 설계 · 1차)

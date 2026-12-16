@@ -39,10 +39,10 @@ from PIL import Image  # noqa: E402
 from pxr import Gf, Usd, UsdGeom, UsdPhysics  # noqa: E402
 
 from spawn import load_config, spawn_world  # noqa: E402
+from shop_config import asset_path  # noqa: E402
 
 OUT = Path(args.out)
 OUT.mkdir(parents=True, exist_ok=True)
-TOOLBOX_DIR = SHOP / 'assets' / 'toolbox'
 BOX_SIZE = tuple(args.box_size)
 
 cfg = load_config()
@@ -72,7 +72,7 @@ def add_dynamic(path, slot_path, kind, yaw_extra=0.0):
     yaw = math.degrees(math.atan2(fx[1], fx[0])) + yaw_extra
     if kind.startswith('toolbox'):
         prim = UsdGeom.Xform.Define(stage, path).GetPrim()
-        prim.GetReferences().AddReference(str(TOOLBOX_DIR / f'Toolbox_{kind[-1]}_Gripper.usda'))
+        prim.GetReferences().AddReference(str(asset_path(f'toolbox_{kind[-1]}')))
         z = sp[2] + 0.01
     else:
         cube = UsdGeom.Cube.Define(stage, path)

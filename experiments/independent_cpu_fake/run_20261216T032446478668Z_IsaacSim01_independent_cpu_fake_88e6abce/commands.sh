@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+docker run --rm --network none --cpus=2 -e ROS_DOMAIN_ID=139 -e ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST -e RMW_IMPLEMENTATION=rmw_fastrtps_cpp -e PYTHONNOUSERSITE=1 -e NVIDIA_VISIBLE_DEVICES=void -v /home/rokey/verify_control_ws/src/repair_project:/repo:ro -v /home/rokey/repair_rmf_ws/src/repair_rmf:/adapter:ro -v /tmp/repair_independent_cpu_fake.sh:/validate.sh:ro -v :/work repair-rmf:jazzy bash /validate.sh

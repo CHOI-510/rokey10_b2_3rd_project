@@ -20,6 +20,8 @@ import time
 
 import numpy as np
 
+from shop_config import asset_path
+
 try:                         # ROS 없이 arm_motion 만 쓰는 standalone(grasp_standalone.py)에서는 없어도 된다
     import rclpy
     from std_msgs.msg import String
@@ -293,6 +295,9 @@ def robot_base_path(rcfg):
     return rcfg['base_prim']
 
 
+TOOLBOX_ITEMS = ('toolbox_A', 'toolbox_B')
+TOOLBOX_BODY_DEPTH = 0.05  # Top face to the closed pad center, meters.
+
 TOOL_TABLE_Z = 0.80   # 공구 정리대(/World/ToolTable) 상판 · 작업자 작업대(Tray1/2)는 place_targets.tray z − 0.02 (0.45 m)
 
 
@@ -545,12 +550,14 @@ class ArmTask:
             item = self.cfg['items'].get(self.arg)
             if item is None:
                 return self._fail_plan('unknown_item')
+            if item.get('blocked_reason'):
+                return self._fail_plan(f"blocked:{item['blocked_reason']}")
             if self.held.get('item'):
                 return self._fail_plan('already_holding')
             # main #41: 로봇별 공구 인스턴스(prim_by_robot)가 있으면 그 로봇 것을 집는다
             item_prim = (item.get('prim_by_robot') or {}).get(self.rcfg.get('name'), item['prim'])
             self.item_path = item_prim
-            self.item_usd = item.get('usd', '')
+            self.item_usd = str(asset_path(item['asset'])) if 'asset' in item else item.get('usd', '')
             pick_prim = (item.get('pick_prim_by_robot') or {}).get(self.rcfg.get('name'))
             self.pick_path = pick_prim or item.get('pick_prim') or ('' if 'pick_offset' in item else item_prim)
             self.pick_offset = item.get('pick_offset')               # 로봇 기준 [앞, 왼쪽, 높이]
@@ -558,6 +565,12 @@ class ArmTask:
             self.approach = str(item.get('approach', 'top'))
             self.grasp_z_offset = float(item.get('grasp_z_offset', 0.0))
             self.grasp_local_xy = item.get('grasp_local_xy')
+            if self.arg in TOOLBOX_ITEMS and (
+                    self.attach or self.teleport or not self.pick_to_base_tray
+                    or not self.rcfg.get('base_tray_prim')):
+                return self._fail_plan('toolbox_physical_tray_required')
+            if self.arg in TOOLBOX_ITEMS and self._cv_pose_world() is None:
+                return self._fail_plan('toolbox_cv_pose_required')
 
             if not self.attach and self.approach == 'side':
                 plan = [
@@ -603,7 +616,7 @@ class ArmTask:
                     # 공구를 쥔 채 손목 회전은 트레이 위 고공(상판 +0.55m)에서 끝내고, 이후엔 자세 고정 수직 하강만 한다.
                     ('base_tray_high', lambda: self._goto_base_tray(0.55)),
                     ('base_tray_above', lambda: self._goto_base_tray(0.14)),
-                    ('base_tray_down', lambda: self._goto_base_tray(0.045)),
+                    ('base_tray_down', lambda: self._goto_base_tray(self._tray_release_height())),
                     ('base_tray_open', lambda: self.m.gripper(False)),
                     ('base_tray_up', lambda: self._goto_base_tray(0.15)),
                     ('tray_return_via', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
@@ -650,6 +663,7 @@ class ArmTask:
                 ('tray_pick_close', lambda: self.m.gripper(True)),
                 ('tray_pick_grab', self._grab_from_tray),
                 ('tray_pick_lift', lambda: self._goto_base_tray_item(0.18)),
+                ('tray_pick_check', self._check_toolbox_regrasp),
                 ('tray_pick_clear', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
                 ('table_clear_fwd', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
                 ('above', lambda: self._goto_place(self.arm['approach_height'])),
@@ -838,7 +852,11 @@ class ArmTask:
             cv_w = None if self.attach else self._cv_pose_world()
             if cv_w is not None:
                 p_cv, u_cv = cv_w
-                tcp_z = max(self._surface_below(float(p_cv[2])) + 0.034, float(p_cv[2]) + 0.024)
+                tcp_z = (float(p_cv[2]) - TOOLBOX_BODY_DEPTH if self.arg in TOOLBOX_ITEMS else
+                         max(self._surface_below(float(p_cv[2])) + 0.034, float(p_cv[2]) + 0.024))
+                if self.arg in TOOLBOX_ITEMS and (u_cv is None or tcp_z <= self._surface_below(float(p_cv[2]))):
+                    self.reason = 'toolbox_body_pose_invalid'
+                    return 'fail'
                 grasp_pos = np.array([float(p_cv[0]), float(p_cv[1]), float(tcp_z)], dtype=float)
                 if u_cv is not None:
                     v_cv = np.array([-u_cv[1], u_cv[0]], dtype=float)
@@ -854,6 +872,9 @@ class ArmTask:
                         f'world={np.round(grasp_pos, 3).tolist()}',
                         flush=True,
                     )
+            if self._grab_pos is None and self.arg in TOOLBOX_ITEMS:
+                self.reason = 'toolbox_cv_pose_unreachable'
+                return 'fail'
             if self._grab_pos is None and self.pick_path:
                 p = world_pose(resolve_rigid_body_path(self.pick_path))
                 if p is None:
@@ -874,6 +895,12 @@ class ArmTask:
                 self._grab_quat = self.quat
         return self.m.goto(self._grab_pos + np.array([0.0, 0.0, dz]), getattr(self, '_grab_quat', self.quat))
 
+    def _tray_release_height(self):
+        if self.arg in TOOLBOX_ITEMS:
+            # Keep the item base just clear of the tray when opening.
+            return float(self.held['toolbox_tcp_above_base']) + 0.008
+        return 0.045
+
     def _goto_base_tray(self, dz):
         if self._base_tray_pos is None:
             tray_prim = self.rcfg.get('base_tray_prim', '')
@@ -893,7 +920,7 @@ class ArmTask:
             # (오프셋은 그리퍼 좌표계에서 재서 '놓을 때 자세'로 돌려 적용 · 손목이 돌아도 보정 방향이 맞게)
             mc_now = _mesh_center_and_z_bounds_world(self.held.get('item', ''))
             tcp_now = world_pose(self.rcfg['tcp_prim'])
-            if mc_now is not None and tcp_now is not None:
+            if self.arg not in TOOLBOX_ITEMS and mc_now is not None and tcp_now is not None:
                 d_loc = q_rot(q_inv(tcp_now[1]), mc_now[0] - tcp_now[0])
                 d_xy = np.clip(q_rot(self._base_tray_quat, d_loc)[:2], -0.07, 0.07)
                 pos[0] -= float(d_xy[0])
@@ -913,6 +940,20 @@ class ArmTask:
     def _goto_base_tray_item(self, dz):
         """PR #40 일반화 역방향 하역: 베이스 트레이 안 물체가 주행 중 어떤 위치·각도로 놓여 있든 실시간 PCA로 재정렬 파지한다."""
         tray_quat = q_mul(self.base_yaw, np.array([0.0, 1.0, 0.0, 0.0], dtype=float))
+        if self.held.get('item_id') in TOOLBOX_ITEMS:
+            saved = self.held.get('toolbox_tray_pose')
+            if saved is None:
+                self.reason = 'toolbox_tray_pose_unverifiable'
+                return 'fail'
+            if not getattr(self, '_toolbox_tray_checked', False):
+                mc = _mesh_center_and_z_bounds_world(self.held['item'])
+                expected = self.base_p + q_rot(self.base_yaw, self.held['toolbox_settled_center'])
+                if mc is None or np.linalg.norm(mc[0] - expected) > 0.015:
+                    self.reason = 'toolbox_tray_drift_unverifiable'
+                    return 'fail'
+                self._toolbox_tray_checked = True
+            pos = self.base_p + q_rot(self.base_yaw, saved[0])
+            return self.m.goto(pos + np.array([0., 0., dz]), q_mul(self.base_yaw, saved[1]))
         if not hasattr(self, '_tray_item_pos') or self._tray_item_pos is None:
             tray_prim = self.rcfg.get('base_tray_prim', '')
             plate_prim = f'{tray_prim}/plate' if tray_prim else ''
@@ -954,9 +995,16 @@ class ArmTask:
             print(f'[arm_link] [{self.rcfg.get("name")}] {self.arg} 트레이 안착 실패: '
                   f'item c=({c[0]:.3f},{c[1]:.3f}) z_lo={z_lo:.3f} tray x[{lo[0]:.3f},{hi[0]:.3f}] '
                   f'y[{lo[1]:.3f},{hi[1]:.3f}] z[{lo[2]:.3f},{hi[2]:.3f}]', flush=True)
-            self.reason = 'tray_settle_failed'
+            self.reason = 'toolbox_tray_settle_unverifiable' if self.arg in TOOLBOX_ITEMS else 'tray_settle_failed'
             self.held.clear()
             return 'fail'
+        if self.arg in TOOLBOX_ITEMS:
+            qr = q_inv(self.base_yaw)
+            self.held['toolbox_tray_pose'] = (
+                q_rot(qr, self._base_tray_pos + np.array([0., 0., self._tray_release_height() - 0.008]) - self.base_p),
+                q_mul(qr, self._base_tray_quat),
+            )
+            self.held['toolbox_settled_center'] = q_rot(qr, c - self.base_p)
         self.held['in_base_tray'] = True
         self.held['item_id'] = self.arg
         self.held['approach'] = getattr(self, 'approach', 'top')
@@ -1152,12 +1200,26 @@ class ArmTask:
         pl, aw_u, sq = self._side_workplace_info
         return self.m.goto(pl + float(d_along) * aw_u + np.array([0.0, 0.0, float(dz)]), sq)
 
+    def _check_toolbox_regrasp(self):
+        if self.held.get('item_id') not in TOOLBOX_ITEMS:
+            return 'done'
+        if self._check_grasp() != 'done':
+            self.reason = 'toolbox_regrasp_unverifiable'
+            return 'fail'
+        return 'done'
+
     def _grab_from_tray(self):
         rb_item = self.held.get('item_rb') or resolve_rigid_body_path(self.held.get('item', ''))
         obj = world_pose(rb_item)
         tcp_now = world_pose(self.rcfg['tcp_prim'])
         if obj is not None and tcp_now is not None:
             self.held['rel0'] = q_rot(q_inv(tcp_now[1]), obj[0] - tcp_now[0])
+        if self.held.get('item_id') in TOOLBOX_ITEMS:
+            mc = _mesh_center_and_z_bounds_world(self.held['item'])
+            if mc is None:
+                self.reason = 'toolbox_regrasp_unverifiable'
+                return 'fail'
+            self.held['z0'] = float(mc[1])
         self.held['item_rb'] = rb_item
         self.held['in_base_tray'] = False
         return 'done'
@@ -1191,6 +1253,11 @@ class ArmTask:
         self.held['item_id'] = self.arg
         mc0 = _mesh_center_and_z_bounds_world(self.item_path)
         self.held['z0'] = float(mc0[1]) if mc0 is not None else float(obj[0][2])
+        if self.arg in TOOLBOX_ITEMS:
+            if mc0 is None or self._grab_pos is None:
+                self.reason = 'toolbox_grasp_unverifiable'
+                return 'fail'
+            self.held['toolbox_tcp_above_base'] = float(self._grab_pos[2] - self._surface_below(float(self._grab_pos[2])))
         tcp_now = world_pose(self.rcfg['tcp_prim'])
         if tcp_now is not None:
             self.held['rel0'] = q_rot(q_inv(tcp_now[1]), obj[0] - tcp_now[0])
@@ -1221,7 +1288,7 @@ class ArmTask:
         cur_z = float(mc[1]) if mc is not None else (float(pose[0][2]) if pose is not None else -999.0)
         if pose is None or cur_z - self.held['z0'] < 0.035:
             self.held.clear()
-            self.reason = 'grasp_lost'
+            self.reason = 'toolbox_grasp_unverifiable' if self.arg in TOOLBOX_ITEMS else 'grasp_lost'
             return 'fail'
         return 'done'
 
@@ -1251,6 +1318,8 @@ class ArmTask:
                 pos[2] = (top if top is not None else pos[2])
             self._place_surface_z = float(pos[2])
             pos[2] += self.target.get('above', 0.03)
+            if self.held.get('item_id') in TOOLBOX_ITEMS:
+                pos[2] += self.held['toolbox_tcp_above_base']
             if 'offset' in self.held:        # 물체가 그리퍼보다 아래로 매달린 만큼 그리퍼를 올림
                 pos[2] -= q_rot(self.quat, self.held['offset'][0])[2]
             self._place_pos = pos
@@ -1272,13 +1341,15 @@ class ArmTask:
         if dxy > tol_xy or not (surf - 0.05 <= z_lo <= surf + 0.10):
             print(f'[arm_link] [{self.rcfg.get("name")}] {self.arg} 하역 안착 실패: dxy={dxy:.3f} m '
                   f'z_lo={z_lo:.3f} surface={surf:.3f}', flush=True)
-            self.reason = 'place_settle_failed'
+            self.reason = ('toolbox_place_settle_unverifiable'
+                           if self._released_item_id in TOOLBOX_ITEMS else 'place_settle_failed')
             return 'fail'
         return 'done'
 
     def _release(self):
         path = self.held.get('item')
         self._released_item = path
+        self._released_item_id = self.held.get('item_id')
         self.held.clear()
         if path and self.attach:
             set_kinematic(path, False)       # 물리 다시 켜면 그 자리에 내려앉음

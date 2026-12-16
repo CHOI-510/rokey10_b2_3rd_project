@@ -1,0 +1,13 @@
+PASS success: all three launch processes exited cleanly
+Traceback (most recent call last):
+  File "/tmp/independent_ws/adapter/tests/poc1_e2e_domain139.py", line 244, in <module>
+    main()
+  File "/tmp/independent_ws/adapter/tests/poc1_e2e_domain139.py", line 240, in main
+    launch_case(case, args.evidence)
+  File "/tmp/independent_ws/adapter/tests/poc1_e2e_domain139.py", line 203, in launch_case
+    probe.scenario(case, launch_log)
+  File "/tmp/independent_ws/adapter/tests/poc1_e2e_domain139.py", line 113, in scenario
+    self.wait(
+  File "/tmp/independent_ws/adapter/tests/poc1_e2e_domain139.py", line 76, in wait
+    raise TimeoutError(label)
+TimeoutError: robot1 registration and pose from real RMF

@@ -79,8 +79,8 @@ def setup(context):
         common = {'gui': arg('gui'), 'web': arg('web'), 'db_path': arg('db_path'),
                   'cooperative_transport': arg('cooperative_transport'), 'real_mode': arg('real_mode')}
         if arg('move_backend') == 'rmf':
-            out.append(_launch('repair_bringup', 'rmf.launch.py',
-                               {**common, 'robots': ','.join(robots), 'profile': 'fake' if fake else 'live'}))
+            out.append(_launch('repair_openrmf', 'rmf.launch.py',
+                               {**common, 'robots': ','.join(robots), 'profile': 'fake' if fake else 'live', 'cooperative': arg('cooperative_transport')}))
         else:
             out.append(_launch('repair_bringup', 'pc_b.launch.py',
                                {**common, 'robots': ','.join(robots), 'web_port': arg('web_port'),
@@ -96,7 +96,9 @@ def setup(context):
             later.append(_launch('repair_bringup', 'robot.launch.py', la))
     if 'vision' in roles:
         later.append(_launch('repair_bringup', 'pc_c.launch.py',
-                             {'use_fake': arg('use_fake'), 'weights': arg('weights'), 'device': arg('device')}))
+                             {'use_fake': arg('use_fake'), 'weights': arg('weights'),
+                              'toolbox_weights': arg('toolbox_weights'), 'retail_weights': arg('retail_weights'),
+                              'device': arg('device'), 'depth_fallback': arg('depth_fallback')}))
     if not later:
         return out
     if fake or not on('wait_ready'):
@@ -133,7 +135,10 @@ def generate_launch_description():
         d('db_path', default_value=os.path.expanduser('~/.ros/repair.db')),
         d('apply_demo_inventory', default_value='false'),
         d('weights', default_value=''),
+        d('toolbox_weights', default_value=''),
+        d('retail_weights', default_value=''),
         d('device', default_value='cuda:0'),
+        d('depth_fallback', default_value='off', choices=['off', 'model_missing', 'all']),
         d('manip_task', default_value='false'),
         d('scan_refine', default_value='false'),
         d('lidar_icp', default_value='false'),

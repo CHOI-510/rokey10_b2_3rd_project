@@ -3,7 +3,7 @@
 스냅샷 방식: 요청이 올 때만 해당 로봇 손목 카메라에서 RGB · depth · camera_info 한 세트를 받는다.
   1. /<robot_id>/wrist_cam/{rgb, depth, camera_info} 를 스냅샷 구독으로 1세트 수신 후 즉시 해제
      (받는 동안 /<robot_id>/wrist_cam/observe 를 0.2 s 마다 보내 Isaac 팔을 관측 자세로 둔다)
-  2. PR #34 seg13_predict_api.predict(rgb, seg_cls) 로 세그멘테이션 마스크 추론
+  2. 요청 품목에 연결된 캐시 모델의 seg13_predict_api.predict(rgb, seg_cls) 로 마스크 추론
   3. 마스크 침식(1px) 영역의 유효 depth 중앙값 + 내부 파라미터(K) → 카메라 광학계 3D 점
   4. /<robot_id>/tf + /<robot_id>/tf_static 로 base_link 기준 변환 → PoseStamped(robotN/base_link) 반환
 """
@@ -28,28 +28,7 @@ from tf2_msgs.msg import TFMessage
 import tf2_ros
 
 from repair_common import names
-
-# 관제 품목 ID(locations.yaml / inventory.yaml) ↔ PR #34 seg13 학습 클래스명 매핑
-ITEM_TO_SEG13 = {
-    'driver': 'drill',
-    'wrench': 'spanner',
-    'part_A': 'socket_wrench',
-    'socket_wrench': 'socket_wrench',
-    'spanner': 'spanner',
-    'drill': 'drill',
-    'bulb': 'bulb',
-    'front_bumper': 'front_bumper',
-    'rear_bumper': 'rear_bumper',
-    'toolbox_A': 'toolbox_A',
-    'toolbox_B': 'toolbox_B',
-    'bulb_box': 'bulb_box',
-    'engine_oil': 'engine_oil',
-    'washer_fluid': 'washer_fluid',
-}
-
-TOOLBOX_ITEMS = {'toolbox_A', 'toolbox_B'}
-RETAIL_ITEMS = {'bulb_box', 'engine_oil', 'washer_fluid'}
-MODEL_DIR = os.path.expanduser('~/3rd_project_ws/data/models')
+from .model_catalog import ITEM_TO_MODEL, ITEM_TO_SEG13, resolve_item_model
 
 DEFAULT_WEIGHTS = os.environ.get(
     'SEG13_WEIGHTS',
@@ -207,8 +186,8 @@ class DetectServer(Node):
         super().__init__('detect_server')
         self.cb = ReentrantCallbackGroup()
         self.declare_parameter('weights', DEFAULT_WEIGHTS)
-        self.declare_parameter('toolbox_weights', os.path.join(MODEL_DIR, 'toolbox_AB_seg_best.pt'))
-        self.declare_parameter('retail_weights', os.path.join(MODEL_DIR, 'retail_3cls_seg_best.pt'))
+        self.declare_parameter('toolbox_weights', '')
+        self.declare_parameter('retail_weights', '')
         self.declare_parameter('device', os.environ.get('SEG13_DEVICE', 'cpu'))
         self.declare_parameter('conf', 0.15)
         self.declare_parameter('imgsz', 640)
@@ -217,7 +196,7 @@ class DetectServer(Node):
         self.declare_parameter('preload_model', False)
         # Depth 테이블탑 폴백: all = #43 동작(모델 없음 + YOLO 미검출 둘 다) · model_missing = 모델 없을 때만 · off = 품목 식별 필수
         # 폴백은 위치만 찾고 품목 식별은 보장하지 않는다. 학습 모델 검증 뒤 model_missing/off 로 내린다.
-        self.declare_parameter('depth_fallback', 'all')
+        self.declare_parameter('depth_fallback', 'off')
 
         self._predict_fn = predict_fn
         self._tf_lock = threading.Lock()
@@ -230,7 +209,9 @@ class DetectServer(Node):
         self.create_service(Detect, names.DETECT, self._on_detect, callback_group=self.cb)
         self.get_logger().info(
             f'DetectServer 대기 ({names.DETECT}) · weights={self.get_parameter("weights").value} '
-            f'· device={self.get_parameter("device").value}'
+            f'· toolbox={self.get_parameter("toolbox_weights").value} '
+            f'· retail={self.get_parameter("retail_weights").value} '
+            f'· device={self.get_parameter("device").value} · depth_fallback={self.get_parameter("depth_fallback").value}'
         )
 
     def _ensure_predictor(self, preload: bool = False):
@@ -367,9 +348,20 @@ class DetectServer(Node):
             self.get_logger().warn(f'잘못된 Detect 요청: robot_id={robot_id!r}, item={item!r}')
             return res
 
-        seg_cls = ITEM_TO_SEG13.get(item)
-        if seg_cls is None:
-            self.get_logger().warn(f'매핑되지 않은 품목: {item} (지원: {sorted(ITEM_TO_SEG13)})')
+        weights = str(self.get_parameter('weights').value) or DEFAULT_WEIGHTS
+        target = resolve_item_model(
+            item,
+            legacy_weights=weights,
+            toolbox_weights=self.get_parameter('toolbox_weights').value,
+            retail_weights=self.get_parameter('retail_weights').value,
+        )
+        if target is None:
+            supported = sorted(set(ITEM_TO_MODEL) | set(ITEM_TO_SEG13))
+            self.get_logger().warn(f'매핑되지 않은 품목: {item} (지원: {supported})')
+            return res
+        model_group, weights, seg_cls = target
+        if not weights:
+            self.get_logger().error(f'{item}({seg_cls}) 모델 가중치가 설정되지 않았습니다: {model_group}')
             return res
 
         tf_ch = self._get_tf_channel(robot_id)
@@ -384,19 +376,13 @@ class DetectServer(Node):
             cam_frame = info_msg.header.frame_id or depth_msg.header.frame_id or 'd455_camera_optical_frame'
             tf_msg = tf_ch.lookup('base_link', cam_frame, timeout_sec=min(2.0, timeout_sec))
 
-            weights = str(self.get_parameter('weights').value) or DEFAULT_WEIGHTS  # launch 기본값 '' 대응
-            if item in TOOLBOX_ITEMS:
-                weights = os.path.expanduser(str(self.get_parameter('toolbox_weights').value))
-            elif item in RETAIL_ITEMS:
-                weights = os.path.expanduser(str(self.get_parameter('retail_weights').value))
             conf_floor = float(self.get_parameter('conf').value)
             imgsz = int(self.get_parameter('imgsz').value)
             device = str(self.get_parameter('device').value)
             min_px = int(self.get_parameter('min_mask_pixels').value)
             fallback = str(self.get_parameter('depth_fallback').value).strip().lower()
-            # 새 품목은 클래스 식별이 필수다. 깊이 폴백은 다른 물체를 대상으로 착각할 수 있다.
-            if item in TOOLBOX_ITEMS or item in RETAIL_ITEMS:
-                fallback = 'off'
+            if item in ITEM_TO_MODEL:
+                fallback = 'off'  # A split model must identify the requested class.
 
             det_mode = 'yolo-seg'
             mask = None
@@ -442,6 +428,11 @@ class DetectServer(Node):
                 return res
 
             xs_v, ys_v, ds_v = xs[valid], ys[valid], ds[valid]
+            if model_group == 'toolbox_AB':
+                near = np.abs(ds_v - np.median(ds_v)) <= 0.10
+                xs_v, ys_v, ds_v = xs_v[near], ys_v[near], ds_v[near]
+                if len(ds_v) < min_px:
+                    raise ValueError('공구상자 마스크의 일관된 깊이 픽셀 부족')
             fx, fy = float(info_msg.k[0]), float(info_msg.k[4])
             cx, cy = float(info_msg.k[2]), float(info_msg.k[5])
             if fx <= 1e-6 or fy <= 1e-6:
@@ -471,6 +462,10 @@ class DetectServer(Node):
             if not np.all(np.isfinite(p_base)):
                 raise ValueError(f'변환 좌표 비유한값: {p_base}')
 
+            if model_group == 'toolbox_AB':
+                # Use the observed upper face height for the body grip.
+                p_base[2] = float(np.percentile(p_base_all[:, 2], 90))
+
             yaw_base = 0.0
             if len(p_base_all) >= 12:
                 xy_c = p_base_all[:, :2] - p_base_all[:, :2].mean(axis=0)
@@ -492,7 +487,7 @@ class DetectServer(Node):
             res.success = True
             res.pose = pose
             self.get_logger().info(
-                f'[{robot_id}] {item}({seg_cls}) 검출 성공[{det_mode}]: conf={conf:.3f}, px={int(mask.sum())}, '
+                f'[{robot_id}] {item}({model_group}:{seg_cls}) 검출 성공[{det_mode}]: conf={conf:.3f}, px={int(mask.sum())}, '
                 f'base_xyz=({p_base[0]:.3f}, {p_base[1]:.3f}, {p_base[2]:.3f}), yaw={math.degrees(yaw_base):.1f}deg'
             )
             return res
