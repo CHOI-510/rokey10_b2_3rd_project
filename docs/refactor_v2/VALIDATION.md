@@ -11,6 +11,7 @@
 | phase2 | PASS | `./test.sh` 264건, `python3 tools/layout/check_shop.py` 통과 | `run_20261216T081942872307Z_jeong_phase2_e738499e` |
 | phase8-build-final | PASS | `./run.sh build --executor sequential` ROS 11개, 24.7 s wall, 종료 0. 기존 pytest-repeat setuptools 경고 | `run_20261216T082906999735Z_jeong_phase8-build-final_08e08829` |
 | phase8-smoke | PASS | 도메인 204·localhost에서 `REPAIR_SMOKE_DIR=/tmp/repair-v2-smoke ./test.sh --smoke`. Fake 관제 공급·회수·복귀 완료, 종료 0. 공유 메모리 포트 경고는 있었으나 작업과 통신은 완료 | `run_20261216T082505801739Z_jeong_phase8-smoke_a78acd7d` |
+| phase8-smoke-final | PASS | 도메인 208·localhost. 264건 및 Fake 공급·회수·복귀 재실행, 135.743 s wall, 종료 0 | `run_20261216T083032550311Z_jeong_phase8-smoke-final_2c18ae7d` |
 | phase8-final-contract | FAIL | 234건 통과, RMF 후보 그래프 5건 실패. 동일 실행의 `./run.sh check --usd` 및 `python3 tools/layout/check_shop.py` 통과. 범퍼 거치대 최단 거리 0.34 m (2개 목적지, 정적 계산) | `run_20261216T082757086558Z_jeong_phase8-final-contract_77b92ddd` |
 | phase8-baseline | FAIL | 기준 main에서도 동일 RMF 그래프 5건 실패. `toolbox_scan` 후보에 연결이 없다. 기준선 Detect fixture 실패 1건은 촬영 시점과 유효한 전방 TF를 넣어 수정했다 | `run_20261216T082648596552Z_jeong_phase8-baseline_3f93cab9` |
 | phase8-spawn | 부분 PASS | 비 RMF 계약 121건 통과. 원본을 임시 경로에 복사한 검사에서 USD 의존성 경고, 이전 YAML을 직접 읽던 테스트 1건 실패. 두 경로를 교정했다 | `run_20261216T082857710581Z_jeong_phase8-spawn_ff07e76a` |
