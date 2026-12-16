@@ -159,3 +159,25 @@ def test_detect_waits_longer_than_snapshot_timeout(monkeypatch):
     d = object.__new__(clients.DetectClient)
     d.cli = types.SimpleNamespace(wait_for_service=lambda timeout_sec: True, call_async=lambda req: None)
     assert d.detect('robot1', 'driver') is None and waited == [40.0]
+
+
+@pytest.mark.parametrize('success', [True, False])
+def test_detect_client_preserves_item_request_and_returns_only_success_pose(monkeypatch, success):
+    from repair_control import clients
+
+    sent = []
+    pose = object()
+    response = types.SimpleNamespace(success=success, pose=pose)
+    monkeypatch.setattr(clients, 'Detect', types.SimpleNamespace(Request=types.SimpleNamespace))
+    monkeypatch.setattr(clients, 'wait_future', lambda future, timeout: future)
+    d = object.__new__(clients.DetectClient)
+    d.cli = types.SimpleNamespace(
+        wait_for_service=lambda timeout_sec: True,
+        call_async=lambda req: (sent.append(req), response)[1],
+    )
+
+    result = d.detect('robot2', 'toolbox_A')
+
+    assert len(sent) == 1
+    assert sent[0].robot_id == 'robot2' and sent[0].item == 'toolbox_A'
+    assert result is (pose if success else None)

@@ -1,0 +1,49 @@
+{
+  "run_id": "run_20261216T032518Z_ad9b8a8",
+  "experiment": "new_item_delivery",
+  "host": "IsaacSim16",
+  "started": "2026-12-16T03:10:00Z",
+  "finished": "2026-12-16T03:37:11Z",
+  "timezone": "UTC",
+  "branch": "feature/yolo-multimodel-items",
+  "commit": "ad9b8a80c00acf71cba700482e6f027b03735c56",
+  "dirty": true,
+  "dirty_paths": [
+    "isaacpjt/repair_shop/arm_link.py",
+    "isaacpjt/repair_shop/sim_config.yaml",
+    "repair_bringup/launch/pc_c.launch.py",
+    "repair_bringup/launch/up.launch.py",
+    "repair_bringup/test/test_spawn_bringup.py",
+    "repair_bringup/test/test_item_links.py",
+    "repair_vision/README.md",
+    "repair_vision/repair_vision/detect_server.py",
+    "repair_vision/repair_vision/model_catalog.py",
+    "repair_vision/synthetic/seg13_predict_api.py"
+  ],
+  "issue": "new item Isaac integration",
+  "purpose": "Validate inventory, scene, Detect, ArmTask, and PickPlace item linkage before integrated toolbox_A delivery.",
+  "condition": "ROS 2 Jazzy; NVIDIA GeForce RTX 5080 Laptop; domain 138 reserved for isolated Isaac validation; GPU owner process present, no second Isaac launched.",
+  "hypothesis": "Existing control contracts can connect toolbox_A/B using current USD assets and the item-aware Detect model routing; retail IDs can be mapped while unsupported bulb_box is blocked.",
+  "command": "./test.sh; focused pytest for bringup, item links, item FSM, toolbox assets, and model catalog; colcon build",
+  "exit_code": 0,
+  "status": "PARTIAL_PASS_PHYSICAL_NOT_TESTED",
+  "outcome": "343 regression tests passed; 11 ROS packages built. Focused tests passed: 36 bringup/item/model/config tests, 3 Detect service tests, and 2 DetectClient request/response tests. CPU YOLO inference on stored wrist RGB succeeded for toolbox_A (conf 0.970377, 18412 mask pixels) and toolbox_B (conf 0.976503, 18516 mask pixels). Retail model names loaded as bulb_box/engine_oil/washer_fluid; all three returned empty masks on a non-target negative image. Actual Isaac pick, tray load, delivery, and return were not run because another Isaac process (PID 66023) actively consumed the GPU/domain 138.",
+  "gpu_sample": {
+    "sample_time_utc": "2026-12-16T03:24:00Z",
+    "method": "nvidia-smi query-gpu and query-compute-apps, one sample",
+    "gpu_util_pct": 5,
+    "vram_used_mib": 866,
+    "vram_total_mib": 16303,
+    "active_isaac_pid": 66023,
+    "physical_validation": "NOT TESTED"
+  },
+  "artifacts": [
+    "report.md",
+    "sim_config.snapshot.yaml",
+    "configuration.diff",
+    "cpu_yolo_inference.json",
+    "cpu_retail_negative.json"
+  ],
+  "storage": "git",
+  "bytes": null
+}

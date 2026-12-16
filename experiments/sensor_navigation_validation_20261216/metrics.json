@@ -1,0 +1,98 @@
+{
+  "robot1_charge_b": {
+    "target": [
+      -6.4,
+      -6.0,
+      1.571
+    ],
+    "start": [
+      197.241676953,
+      -8.499604225158691,
+      -6.0012030601501465,
+      1.570369306513892
+    ],
+    "status": 4,
+    "success": true,
+    "hold_sim_s": 1.0333333880000168,
+    "max_error_m": 0.055671481930586846,
+    "max_error_deg": 0.7466094606136594,
+    "fixture_contacts": 0
+  },
+  "robot1_sensor_chain": {
+    "counts": {
+      "imu": 104,
+      "joint": 104,
+      "clock": 104,
+      "ekf": 83,
+      "tf": 110,
+      "wheel": 79
+    },
+    "latest": {
+      "imu": 8.108333588,
+      "joint": 8.112500423,
+      "clock": 8.141667091,
+      "ekf": 8.079167088,
+      "wheel": 8.112500423
+    },
+    "frames": {
+      "odom->base_link": 8.079167088,
+      "map->odom": 8.391667086
+    }
+  },
+  "robot2_sensor_chain": {
+    "counts": {
+      "wheel": 107,
+      "ekf": 86,
+      "tf": 114,
+      "imu": 67,
+      "joint": 67,
+      "clock": 55
+    },
+    "latest": {
+      "wheel": 15.91250083,
+      "ekf": 15.879167495,
+      "imu": 15.908333778,
+      "joint": 15.91250083,
+      "clock": 15.941667498
+    },
+    "frames": {
+      "odom->base_link": 15.879167495,
+      "map->odom": 16.191667492
+    }
+  },
+  "fixed_obstacle": {
+    "target": [
+      -5.3,
+      2.0,
+      0.0
+    ],
+    "start": [
+      20.441667732,
+      -8.49964427947998,
+      -6.001201629638672,
+      1.570394589154586
+    ],
+    "error": "MoveTo time limit",
+    "fixture_contacts": 0
+  },
+  "camera_axis": {
+    "robot1": {
+      "optical_in_base": [
+        1.0,
+        1.550910762415538e-16,
+        4.440892098500626e-16
+      ],
+      "angle_to_forward_deg": 0.0,
+      "horizontal_yaw_deg": 8.886064108782706e-15
+    },
+    "robot2": {
+      "optical_in_base": [
+        1.0,
+        1.550910762415538e-16,
+        4.440892098500626e-16
+      ],
+      "angle_to_forward_deg": 0.0,
+      "horizontal_yaw_deg": 8.886064108782706e-15
+    }
+  }
+}
