@@ -1,0 +1,47 @@
+{
+  "scenario": "boxes",
+  "item": "toolbox_A",
+  "obstacles": [
+    {
+      "name": "box_s",
+      "lo": [
+        1.75,
+        2.48,
+        0.45
+      ],
+      "hi": [
+        1.99,
+        2.66,
+        0.6
+      ]
+    },
+    {
+      "name": "box_l",
+      "lo": [
+        1.23,
+        2.32,
+        0.45
+      ],
+      "hi": [
+        1.57,
+        2.58,
+        0.75
+      ]
+    },
+    {
+      "name": "toolbox_B",
+      "lo": [
+        1.69,
+        2.831,
+        0.45
+      ],
+      "hi": [
+        2.01,
+        2.969,
+        0.692
+      ]
+    }
+  ],
+  "verdict": "FAIL",
+  "reason": "worker_tray_no_free_space"
+}

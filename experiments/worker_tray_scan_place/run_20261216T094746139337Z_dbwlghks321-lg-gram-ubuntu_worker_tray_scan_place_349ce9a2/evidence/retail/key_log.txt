@@ -1,0 +1,43 @@
+[arm_link] robot1 몸체 기준 prim: /World/robot1/chassis_link
+[tray_place] 차체 AABB ([2.47, 2.18, 0.03], [3.39, 2.96, 0.3])
+[tray_place] 로봇 base [2.93, 2.57, 0.029] · 기본 놓을 곳(고정 좌표) [1.87, 2.57]
+[tray_place] Tray1/Top AABB lo=[0.9, 2.2, 0.37] hi=[2.1, 3.0, 0.45]
+[tray_place] Tray2/Top AABB lo=[11.9, 2.2, 0.37] hi=[13.1, 3.0, 0.45]
+[tray_place] 전구 상자 원본 prim: /World/PartsRack/Box_0_0
+[tray_place] 장애물: ['engine_oil', 'bulb', 'washer_fluid', 'toolbox_B']
+[tray_place] 로봇 트레이 홈 toolbox_A 적재: {'prim': '/World/items/held_toolbox', 'rb_prim': '/World/items/held_toolbox', 'source': '<GPU_HOME>/tray_scan_test/repair_equipment/asset/Toolbox_A_Gripper.usda', 'bbox_min': [2.986, 2.702, 0.4309], 'bbox_max': [3.31, 2.8385, 0.6809], 'mass_kg': 0.8}
+[tray_place] 파지 자세: 닫힘축 방위 90° (상자 긴 변 180°) · TCP [3.148, 2.773, 0.592] · TCP 높이(상자 바닥 위) 0.170 m
+[tray_place] 계획 단계: ['open_pre_scan', 'tray_scan_clear', 'tray_scan_home', 'tray_scan_pose', 'tray_scan', 'tray_scan_return', 'open_pre', 'tray_pick_via', 'tray_pick_above', 'tray_pick_down', 'tray_pick_close', 'tray_pick_grab', 'tray_pick_lift', 'tray_pick_check', 'tray_pick_clear', 'approach_drive', 'table_clear_fwd', 'above_clear', 'above', 'down', 'open', 'release', 'up', 'up_clear', 'retreat_drive', 'verify_place', 'table_clear_end', 'home']
+[tray_place]   [   2.0s] 단계 open_pre_scan: TCP [2.384, 2.402, 0.692] · 상자중심 [3.228, 2.815, 0.485] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [   2.0s] 단계 tray_scan_clear: TCP [2.384, 2.402, 0.692] · 상자중심 [3.228, 2.815, 0.485] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [   3.1s] 단계 tray_scan_home: TCP [2.456, 2.32, 1.254] · 상자중심 [3.228, 2.815, 0.485] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [   4.3s] 단계 tray_scan_pose: TCP [2.386, 2.402, 0.692] · 상자중심 [3.229, 2.815, 0.485] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[arm_link] [robot1] 트레이 스캔 자세: 시선 45° 사선 · 카메라 [2.3, 2.585, 1.35]
+[tray_place]   [   6.4s] 단계 tray_scan: TCP [2.157, 2.577, 1.261] · 상자중심 [3.233, 2.815, 0.485] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[arm_link] [robot1] 작업자 트레이 스캔: 점유 1244칸 · 미관측 1935칸 · 물품 0.32x0.13 m → 자리 TraySlot(x_m=1.864999976158142, y_m=2.739999898672104, yaw_deg=0.0, size_x_m=0.33, size_y_m=0.14) · 전진 0.00 m
+[arm_link] [robot1] 접근 높이 +0.36 m (트레이 위 최고 물품 높이 0.30 m 기준)
+[tray_place]   [   6.5s] 단계 tray_scan_return: TCP [2.158, 2.577, 1.261] · 상자중심 [3.235, 2.815, 0.485] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [   7.3s] 단계 open_pre: TCP [2.467, 2.319, 1.253] · 상자중심 [3.24, 2.815, 0.484] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [   7.3s] 단계 tray_pick_via: TCP [2.467, 2.319, 1.253] · 상자중심 [3.24, 2.815, 0.484] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  10.0s] 단계 tray_pick_above: TCP [3.121, 2.603, 0.919] · 상자중심 [3.243, 2.815, 0.483] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  14.2s] 단계 tray_pick_down: TCP [3.15, 2.773, 0.731] · 상자중심 [3.245, 2.815, 0.483] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  14.6s] 단계 tray_pick_close: TCP [3.148, 2.773, 0.592] · 상자중심 [3.244, 2.815, 0.483] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  15.0s] 단계 tray_pick_grab: TCP [3.148, 2.771, 0.594] · 상자중심 [3.244, 2.814, 0.483] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  15.0s] 단계 tray_pick_lift: TCP [3.148, 2.77, 0.595] · 상자중심 [3.244, 2.815, 0.483] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  16.5s] 단계 tray_pick_check: TCP [3.148, 2.773, 0.772] · 상자중심 [3.245, 2.819, 0.659] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  16.5s] 단계 tray_pick_clear: TCP [3.148, 2.773, 0.772] · 상자중심 [3.245, 2.819, 0.659] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  29.0s] 단계 approach_drive: TCP [3.123, 2.603, 0.919] · 상자중심 [3.025, 2.586, 0.806] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  29.0s] 단계 table_clear_fwd: TCP [3.123, 2.603, 0.919] · 상자중심 [3.025, 2.586, 0.806] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  38.7s] 단계 above_clear: TCP [2.472, 2.319, 1.253] · 상자중심 [2.506, 2.362, 1.139] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  45.3s] 단계 above: TCP [1.865, 2.741, 1.04] · 상자중심 [1.962, 2.786, 0.926] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  47.3s] 단계 down: TCP [1.865, 2.74, 0.8] · 상자중심 [1.961, 2.785, 0.686] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  48.3s] 단계 open: TCP [1.865, 2.74, 0.68] · 상자중심 [1.961, 2.785, 0.567] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  48.4s] 단계 release: TCP [1.865, 2.74, 0.68] · 상자중심 [1.962, 2.783, 0.573] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  48.4s] 단계 up: TCP [1.865, 2.74, 0.68] · 상자중심 [1.962, 2.783, 0.573] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  48.8s] 단계 up_clear: TCP [1.865, 2.74, 0.8] · 상자중심 [1.965, 2.773, 0.513] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  49.7s] 단계 retreat_drive: TCP [1.865, 2.74, 1.04] · 상자중심 [1.965, 2.771, 0.514] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  49.7s] 단계 verify_place: TCP [1.865, 2.74, 1.04] · 상자중심 [1.965, 2.771, 0.514] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  49.7s] 단계 table_clear_end: TCP [1.865, 2.74, 1.04] · 상자중심 [1.965, 2.771, 0.514] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place]   [  50.6s] 단계 home: TCP [2.473, 2.32, 1.253] · 상자중심 [1.965, 2.771, 0.514] · 장애물lo engine_oil=(1.79,2.53,0.45) bulb=(1.53,2.38,0.45) washer_fluid=(1.57,2.80,0.45) toolbox_B=(1.71,2.23,0.45)
+[tray_place] task done=True ok=True reason='' (sim 51.8s)
+[tray_place] RESULT: PASS scenario=retail reason='' slot={'x': 1.864999976158142, 'y': 2.739999898672104, 'size': [0.33, 0.14]} overlaps=[] in_tray=True

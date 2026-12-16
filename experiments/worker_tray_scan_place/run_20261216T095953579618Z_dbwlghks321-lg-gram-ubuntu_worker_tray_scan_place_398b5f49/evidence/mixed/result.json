@@ -1,0 +1,96 @@
+{
+  "scenario": "mixed",
+  "item": "toolbox_A",
+  "obstacles": [
+    {
+      "name": "toolbox_B",
+      "lo": [
+        1.71,
+        2.441,
+        0.45
+      ],
+      "hi": [
+        2.03,
+        2.579,
+        0.692
+      ]
+    },
+    {
+      "name": "box_l",
+      "lo": [
+        1.23,
+        2.32,
+        0.45
+      ],
+      "hi": [
+        1.57,
+        2.58,
+        0.75
+      ]
+    },
+    {
+      "name": "engine_oil",
+      "lo": [
+        1.541,
+        2.839,
+        0.45
+      ],
+      "hi": [
+        1.699,
+        2.921,
+        0.706
+      ]
+    },
+    {
+      "name": "washer_fluid",
+      "lo": [
+        1.868,
+        2.247,
+        0.451
+      ],
+      "hi": [
+        1.932,
+        2.352,
+        0.652
+      ]
+    }
+  ],
+  "verdict": "PASS",
+  "reason": "",
+  "default_spot_blocked": [
+    "toolbox_B"
+  ],
+  "planned_slot": {
+    "x": 1.864999976158142,
+    "y": 2.699999898672104,
+    "size": [
+      0.33,
+      0.14
+    ]
+  },
+  "planned_overlaps": [],
+  "planned_in_tray": true,
+  "approach_m": 0.0,
+  "base_return_err_m": 0.018,
+  "final_item": {
+    "lo": [
+      1.718,
+      2.595,
+      0.45
+    ],
+    "hi": [
+      2.04,
+      2.739,
+      0.692
+    ]
+  },
+  "final_overlaps": [],
+  "final_on_tray": true,
+  "obstacle_shift_m": {
+    "toolbox_B": 0.0,
+    "box_l": 0.0,
+    "engine_oil": 0.0,
+    "washer_fluid": 0.0
+  },
+  "disturbed": []
+}
