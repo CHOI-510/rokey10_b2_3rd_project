@@ -18,6 +18,13 @@ profiles:
     height_above_table_m: 0.55
     rearward_offset_m: 0.12
     settle_frames: 30
+  workbench_empty_slot:
+    scan: single_depth
+    home_deg: [0, -95, 130, 55, 90, 0]
+    tilt_deg: 45.0
+    distance_horizontal_m: 0.80
+    obstacle_max_h_m: 0.30
+    reach_m: 1.15
   workbench_top:
     model: item_registry
     scan: single

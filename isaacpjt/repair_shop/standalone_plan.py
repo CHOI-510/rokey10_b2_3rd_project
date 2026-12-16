@@ -9,7 +9,7 @@ import time
 import yaml
 
 OPERATIONS = frozenset({
-    'front_scan', 'toolbox_approach', 'grasp', 'tray_load', 'tray_retrieve', 'workbench_place',
+    'front_scan', 'toolbox_approach', 'grasp', 'tray_load', 'tray_retrieve', 'workbench_place', 'workbench_deposit',
     'home', 'stow', 'recovery', 'front_recognize', 'precision_observe', 'precision_recognize', 'near_align', 'workbench_retrieve',
 })
 
@@ -51,7 +51,7 @@ def read_plan(path, config, *, live=False):
             if not live and (not isinstance(pose, list) or len(pose) != 4
                     or not all(type(x) in (int, float) and math.isfinite(x) for x in pose)):
                 raise ValueError('grasp requires recorded pose_base [x, y, z, yaw] in m, rad')
-        if skill == 'workbench_place' and stage.get('preset') not in config['place_targets']:
+        if skill in ('workbench_place', 'workbench_deposit') and stage.get('preset') not in config['place_targets']:
             raise ValueError('workbench_place requires a registered preset')
     return data
 
@@ -114,6 +114,7 @@ class StandalonePlan:
             arm.toolbox_camera.request_local_scan(cid)
         else:
             argument = stage.get('item') or stage.get('preset', '')
-            operation = 'grasp' if self.current == 'workbench_retrieve' else self.current
+            operation = {'workbench_retrieve': 'grasp', 'workbench_deposit': 'place'}.get(
+                self.current, self.current)
             arm.start((cid, operation, argument, stage.get('pose_base') or self.poses.get(argument)))
         return False

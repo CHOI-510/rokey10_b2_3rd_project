@@ -103,19 +103,17 @@ class PickPlaceServer(Node):
                         res.message = 'toolbox_approach_requires_fresh_scan'
                         gh.abort()
                         return res
-                    if not self._set_toolbox_drive(True):
-                        res.message = 'toolbox_drive_unconfirmed'
-                        gh.abort()
-                        return res
-                    ok, res.message = self._send(gh, body.replace('pick_cv ', 'toolbox_approach_cv ', 1))
-                    if res.message not in ('timeout', 'stop_unconfirmed') and not res.message.endswith(
-                            ('home_failed', '_unverifiable')):
-                        if not self._set_toolbox_drive(False):
-                            ok, res.message = False, 'toolbox_drive_unconfirmed'
+                    ok, res.message = self._send_with_drive_held(
+                        gh, body.replace('pick_cv ', 'toolbox_approach_cv ', 1))
                 else:
                     ok, res.message = self._send(gh, body)
             elif g.mode == PickPlace.Goal.PLACE:
-                ok, res.message = self._send(gh, f'place {g.preset or "tray"}')
+                preset = g.preset or 'tray'
+                send = self._send
+                if (preset == 'tray' and g.item in ('toolbox_A', 'toolbox_B')
+                        and self.get_parameter('toolbox_seed_max_age_s').value > 0):
+                    send = self._send_with_drive_held
+                ok, res.message = send(gh, f'place {preset}')
             else:
                 ok, res.message = False, 'invalid_mode'
         finally:
@@ -130,6 +128,16 @@ class PickPlaceServer(Node):
         else:
             gh.abort()
         return res
+
+    def _send_with_drive_held(self, gh, body):
+        if not self._set_toolbox_drive(True):
+            return False, 'toolbox_drive_unconfirmed'
+        ok, message = self._send(gh, body)
+        if message in ('timeout', 'stop_unconfirmed') or message.endswith(('home_failed', '_unverifiable')):
+            return ok, message
+        if not self._set_toolbox_drive(False):
+            return False, 'toolbox_drive_unconfirmed'
+        return ok, message
 
     def _set_toolbox_drive(self, enabled):
         if not self._toolbox_drive.service_is_ready():

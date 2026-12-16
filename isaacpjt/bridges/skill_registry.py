@@ -16,4 +16,10 @@ def create_task(executor, cid, operation, item, pose):
         print(f'[toolbox] TOOLBOX_PICK_START {executor.rcfg["name"]} {item}', flush=True)
         return ToolboxPick(*args, cv_pose=pose, world=executor.world, camera=executor.toolbox_camera,
                            node=executor.link.node if operation == "toolbox_approach" else None)
+    if (operation == 'place' and item == 'tray' and executor.cfg.get('tray_profile') == 'pocket'
+            and executor.held.get('item_id') in ('toolbox_A', 'toolbox_B')
+            and executor.held.get('in_base_tray')):
+        from arm_skills.worker_tray import WorkerTrayPlace
+
+        return WorkerTrayPlace(*args, cv_pose=pose)
     return ArmTask(*args, cv_pose=pose)

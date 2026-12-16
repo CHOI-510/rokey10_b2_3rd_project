@@ -1286,6 +1286,7 @@ class ArmTask:
                 pos = p[0].copy()
                 top = top_z(self.target['prim'])             # 모양 있으면 윗면, 빈 Xform 이면 그 높이
                 pos[2] = (top if top is not None else pos[2])
+            pos = self._apply_scan_slot(pos)
             self._place_surface_z = float(pos[2])
             pos[2] += self.target.get('above', 0.03)
             if self.held.get('item_id') in TOOLBOX_ITEMS:
@@ -1294,6 +1295,9 @@ class ArmTask:
                 pos[2] -= q_rot(self.quat, self.held['offset'][0])[2]
             self._place_pos = pos
         return self.m.goto(self._place_pos + np.array([0.0, 0.0, dz]), place_q)
+
+    def _apply_scan_slot(self, pos):
+        return pos
 
     def _verify_place(self):
         """하역 후(그리퍼를 연 뒤 팔을 들어 올린 시점) 물체가 목표 표면 위에 남아 있는지 확인한다."""
