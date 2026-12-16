@@ -52,4 +52,23 @@ ros2 run repair_control cli ops CLEANUP --workplace lift_1 --robots robot1
 - 최종 colcon `run_20261216T164559192311Z_jeong_v2-p0-p4-build_6d99ff61` 11 패키지 PASS. 변경 Python 구문 및 diff 검사 통과.
 - Fake `run_20261216T164634079558Z_jeong_v2-fake-toolbox-cleanup_f9f9ea0a` 115.145 s wall. T001 toolbox_A 공급과 T002 CLEANUP 성공, 재고 2→1→2, 열린 인계 기록 없음, charge_A 복귀 확인. 기존 part_A·driver·waste 기록 `run_20261216T163140023993Z_jeong_v2-fake-supply-return_9b4d5a38`은 재실행하지 않았다.
 - 원본 로그·설정·명령·종료 코드는 개발 PC의 `/home/eunjeong/pr112_recovery/evidence/` 아래 각 Run에 있다. GPU·실제 추론·파지·다중 PC·실시간 CCTV는 NOT TESTED.
-- `integration/v2-navigation`의 `6c3f990`에 `NAVIGATION_HANDOFF.md`가 없어 병합 보류. 인계 시 #113/#117/#119/#120과 bringup·공통 설정·Drive Gate 계약을 대조한다.
+
+## 최종 주행 인수
+
+`6c3f990` 및 `8455d44`를 병합했다. #113 전용 회피, #117 전방 D455 인식, #119/#120 공통 RGB-D 감속을 포함한다. Drive Gate는 충돌 모니터 출력과 회피 허가를 검사한 뒤 보조 감속을 적용한다. 공구상자 직접 접근은 기존 배타 제어권을 사용한다. [주행 인계 명세](NAVIGATION_HANDOFF.md)
+
+GPU A robot1에서 센서 주행과 전방 인식·보조 감속을 같이 확인하는 명령이다. 위 GPU A 환경을 먼저 설정한다. 주행 검출을 맡는 PC의 ROS Python에 Ultralytics와 PyTorch가 필요하다. YOLO11n 체크포인트는 팀 승인 파일을 사용한다. [모델 체크섬](robotics/repair_navigation_vision/models/README.md)
+
+```bash
+export REPAIR_NAV_VISION_WEIGHTS=/absolute/path/to/nav_yolo11n.pt
+./run.sh system --robots 1 --domain 218 --headless --tray-profile pocket \
+  --sensor-config isaacpjt/repair_shop/config/robot1_sensor_input_lidar_icp.yaml \
+  --wheel-kinematics-file robotics/repair_navigation/params/robot1_wheel_kinematics_lidar_icp.yaml \
+  --forward-vision --vision-slowdown
+```
+
+카메라 검출만 사용하려면 `--vision-slowdown`을 생략한다. 가중치는 환경 변수 또는 `--nav-vision-weights /absolute/path/to/nav_yolo11n.pt`로 주입한다. 센서 모드는 현장 장면에 맞는 보정 YAML 두 파일을 함께 사용한다. 전용 회피는 독립 robot1 센서 실행에서만 위 명령에 `--isolated-local-escape --isolated-escape-body-bounds="$VERIFIED_STOWED_BOUNDS"`를 추가한다. 값은 팔·적재물을 포함한 수납 외곽 `[xmin,ymin,xmax,ymax]`의 실측값(m)이며 허용 범위 밖이면 launch가 거부한다.
+
+- 최종 빌드 및 관련 검사 `run_20261216T171420425596Z_jeong_v2-nav-merge_4268cbf9`. colcon 1회 12개 패키지 PASS, Drive Gate·감속·bringup 테스트 11개 PASS, 설치 launch 3종 및 신규 검출기 엔트리포인트 확인.
+- 실행 래퍼 `run_20261216T171506587825Z_jeong_v2-nav-wrapper_64785e28`. 실제 설치 overlay 검사와 `run.sh system` 인자 전달 확인. OS 실행만 대체했다.
+- 증거는 개발 PC의 `/home/eunjeong/pr112_recovery/evidence/v2-nav-{merge,wrapper}/`에 있다. Isaac, 모델 추론, 물리 제동·회피 및 현장 수납 외곽은 NOT TESTED.
