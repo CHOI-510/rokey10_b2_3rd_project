@@ -1,0 +1,464 @@
+#!/usr/bin/env python3
+"""진열대 품목 스캔 → 접근 → 위에서 집기 → 로봇 트레이 spare 홈 → 작업자 트레이 (Isaac Sim 5.1 · ROS 없음 · robot1 단독).
+
+흐름 (GT 는 판정 · 기록에만 쓰고 계획에는 쓰지 않는다)
+  1) 스캔 웨이포인트(retail_config.yaml · Nav 담당자가 교체)에서 정면 관측 → retail_3cls 로 3종 개별 검출
+  2) 요청 품목 중 로봇에 가장 가까운 것 선택 → 앞면 점에 크기를 아는 직사각형을 맞춰 중심 · yaw 추정
+  3) Nav2 없이 메카넘 바퀴로 품목 앞 standoff 까지 접근 (공구상자와 같은 방식)
+  4) (선택) 근접 재관측으로 발자국을 다시 맞춤 → cv_pose(차체 기준 x, y, 윗면 z, yaw) = 관제가 주는 입력과 같은 계약
+  5) RetailPick (위에서 집기 · 곧게 빼냄 · 운반 · spare 홈) → ArmTask 'place tray' (기존 하역 · PR #114 병합 시 스캔 자동 적용)
+작업자 트레이 단계는 주행(Nav2) 대신 로봇을 lift_1_tray 정차점으로 옮겨 놓고 이어간다 (--no-place 로 끔).
+"""
+import argparse
+import json
+import os
+import math
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SHOP = HERE.parent
+sys.path.insert(0, str(SHOP))
+sys.path.insert(0, str(SHOP / 'coop'))
+sys.path.insert(0, str(HERE))
+
+ap = argparse.ArgumentParser()
+ap.add_argument('--out', required=True)
+ap.add_argument('--item', default='engine_oil', choices=['bulb_box', 'engine_oil', 'washer_fluid'])
+ap.add_argument('--gui', action='store_true')
+ap.add_argument('--vision-python', default=str(Path.home() / '3rd_project_ws/envs/seg13/bin/python'))
+ap.add_argument('--vision-weights', default=str(Path.home() / 'Downloads/shop_sets_weights_v2/retail_3cls_seg_v2_best.pt'))
+ap.add_argument('--config', default=str(HERE / 'retail_config.yaml'))
+ap.add_argument('--scan-waypoint', type=float, nargs=3, metavar=('X', 'Y', 'YAW'), default=None, help='retail_config.yaml scan_waypoint 일회성 덮어쓰기')
+ap.add_argument('--standoff', type=float, default=None)
+ap.add_argument('--level', type=int, default=None, help='이 층의 품목만 대상으로 (기본: 설정 levels 전체)')
+ap.add_argument('--scan-pose', type=float, nargs=3, metavar=('TILT_DEG', 'CAM_H', 'FWD'), default=None)
+ap.add_argument('--no-close-scan', action='store_true')
+ap.add_argument('--no-place', action='store_true', help='spare 홈까지만 (작업자 트레이 단계 생략)')
+ap.add_argument('--scan-only', action='store_true', help='스캔 · 검출 · 위치 추정까지만 (주행 · 파지 없음)')
+ap.add_argument('--timeout', type=float, default=600.0, help='전체 시뮬 시간 상한 (s)')
+args, kit_args = ap.parse_known_args()
+kit_args.append('--/app/useFabricSceneDelegate=false')
+
+from isaacsim import SimulationApp  # noqa: E402
+
+app = SimulationApp({'headless': not args.gui, 'extra_args': kit_args})
+
+import numpy as np  # noqa: E402
+import omni.replicator.core as rep  # noqa: E402
+from PIL import Image  # noqa: E402
+from pxr import Gf, Usd, UsdGeom  # noqa: E402
+
+import retail_plan as rp  # noqa: E402
+from spawn import load_config, spawn_world  # noqa: E402
+
+OUT = Path(args.out)
+OUT.mkdir(parents=True, exist_ok=True)
+LOG = open(OUT / 'hook_log.txt', 'w', encoding='utf-8')
+result = {'item': args.item, 'verdict': 'FAIL', 'reason': None, 'stages': {}, 'args': vars(args)}
+
+
+def log(msg):
+    line = f'[retail_test] {msg}'
+    print(line, flush=True)
+    LOG.write(line + '\n')
+    LOG.flush()
+
+
+def finish(reason=None):
+    result['reason'] = reason
+    result['verdict'] = 'PASS' if reason is None else 'FAIL'
+    result['sim_time_s'] = round(sim_t[0], 3)
+    (OUT / 'result.json').write_text(json.dumps(result, indent=2, ensure_ascii=False, default=float))
+    log(f'RESULT: {result["verdict"]} reason={reason}')
+    LOG.close()
+    if args.gui:
+        for _ in range(300):
+            app.update()
+    code = 0 if reason is None else 1
+    sys.stdout.flush()
+    try:
+        app.close()
+    finally:
+        os._exit(code)                      # Kit 종료 훅이 종료 코드를 0 으로 덮어쓰는 것을 막는다
+
+
+sim_t = [0.0]
+cfg_r = rp.load_config(args.config)
+if args.scan_pose:
+    cfg_r['scan_pose'] = {'tilt_deg': args.scan_pose[0], 'cam_height_m': args.scan_pose[1], 'forward_m': args.scan_pose[2]}
+if args.level is not None:
+    cfg_r['rack']['levels'] = [args.level]
+if args.standoff is not None:
+    cfg_r['approach']['standoff_m'] = args.standoff
+wp = cfg_r['scan_waypoint']
+if args.scan_waypoint:
+    wp = {'x': args.scan_waypoint[0], 'y': args.scan_waypoint[1], 'yaw': args.scan_waypoint[2]}
+log(f'스캔 웨이포인트(임시) {wp}')
+
+# ── 장면: robot1 만 · 스캔 웨이포인트에 세운다 (toolbox_grasp 시험과 같은 방식) ──
+cfg = load_config()
+cfg['grasp_mode'] = 'physics'
+r1 = next(r for r in cfg['robots'] if r['name'] == 'robot1')
+source = Usd.Stage.Open(str(SHOP / cfg['env_usd']))
+M0 = UsdGeom.Xformable(source.GetPrimAtPath(r1['prim'])).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
+d0 = M0.TransformDir(Gf.Vec3d(1, 0, 0))
+orig_spawn = [float(M0.ExtractTranslation()[0]), float(M0.ExtractTranslation()[1]), math.atan2(d0[1], d0[0])]
+new_spawn = [float(wp['x']), float(wp['y']), float(wp['yaw'])]
+cfg['robots'] = [r1]
+cfg['spawn_from_config'] = True
+cfg['build_graphs'] = False
+for v in cfg.values():
+    if isinstance(v, dict) and isinstance(v.get('robot_hardware'), dict):
+        v['robot_hardware']['pedestal'] = 'tray'
+world = spawn_world(cfg)
+from isaacsim.core.utils.stage import get_current_stage  # noqa: E402
+
+stage = get_current_stage()
+rcfg = cfg['robots'][0]
+from clone_spawn import _spawn_matrix  # noqa: E402
+
+_rp = stage.GetPrimAtPath(rcfg['prim'])
+_loc = UsdGeom.Xformable(_rp).GetLocalTransformation()
+UsdGeom.Xformable(_rp).MakeMatrixXform().Set(_loc * _spawn_matrix(orig_spawn).GetInverse() * _spawn_matrix(new_spawn))
+rcfg['spawn'] = new_spawn
+
+from arm_link import (ArmTask, _live_world_aabb, _quat_to_rotm, q_rot, robot_base_path, world_pose,  # noqa: E402
+                      yaw_quat)
+from arm_motion import SmoothArmMotion  # noqa: E402
+import retail_runtime as rr  # noqa: E402
+import retail_scan as rs  # noqa: E402
+
+made = rr.prepare_items(stage, cfg_r)
+if made:
+    log(f'정적 큐브 {len(made)}개를 세션 레이어에서 강체로 변경 (전구박스)')
+motion = SmoothArmMotion(world, rcfg, cfg)
+motion.attach_physics(world)
+world.reset()
+RP = rcfg['prim']
+PHYS_DT = 1.0 / 240.0
+_gui_n = [0]
+
+
+def step(n=1, render=None):
+    for _ in range(n):
+        if args.gui and render is None:
+            world.step(render=False)
+            _gui_n[0] += 1
+            if _gui_n[0] % 8 == 0:
+                world.render()
+        else:
+            world.step(render=bool(args.gui) if render is None else render)
+        sim_t[0] += PHYS_DT
+        if sim_t[0] > args.timeout:
+            finish('test_timeout')
+
+
+def run(name, fn, timeout=30.0):
+    t0 = sim_t[0]
+    while sim_t[0] - t0 < timeout:
+        r = fn()
+        if r == 'done':
+            log(f'  {name}: done ({sim_t[0] - t0:.2f}s)')
+            return True
+        if r == 'fail':
+            log(f'  {name}: FAIL (IK/limit)')
+            return False
+        step()
+    log(f'  {name}: TIMEOUT')
+    return False
+
+
+step(120, render=False)
+levels = rr.rack_levels(stage, cfg_r)
+log('진열대 층: ' + ', '.join(f'{k}: 윗면 {v["top"]:.2f} 천장 {v["ceiling"]} 앞y {v["front_y"]:.2f}' for k, v in levels.items()))
+L, W, H = rp.item_dims(args.item)
+cam_path = rs.cam_path_of(rcfg)
+cam_prim = stage.GetPrimAtPath(cam_path)
+fx = fy = None
+_cam = {}
+
+
+def shoot(tag):
+    """현재 손목 카메라로 RGB · 깊이 촬영 → (rgb, depth, intrinsics, cam_rot, cam_pos)."""
+    global fx, fy
+    if 'rgb' not in _cam:                         # 렌더 프로덕트는 한 번만 만든다 (detach 하면 Replicator 가 오류를 낸다)
+        rp_ = rep.create.render_product(cam_path, (640, 480))
+        _cam['rgb'] = rep.AnnotatorRegistry.get_annotator('rgb')
+        _cam['depth'] = rep.AnnotatorRegistry.get_annotator('distance_to_image_plane')
+        _cam['rgb'].attach([rp_])
+        _cam['depth'].attach([rp_])
+    for _ in range(8):
+        step(1, render=True)
+    rgb = np.asarray(_cam['rgb'].get_data())
+    depth = np.asarray(_cam['depth'].get_data(), np.float32)
+    if rgb.size == 0 or depth.shape != (480, 640):
+        finish(f'{tag}_camera_empty')
+    cam = UsdGeom.Camera(cam_prim)
+    fx = fy = 640 * float(cam.GetFocalLengthAttr().Get()) / float(cam.GetHorizontalApertureAttr().Get())
+    cp, cq = world_pose(cam_path)
+    Image.fromarray(rgb[..., :3].astype(np.uint8)).save(OUT / f'{tag}_rgb.png')
+    np.save(OUT / f'{tag}_depth.npy', depth)
+    return rgb, depth, _quat_to_rotm(cq), np.asarray(cp, float)
+
+
+def detect_and_fit(tag, expect_xy=None):
+    """촬영 → 추론 → 같은 클래스 검출 선택 → 앞면 점에 발자국 맞춤. 반환 dict(center, yaw_long, top_z, residual, ...)."""
+    rgb, depth, Rc, cp = shoot(tag)
+    det_dir = OUT / f'{tag}_detections'
+    try:
+        records = rs.run_inference(args.vision_python, args.vision_weights, OUT / f'{tag}_rgb.png', det_dir,
+                                   confidence=float(cfg_r['vision']['confidence']) * 0.5)
+    except Exception as exc:  # noqa: BLE001
+        log(f'추론 오류: {exc} {getattr(exc, "stderr", "")}')
+        finish('scan_inference_error')
+    cands = []
+    for rec in records:
+        try:
+            pts = rs.mask_world_points(np.load(det_dir / rec['mask']), depth, fx, fy, 320., 240., Rc, cp)
+        except ValueError as exc:
+            log(f'  깊이 부족 검출 제외 {rec["class"]} {rec["confidence"]:.2f}: {exc}')
+            continue
+        rec = {**rec, 'world': np.median(pts, axis=0).tolist(), 'n_points': int(len(pts))}
+        cands.append((rec, pts))
+    log(f'[{tag}] 검출 {[(r["class"], round(r["confidence"], 2), np.round(r["world"], 2).tolist()) for r, _ in cands]}')
+    result['stages'][f'{tag}_detections'] = [r for r, _ in cands]
+    lv_ok = [levels[k] for k in cfg_r['rack']['levels'] if k in levels]
+    z_lo = min(l['top'] for l in lv_ok)
+    z_hi = max(l['top'] for l in lv_ok) + H + 0.05
+    base_xy = np.asarray(world_pose(robot_base_path(rcfg))[0][:2])
+    ref_xy = base_xy if expect_xy is None else np.asarray(expect_xy)
+    try:
+        sel = rp.choose_detection([r for r, _ in cands], args.item, ref_xy, min_conf=float(cfg_r['vision']['confidence']),
+                                  z_range=(z_lo, z_hi), lateral_m=float(cfg_r['rack'].get('block_lateral_m', 0.12)))
+    except ValueError:
+        finish(f'{tag}_target_not_detected')
+    pts = next(p for r, p in cands if r is sel)
+    zb = max((l['top'] for l in lv_ok if l['top'] <= sel['world'][2]), default=z_lo)   # 검출이 놓인 층의 바닥
+    band = pts[(pts[:, 2] > zb + 0.35 * H) & (pts[:, 2] < zb + 0.85 * H)]
+    if len(band) < 30:
+        finish(f'{tag}_not_enough_points_in_band')
+    fit = rp.fit_footprint(band[:, :2], cp[:2], (L, W))
+    top_z = float(np.percentile(pts[:, 2], 98))
+    out = {'sel': sel, 'center': fit['center'], 'yaw_long': fit['yaw_long'], 'residual_m': fit['residual_m'],
+           'top_z': top_z, 'shelf_z': zb, 'n_band': int(len(band)), 'cam_xy': cp[:2]}
+    log(f'[{tag}] 선택 {sel["class"]} conf {sel["confidence"]:.2f} · 중심 {np.round(fit["center"], 3).tolist()} · '
+        f'긴변 yaw {math.degrees(fit["yaw_long"]):.0f}° · 맞춤 잔차 {fit["residual_m"] * 1000:.1f} mm · 윗면 z {top_z:.3f}')
+    return out
+
+
+def _level_of(z_bottom):
+    return min(levels, key=lambda k: abs(levels[k]['top'] - z_bottom))
+
+
+def gt_nearest(center_xyz):
+    """판정 · 기록 전용: 같은 층의 가장 가까운(xy) 같은 종류 prim 의 실제 위치와 yaw (계획에는 쓰지 않는다). center_xyz[2] = 품목 바닥 z."""
+    root = cfg_r['rack']['root']
+    names = [c.GetName() for c in stage.GetPrimAtPath(root).GetChildren()]
+    best = None
+    for n in rp.find_item_prims(names, args.item, cfg_r):
+        p = world_pose(rr.resolve_rigid_body_path(f'{root}/{n}'))
+        if abs(rp.find_item_prims([n], args.item, cfg_r)[n]['level'] - _level_of(center_xyz[2])) > 0:
+            continue
+        d = float(np.linalg.norm(np.asarray(p[0][:2]) - np.asarray(center_xyz[:2])))
+        if best is None or d < best[0]:
+            R = _quat_to_rotm(p[1])
+            best = (d, f'{root}/{n}', np.array(p[0]), math.atan2(R[1, 0], R[0, 0]))
+    return best
+
+
+def report_gt(tag, fit):
+    gt = gt_nearest([fit['center'][0], fit['center'][1], fit['top_z'] - H])
+    if gt is None:
+        return
+    d, path, pos, yaw = gt
+    result['stages'][f'{tag}_vs_gt'] = {'prim': path, 'center_err_mm': float(d * 1000), 'gt_center': pos.tolist(), 'gt_asset_yaw_deg': math.degrees(yaw)}
+    log(f'[{tag}] GT 비교(기록용): {path} · 중심 오차 {d * 1000:.1f} mm · 에셋 yaw {math.degrees(yaw):.0f}°')
+
+
+# ── 1) 스캔 웨이포인트 정면 관측 ────────────────────────────────────────
+if not run('open', lambda: motion.gripper(False), 10):
+    finish('gripper_open_failed')
+try:
+    sp_ = cfg_r.get('scan_pose', {})
+    q_scan = rs.observe_joints(motion, rcfg, cam_path, tilt_deg=float(sp_.get('tilt_deg', 8.0)), cam_height=float(sp_.get('cam_height_m', 1.05)), forward_m=float(sp_.get('forward_m', 0.30)))
+except ValueError as exc:
+    finish(str(exc))
+if not run('scan_pose', lambda: motion.goto_joints(q_scan), 25):
+    finish('scan_pose_unreachable')
+step(30)
+# 진열대 전체가 카메라에 들어오는지 (사용자 요구: 스캔 웨이포인트에서 서랍이 모두 보여야 함)
+rack_lo = min(l['x'][0] for l in levels.values())
+rack_hi = max(l['x'][1] for l in levels.values())
+lv_use = [levels[k] for k in cfg_r['rack']['levels'] if k in levels]
+yy = lv_use[0]['front_y']
+corners = np.array([[x, yy, z] for x in (rack_lo, rack_hi) for z in (min(l['top'] for l in lv_use), max(l['top'] for l in lv_use) + H)])
+_, depth_probe, Rc_probe, cp_probe = shoot('probe')
+px, front = rs.project_corners(corners, Rc_probe, cp_probe, fx, fx, 320., 240., (640, 480))
+inside = front & (px[:, 0] >= 0) & (px[:, 0] < 640) & (px[:, 1] >= 0) & (px[:, 1] < 480)
+result['stages']['rack_view'] = {'corners_px': px.tolist(), 'inside': inside.tolist()}
+log(f'진열대 가시성: 사용 층 모서리 4개 중 화면 안 {int(inside.sum())}개 · px {np.round(px).tolist()}')
+if not inside.all():
+    finish('rack_not_fully_visible_from_scan_waypoint')
+far = detect_and_fit('far')
+report_gt('far', far)
+if args.scan_only:
+    finish(None)
+
+# ── 2) Nav2 없이 접근 ──────────────────────────────────────────────────
+from toolbox_grasp.scan_geometry import approach_goal  # noqa: E402
+from leader_follower_ctrl import MecanumFormationDriver, RIDGEBACK_WHEEL_NAMES  # noqa: E402
+yaw_r = float(wp['yaw'])
+fwd = np.array([math.cos(yaw_r), math.sin(yaw_r)])
+lvl_sel = _level_of(far['shelf_z'])
+standoff = float(args.standoff) if args.standoff is not None else float(cfg_r['approach'].get('standoff_by_level', {}).get(lvl_sel, cfg_r['approach']['standoff_m']))
+log(f'선택 품목 층 {lvl_sel} (index) → 정차 거리 {standoff:.2f} m')
+goal = approach_goal(far['center'], yaw_r, standoff)
+box = _live_world_aabb(robot_base_path(rcfg))
+front_gap = None
+if box is not None:
+    front_len = float(max(np.dot(c, fwd) for c in [(x, y) for x in (box[0][0], box[1][0]) for y in (box[0][1], box[1][1])])
+                      - np.dot(np.asarray(world_pose(robot_base_path(rcfg))[0][:2]), fwd))
+    shelf_front = float(np.dot(np.array([0.0, lv_use[0]['front_y']]), fwd))
+    front_gap = (shelf_front - float(np.dot(np.asarray(goal[:2]), fwd))) - front_len
+    log(f'접근 목표 {np.round(goal, 3).tolist()} · 차체 앞면 ↔ 진열대 앞 가장자리 여유 {front_gap:.3f} m')
+    if front_gap < float(cfg_r['approach']['min_front_gap_m']):
+        finish(f'approach_too_close ({front_gap:.3f} m)')
+if not run('drive_home', lambda: motion.goto_joints(rs.FRONT_HOME), 25):
+    finish('drive_home_failed')
+names = list(motion.robot.dof_names)
+wheels = np.array([names.index(w) for w in RIDGEBACK_WHEEL_NAMES], np.int32)
+driver = MecanumFormationDriver(goal[:2], goal[2], v_max=float(cfg_r['approach']['v_max']), w_max=float(cfg_r['approach']['w_max']),
+                                pos_tol_m=float(cfg_r['approach']['pos_tol_m']))
+t_drive = sim_t[0]
+arrived = False
+dist = dyaw = float('nan')
+while sim_t[0] - t_drive < float(cfg_r['approach']['drive_timeout_s']):
+    bp, bq = world_pose(f'{RP}/base_link')
+    rot = _quat_to_rotm(bq)
+    rates, arrived, dist, dyaw = driver.compute(np.asarray(bp[:2]), math.atan2(rot[1, 0], rot[0, 0]))
+    motion.robot.set_dof_velocity_targets(rates, dof_indices=wheels)
+    if arrived:
+        break
+    step()
+motion.robot.set_dof_velocity_targets(np.zeros(4), dof_indices=wheels)
+log(f'접근 주행: arrived={arrived} 거리오차 {dist:.3f} m yaw오차 {math.degrees(dyaw):.1f}°')
+result['stages']['approach'] = {'arrived': bool(arrived), 'dist_err_m': float(dist), 'goal': list(goal), 'front_gap_m': front_gap}
+if not arrived:
+    finish('approach_drive_timeout')
+step(120)
+
+# ── 3) 근접 재관측 ─────────────────────────────────────────────────────
+fit = far
+if cfg_r['vision']['close_scan'] and not args.no_close_scan:
+    z_mid = far['shelf_z'] + 0.5 * H
+    cam_h = float(np.clip(z_mid + 0.35, 0.60, 1.20))
+    tilt = math.degrees(math.atan2(cam_h - z_mid, float(cfg_r['vision']['close_scan_dist_m'])))
+    try:
+        q_close = rs.observe_joints(motion, rcfg, cam_path, tilt_deg=max(8.0, tilt), cam_height=cam_h)
+        if not run('close_scan_pose', lambda: motion.goto_joints(q_close), 25):
+            raise ValueError('close_scan_pose_unreachable')
+        step(30)
+        fit = detect_and_fit('close', expect_xy=far['center'])
+        report_gt('close', fit)
+        if np.linalg.norm(fit['center'] - far['center']) > 0.15:
+            log('WARN 근접 재관측 중심이 원거리 추정과 15 cm 넘게 다름 → 원거리 값 사용')
+            fit = far
+    except (ValueError, SystemExit) as exc:
+        log(f'WARN 근접 재관측 생략: {exc}')
+        fit = far
+    if not run('back_home', lambda: motion.goto_joints(rs.FRONT_HOME), 25):
+        finish('back_home_failed')
+
+# ── 4) 집기 (관제가 주는 cv_pose 계약: 차체 기준 x, y, 윗면 z, yaw) ──
+bp, bq = world_pose(robot_base_path(rcfg))
+from arm_link import q_inv  # noqa: E402
+
+top_in_base = q_rot(q_inv(bq), np.array([fit['center'][0], fit['center'][1], fit['top_z']]) - np.asarray(bp))
+yaw_base = fit['yaw_long'] - float(2 * math.atan2(yaw_quat(bq)[3], yaw_quat(bq)[0]))
+cv_pose = (float(top_in_base[0]), float(top_in_base[1]), float(top_in_base[2]), float(yaw_base))
+result['cv_pose'] = list(cv_pose)
+log(f'cv_pose(차체 기준) {np.round(cv_pose, 3).tolist()}')
+held = {}
+task = rr.RetailPick('retail-1', 'pick', args.item, motion, rcfg, cfg, held, cv_pose=cv_pose, world=world, camera=None, config=cfg_r)
+t_pick = sim_t[0]
+while not task.done and sim_t[0] - t_pick < 240:
+    step()
+    task.step(sim_t[0])
+result['stages']['pick'] = {'ok': bool(task.ok), 'reason': task.reason, 'sim_s': round(sim_t[0] - t_pick, 2), 'collisions': list(task.collisions)}
+log(f'pick 종료 ok={task.ok} reason={task.reason!r} · {sim_t[0] - t_pick:.1f}s · 충돌 {task.collisions[:3]}')
+if not task.ok:
+    finish(task.reason or 'pick_failed')
+if args.no_place:
+    finish(None)
+
+# ── 5) 작업자 트레이: 기존 ArmTask 'place tray' (공구상자와 같은 하역 경로) ──
+st = cfg_r.get('worker_tray', {})
+import yaml  # noqa: E402
+
+loc = yaml.safe_load((SHOP.parents[1] / 'repair_common/config/locations.yaml').read_text(encoding='utf-8'))['locations']['lift_1_tray']
+bp, bq = world_pose(robot_base_path(rcfg))
+yaw_old = float(2 * math.atan2(yaw_quat(bq)[3], yaw_quat(bq)[0]))
+dyaw_t = float(loc['yaw']) - yaw_old
+c, s = math.cos(dyaw_t), math.sin(dyaw_t)
+_p_, _o_ = motion.robot.get_world_poses()           # 물리 루트의 실시간 자세 (prim xform 은 주행 후 갱신되지 않는다)
+rp_root = np.asarray(_p_.numpy() if hasattr(_p_, 'numpy') else _p_, float).reshape(-1, 3)[0]
+rq_root = np.asarray(_o_.numpy() if hasattr(_o_, 'numpy') else _o_, float).reshape(-1, 4)[0]
+rel = np.asarray(rp_root[:2]) - np.asarray(bp[:2])
+new_root_xy = np.array([loc['x'], loc['y']]) + np.array([c * rel[0] - s * rel[1], s * rel[0] + c * rel[1]])
+item_prim = held['item']
+ip, iq = world_pose(held['item_rb'])
+irel = np.asarray(ip[:2]) - np.asarray(bp[:2])
+new_item_xy = np.array([loc['x'], loc['y']]) + np.array([c * irel[0] - s * irel[1], s * irel[0] + c * irel[1]])
+from arm_link import q_mul, set_world_pose  # noqa: E402
+
+dq = np.array([math.cos(dyaw_t / 2), 0, 0, math.sin(dyaw_t / 2)])
+log(f'(Nav2 대역) 로봇을 lift_1_tray 정차점 ({loc["x"]}, {loc["y"]}, yaw {loc["yaw"]}) 로 옮김 · 품목도 함께')
+q_dof_ = np.asarray(motion.robot.get_dof_positions(), float).reshape(1, -1)
+motion.robot.set_world_poses(positions=np.array([[new_root_xy[0], new_root_xy[1], rp_root[2]]]), orientations=np.asarray(q_mul(dq, np.asarray(rq_root)))[None, :])
+set_world_pose(held['item_rb'], np.array([new_item_xy[0], new_item_xy[1], ip[2]]), q_mul(dq, np.asarray(iq)))
+motion.robot.set_dof_positions(q_dof_)
+motion.robot.set_dof_position_targets(q_dof_)
+motion.robot.set_dof_velocities(np.zeros((1, len(names))))
+step(240)
+motion.reset_interpolation()
+step(30)
+_p2_ = motion.robot.get_world_poses()[0]
+_p2_ = np.asarray(_p2_.numpy() if hasattr(_p2_, 'numpy') else _p2_, float).reshape(-1, 3)[0]
+_it_ = world_pose(held['item_rb'])[0]
+log(f'[진단] 순간이동 후 팔 관절(°) {np.round(np.rad2deg(motion._positions(motion.arm))).astype(int).tolist()} · 루트 {np.round(_p2_, 3).tolist()} · 품목 {np.round(_it_, 3).tolist()}')
+cfg['arm'].setdefault('tray_scan', True)
+import retail_place as rpl  # noqa: E402
+
+pt = rpl.RetailTrayPlace('retail-2', 'place', st.get('preset', 'tray'), motion, rcfg, cfg, held, world=world, camera=None, config=cfg_r, cam_path=cam_path)
+t_pl = sim_t[0]
+while not pt.done and sim_t[0] - t_pl < 300:
+    step()
+    pt.step(sim_t[0])
+    if pt.obs_request and pt.obs_result is None:                     # CV 관측 요청 처리 (관제에서는 ROS 비전 노드가 맡는 자리)
+        req = pt.obs_request
+        _, depth_t, Rc_t, cp_t = shoot('tray')
+        pts_t = rs.depth_world_points(depth_t, fx, fy, 320., 240., Rc_t, cp_t)
+        try:
+            fit_t = rp.fit_tray_item(pts_t, req['surface_z'], req['region_center_xy'], req['region_half_xy'])
+            pt.obs_result = {'center_xy': np.asarray(fit_t['center_xy']), 'yaw_long': fit_t['yaw_long'], 'top_z': fit_t['top_z']}
+            result['stages']['tray_cv'] = {k: (np.asarray(v).tolist() if hasattr(v, '__len__') else v) for k, v in fit_t.items()}
+        except ValueError as exc:
+            log(f'트레이 CV 실패: {exc}')
+            pt.obs_result = {}
+        pt.obs_result = pt.obs_result or {}
+result['stages']['place'] = {'ok': bool(pt.ok), 'reason': pt.reason, 'sim_s': round(sim_t[0] - t_pl, 2), 'info': pt.place_info, 'collisions': list(pt.collisions)}
+log(f'place(작업자 트레이) 종료 ok={pt.ok} reason={pt.reason!r} · {sim_t[0] - t_pl:.1f}s · 충돌 {pt.collisions[:3]}')
+if not pt.ok:
+    finish(pt.reason or 'place_failed')
+step(120)
+fp, _ = world_pose(rr.resolve_rigid_body_path(item_prim))
+on_tray = None
+for name in ('Tray1', 'Tray2'):
+    box = _live_world_aabb(f'/World/{name}/Top')
+    if box is not None and box[0][0] - 0.02 <= fp[0] <= box[1][0] + 0.02 and box[0][1] - 0.02 <= fp[1] <= box[1][1] + 0.02:
+        on_tray = {'tray': name, 'item_z': float(fp[2]), 'tray_top_z': float(box[1][2])}
+result['stages']['final'] = {'item': np.asarray(fp).tolist(), 'on_worker_tray': on_tray}
+log(f'최종 품목 위치 {np.round(fp, 3).tolist()} · 작업자 트레이 {on_tray}')
+finish(None if on_tray and on_tray['item_z'] >= on_tray['tray_top_z'] - 0.01 else 'not_on_worker_tray')

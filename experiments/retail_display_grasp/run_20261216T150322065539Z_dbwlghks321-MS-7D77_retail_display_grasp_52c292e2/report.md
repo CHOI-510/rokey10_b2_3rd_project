@@ -1,0 +1,31 @@
+# run_20261216T150322065539Z_dbwlghks321-MS-7D77_retail_display_grasp_52c292e2
+
+## 목적과 조건
+
+- 목적 | 진열서랍 bulb_box 스캔→접근→파지→로봇 트레이 spare 홈 (Isaac Sim 5.1 headless, 물리)
+- 가설 | 전구박스(140 mm)는 그리퍼 열린 폭 119 mm 보다 넓어 사유와 함께 안전하게 거부된다
+- 구성 | standoff 0.90, v2 retail_3cls 가중치, 임시 스캔 웨이포인트 (12.3,-5.9,-pi/2)
+- 관련 이슈 | N/A
+- Git | feat/retail-display-grasp / d8e6d561e1732dd81bb092795f41484d3201cc11
+- 환경 | dbwlghks321-MS-7D77 · Linux-7.0.0-38-generic-x86_64-with-glibc2.39
+
+## 실행과 관측
+
+```bash
+isaacpjt/repair_shop/retail_grasp/run.sh --out /tmp/retail_rec_bulb --item bulb_box --no-close-scan --standoff 0.90 --no-place
+```
+
+- 시작 / 종료 | 2026-12-16T15:03:22.101167+00:00 / 2026-12-16T15:03:53.996152+00:00
+- 명령 종료 결과 | PASS (0)
+- 원본 로그 | [stdout/stderr](logs/stdout-stderr.log)
+- 시스템 측정값 | [CSV](resources.csv)
+- 환경과 재현 조건 | [메타데이터](metadata.json)
+- 산출물 오류 | 없음
+
+## 해석과 재현
+
+[실행 명령](commands.sh)과 메타데이터의 환경을 사용한다.
+명령 종료 결과를 기준으로 표시했다. 검증 기준별 판정, 원인, 미측정 지표,
+이전 Run과의 비교는 실행 담당자가 실제 로그와 측정에 근거해 보완한다.
+
+![실측 그래프](figures/measurements.png)
