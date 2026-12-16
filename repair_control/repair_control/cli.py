@@ -22,7 +22,7 @@ import rclpy
 from rclpy.node import Node
 from repair_interfaces.msg import EquipmentState, ItemRequest, RobotState, SystemStatus, TaskState
 from repair_interfaces.srv import (EquipmentCommand, InventoryAdjust, OpsCommand, Summon, TaskCancel, WorkDone,
-                                   WorkRequest)
+                                   WorkRequest, RobotRecovery)
 from std_srvs.srv import SetBool, Trigger
 
 from repair_common import names
@@ -74,7 +74,8 @@ def print_status(s):
         hardware = robot_cfg.get(r.robot_id, {}).get('hardware')
         label = f'{r.robot_id} · {hardware}' if hardware else r.robot_id
         print(f'  {label:<8} {ROBOT_STATE.get(r.state, r.state):<10} {r.battery:5.1f}%  '
-              f'{r.location:<10} ({r.x:6.2f}, {r.y:6.2f})  {r.task_id or "-"}')
+              f'장소 {r.location or "-":<16} map ({r.x:6.2f}, {r.y:6.2f}, {r.yaw:6.2f} rad)  '
+              f'제어권 {r.control or "-":<14} 작업 {r.task_id or "-"}')
     print('\n[작업]')
     for t in s.tasks or []:
         items = ','.join(i.item for i in t.items)
@@ -148,6 +149,11 @@ def main(argv=None):
     s = sub.add_parser('summon')
     s.add_argument('robot_id')
     s.add_argument('location')
+    rc = sub.add_parser('recover', help='FAILED 로봇을 작업자 확인 후 지정 장소로 이동')
+    rc.add_argument('robot_id')
+    rc.add_argument('location')
+    rc.add_argument('--confirm-physical-safe', action='store_true',
+                    help='베이스 정지 · 팔 안전 자세 · 적재물/보닛 상태 확인')
     e = sub.add_parser('estop')
     e.add_argument('onoff', choices=['on', 'off'])
     k = sub.add_parser('stock')
@@ -192,6 +198,12 @@ def main(argv=None):
             code = 0 if res.accepted else 1
         elif args.cmd == 'summon':
             res = cli.call(Summon, names.SUMMON, Summon.Request(robot_id=args.robot_id, location=args.location))
+            print(res.message)
+            code = 0 if res.accepted else 1
+        elif args.cmd == 'recover':
+            req = RobotRecovery.Request(robot_id=args.robot_id, location=args.location,
+                                        physical_safe=args.confirm_physical_safe)
+            res = cli.call(RobotRecovery, names.ROBOT_RECOVERY, req)
             print(res.message)
             code = 0 if res.accepted else 1
         elif args.cmd == 'estop':

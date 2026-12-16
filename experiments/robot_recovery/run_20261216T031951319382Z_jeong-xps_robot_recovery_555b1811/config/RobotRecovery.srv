@@ -1,0 +1,7 @@
+# control_node → 특정 FAILED 로봇을 작업자 확인 후 안전 장소로 이동
+string robot_id
+string location
+bool physical_safe       # 베이스 정지 · 팔 안전 자세 · 적재물/보닛 상태를 작업자가 확인
+---
+bool accepted
+string message

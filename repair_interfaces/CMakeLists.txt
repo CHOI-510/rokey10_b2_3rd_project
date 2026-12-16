@@ -28,6 +28,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/Detect.srv"
   "srv/EquipmentCommand.srv"
   "srv/OpsCommand.srv"
+  "srv/RobotRecovery.srv"
   "action/MoveTo.action"
   "action/PickPlace.action"
   "action/EquipmentTask.action"

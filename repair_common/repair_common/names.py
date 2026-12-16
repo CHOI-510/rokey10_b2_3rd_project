@@ -12,6 +12,7 @@ WORK_REQUEST = '/work/request'           # WorkRequest.srv         GUI → 관�
 WORK_DONE = '/work/done'                 # WorkDone.srv            GUI → 관제
 TASK_CANCEL = '/work/cancel'             # TaskCancel.srv          GUI → 관제
 SUMMON = '/robot/summon'                 # Summon.srv              GUI → 관제
+ROBOT_RECOVERY = '/robot/recovery'       # RobotRecovery.srv       GUI · CLI → 관제
 INVENTORY_ADJUST = '/inventory/adjust'   # InventoryAdjust.srv     GUI → 관제
 ESTOP = '/control/estop'                 # std_srvs/SetBool        GUI → 관제
 DETECT = '/vision/detect'                # Detect.srv              관제 → 비전

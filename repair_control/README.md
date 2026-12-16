@@ -45,3 +45,14 @@ ros2 run repair_control cli done T001  # 실제 반환된 작업 ID 사용
 ## 1차 이후
 
 장비 · 정비구역 연동(완료) → 동선 자동 대피(로봇 `YIELDING` · 대피 자리 · 복귀) → 입고 → 정비 → 출고 한 흐름 · 페어 작업(협동 A) · 관제 비전 알림 · `move_backend:=rmf`(L1~L3 구현, Fake 까지 확인). [로드맵](../docs/ROADMAP.md)
+
+## 로봇별 수동 Recovery
+
+`/control/status`의 로봇별 상태·제어권·작업 ID·마지막 도착 장소·map 좌표를 먼저 확인한다. `FAILED` 로봇을 현장에서 확인한 작업자만 베이스 정지, 팔 안전 자세, 적재물/보닛의 안전을 명시적으로 승인하고 `/robot/recovery`를 호출할 수 있다. 서비스는 검증 후 기존 `/robot/summon` 실행 경로를 재사용해 지정 장소로 이동을 시작한다. `ESTOP`, 비온라인, 작업 중, 격리/보유물, 미승인 장소, non-FAILED 상태는 거절한다. Recovery는 격리 해제나 비상정지를 수행하지 않는다. 격리된 로봇은 기존 `RELEASE` 작업자 확인 절차를 먼저 거친다.
+
+```bash
+ros2 run repair_control cli status
+ros2 run repair_control cli recover robot1 charge_A --confirm-physical-safe
+```
+
+GUI의 **소환** 탭에서 로봇과 목적지를 선택하고 **FAILED 로봇 안전 복구**를 누르면 물리 상태를 재확인한다. Recovery는 이동 완료가 아니라 이동 시작 접수 응답을 돌려준다. 최종 상태와 위치는 `/control/status`에서 확인한다. RMF fleet adapter의 별도 API는 필요하지 않으며, adapter 모드에서도 기존 MoveTo 계약을 통해 이동한다.

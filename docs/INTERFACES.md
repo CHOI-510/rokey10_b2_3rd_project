@@ -10,6 +10,7 @@
 | `/work/done` | WorkDone | GUI·웹·CLI → 관제 / 작업 ID → 수락, 메시지 |
 | `/work/cancel` | TaskCancel | GUI·웹·CLI → 관제 / 작업 ID → 수락, 메시지 |
 | `/robot/summon` | Summon | GUI·웹·CLI → 관제 / 로봇 ID, 장소 이름 → 수락, 메시지 |
+| `/robot/recovery` | RobotRecovery | GUI·CLI → 관제 / robot_id, location, physical_safe 작업자 확인 → 수락, 메시지. FAILED·idle·online·비 ESTOP·비격리 조건에서 기존 Summon 이동을 시작 |
 | `/inventory/adjust` | InventoryAdjust | GUI·웹·CLI → 관제 / 품목, 증감량 → 수락, 수량, 메시지 |
 | `/control/estop` | std_srvs/SetBool | GUI·웹·CLI → 관제 / 정지 설정 → 결과, 메시지 |
 | `/control/status` | SystemStatus | 관제 → GUI·웹·CLI / 로봇, 작업, 장소, 재고, 이벤트 및 정지 상태 |

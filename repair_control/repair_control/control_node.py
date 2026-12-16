@@ -21,7 +21,7 @@ from rclpy.node import Node
 from repair_interfaces.action import CooperativeTransport
 from repair_interfaces.msg import RobotState, TaskState  # noqa: F401
 from repair_interfaces.srv import (EquipmentCommand, InventoryAdjust, OpsCommand, Summon, TaskCancel, WorkDone,
-                                   WorkRequest)
+                                   WorkRequest, RobotRecovery)
 from std_srvs.srv import SetBool, Trigger
 
 from repair_common import names
@@ -40,6 +40,7 @@ from .inventory import Inventory
 from .move_backend import make_backend
 from .ops import Ops, SessionManager
 from .reservations import Reservations
+from .robot_recovery import recover_robot
 from .scenario_fsm import ScenarioRunner
 from .status_monitor import StatusMonitor
 from .summon import TimedSummonRunner
@@ -138,6 +139,7 @@ class ControlNode(Node):
         self.create_service(WorkDone, names.WORK_DONE, self.on_work_done, callback_group=self.cb)
         self.create_service(TaskCancel, names.TASK_CANCEL, self.on_task_cancel, callback_group=self.cb)
         self.create_service(Summon, names.SUMMON, self.on_summon, callback_group=self.cb)
+        self.create_service(RobotRecovery, names.ROBOT_RECOVERY, self.on_robot_recovery, callback_group=self.cb)
         self.create_service(InventoryAdjust, names.INVENTORY_ADJUST, self.on_inventory_adjust, callback_group=self.cb)
         self.create_service(OpsCommand, names.OPS_COMMAND, self.on_ops_command, callback_group=self.cb)
         self.create_service(Trigger, names.INVENTORY_APPLY_DEMO, self.on_apply_demo, callback_group=self.cb)
@@ -335,6 +337,8 @@ class ControlNode(Node):
                 return False, '비상정지 중 · 해제 후 다시 소환'
             if not r.online():
                 return False, f'{r.id} 주행 · 팔 서버 없음 (PC A 에서 안 띄움)'
+            if self.estop:
+                return False, '비상정지 중 · 해제 후 다시 요청'
             if not (r.available() or (r.task_id == '' and r.state == RobotState.FAILED)):
                 return False, f'{r.id} 작업 중 · 소환 불가'
             block = self.ops.summon_block(r)
@@ -350,6 +354,11 @@ class ControlNode(Node):
         runner.start()
         self.events.info(f'소환 {r.id} → {location}', robot_id=r.id)
         return True, f'{r.id} → {location}'
+
+    @safe
+    def on_robot_recovery(self, req, res):
+        res.accepted, res.message = recover_robot(self, req.robot_id, req.location, req.physical_safe)
+        return res
 
     @safe
     def on_ops_command(self, req, res):

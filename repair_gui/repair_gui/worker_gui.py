@@ -25,7 +25,7 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from repair_interfaces.msg import BayState, EquipmentState, ItemRequest, RobotState, SystemStatus, TaskState
 from repair_interfaces.srv import (EquipmentCommand, InventoryAdjust, OpsCommand, Summon, TaskCancel, WorkDone,
-                                   WorkRequest)
+                                   WorkRequest, RobotRecovery)
 from sensor_msgs.msg import Image
 from std_srvs.srv import SetBool
 
@@ -147,6 +147,7 @@ class GuiNode(Node):
             'done': self.create_client(WorkDone, names.WORK_DONE),
             'cancel': self.create_client(TaskCancel, names.TASK_CANCEL),
             'summon': self.create_client(Summon, names.SUMMON),
+            'recovery': self.create_client(RobotRecovery, names.ROBOT_RECOVERY),
             'inv': self.create_client(InventoryAdjust, names.INVENTORY_ADJUST),
             'estop': self.create_client(SetBool, names.ESTOP),
             'equip': self.create_client(EquipmentCommand, names.EQUIPMENT_COMMAND),
@@ -301,8 +302,10 @@ class RobotCard(QtWidgets.QFrame):
         self.bat_txt.setText(f'{r.battery:.0f}%')
         ctrl = getattr(r, 'control', '') or '-'
         role = getattr(r, 'role', '')
-        self.info.setText(f'위치 <b>{r.location or "-"}</b> · 작업 <b>{r.task_id or "없음"}</b><br>'
-                          f'제어권 {ctrl}{" · 역할 " + role if role else ""}')
+        self.info.setText(f'마지막 장소 <b>{r.location or "-"}</b> · 현재 map 좌표 '
+                          f'<b>({r.x:.2f}, {r.y:.2f}, {r.yaw:.2f} rad)</b><br>'
+                          f'작업 <b>{r.task_id or "없음"}</b> · 제어권 {ctrl}'
+                          f'{" · 역할 " + role if role else ""}')
 
     def show_frame(self, topic, camera, frame, robot_state_text):
         if self.cam is None:
@@ -593,6 +596,9 @@ class MainWindow(QtWidgets.QMainWindow):
         b = _btn('격리 해제 (작업자가 보닛 닫힘 · 흡착 해제 확인)', self.on_release, 'danger')
         b.setToolTip('보닛 유지 중 실패 등으로 격리된 로봇은 소환이 막힌다 · 실행부 안전을 눈으로 확인한 뒤 누른다')
         f.addRow(b)
+        b = _btn('FAILED 로봇 안전 복구', self.on_recovery, 'danger')
+        b.setToolTip('FAILED 상태만 허용 · 현장 물리 상태 확인 후 지정 장소로 이동')
+        f.addRow(b)
         tabs.addTab(w, '소환')
 
         # 장비
@@ -673,6 +679,14 @@ class MainWindow(QtWidgets.QMainWindow):
             self.statusBar().showMessage(f'없는 장소: {loc}')
             return
         self.node.call('summon', Summon.Request(robot_id=self.summon_robot.currentText(), location=loc))
+
+    def on_recovery(self):
+        rid, location = self.summon_robot.currentText(), self.summon_loc.currentText()
+        prompt = (f'{rid} 를 {location} 으로 복구합니다. 베이스가 정지했고 팔이 안전 자세이며 '
+                  '적재물/보닛 상태가 안전한지 현장에서 확인했나요?')
+        if QtWidgets.QMessageBox.question(self, '로봇 Recovery', prompt) == QtWidgets.QMessageBox.Yes:
+            req = RobotRecovery.Request(robot_id=rid, location=location, physical_safe=True)
+            self.node.call('recovery', req)
 
     def on_release(self):
         rid = self.summon_robot.currentText()
