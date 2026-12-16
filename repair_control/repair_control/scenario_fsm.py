@@ -13,6 +13,7 @@
 - 팔 상태가 불확실하면(timeout · stop_unconfirmed · home_failed 등) 재인식 · 재시도 없이 그 로봇 FAILED (확인 필요).
 - 운반 중 집기 전에 끝나면(실패 · 취소) 그 품목 재고를 되돌린다.
 """
+import math
 import threading
 import time
 
@@ -81,6 +82,12 @@ class ScenarioRunner:
             ret = None if use_manip or supply_only else tm.return_item_of(item)      # ManipTask 공급은 정리가 별도 명령 → 회수 단계 없음
             park = next(slots, None) if (stay and (ret or use_manip)) else None   # 대기 칸이 모자라면 그 로봇은 복귀
             plan = tm.plan_deliver_manip(t, item, r, park) if use_manip else tm.plan_deliver(t, item, r, park)
+            if (supply_only and getattr(self.node.mover, 'name', '') == 'reservations'
+                    and getattr(getattr(self.node, 'capabilities', None), 'profile', '') == 'real'):
+                approach = plan[0].target
+                plan[0].target = 'toolbox_scan'
+                plan[1].kind = 'toolbox_scan_pick'
+                plan[1].arg = approach
             jobs.append((r, item, plan, True, park is not None))
             if park:
                 stayers.append((r, ret))
@@ -192,7 +199,7 @@ class ScenarioRunner:
         try:
             for s in steps:
                 self._exec(robot, s)
-                if s.kind in ('detect_pick', 'supply'):
+                if s.kind in ('detect_pick', 'toolbox_scan_pick', 'supply'):
                     picked = True
             results[robot.id] = True
         except Cancelled:
@@ -307,6 +314,11 @@ class ScenarioRunner:
             if ok:
                 robot.state = RobotState.WAITING
             return ok
+        if k == 'toolbox_scan_pick':
+            ok = self._toolbox_scan_pick(robot, s.target, s.arg)
+            if ok:
+                robot.holding = s.target
+            return ok
         if k == 'detect_pick':
             ok = self._detect_pick(robot, s.target)
             robot.holding = s.target if ok else robot.holding
@@ -370,6 +382,47 @@ class ScenarioRunner:
     def _params(self, skill) -> str:
         """탐색 범위는 zone 하나로 잠근 판매대 구역 (retail_shelf)."""
         return '{"zone": "shelf_search"}' if skill == 'shelf_search_pick' else ''
+
+    def _toolbox_scan_pick(self, robot, item, approach):
+        """Use the surveyed scan view, then the existing reserved pickup location."""
+        robot.state = RobotState.DETECTING
+        if time.monotonic() - getattr(robot, 'pose_received_at', -math.inf) > 1.0:
+            self.log.warn('TOOLBOX_SCAN: fresh localization required', robot_id=robot.id)
+            return False
+        scan_x, scan_y, scan_yaw = robot.x, robot.y, robot.yaw
+        robot.arm_safe = False
+        pose = self.node.detector.detect(robot.id, item, timeout=70.0)
+        if pose is None:
+            self.log.warn('TOOLBOX_DETECT: result or arm stow unconfirmed', robot_id=robot.id)
+            return False
+        robot.arm_safe = True  # Toolbox Detect succeeds only after the matching stow acknowledgment.
+        self._check()
+        wait_estop_clear(self.node)
+        self._check()
+        # PR #106 standoff goal. Navigation stays on the configured, reservable pickup place.
+        point = pose.pose.position
+        c, sn = math.cos(scan_yaw), math.sin(scan_yaw)
+        world_x = scan_x + c * point.x - sn * point.y
+        world_y = scan_y + sn * point.x + c * point.y
+        self.log.info(f'TOOLBOX_APPROACH {item} nominal=({world_x - 0.8 * c:.3f}, '
+                      f'{world_y - 0.8 * sn:.3f}) reserved={approach}', robot_id=robot.id)
+        if not self.node.mover.go(robot, approach, self._check):
+            self.log.warn(f'TOOLBOX_APPROACH failed: {approach}', robot_id=robot.id)
+            return False
+        self._check()
+        wait_estop_clear(self.node)
+        self._check()
+        if time.monotonic() - getattr(robot, 'pose_received_at', -math.inf) > 1.0:
+            self.log.warn('TOOLBOX_APPROACH: fresh localization required', robot_id=robot.id)
+            return False
+        c, sn = math.cos(robot.yaw), math.sin(robot.yaw)
+        dx, dy = world_x - robot.x, world_y - robot.y
+        point.x, point.y = c * dx + sn * dy, -sn * dx + c * dy
+        q = pose.pose.orientation
+        half = 0.5 * (scan_yaw - robot.yaw)
+        q.z, q.w = q.z * math.cos(half) + q.w * math.sin(half), q.w * math.cos(half) - q.z * math.sin(half)
+        self.log.info(f'TOOLBOX_APPROACH arrived: {approach}', robot_id=robot.id)
+        return robot.pick(item, pose)
 
     def _detect_pick(self, robot, item) -> bool:
         """인식 → 집기. 실패하면 잠깐 기다렸다가 '다시 인식부터' (물체가 밀렸을 수 있으므로 이전 좌표 재사용 안 함).

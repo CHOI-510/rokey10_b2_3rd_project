@@ -28,6 +28,7 @@ class StatusMonitor:
         p = msg.pose.pose
         robot.x, robot.y = p.position.x, p.position.y
         robot.yaw = yaw_from_quat(p.orientation)
+        robot.pose_received_at = time.monotonic()
 
     def _tick(self):
         n = self.node
