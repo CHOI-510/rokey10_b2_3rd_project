@@ -61,7 +61,7 @@ ros2 launch repair_bringup up.launch.py layout:=two host:=gpu_a robots:=robot1 \
 현장 시험에는 최신 Pocket 장면의 footprint, 수납 외곽, 스캔 참조면 및 충돌 모니터 정지·센서 제한을 검증한 파일을 지정한다. 원본 시험 파일과 실측 외곽은 자동 선택되지 않는다.
 
 ```bash
-./run.sh system --robots 1 --domain 218 --headless --tray-profile pocket \
+./run.sh system --robots 1 --domain 141 --headless --tray-profile pocket \
   --sensor-config "${SENSOR_CONFIG:?set verified sensor YAML}" \
   --wheel-kinematics-file "${WHEEL_CONFIG:?set verified wheel YAML}" \
   --scan-refine --terminal-recovery \

@@ -5,10 +5,10 @@
 | #52 `1225d69` | Pocket 선택 시 robot1·2는 UR10e/2F-140과 공구 홈, robot3은 UR10e/4컵 흡착과 박스 홈을 사용한다. stable 롤백과 선택 robot4를 유지한다. |
 | #106 `a575b28`, #109 `92b699e`, #110 `3ce1ad8` | 기존 정면 관측·공급 Skill과 직접 근접 접근 운영 경로 유지. 이번 변경의 실제 파지와 접근은 미검증. |
 | #111 `97f50e5` | 0.45 m 정리대 장면 유지. 작업대 사선 관측 및 요청형 CLEANUP. 선택 옵션은 A/B를 새 관측으로 각각 확인한 뒤 두 전용 슬롯에 적재해 한 번에 운송한다. 슬롯 재파지 실패는 격리한다. 한 프레임 다중 검출과 홈 걸림 복구 이관은 남아 있다. |
-| #114 `c36e2c0` | 원본 깊이·빈자리 탐색 공유. 현재 정차 위치에서 가까운 후보부터 최대 8개를 검사하며, 상승·해제 IK를 통과한 자리에만 배치한다. 파지 중 허가된 베이스 접근과 복귀는 주행 제어권·안전 운반 자세 인수 후 연결한다. |
+| #114 `c36e2c0` | 원본 깊이·빈자리 탐색 공유. 현재 정차 위치에서 가까운 후보부터 최대 8개를 검사하며, 상승·해제 IK를 통과한 자리에만 배치한다. 검증 프로파일이 있을 때만 단일 로봇 접근·복귀 후보를 실행한다. 기본은 정차 배치다. |
 | #116 `2ad986f` | 28개 정차 좌표는 후보 유지. 측정 장면 `08f062f`의 USD와 운영 USD가 다르며 운영 좌표 변경 없음. |
 | #118 `8dbd672` | 원본 실험 기록 22개와 오프라인 손목 비교 스크립트 1개를 V2 경로에 보존했다. 모델 설정 분리 유지. |
-| 흡착 | 독립 실행의 부착 대상·해제 확인을 공유하며 운영 수납 인계에서도 Open 및 부착 목록 비어 있음을 요구한다. 단독·운영 공통 스킬 진입점에서 미보정 흡착을 차단한다. 실운영 재고박스 요청은 배정·이동 전에 거절한다. MoveIt 보류. |
+| 흡착 | 독립 실행의 부착 대상·해제 확인을 공유하며 운영 수납 인계에서도 Open 및 부착 목록 비어 있음을 요구한다. 검증 프로파일용 흡착 PickPlace를 연결했고 기본 미보정 상태를 차단한다. 실운영 재고박스 요청은 배정·이동 전에 거절한다. MoveIt 보류. |
 | 기존 기능 | 범퍼 협동 운반 선택 옵션, 리프트, 차량 입출고, GUI·Web·SQLite 경로 유지. CCTV 4채널은 영상 송출용이다. 지게차는 기존 main의 #64 제외 상태. |
 
 ## 운영 장면과 실행기
@@ -29,8 +29,8 @@ export REPAIR_VISION_PYTHON=/absolute/path/to/vision-venv/bin/python
 export REPAIR_TOOLBOX_WEIGHTS=/absolute/path/to/toolbox_AB_seg_best.pt
 export REPAIR_RETAIL_WEIGHTS=/absolute/path/to/retail_3cls_seg_best.pt
 export SEG13_WEIGHTS=/absolute/path/to/seg13/best.pt
-export ROS_DOMAIN_ID=218
-./run.sh system --robots 1 --domain 218 --headless --tray-profile pocket --toolbox-supply-only --toolbox-direct-approach
+export ROS_DOMAIN_ID=141
+./run.sh system --robots 1 --domain 141 --headless --tray-profile pocket --toolbox-supply-only --toolbox-direct-approach
 ```
 
 같은 overlay와 도메인을 적용한 다른 터미널에서 공급 완료 뒤 회수를 요청한다. 빈 시연 DB에는 요청 전 `ros2 run repair_control cli inventory apply-demo`를 한 번 사용한다.
@@ -41,9 +41,9 @@ export ROS_DOMAIN_ID=218
 ros2 run repair_control cli ops CLEANUP --workplace lift_1 --robots robot1
 ```
 
-- 독립 Skill은 [단독 플랜 생성 및 실행](experiments/pr112_followup/report.md#공통-skill로-정면-인식부터-pocket까지)의 `./run.sh standalone --live --headless --plan /tmp/toolbox-A-live.yaml --tray-profile pocket --domain 219`를 사용한다.
-- 통합 3대는 `./run.sh system --robots 3 --domain 218 --headless --tray-profile pocket`. 선택 4대는 같은 명령에서 `--robots 4`.
-- 분산은 GPU A에서 `./run.sh system --host gpu_a --robots 3 --domain 218 --headless --tray-profile pocket`, 관제 PC에서 `./run.sh system --host control --robots 3 --domain 218 --tray-profile pocket`. 공통 DDS 설정을 적용하고 localhost 전용 검색을 해제한다.
+- 독립 Skill은 [단독 플랜 생성 및 실행](experiments/pr112_followup/report.md#공통-skill로-정면-인식부터-pocket까지)의 `./run.sh standalone --live --headless --plan /tmp/toolbox-A-live.yaml --tray-profile pocket --domain 141`를 사용한다.
+- 통합 3대는 `./run.sh system --robots 3 --domain 141 --headless --tray-profile pocket`. 선택 4대는 같은 명령에서 `--robots 4`.
+- 분산은 GPU A에서 `./run.sh system --host gpu_a --robots 3 --domain 141 --headless --tray-profile pocket`, 관제 PC에서 `./run.sh system --host control --robots 3 --domain 141 --tray-profile pocket`. 공통 DDS 설정을 적용하고 localhost 전용 검색을 해제한다.
 - 기본 기존 주행을 사용한다. robot1 센서 주행은 단일 로봇 system 명령에 `--sensor-config isaacpjt/repair_shop/config/robot1_sensor_input_lidar_icp.yaml --wheel-kinematics-file robotics/repair_navigation/params/robot1_wheel_kinematics_lidar_icp.yaml`을 함께 추가한다. ICP가 설치된 환경에서는 `--lidar-icp`를 선택할 수 있다.
 
 ## 검증과 남은 인수
@@ -61,7 +61,7 @@ GPU A robot1에서 센서 주행과 전방 인식·보조 감속을 같이 확�
 
 ```bash
 export REPAIR_NAV_VISION_WEIGHTS=/absolute/path/to/nav_yolo11n.pt
-./run.sh system --robots 1 --domain 218 --headless --tray-profile pocket \
+./run.sh system --robots 1 --domain 141 --headless --tray-profile pocket \
   --sensor-config isaacpjt/repair_shop/config/robot1_sensor_input_lidar_icp.yaml \
   --wheel-kinematics-file robotics/repair_navigation/params/robot1_wheel_kinematics_lidar_icp.yaml \
   --forward-vision --vision-slowdown
@@ -88,8 +88,8 @@ export REPAIR_NAV_VISION_WEIGHTS=/absolute/path/to/nav_yolo11n.pt
 위 GPU A 환경에서 승인된 `REPAIR_VISION_PYTHON` 및 `REPAIR_TOOLBOX_WEIGHTS`를 설정한다. 기존 단품 공급으로 A/B를 같은 작업대에 각각 인계한 후 등록된 두 상자를 회수한다.
 
 ```bash
-export ROS_DOMAIN_ID=218
-./run.sh system --robots 1 --domain 218 --headless --tray-profile pocket \
+export ROS_DOMAIN_ID=141
+./run.sh system --robots 1 --domain 141 --headless --tray-profile pocket \
   --db-path /tmp/v2-pocket-cleanup.db --apply-demo-inventory --no-gui --no-web \
   --toolbox-supply-only --toolbox-direct-approach --toolbox-batch-cleanup
 # 같은 도메인의 별도 터미널에서 한 작업이 끝난 뒤 다음 명령을 실행
@@ -103,8 +103,22 @@ ros2 run repair_control cli ops CLEANUP --workplace lift_1 --robots robot1
 ### 다음 미완료 항목
 
 - **P0 GPU BLOCKED** · 최신 Pocket의 두 상자 동시 적재와 정리대 양쪽 반환 경로, 이동 중 안착을 실측한다. 홈 걸림 시 원본 #111의 깊이 기반 기울기 분석·재삽입을 운영에서 쓰려면 인접 슬롯 적재가 있는 상태의 경로와 접촉을 먼저 확인한다. 현 실행은 기울어지거나 안착이 불확실한 경우 정지·격리한다. 한 장면에서 여러 검출 결과를 반환하는 인터페이스는 미연결이며, 각 파지 직전 해당 A/B 클래스를 다시 관측한다.
-- **P1 GPU BLOCKED** · 안전 운반 자세에서의 팔·적재물 외곽과 배치 왕복 구간의 예약·정지 조건 측정이 필요하다. 차체 전진·복귀는 기존 수납·예약 경로 확인 전 활성화하지 않는다.
-- **P2 GPU BLOCKED** · #67 흡착 독립 시퀀스의 선반 접근은 인접 L 상자를 3.2 cm 밀었고 S의 후방 트레이 적재는 TCP 미도달 기록이 있다. 최신 운영 정차점과 랙·작업대, 트레이 재흡착에 필요한 검증 자세와 경로가 확보된 뒤 PickPlace를 연결한다.
+- **P1 GPU BLOCKED** · 안전 운반 자세에서의 팔·적재물 외곽과 배치 왕복 구간의 예약·정지 조건 측정이 필요하다. 현장 프로파일에 한해 연결된 차체 전진·복귀는 실측 전 활성화하지 않는다.
+- **P2 GPU BLOCKED** · #67 흡착 독립 시퀀스의 선반 접근은 인접 L 상자를 3.2 cm 밀었고 S의 후방 트레이 적재는 TCP 미도달 기록이 있다. 최신 운영 정차점과 랙·작업대, 트레이 재흡착에 필요한 검증 자세와 경로가 확보된 뒤 연결된 PickPlace 후보를 현장에서 검증한다.
 - **P3 부분 완료** · 불확실한 결과와 적재 중 취소를 격리하고 최근 실행기 load를 진단에 포함한다. 격리 후 자동 재파지·복귀는 보류. 조작 중단·복구의 실제 동작은 미검증.
 - **판매대** · `retail.oil_grasp`는 기존 운영 PickPlace 액션의 클라이언트다. 모델 클래스 설정은 `repair_common/config/vision/models.yaml`에서 공유한다. 운영 판매대 공급은 `shelf_search_pick` 검증 전까지 차단하고, 전구박스의 집기 대상 프림과 모델 양성 캡처를 확인해야 한다. 주행·지도·CCTV·설비와 MoveIt 설정은 이번 변경 범위에 포함하지 않았다.
 - 재개 시 `git fetch origin`과 `git log -5 --oneline origin/refactor/system-v2`로 이 표의 커밋을 대조한다. GPU가 확보되면 위 단일 로봇 A/B 회수 명령부터 수행한다.
+
+
+## 교육장 최종 검증 브랜치
+
+- 원격 기준 main `d8e6d561e1732dd81bb092795f41484d3201cc11`, Draft #112 `a4ac9fe682d95509de73efa12af96c95ce40d5c9`. `b2d5404..a4ac9fe`에는 데스크탑 체크포인트 변경만 있다. 기존 기능을 재작성하지 않고 확정된 후속 파일만 옮겼다. 기존 브랜치에 쓰지 않았다.
+- worktree `/tmp/v2-operations-final`, 브랜치 `integration/v2-operations-a4ac9fe`. `586fd93` GUI/Web CLEANUP 진입 및 실제 Pick의 attach·순간이동 차단. `f7370a5` #114 원거리 배치의 선택적 예약·접근·복귀. `d504595` 실측 프로파일용 흡착 PickPlace와 공유 SurfaceGripper ACK. `ddaf7ab` 작업대 이동 중 Drive Gate 모드·신선도와 전방 RGB 공통 경로 검사.
+- 이미 완료한 CPU 검증은 A/B 2건 공급 후 묶음 CLEANUP Fake `59df6559` PASS(재고 아이템별 2→1→2), 관제 26개 `b44e8916`, 흡착 22개 `700f023f`, 주행·bringup 76개 `d6b4559f` PASS다. 최종 a4ac9fe 기반 빌드 `8a0c6366`은 시작했다.
+- **BLOCKED** · 홈 걸림 자동 재삽입, 한 프레임 A/B 다중 검출, 원거리 배치와 흡착의 현장 물리 완료. 미보정 프로파일은 기본 빈 값이다. 정차점이나 외곽을 시험 숫자로 채우지 않았다.
+- 다음 실행 | `cd /tmp/v2-operations-final; git status --short --branch; git log -5 --oneline`. 빌드 `8a0c6366` 완료 후 `REPAIR_BUILD_DIR=/tmp/v2-operations-build bash tools/training_handoff/verify_candidate.sh`. 이어서 인수 문서와 후보 커밋을 확인한다. GPU A는 도메인 141을 사용한다.
+- `8a0c6366` 최종 후보 colcon 12개 패키지 PASS, 80.797 s(벽시계). 빌드 폴더 `/tmp/v2-operations-build`. GPU A 도메인 141로 CHECKPOINT와 인수 명령을 통일했다. 마지막 CPU 명령은 `REPAIR_BUILD_DIR=/tmp/v2-operations-build bash tools/training_handoff/verify_candidate.sh`다.
+- 최종 CPU `c789d7c0` PASS. 주행·bringup·트레이 116개와 관제·공통·DB·흡착·모델 264개로 총 380개. 33개 YAML, import·컴파일, USD/해시 preflight와 1~4대·분산·센서 launch 확인. rosdep의 `ament_python` 키와 CPU 호스트의 `ros-jazzy-rtabmap-odom`은 미해결이다.
+- 최종 설치본 Fake `131d785b` PASS. T001/T002 공급, T003 묶음 회수, 각 A/B 2→1→2, 벽시계 79.988 s. 운영 동작·리소스 추적은 [기능·PR 비교](docs/training_handoff/FEATURES.md), [GPU A 인수](docs/training_handoff/GPU_A.md), [검증](docs/training_handoff/VALIDATION.md)에 있다.
+- 채택 보류 | PR #116 대체 집결 쌍은 지도·회전 스크리닝을 통과했으나 명목 최종 도킹 스윕이 예약 경계와 안전 지도에 걸린다. 실측 없이 위치·모델·기구값을 채택하지 않는다.
+- 재개 명령 | `git log -6 --oneline`과 `git status --short --branch`로 후보를 확인한다. GPU A는 도메인 141에서 기존 설정으로 단품을 먼저 확인하고, 물리 검증이 완료되면 묶음·원거리·흡착 순으로 진행한다.
