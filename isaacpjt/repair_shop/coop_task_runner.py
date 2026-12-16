@@ -27,6 +27,7 @@ if str(COOP_DIR) not in sys.path:
     sys.path.insert(0, str(COOP_DIR))
 
 from arm_link import q_inv, q_mul, q_rot, resolve_rigid_body_path, world_pose  # noqa: E402
+from shop_config import asset_path, load_locations, location  # noqa: E402
 from dual_grasp_planner import (  # noqa: E402
     compute_adaptive_flank_goals,
     compute_optimal_dual_grasp,
@@ -382,12 +383,7 @@ class CoopTaskRunner:
             flush=True,
         )
 
-        self._homes = {
-            'charge_A': (-15.5, -7.7, math.pi / 2.0),
-            'charge_B': (-12.5, -7.7, math.pi / 2.0),
-            'charge_C': (-15.5, -10.3, math.pi / 2.0),
-            'charge_D': (-12.5, -10.3, math.pi / 2.0),
-        }
+        self._homes = {name: location(name) for name in load_locations() if name.startswith('charge_')}
         print(f'[coop_runner] {COOP_CMD} 대기 (240Hz 물리 콜백 지원)', flush=True)
 
     def attach_physics(self, world):
@@ -398,8 +394,7 @@ class CoopTaskRunner:
 
     def _get_cad_vertices(self) -> np.ndarray:
         if self._cad_local is None:
-            sonata = REPO_ROOT / 'repair_equipment' / 'asset' / 'Sonata_Maintenance_V5.usda'
-            self._cad_local = load_cad_bumper_vertices(str(sonata))
+            self._cad_local = load_cad_bumper_vertices(str(asset_path('car')))
         return self._cad_local
 
     def _on_cmd(self, msg):
@@ -434,16 +429,21 @@ class CoopTaskRunner:
             self._handles[rid] = _RuntimeCoopRobot(self.world, rcfg)
         return self._handles[rid]
 
+    def _corridor_xy(self) -> Tuple[float, float]:
+        """운반 대형이 꺾는 모서리 (sim_config.yaml bumper_transport.corridor_xy)."""
+        x, y = self.cfg['unified_env']['bumper_transport']['corridor_xy']
+        return float(x), float(y)
+
     def _resolve_stands(self, receiving_loc: str) -> Tuple[dict, dict]:
-        bcfg = ((self.cfg.get('unified_env') or {}).get('bumper_transport') or {})
-        pickup = bcfg.get('pickup_stand') or {'xy': [-13.20, 9.40], 'top_z': 0.25, 'station_yaw_deg': 90.0}
-        recvs = bcfg.get('receiving_stands') or {}
+        bcfg = self.cfg['unified_env']['bumper_transport']       # 좌표 기본값을 코드에 두지 않는다 (없으면 바로 실패)
+        pickup = bcfg['pickup_stand']
+        recvs = bcfg['receiving_stands']
         if receiving_loc in recvs:
             recv = recvs[receiving_loc]
         elif 'lift_2' in receiving_loc and 'lift_2_tray' in recvs:
             recv = recvs['lift_2_tray']
         else:
-            recv = recvs.get('lift_1_tray') or {'xy': [4.30, 5.60], 'top_z': 0.25, 'station_yaw_deg': 90.0}
+            recv = recvs['lift_1_tray']
         return pickup, recv
 
     # ── 보조: 범퍼 자세 · IK 주기 · 구간 재계획 · 기록 ─────────────────
@@ -679,20 +679,21 @@ class CoopTaskRunner:
                 bp_xy = np.asarray(pickup_st['xy'], float)[:2]
                 bp_yaw = math.radians(float(pickup_st.get('station_yaw_deg', 90.0)) - 180.0)
 
-            # PR #36 compute_adaptive_flank_goals: Leader 좌측(-14.44), Follower 우측(-11.96)
+            # PR #36 compute_adaptive_flank_goals: Leader 좌측, Follower 우측
             goal_L, goal_F = compute_adaptive_flank_goals(bp_xy, bp_yaw, half_flank_m=self.gather_half_flank, setback_m=0.62)
             st_yaw = float(goal_L[2])
             use_nav2 = (mode == 'start_nav2')
+            cy = self._corridor_xy()[1]
 
             if use_nav2:
-                # Nav2(/<rid>/move_to)가 이미 집결 대기 지점(-14.44/-11.96, 7.20)까지 주행 완료 → 최종 1.5m 측면 정밀 도킹만 수행
+                # Nav2(/<rid>/move_to)가 이미 집결 대기 지점(coop_stage_*)까지 주행 완료 → 최종 1.5m 측면 정밀 도킹만 수행
                 gather_wps = [
                     ((goal_L[0], goal_L[1], st_yaw), (goal_F[0], goal_F[1], st_yaw)),
                 ]
                 init_spd, init_tol = 0.45, 0.025
             else:
                 gather_wps = [
-                    ((-14.60, -1.50, math.pi / 2.0), (-12.20, -1.50, math.pi / 2.0)),
+                    ((goal_L[0], cy, math.pi / 2.0), (goal_F[0], cy, math.pi / 2.0)),
                     ((goal_L[0], goal_L[1] - 1.20, st_yaw), (goal_F[0], goal_F[1] - 1.20, st_yaw)),
                     ((goal_L[0], goal_L[1], st_yaw), (goal_F[0], goal_F[1], st_yaw)),
                 ]
@@ -994,8 +995,15 @@ class CoopTaskRunner:
         top = float(ctx['pickup_st'].get('top_z', 0.25))
         # 거치대·바닥 제외, 범퍼가 있을 수 있는 높이(거치대 위 0.85m 이하)만, 카메라 0.4m 이내(자기 그리퍼) 제외
         pw = pw[(pw[:, 2] > top + 0.03) & (pw[:, 2] < top + 0.85) & (zc[:len(pw)] > 0.4)]
+        # 보관대에 범퍼가 여러 줄로 있다 → 집을 거치대(맨 앞) 둘레의 점만 쓴다. 뒷줄을 잡았으면 거치대 설정값으로 진행
+        st_xy = np.asarray(ctx['pickup_st']['xy'], float)
+        st_yaw = math.radians(float(ctx['pickup_st'].get('station_yaw_deg', 90.0)))
+        rel = pw[:, :2] - st_xy
+        ahead = rel @ np.array([math.cos(st_yaw), math.sin(st_yaw)])
+        side = rel @ np.array([math.sin(st_yaw), -math.cos(st_yaw)])
+        pw = pw[(np.abs(ahead) < 0.55) & (np.abs(side) < 1.2)]
         if len(pw) < 200:
-            return self._survey_fallback(ctx, info, f'3D 점 부족 ({len(pw)})')
+            return self._survey_fallback(ctx, info, f'맨 앞 거치대 둘레 3D 점 부족 ({len(pw)})')
         xy = pw[:, :2]
         c = xy.mean(axis=0)
         ev, evec = np.linalg.eigh(np.cov((xy - c).T))
@@ -1877,19 +1885,20 @@ class CoopTaskRunner:
                 rx, ry = float(ctx['recv_st']['xy'][0]), float(ctx['recv_st']['xy'][1])
                 ryaw = math.radians(float(ctx['recv_st'].get('station_yaw_deg', 90.0)))
                 ctx['at_pickup'] = False
+                cx, cy = self._corridor_xy()
                 if self.corner_turn:
                     # 메카넘 옆걸음(롤러 미끄러짐으로 추종 지연·범퍼 숙임)을 피하려고 모서리에서 대형을 제자리 90° 회전,
                     # 긴 복도(+x)는 두 로봇이 앞으로 주행하게 한다. 회전 반경 ≈ 스팬/2 ≈ 1.25m (지도상 여유 ≥ 3.9m).
                     corridor_wps = [
-                        (-13.40, -1.50, math.pi / 2.0),
-                        (-13.40, -1.50, 0.0),
-                        (rx, -1.50, 0.0),
-                        (rx, -1.50, ryaw),
+                        (cx, cy, math.pi / 2.0),
+                        (cx, cy, 0.0),
+                        (rx, cy, 0.0),
+                        (rx, cy, ryaw),
                     ]
                 else:
                     corridor_wps = [
-                        (-13.40, -1.50, math.pi / 2.0),
-                        (rx, -1.50, ryaw),
+                        (cx, cy, math.pi / 2.0),
+                        (rx, cy, ryaw),
                     ]
                 self.diag.setdefault('route', {})['waypoints'] = [[round(a, 3), round(b, 3), round(math.degrees(c), 1)]
                                                                   for a, b, c in corridor_wps]

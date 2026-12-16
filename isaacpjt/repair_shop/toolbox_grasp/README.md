@@ -1,6 +1,6 @@
 # 공구상자 몸통 수직 파지 → 트레이 홈 넣기 시험
 
-PR #65 의 공구상자 USD(`assets/toolbox/Toolbox_A/B_Gripper.usda` · 폭 110 mm · 손잡이 없음)를
+PR #65 의 공구상자 USD(`assets.yaml` 의 `toolbox_A` · `toolbox_B` · 폭 110 mm · 손잡이 없음)를
 robot1 의 2F-140 이 **위에서 수직으로 몸통을 집어** 베이스 트레이의 `slot_toolbox_A/B` 에 넣는 standalone 시험.
 ROS · HMI · RMF 를 거치지 않는다. 관제가 주는 입력은 상자 '보관 위치' xy 뿐이고, 상자 위치·자세는 손목 D455 깊이 영상(CV)으로 찾는다 (GT 는 판정·기록에만 사용).
 

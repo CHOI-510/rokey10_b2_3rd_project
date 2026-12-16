@@ -43,32 +43,38 @@ def check_openusd_unified_stage() -> dict:
 def check_formation_corridor_routing() -> dict:
     import math
     import numpy as np
+    import spawn
     from leader_follower_ctrl import FormationTransportController
+
+    bumper = spawn.load_config()['unified_env']['bumper_transport']
+    px, py = bumper['pickup_stand']['xy']
+    cx, cy = bumper['corridor_xy']
 
     ft = FormationTransportController()
     ft.lock_formation(
-        b_L_xy=np.array([-11.96, 8.78]),
+        b_L_xy=np.array([px + 1.24, py - 0.62]),
         yaw_L=math.pi / 2.0,
-        b_F_xy=np.array([-14.44, 8.78]),
+        b_F_xy=np.array([px - 1.24, py - 0.62]),
         yaw_F=math.pi / 2.0,
-        p_L_cmd_top=np.array([-12.355, 9.45, 0.59]),
+        p_L_cmd_top=np.array([px + 0.845, py + 0.05, 0.59]),
         R_L_cmd_top=np.eye(3),
-        est_bumper_xy=np.array([-13.20, 9.40]),
+        est_bumper_xy=np.array([px, py]),
         est_bumper_v_axis=np.array([0.0, 1.0]),
     )
     out = {}
-    for bay, xy in (('lift_1_tray', (4.30, 5.60)), ('lift_2_tray', (15.30, 5.60))):
+    for bay, stand in bumper['receiving_stands'].items():
+        xy = stand['xy']
         segs = ft.plan_waypoints_to_place(
             np.array(xy, float),
             math.pi / 2.0,
             retreat_m=0.95,
-            corridor_waypoints=[(-13.40, -1.50, math.pi / 2.0), (xy[0], -1.50, math.pi / 2.0)],
+            corridor_waypoints=[(cx, cy, math.pi / 2.0), (xy[0], cy, math.pi / 2.0)],
         )
         assert len(segs) == 5, f'{bay}: expected 5 segments, got {len(segs)}'
-        # 모든 구간의 시작/끝이 Station1([-4.5,0.5]x[3.6,10.4]) 밖인지 확인
+        # 모든 구간의 시작/끝이 Station1([-4.5,0.5]x[0.1,6.9]) 밖인지 확인
         for seg in segs:
             for pt in (seg['c_start'], seg['c_end']):
-                assert not (-4.6 <= pt[0] <= 0.6 and 3.5 <= pt[1] <= 10.5), f'Station1 침범: {pt}'
+                assert not (-4.6 <= pt[0] <= 0.6 and 0.0 <= pt[1] <= 7.0), f'Station1 침범: {pt}'
         out[bay] = [s['name'] for s in segs]
     return out
 

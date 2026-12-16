@@ -1,7 +1,7 @@
 """PC B (관제 노트북) · 관제 + 관리자 GUI(PyQt) + 작업자 웹(태블릿)
 
-  ros2 launch repair_bringup pc_b.launch.py                    # 관제 + PyQt
-  ros2 launch repair_bringup pc_b.launch.py web:=true          # + 웹 (http://<PC B IP>:8080)
+  ros2 launch repair_bringup pc_b.launch.py                    # 관제 + PyQt + CCTV 웹 (http://<PC B IP>:8080)
+  ros2 launch repair_bringup pc_b.launch.py web:=false         # 웹을 끌 때
   ros2 launch repair_bringup pc_b.launch.py web:=true web_port:=8090   # 포트가 겹칠 때
   ros2 launch repair_bringup pc_b.launch.py gui:=false web:=true
   ros2 launch repair_bringup rmf.launch.py                             # 이동만 Open-RMF (move_backend:=rmf · docs/RMF_RUNBOOK.md)
@@ -23,7 +23,7 @@ def generate_launch_description():
     web_launch = os.path.join(get_package_share_directory('repair_web'), 'launch', 'web.launch.py')
     return LaunchDescription([
         DeclareLaunchArgument('gui', default_value='true'),
-        DeclareLaunchArgument('web', default_value='false'),
+        DeclareLaunchArgument('web', default_value='true'),
         DeclareLaunchArgument('web_port', default_value='8080'),
         DeclareLaunchArgument('cooperative_transport', default_value='false'),
         DeclareLaunchArgument('move_backend', default_value='reservations'),
