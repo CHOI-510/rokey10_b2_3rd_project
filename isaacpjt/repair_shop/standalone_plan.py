@@ -16,8 +16,15 @@ OPERATIONS = frozenset({
 
 def read_plan(path, config, *, live=False):
     data = yaml.safe_load(Path(path).read_text(encoding='utf-8'))
-    if not isinstance(data, dict) or set(data) != {'start_at', 'stages'} or not data['stages']:
+    if not isinstance(data, dict) or set(data) - {'start_at', 'stages', 'fixture'} or 'start_at' not in data or not data.get('stages'):
         raise ValueError('plan requires start_at and at least one stage')
+    if fixture := data.get('fixture'):
+        if (not isinstance(fixture, dict) or set(fixture) != {'item', 'world_xyz_m', 'yaw_rad'}
+                or fixture['item'] not in config['items']
+                or not isinstance(fixture['world_xyz_m'], list) or len(fixture['world_xyz_m']) != 3
+                or not all(type(x) in (int, float) and math.isfinite(x)
+                           for x in (*fixture['world_xyz_m'], fixture['yaw_rad']))):
+            raise ValueError('fixture requires a registered item and explicit world XYZ/yaw')
     observed = set()
     for stage in data['stages']:
         if not isinstance(stage, dict) or set(stage) - {'skill', 'item', 'preset', 'pose_base'}:

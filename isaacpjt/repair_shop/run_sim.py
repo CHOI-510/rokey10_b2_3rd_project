@@ -12,6 +12,7 @@
 """
 import argparse
 import json
+import math
 import sys
 from contextlib import ExitStack
 from importlib.util import find_spec
@@ -96,6 +97,7 @@ if args.skill_plan:
     try:
         plan = read_plan(args.skill_plan, cfg, live=bool(args.live_exchange))
         cfg['standalone_spawn'] = location(plan['start_at'])
+        cfg['standalone_fixture'] = plan.get('fixture')
     except (OSError, KeyError, ValueError, TypeError, yaml.YAMLError) as exc:
         parser.error(f'--skill-plan: {exc}')
     standalone = StandalonePlan(plan['stages'], exchange=args.live_exchange)
@@ -183,6 +185,18 @@ def main(resources):
             resources.callback(sensor.close)
             sensors.append(sensor)
     world.reset()
+    if fixture := cfg.get('standalone_fixture'):
+        from arm_link import resolve_rigid_body_path, set_world_pose
+
+        item = cfg['items'][fixture['item']]
+        if item.get('blocked_reason') or item.get('teleport'):
+            raise ValueError('fixture requires an existing physically graspable item')
+        body = resolve_rigid_body_path(item['prim'])
+        if world_pose(body) is None:
+            raise ValueError(f'fixture item missing: {body}')
+        half = fixture["yaw_rad"] / 2
+        set_world_pose(body, fixture["world_xyz_m"], [math.cos(half), 0, 0, math.sin(half)])
+        print(f'[standalone] FIXTURE_APPLIED item={fixture["item"]}; no grasp or seating asserted', flush=True)
     for sensor in sensors:
         sensor.reset()
     if args.export_collision_maps:
