@@ -205,11 +205,16 @@ class RobotArm:
                 print('[run_sim] robot3 팔 접기 완료 (home=done)', flush=True)
             self.pending = home_result(self.pending, r)
             self.homing = False
+            if self.toolbox_camera is not None:
+                self.toolbox_camera.scan_home_result(r)
             if self.pending:
                 self.link.reply(*self.pending)
                 self.pending = None
             return
         if self.task is None:
+            if self.toolbox_camera is not None and self.toolbox_camera.scan_id is not None:
+                self._busy()
+                return
             self._follow()
             cmd = self.link.take()
             if cmd:
@@ -223,6 +228,7 @@ class RobotArm:
                     return
                 if op == 'pick' and arg in ('toolbox_A', 'toolbox_B'):
                     from toolbox_grasp.runtime import ToolboxPick
+                    print(f'[toolbox] TOOLBOX_PICK_START {self.rcfg["name"]} {arg}', flush=True)
                     self.task = ToolboxPick(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held,
                                             cv_pose=cv_pose, world=self.world, camera=self.toolbox_camera)
                 else:

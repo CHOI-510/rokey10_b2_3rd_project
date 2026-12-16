@@ -23,7 +23,8 @@ from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPo
 from rclpy.time import Time
 from repair_interfaces.srv import Detect
 from sensor_msgs.msg import CameraInfo, Image
-from std_msgs.msg import Bool
+from std_msgs.msg import Bool, String
+from uuid import uuid4
 from tf2_msgs.msg import TFMessage
 import tf2_ros
 
@@ -139,7 +140,7 @@ class _RobotTFChannel:
 
     def __init__(self, node: Node, robot_id: str, cb_group):
         self.robot_id = robot_id
-        self.buffer = tf2_ros.Buffer(cache_time=Duration(seconds=15.0))
+        self.buffer = tf2_ros.Buffer(cache_time=Duration(seconds=60.0))
         self._sub_tf = node.create_subscription(
             TFMessage, names.ns(robot_id, 'tf'), self._on_tf, TF_QOS, callback_group=cb_group,
         )
@@ -167,14 +168,14 @@ class _RobotTFChannel:
     def _on_tf_static(self, msg: TFMessage):
         self._ingest(msg, is_static=True)
 
-    def lookup(self, target_frame: str, source_frame: str, timeout_sec: float = 1.5):
+    def lookup(self, target_frame: str, source_frame: str, timeout_sec: float = 1.5, stamp=None):
         tgt = self._normalize(target_frame)
         src = self._normalize(source_frame)
         deadline = time.monotonic() + max(0.05, timeout_sec)
         last_err = None
         while time.monotonic() < deadline:
             try:
-                return self.buffer.lookup_transform(tgt, src, Time())
+                return self.buffer.lookup_transform(tgt, src, Time.from_msg(stamp) if stamp is not None else Time())
             except Exception as exc:  # noqa: BLE001
                 last_err = exc
                 time.sleep(0.03)
@@ -242,7 +243,7 @@ class DetectServer(Node):
                 self._observe_pubs[robot_id] = pub
             return pub
 
-    def _capture_snapshot(self, robot_id: str, timeout_sec: float):
+    def _capture_snapshot(self, robot_id: str, timeout_sec: float, toolbox=False):
         """요청 시점에 /<robot_id>/wrist_cam/{rgb,depth,camera_info} 1세트를 수신하고 즉시 구독 해제."""
         slot = {'rgb': None, 'depth': None, 'info': None}
         lock = threading.Lock()
@@ -251,29 +252,49 @@ class DetectServer(Node):
         def make_cb(key):
             def _cb(msg):
                 with lock:
+                    if toolbox and ready.is_set():
+                        return
                     slot[key] = msg
-                    if slot['rgb'] is not None and slot['depth'] is not None and slot['info'] is not None:
-                        ready.set()
+                    if all(v is not None for v in slot.values()):
+                        if not toolbox or all(v.header.stamp == slot['rgb'].header.stamp for v in slot.values()):
+                            ready.set()
             return _cb
 
         sub_rgb = self.create_subscription(
-            Image, names.ns(robot_id, names.ISAAC_WRIST_RGB), make_cb('rgb'), SENSOR_QOS, callback_group=self.cb,
+            Image, names.ns(robot_id, 'wrist_cam/toolbox_rgb' if toolbox else names.ISAAC_WRIST_RGB), make_cb('rgb'), SENSOR_QOS, callback_group=self.cb,
         )
         sub_depth = self.create_subscription(
-            Image, names.ns(robot_id, names.ISAAC_WRIST_DEPTH), make_cb('depth'), SENSOR_QOS, callback_group=self.cb,
+            Image, names.ns(robot_id, 'wrist_cam/toolbox_depth' if toolbox else names.ISAAC_WRIST_DEPTH), make_cb('depth'), SENSOR_QOS, callback_group=self.cb,
         )
         sub_info = self.create_subscription(
-            CameraInfo, names.ns(robot_id, names.ISAAC_WRIST_INFO), make_cb('info'), SENSOR_QOS, callback_group=self.cb,
+            CameraInfo, names.ns(robot_id, 'wrist_cam/toolbox_info' if toolbox else names.ISAAC_WRIST_INFO), make_cb('info'), SENSOR_QOS, callback_group=self.cb,
         )
-        try:
+        if toolbox:
+            token = uuid4().hex
+            folded = threading.Event()
+            result = []
+
+            def on_status(msg):
+                fields = msg.data.split()
+                if len(fields) == 2 and fields[0] == token:
+                    result.append(fields[1])
+                    folded.set()
+
+            observe = self.create_publisher(String, names.ns(robot_id, 'wrist_cam/toolbox_observe'), 10)
+            status = self.create_subscription(String, names.ns(robot_id, 'wrist_cam/toolbox_status'),
+                                              on_status, 10, callback_group=self.cb)
+        else:
             observe = self._observe_pub(robot_id)
+        try:
             deadline = time.monotonic() + max(0.1, float(timeout_sec))
             while not ready.is_set():
                 left = deadline - time.monotonic()
                 if left <= 0:
                     missing = [k for k, v in slot.items() if v is None]
                     raise TimeoutError(f'{robot_id} 손목 카메라 스냅샷 타임아웃 (미수신: {missing})')
-                observe.publish(Bool(data=True))     # 반복 발행 · 끊기면 Isaac 이 알아서 접는다
+                if toolbox and folded.is_set():
+                    raise ValueError('toolbox observation ended before capture')
+                observe.publish(String(data=f'{token} scan') if toolbox else Bool(data=True))
                 ready.wait(min(0.2, left))
             with lock:
                 return slot['rgb'], slot['depth'], slot['info']
@@ -281,6 +302,14 @@ class DetectServer(Node):
             self.destroy_subscription(sub_rgb)
             self.destroy_subscription(sub_depth)
             self.destroy_subscription(sub_info)
+            if toolbox:
+                try:
+                    observe.publish(String(data=f'{token} home'))
+                    if not folded.wait(25.0) or result[-1] != 'done':
+                        raise TimeoutError('toolbox observation home unconfirmed')
+                finally:
+                    self.destroy_subscription(status)
+                    self.destroy_publisher(observe)
 
     def _depth_tabletop_mask(self, depth: np.ndarray, info_msg, tf_msg, min_px: int):
         """seg13 YOLO 가중치가 없거나 다른 클래스용일 때, 실제 WristD455 Depth+TF로 작업대(평면) 위 물체 마스크를 추출한다."""
@@ -364,17 +393,21 @@ class DetectServer(Node):
             self.get_logger().error(f'{item}({seg_cls}) 모델 가중치가 설정되지 않았습니다: {model_group}')
             return res
 
+        toolbox = model_group == 'toolbox_AB'
+        if toolbox:
+            self.get_logger().info(f'TOOLBOX_DETECT {robot_id} model={weights} class={seg_cls}')
         tf_ch = self._get_tf_channel(robot_id)
         timeout_sec = float(self.get_parameter('snapshot_timeout').value)
         try:
-            rgb_msg, depth_msg, info_msg = self._capture_snapshot(robot_id, timeout_sec)
+            rgb_msg, depth_msg, info_msg = self._capture_snapshot(robot_id, timeout_sec, toolbox=toolbox)
             rgb = decode_rgb_image(rgb_msg)
             depth = decode_depth_image(depth_msg)
             if depth.shape[:2] != rgb.shape[:2]:
                 raise ValueError(f'RGB {rgb.shape[:2]} != Depth {depth.shape[:2]} 해상도 불일치')
 
             cam_frame = info_msg.header.frame_id or depth_msg.header.frame_id or 'd455_camera_optical_frame'
-            tf_msg = tf_ch.lookup('base_link', cam_frame, timeout_sec=min(2.0, timeout_sec))
+            tf_msg = tf_ch.lookup('base_link', cam_frame, timeout_sec=min(2.0, timeout_sec),
+                                  stamp=rgb_msg.header.stamp if toolbox else None)
 
             conf_floor = float(self.get_parameter('conf').value)
             imgsz = int(self.get_parameter('imgsz').value)
@@ -463,8 +496,15 @@ class DetectServer(Node):
                 raise ValueError(f'변환 좌표 비유한값: {p_base}')
 
             if model_group == 'toolbox_AB':
-                # Use the observed upper face height for the body grip.
-                p_base[2] = float(np.percentile(p_base_all[:, 2], 90))
+                # PR #106 filters the front-face center before shifting half the body depth.
+                if conf < 0.35 or len(ds_v) < 30:
+                    raise ValueError('toolbox confidence or depth support below scan threshold')
+                # Optical forward axis projected onto the horizontal robot plane.
+                forward = R_bc[:2, 2]
+                norm = float(np.linalg.norm(forward))
+                if norm < 1e-6:
+                    raise ValueError('toolbox optical forward axis invalid')
+                p_base[:2] += 0.055 * forward / norm
 
             yaw_base = 0.0
             if len(p_base_all) >= 12:

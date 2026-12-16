@@ -27,7 +27,7 @@ class WristCamBridge:
         from geometry_msgs.msg import TransformStamped
         from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
         from sensor_msgs.msg import CameraInfo, Image
-        from std_msgs.msg import Bool
+        from std_msgs.msg import Bool, String
         from tf2_msgs.msg import TFMessage
 
         self._Image = Image
@@ -60,6 +60,10 @@ class WristCamBridge:
         self.pub_info = ros_node.create_publisher(CameraInfo, f'/{self.ns}/wrist_cam/camera_info', qos)
         self.pub_tf = ros_node.create_publisher(TFMessage, f'/{self.ns}/tf', 10)
 
+        self.scan_rgb = ros_node.create_publisher(Image, f'/{self.ns}/wrist_cam/toolbox_rgb', qos)
+        self.scan_depth = ros_node.create_publisher(Image, f'/{self.ns}/wrist_cam/toolbox_depth', qos)
+        self.scan_info = ros_node.create_publisher(CameraInfo, f'/{self.ns}/wrist_cam/toolbox_info', qos)
+
         self._rp = None
         self._ann_rgb = None
         self._ann_depth = None
@@ -71,6 +75,80 @@ class WristCamBridge:
         self._obs_via_done = False
         self._observe_until = 0.0
         ros_node.create_subscription(Bool, f'/{self.ns}/wrist_cam/observe', self._on_observe, 1)
+        self.scan_id = None
+        self._scan_goal = None
+        self._scan_settled = None
+        self._scan_returning = False
+        self._last_scan = None
+        self._scan_reply = ros_node.create_publisher(String, f'/{self.ns}/wrist_cam/toolbox_status', 10)
+        self._String = String
+        ros_node.create_subscription(String, f'/{self.ns}/wrist_cam/toolbox_observe', self._on_toolbox, 10)
+
+    def _on_toolbox(self, msg):
+        parts = msg.data.split()
+        if len(parts) != 2:
+            return
+        token, mode = parts
+        if token == self.scan_id:
+            if not self._scan_returning:
+                self._observe_until = time.monotonic() + OBSERVE_TTL if mode == 'scan' else 0.0
+        elif mode == 'scan' and self.scan_id is None and token != self._last_scan:
+            self.scan_id = token
+            self._observe_until = time.monotonic() + OBSERVE_TTL
+            self._scan_goal = self._scan_settled = None
+            self._observing = False
+            print(f'[toolbox] TOOLBOX_SCAN_START {self.ns}', flush=True)
+
+    def scan_home_result(self, result):
+        if self._scan_returning:
+            self._scan_reply.publish(self._String(data=f'{self.scan_id} {result}'))
+            print(f'[toolbox] SCAN_HOME {self.ns} {result}', flush=True)
+            self._last_scan, self.scan_id = self.scan_id, None
+            self._scan_returning = False
+            self._observing = self._obs_via_done = False
+
+    def _toolbox_ready(self, arm, sim_time):
+        from toolbox_grasp.front_scan import FRONT_HOME, front_scan_joints
+
+        if self._scan_returning or arm.homing:
+            return False
+        if time.monotonic() >= self._observe_until:
+            self._scan_returning = True
+            arm._start_home()
+            return False
+        if not arm.motion._ready():
+            return False
+        if self._scan_goal is None:
+            status = arm.motion.goto_joints(FRONT_HOME)
+            if status == 'running':
+                return False
+            try:
+                if status != 'done':
+                    raise ValueError('front_home_failed')
+                self._scan_goal = front_scan_joints(arm.motion, self.rcfg, self.cam_prim)
+                print(f'[toolbox] SCAN_TARGET {self.ns} {np.rad2deg(self._scan_goal)}', flush=True)
+            except Exception as exc:
+                print(f'[toolbox] SCAN_FAILED {self.ns} {exc}', flush=True)
+                self._scan_returning = True
+                arm._start_home()
+                return False
+        status = arm.motion.goto_joints(self._scan_goal)
+        if status != 'done':
+            self._scan_settled = None
+            if status == 'fail':
+                self._scan_returning = True
+                arm._start_home()
+            return False
+        if self._scan_settled is None:
+            self._scan_settled = sim_time
+        if sim_time - self._scan_settled < 0.1:
+            return False
+        if not self._observing:
+            actual = arm.motion._positions(arm.motion.arm)
+            print(f'[toolbox] TOOLBOX_SCAN_READY {self.ns} actual={np.rad2deg(actual)}', flush=True)
+        self._observing = True
+        return True
+
 
     def _on_observe(self, msg):
         self._observe_until = time.monotonic() + OBSERVE_TTL if msg.data else 0.0
@@ -117,36 +195,40 @@ class WristCamBridge:
             self._observing = self._obs_via_done = False
             return False
 
-        if time.monotonic() >= self._observe_until:
-            if self._observing:                  # 요청이 끝남 → 상판 위를 거쳐 접기
-                if robot_arm.motion._ready() and robot_arm.motion.goto_joints(_OBSERVE_VIA_Q) == 'running':
+        if self.scan_id is not None:
+            if not self._toolbox_ready(robot_arm, sim_time_sec):
+                return False
+        else:
+            if time.monotonic() >= self._observe_until:
+                if self._observing:                  # 요청이 끝남 → 상판 위를 거쳐 접기
+                    if robot_arm.motion._ready() and robot_arm.motion.goto_joints(_OBSERVE_VIA_Q) == 'running':
+                        self._publish_tf_only(sim_time_sec)
+                        return True
+                    self._observing = self._obs_via_done = False
+                    robot_arm._start_home()
+                return False
+
+            # Replicator 렌더 프로덕트는 팔이 이동하는 동안 미리 워밍업해 스냅샷 지연을 제거한다.
+            self._ensure_replicator()
+            self._observing = True
+            robot_arm.homing = False
+            if not robot_arm.motion._ready():
+                return True
+            if not self._obs_via_done:
+                cur_q = robot_arm.motion._positions(robot_arm.motion.arm)
+                # 이미 고공 자세(목표와 25° 이내)에 있으면 바로 _OBSERVE_Q 로, 아니면 _OBSERVE_VIA_Q 로 먼저 올려 상판 간섭 회피
+                if np.max(np.abs(_OBSERVE_Q - cur_q)) < np.deg2rad(25.0):
+                    self._obs_via_done = True
+                elif robot_arm.motion.goto_joints(_OBSERVE_VIA_Q) == 'done':
+                    self._obs_via_done = True
+                else:
                     self._publish_tf_only(sim_time_sec)
                     return True
-                self._observing = self._obs_via_done = False
-                robot_arm._start_home()
-            return False
-
-        # Replicator 렌더 프로덕트는 팔이 이동하는 동안 미리 워밍업해 스냅샷 지연을 제거한다.
-        self._ensure_replicator()
-        self._observing = True
-        robot_arm.homing = False
-        if not robot_arm.motion._ready():
-            return True
-        if not self._obs_via_done:
-            cur_q = robot_arm.motion._positions(robot_arm.motion.arm)
-            # 이미 고공 자세(목표와 25° 이내)에 있으면 바로 _OBSERVE_Q 로, 아니면 _OBSERVE_VIA_Q 로 먼저 올려 상판 간섭 회피
-            if np.max(np.abs(_OBSERVE_Q - cur_q)) < np.deg2rad(25.0):
-                self._obs_via_done = True
-            elif robot_arm.motion.goto_joints(_OBSERVE_VIA_Q) == 'done':
-                self._obs_via_done = True
-            else:
+            if robot_arm.motion.goto_joints(_OBSERVE_Q) == 'running':
+                # 관측 자세 도달 직후 흔들림 없는 프레임을 보내기 위해 이동 중엔 대기
                 self._publish_tf_only(sim_time_sec)
                 return True
-        if robot_arm.motion.goto_joints(_OBSERVE_Q) == 'running':
-            # 관측 자세 도달 직후 흔들림 없는 프레임을 보내기 위해 이동 중엔 대기
-            self._publish_tf_only(sim_time_sec)
-            return True
-        if not self.has_subscribers():
+        if self.scan_id is None and not self.has_subscribers():
             return True
 
         now = time.monotonic()
@@ -210,9 +292,14 @@ class WristCamBridge:
             0.0, 0.0, 1.0, 0.0,
         ]
 
-        self.pub_rgb.publish(rgb_msg)
-        self.pub_depth.publish(depth_msg)
-        self.pub_info.publish(info_msg)
+        if self.scan_id is not None:
+            self.scan_rgb.publish(rgb_msg)
+            self.scan_depth.publish(depth_msg)
+            self.scan_info.publish(info_msg)
+        else:
+            self.pub_rgb.publish(rgb_msg)
+            self.pub_depth.publish(depth_msg)
+            self.pub_info.publish(info_msg)
         return self._observing
 
     def _publish_tf_only(self, sim_time_sec: float):
