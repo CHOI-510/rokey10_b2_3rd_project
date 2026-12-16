@@ -1,0 +1,939 @@
+[INFO] [launch]: All log files can be found below /home/rokey/.ros/log/2026-12-16-17-14-15-360025-IsaacSim16-137195
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [launch.user]: [robot1] sensor_odom requires matching Isaac --sensor-odom and fresh IMU, wheels, EKF and TF.
+[INFO] [component_container_isolated-1]: process started with pid [137264]
+[INFO] [wheel_odometry-2]: process started with pid [137265]
+[INFO] [icp_odometry-3]: process started with pid [137266]
+[INFO] [map_server-4]: process started with pid [137267]
+[INFO] [lifecycle_manager-5]: process started with pid [137268]
+[INFO] [ekf_node-6]: process started with pid [137269]
+[INFO] [move_to_server-7]: process started with pid [137270]
+[INFO] [pick_place_server-8]: process started with pid [137271]
+[lifecycle_manager-5] [INFO] [1797408855.732965958] [robot1.lifecycle_manager_collision_map]: Creating
+[lifecycle_manager-5] [INFO] [1797408855.735429293] [robot1.lifecycle_manager_collision_map]: [34m[1mCreating and initializing lifecycle service clients[0m[0m
+[ekf_node-6] [INFO] [1797408855.735605948] [robot1.ekf]: Waiting for clock to start...
+[lifecycle_manager-5] [INFO] [1797408855.742176599] [robot1.lifecycle_manager_collision_map]: [34m[1mStarting managed nodes bringup...[0m[0m
+[lifecycle_manager-5] [INFO] [1797408855.742209382] [robot1.lifecycle_manager_collision_map]: [34m[1mConfiguring collision_map_server[0m[0m
+[map_server-4] [INFO] [1797408855.742339176] [robot1.collision_map_server]: 
+[map_server-4] 	collision_map_server lifecycle node launched. 
+[map_server-4] 	Waiting on external lifecycle transitions to activate
+[map_server-4] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[map_server-4] [INFO] [1797408855.742399191] [robot1.collision_map_server]: Creating
+[component_container_isolated-1] [INFO] [1797408855.844405983] [robot1.nav2_container]: Load Library: /opt/ros/jazzy/lib/libmap_server_core.so
+[component_container_isolated-1] [INFO] [1797408855.853623200] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_map_server::CostmapFilterInfoServer>
+[component_container_isolated-1] [INFO] [1797408855.853652658] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_map_server::MapSaver>
+[component_container_isolated-1] [INFO] [1797408855.853657441] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_map_server::MapServer>
+[component_container_isolated-1] [INFO] [1797408855.853659786] [robot1.nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_map_server::MapServer>
+[component_container_isolated-1] [INFO] [1797408855.861095945] [robot1.map_server]: 
+[component_container_isolated-1] 	map_server lifecycle node launched. 
+[component_container_isolated-1] 	Waiting on external lifecycle transitions to activate
+[component_container_isolated-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container_isolated-1] [INFO] [1797408855.861129367] [robot1.map_server]: Creating
+[component_container_isolated-1] [INFO] [1797408855.861464891] [robot1.nav2_container]: Load Library: /opt/ros/jazzy/lib/libamcl_core.so
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/robot1/map_server' in container 'robot1/nav2_container'
+[component_container_isolated-1] [INFO] [1797408855.863865801] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_amcl::AmclNode>
+[component_container_isolated-1] [INFO] [1797408855.863883099] [robot1.nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_amcl::AmclNode>
+[component_container_isolated-1] [INFO] [1797408855.870113547] [robot1.amcl]: 
+[component_container_isolated-1] 	amcl lifecycle node launched. 
+[component_container_isolated-1] 	Waiting on external lifecycle transitions to activate
+[component_container_isolated-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container_isolated-1] [INFO] [1797408855.870373669] [robot1.amcl]: Creating
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/robot1/amcl' in container 'robot1/nav2_container'
+[component_container_isolated-1] [INFO] [1797408855.872965732] [robot1.nav2_container]: Load Library: /opt/ros/jazzy/lib/libnav2_lifecycle_manager_core.so
+[component_container_isolated-1] [INFO] [1797408855.873613133] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_lifecycle_manager::LifecycleManager>
+[component_container_isolated-1] [INFO] [1797408855.873624573] [robot1.nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_lifecycle_manager::LifecycleManager>
+[icp_odometry-3] [INFO] [1797408855.874756528] [robot1.lidar_odometry]: Odometry: frame_id               = base_link
+[icp_odometry-3] [INFO] [1797408855.874848458] [robot1.lidar_odometry]: Odometry: odom_frame_id          = lidar_odom
+[icp_odometry-3] [INFO] [1797408855.874851797] [robot1.lidar_odometry]: Odometry: publish_tf             = false
+[icp_odometry-3] [INFO] [1797408855.874854274] [robot1.lidar_odometry]: Odometry: wait_for_transform     = 0.100000
+[icp_odometry-3] [INFO] [1797408855.874857106] [robot1.lidar_odometry]: Odometry: log_to_rosout_level    = 4
+[icp_odometry-3] [INFO] [1797408855.874872998] [robot1.lidar_odometry]: Odometry: initial_pose           = xyz=0.000000,0.000000,0.000000 rpy=0.000000,-0.000000,0.000000
+[icp_odometry-3] [INFO] [1797408855.874875076] [robot1.lidar_odometry]: Odometry: ground_truth_frame_id  = 
+[icp_odometry-3] [INFO] [1797408855.874876542] [robot1.lidar_odometry]: Odometry: ground_truth_base_frame_id = base_link
+[icp_odometry-3] [INFO] [1797408855.874877965] [robot1.lidar_odometry]: Odometry: config_path            = 
+[icp_odometry-3] [INFO] [1797408855.874879142] [robot1.lidar_odometry]: Odometry: publish_null_when_lost = false
+[icp_odometry-3] [INFO] [1797408855.874880577] [robot1.lidar_odometry]: Odometry: publish_compressed_sensor_data = false
+[icp_odometry-3] [INFO] [1797408855.874881822] [robot1.lidar_odometry]: Odometry: guess_frame_id         = 
+[icp_odometry-3] [INFO] [1797408855.874883155] [robot1.lidar_odometry]: Odometry: guess_min_translation  = 0.000000
+[icp_odometry-3] [INFO] [1797408855.874884616] [robot1.lidar_odometry]: Odometry: guess_min_rotation     = 0.000000
+[icp_odometry-3] [INFO] [1797408855.874885951] [robot1.lidar_odometry]: Odometry: guess_min_time         = 0.000000
+[icp_odometry-3] [INFO] [1797408855.874887362] [robot1.lidar_odometry]: Odometry: guess_linear_variance  = 0.001000
+[icp_odometry-3] [INFO] [1797408855.874889003] [robot1.lidar_odometry]: Odometry: guess_angular_variance = 0.001000
+[icp_odometry-3] [INFO] [1797408855.874890494] [robot1.lidar_odometry]: Odometry: expected_update_rate   = 0.000000 Hz
+[icp_odometry-3] [INFO] [1797408855.874891853] [robot1.lidar_odometry]: Odometry: max_update_rate        = 0.000000 Hz
+[icp_odometry-3] [INFO] [1797408855.874893176] [robot1.lidar_odometry]: Odometry: min_update_rate        = 0.000000 Hz
+[icp_odometry-3] [INFO] [1797408855.874894371] [robot1.lidar_odometry]: Odometry: wait_imu_to_init       = false
+[icp_odometry-3] [INFO] [1797408855.874896204] [robot1.lidar_odometry]: Odometry: always_check_imu_tf    = true
+[icp_odometry-3] [INFO] [1797408855.874897393] [robot1.lidar_odometry]: Odometry: sensor_data_compression_format = .jpg
+[icp_odometry-3] [INFO] [1797408855.874898551] [robot1.lidar_odometry]: Odometry: sensor_data_parallel_compression = true
+[icp_odometry-3] [INFO] [1797408855.874901752] [robot1.lidar_odometry]: Odometry: stereoParams_=0 visParams_=0 icpParams_=1
+[icp_odometry-3] [INFO] [1797408855.875162978] [robot1.lidar_odometry]: Setting odometry parameter "Icp/CorrespondenceRatio"="0.35"
+[icp_odometry-3] [INFO] [1797408855.875187921] [robot1.lidar_odometry]: Setting odometry parameter "Icp/MaxCorrespondenceDistance"="0.20"
+[icp_odometry-3] [INFO] [1797408855.875318040] [robot1.lidar_odometry]: Setting odometry parameter "Odom/ResetCountdown"="3"
+[icp_odometry-3] [INFO] [1797408855.876242183] [robot1.lidar_odometry]: Setting odometry parameter "Reg/Force3DoF"="true"
+[icp_odometry-3] [WARN] [1797408855.876375002] [robot1.lidar_odometry]: IcpOdometry: Transferring value 0.05 of "Icp/VoxelSize" to ros parameter "scan_voxel_size" for convenience. "Icp/VoxelSize" is set to 0.
+[icp_odometry-3] [WARN] [1797408855.876380028] [robot1.lidar_odometry]: IcpOdometry: Transferring value 5 of "Icp/PointToPlaneK" to ros parameter "scan_normal_k" for convenience.
+[icp_odometry-3] [INFO] [1797408855.878578538] [robot1.lidar_odometry]: IcpOdometry: qos                    = 2
+[icp_odometry-3] [INFO] [1797408855.878590943] [robot1.lidar_odometry]: IcpOdometry: scan_cloud_max_points  = -1
+[icp_odometry-3] [INFO] [1797408855.878592762] [robot1.lidar_odometry]: IcpOdometry: scan_cloud_is_2d       = false
+[icp_odometry-3] [INFO] [1797408855.878594244] [robot1.lidar_odometry]: IcpOdometry: scan_downsampling_step = 1
+[icp_odometry-3] [INFO] [1797408855.878595697] [robot1.lidar_odometry]: IcpOdometry: scan_range_min         = 0.350000 m
+[icp_odometry-3] [INFO] [1797408855.878598191] [robot1.lidar_odometry]: IcpOdometry: scan_range_max         = 0.000000 m
+[icp_odometry-3] [INFO] [1797408855.878600204] [robot1.lidar_odometry]: IcpOdometry: scan_voxel_size        = 0.050000 m
+[icp_odometry-3] [INFO] [1797408855.878601919] [robot1.lidar_odometry]: IcpOdometry: scan_normal_k          = 5
+[icp_odometry-3] [INFO] [1797408855.878617161] [robot1.lidar_odometry]: IcpOdometry: scan_normal_radius     = 0.000000 m
+[icp_odometry-3] [INFO] [1797408855.878619148] [robot1.lidar_odometry]: IcpOdometry: scan_normal_ground_up  = 0.000000
+[icp_odometry-3] [INFO] [1797408855.878620466] [robot1.lidar_odometry]: IcpOdometry: deskewing              = false
+[icp_odometry-3] [INFO] [1797408855.878621817] [robot1.lidar_odometry]: IcpOdometry: deskewing_slerp        = false
+[icp_odometry-3] [INFO] [1797408855.878623181] [robot1.lidar_odometry]: IcpOdometry: topic_queue_size       = 1
+[icp_odometry-3] [INFO] [1797408855.879098746] [robot1.lidar_odometry]: 
+[icp_odometry-3] lidar_odometry subscribed to /robot1/scan and /robot1/scan_cloud (make sure only one of this topic is published, otherwise remap one to a dummy topic name).
+[component_container_isolated-1] [INFO] [1797408855.879530562] [robot1.lifecycle_manager_localization]: Creating
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/robot1/lifecycle_manager_localization' in container 'robot1/nav2_container'
+[component_container_isolated-1] [INFO] [1797408855.882312182] [robot1.lifecycle_manager_localization]: [34m[1mCreating and initializing lifecycle service clients[0m[0m
+[component_container_isolated-1] [INFO] [1797408855.884352978] [robot1.lifecycle_manager_localization]: [34m[1mStarting managed nodes bringup...[0m[0m
+[component_container_isolated-1] [INFO] [1797408855.884378722] [robot1.lifecycle_manager_localization]: [34m[1mConfiguring map_server[0m[0m
+[component_container_isolated-1] [INFO] [1797408855.884514763] [robot1.map_server]: Configuring
+[component_container_isolated-1] [INFO] [1797408855.884561799] [map_io]: Loading yaml file: /tmp/repair-free-escape-build.ctaKJL/install/repair_navigation/share/repair_navigation/maps/shop.yaml
+[component_container_isolated-1] [INFO] [1797408855.884726166] [map_io]: resolution: 0.05
+[component_container_isolated-1] [INFO] [1797408855.884733990] [map_io]: origin[0]: -21
+[component_container_isolated-1] [INFO] [1797408855.884736149] [map_io]: origin[1]: -13
+[component_container_isolated-1] [INFO] [1797408855.884738649] [map_io]: origin[2]: 0
+[component_container_isolated-1] [INFO] [1797408855.884740461] [map_io]: free_thresh: 0.196
+[component_container_isolated-1] [INFO] [1797408855.884742197] [map_io]: occupied_thresh: 0.65
+[component_container_isolated-1] [INFO] [1797408855.884745537] [map_io]: mode: trinary
+[component_container_isolated-1] [INFO] [1797408855.884747433] [map_io]: negate: 0
+[component_container_isolated-1] [INFO] [1797408855.884851881] [map_io]: Loading image_file: /tmp/repair-free-escape-build.ctaKJL/install/repair_navigation/share/repair_navigation/maps/shop.pgm
+[component_container_isolated-1] [INFO] [1797408855.889951966] [map_io]: Read map /tmp/repair-free-escape-build.ctaKJL/install/repair_navigation/share/repair_navigation/maps/shop.pgm: 1000 X 520 map @ 0.05 m/cell
+[component_container_isolated-1] [INFO] [1797408855.892815163] [robot1.lifecycle_manager_localization]: [34m[1mConfiguring amcl[0m[0m
+[component_container_isolated-1] [INFO] [1797408855.892889327] [robot1.amcl]: Configuring
+[component_container_isolated-1] [INFO] [1797408855.892955450] [robot1.amcl]: initTransforms
+[component_container_isolated-1] [INFO] [1797408855.896812088] [robot1.amcl]: initPubSub
+[component_container_isolated-1] [INFO] [1797408855.899959563] [robot1.amcl]: Subscribed to map topic.
+[component_container_isolated-1] [INFO] [1797408855.902561977] [robot1.lifecycle_manager_localization]: [34m[1mActivating map_server[0m[0m
+[component_container_isolated-1] [INFO] [1797408855.902628619] [robot1.map_server]: Activating
+[component_container_isolated-1] [INFO] [1797408855.903018828] [robot1.map_server]: Creating bond (map_server) to lifecycle manager.
+[component_container_isolated-1] [INFO] [1797408855.903259963] [robot1.amcl]: Received a 1000 X 520 map @ 0.050 m/pix
+[map_server-4] [INFO] [1797408855.925346180] [robot1.collision_map_server]: Configuring
+[map_server-4] [INFO] [1797408855.925406368] [map_io]: Loading yaml file: /tmp/repair-free-escape-build.ctaKJL/install/repair_navigation/share/repair_navigation/maps/shop_collision.yaml
+[map_server-4] [INFO] [1797408855.925582585] [map_io]: resolution: 0.05
+[map_server-4] [INFO] [1797408855.925587560] [map_io]: origin[0]: -21
+[map_server-4] [INFO] [1797408855.925589426] [map_io]: origin[1]: -13
+[map_server-4] [INFO] [1797408855.925591917] [map_io]: origin[2]: 0
+[map_server-4] [INFO] [1797408855.925593724] [map_io]: free_thresh: 0.196
+[map_server-4] [INFO] [1797408855.925595261] [map_io]: occupied_thresh: 0.65
+[map_server-4] [INFO] [1797408855.925598074] [map_io]: mode: trinary
+[map_server-4] [INFO] [1797408855.925600334] [map_io]: negate: 0
+[map_server-4] [INFO] [1797408855.925699409] [map_io]: Loading image_file: /tmp/repair-free-escape-build.ctaKJL/install/repair_navigation/share/repair_navigation/maps/shop_collision.pgm
+[map_server-4] [INFO] [1797408855.931471751] [map_io]: Read map /tmp/repair-free-escape-build.ctaKJL/install/repair_navigation/share/repair_navigation/maps/shop_collision.pgm: 1000 X 520 map @ 0.05 m/cell
+[lifecycle_manager-5] [INFO] [1797408855.937147687] [robot1.lifecycle_manager_collision_map]: [34m[1mActivating collision_map_server[0m[0m
+[map_server-4] [INFO] [1797408855.937220909] [robot1.collision_map_server]: Activating
+[map_server-4] [INFO] [1797408855.937615326] [robot1.collision_map_server]: Creating bond (collision_map_server) to lifecycle manager.
+[pick_place_server-8] [INFO] [1797408855.949802594] [robot1.pick_place_server]: bridge 대기 · /robot1/arm_cmd ↔ /robot1/arm_result
+[component_container_isolated-1] [INFO] [1797408855.953431672] [robot1.nav2_container]: Load Library: /opt/ros/jazzy/lib/libcontroller_server_core.so
+[component_container_isolated-1] [INFO] [1797408855.955223503] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_controller::ControllerServer>
+[component_container_isolated-1] [INFO] [1797408855.955241050] [robot1.nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_controller::ControllerServer>
+[component_container_isolated-1] [INFO] [1797408855.963857257] [robot1.controller_server]: 
+[component_container_isolated-1] 	controller_server lifecycle node launched. 
+[component_container_isolated-1] 	Waiting on external lifecycle transitions to activate
+[component_container_isolated-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container_isolated-1] [INFO] [1797408855.965865873] [robot1.controller_server]: Creating controller server
+[component_container_isolated-1] [INFO] [1797408855.974512494] [robot1.local_costmap.local_costmap]: 
+[component_container_isolated-1] 	local_costmap lifecycle node launched. 
+[component_container_isolated-1] 	Waiting on external lifecycle transitions to activate
+[component_container_isolated-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container_isolated-1] [INFO] [1797408855.974831513] [robot1.local_costmap.local_costmap]: Creating Costmap
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/robot1/controller_server' in container 'robot1/nav2_container'
+[component_container_isolated-1] [INFO] [1797408855.976869214] [robot1.nav2_container]: Load Library: /opt/ros/jazzy/lib/libsmoother_server_core.so
+[component_container_isolated-1] [INFO] [1797408855.978168079] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_smoother::SmootherServer>
+[component_container_isolated-1] [INFO] [1797408855.978177261] [robot1.nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_smoother::SmootherServer>
+[component_container_isolated-1] [INFO] [1797408855.985935149] [robot1.smoother_server]: 
+[component_container_isolated-1] 	smoother_server lifecycle node launched. 
+[component_container_isolated-1] 	Waiting on external lifecycle transitions to activate
+[component_container_isolated-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container_isolated-1] [INFO] [1797408855.986728872] [robot1.smoother_server]: Creating smoother server
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/robot1/smoother_server' in container 'robot1/nav2_container'
+[component_container_isolated-1] [INFO] [1797408855.987934556] [robot1.nav2_container]: Load Library: /opt/ros/jazzy/lib/libplanner_server_core.so
+[component_container_isolated-1] [INFO] [1797408855.988591319] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_planner::PlannerServer>
+[component_container_isolated-1] [INFO] [1797408855.988600111] [robot1.nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_planner::PlannerServer>
+[component_container_isolated-1] [INFO] [1797408855.996596473] [robot1.planner_server]: 
+[component_container_isolated-1] 	planner_server lifecycle node launched. 
+[component_container_isolated-1] 	Waiting on external lifecycle transitions to activate
+[component_container_isolated-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container_isolated-1] [INFO] [1797408855.997379305] [robot1.planner_server]: Creating
+[component_container_isolated-1] [INFO] [1797408856.005756037] [robot1.global_costmap.global_costmap]: 
+[component_container_isolated-1] 	global_costmap lifecycle node launched. 
+[component_container_isolated-1] 	Waiting on external lifecycle transitions to activate
+[component_container_isolated-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container_isolated-1] [INFO] [1797408856.006005810] [robot1.global_costmap.global_costmap]: Creating Costmap
+[component_container_isolated-1] [INFO] [1797408856.006173295] [robot1.lifecycle_manager_localization]: Server map_server connected with bond.
+[component_container_isolated-1] [INFO] [1797408856.006191058] [robot1.lifecycle_manager_localization]: [34m[1mActivating amcl[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.006304189] [robot1.amcl]: Activating
+[component_container_isolated-1] [INFO] [1797408856.006323265] [robot1.amcl]: initialPoseReceived
+[component_container_isolated-1] [INFO] [1797408856.006369493] [robot1.amcl]: Setting pose (0.000000): -8.500 -8.000 1.571
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/robot1/planner_server' in container 'robot1/nav2_container'
+[component_container_isolated-1] [INFO] [1797408856.006634714] [robot1.amcl]: Creating bond (amcl) to lifecycle manager.
+[component_container_isolated-1] [INFO] [1797408856.008106112] [robot1.nav2_container]: Load Library: /opt/ros/jazzy/lib/libroute_server_core.so
+[component_container_isolated-1] [INFO] [1797408856.009223709] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_route::RouteServer>
+[component_container_isolated-1] [INFO] [1797408856.009234170] [robot1.nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_route::RouteServer>
+[component_container_isolated-1] [INFO] [1797408856.017514495] [robot1.route_server]: 
+[component_container_isolated-1] 	route_server lifecycle node launched. 
+[component_container_isolated-1] 	Waiting on external lifecycle transitions to activate
+[component_container_isolated-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/robot1/route_server' in container 'robot1/nav2_container'
+[component_container_isolated-1] [INFO] [1797408856.019694821] [robot1.nav2_container]: Load Library: /opt/ros/jazzy/lib/libbehavior_server_core.so
+[component_container_isolated-1] [INFO] [1797408856.020535040] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<behavior_server::BehaviorServer>
+[component_container_isolated-1] [INFO] [1797408856.020543791] [robot1.nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<behavior_server::BehaviorServer>
+[component_container_isolated-1] [INFO] [1797408856.030289723] [robot1.behavior_server]: 
+[component_container_isolated-1] 	behavior_server lifecycle node launched. 
+[component_container_isolated-1] 	Waiting on external lifecycle transitions to activate
+[component_container_isolated-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/robot1/behavior_server' in container 'robot1/nav2_container'
+[component_container_isolated-1] [INFO] [1797408856.032848148] [robot1.nav2_container]: Load Library: /opt/ros/jazzy/lib/libbt_navigator_core.so
+[component_container_isolated-1] [INFO] [1797408856.034852245] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_bt_navigator::BtNavigator>
+[component_container_isolated-1] [INFO] [1797408856.034868071] [robot1.nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_bt_navigator::BtNavigator>
+[lifecycle_manager-5] [INFO] [1797408856.040197648] [robot1.lifecycle_manager_collision_map]: Server collision_map_server connected with bond.
+[lifecycle_manager-5] [INFO] [1797408856.040227952] [robot1.lifecycle_manager_collision_map]: [34m[1mManaged nodes are active[0m[0m
+[lifecycle_manager-5] [INFO] [1797408856.040233226] [robot1.lifecycle_manager_collision_map]: [34m[1mCreating bond timer...[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.044135458] [robot1.bt_navigator]: 
+[component_container_isolated-1] 	bt_navigator lifecycle node launched. 
+[component_container_isolated-1] 	Waiting on external lifecycle transitions to activate
+[component_container_isolated-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container_isolated-1] [INFO] [1797408856.044915255] [robot1.bt_navigator]: Creating
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/robot1/bt_navigator' in container 'robot1/nav2_container'
+[component_container_isolated-1] [INFO] [1797408856.045947460] [robot1.nav2_container]: Load Library: /opt/ros/jazzy/lib/libwaypoint_follower_core.so
+[component_container_isolated-1] [INFO] [1797408856.046760546] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_waypoint_follower::WaypointFollower>
+[component_container_isolated-1] [INFO] [1797408856.046768180] [robot1.nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_waypoint_follower::WaypointFollower>
+[component_container_isolated-1] [INFO] [1797408856.056057360] [robot1.waypoint_follower]: 
+[component_container_isolated-1] 	waypoint_follower lifecycle node launched. 
+[component_container_isolated-1] 	Waiting on external lifecycle transitions to activate
+[component_container_isolated-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container_isolated-1] [INFO] [1797408856.056312641] [robot1.waypoint_follower]: Creating
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/robot1/waypoint_follower' in container 'robot1/nav2_container'
+[component_container_isolated-1] [INFO] [1797408856.057620569] [robot1.nav2_container]: Load Library: /opt/ros/jazzy/lib/libvelocity_smoother_core.so
+[component_container_isolated-1] [INFO] [1797408856.058280805] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_velocity_smoother::VelocitySmoother>
+[component_container_isolated-1] [INFO] [1797408856.058289151] [robot1.nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_velocity_smoother::VelocitySmoother>
+[component_container_isolated-1] [INFO] [1797408856.067682775] [robot1.velocity_smoother]: 
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/robot1/velocity_smoother' in container 'robot1/nav2_container'
+[component_container_isolated-1] 	velocity_smoother lifecycle node launched. 
+[component_container_isolated-1] 	Waiting on external lifecycle transitions to activate
+[component_container_isolated-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container_isolated-1] [INFO] [1797408856.069018641] [robot1.nav2_container]: Load Library: /opt/ros/jazzy/lib/libcollision_monitor_core.so
+[component_container_isolated-1] [INFO] [1797408856.070617994] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_collision_monitor::CollisionMonitor>
+[component_container_isolated-1] [INFO] [1797408856.070625804] [robot1.nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_collision_monitor::CollisionMonitor>
+[component_container_isolated-1] [INFO] [1797408856.099295826] [robot1.collision_monitor]: 
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/robot1/collision_monitor' in container 'robot1/nav2_container'
+[component_container_isolated-1] 	collision_monitor lifecycle node launched. 
+[component_container_isolated-1] 	Waiting on external lifecycle transitions to activate
+[component_container_isolated-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container_isolated-1] [INFO] [1797408856.100563685] [robot1.nav2_container]: Load Library: /opt/ros/jazzy/lib/libopennav_docking_core.so
+[component_container_isolated-1] [INFO] [1797408856.101676584] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<opennav_docking::DockingServer>
+[component_container_isolated-1] [INFO] [1797408856.101686582] [robot1.nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<opennav_docking::DockingServer>
+[component_container_isolated-1] [INFO] [1797408856.108271089] [robot1.lifecycle_manager_localization]: Server amcl connected with bond.
+[component_container_isolated-1] [INFO] [1797408856.108294879] [robot1.lifecycle_manager_localization]: [34m[1mManaged nodes are active[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.108302189] [robot1.lifecycle_manager_localization]: [34m[1mCreating bond timer...[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.112909107] [robot1.docking_server]: 
+[component_container_isolated-1] 	docking_server lifecycle node launched. 
+[component_container_isolated-1] 	Waiting on external lifecycle transitions to activate
+[component_container_isolated-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container_isolated-1] [INFO] [1797408856.112957496] [robot1.docking_server]: Creating docking_server
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/robot1/docking_server' in container 'robot1/nav2_container'
+[component_container_isolated-1] [INFO] [1797408856.114909074] [robot1.nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_lifecycle_manager::LifecycleManager>
+[component_container_isolated-1] [INFO] [1797408856.114923406] [robot1.nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_lifecycle_manager::LifecycleManager>
+[component_container_isolated-1] [INFO] [1797408856.123801425] [robot1.lifecycle_manager_navigation]: Creating
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/robot1/lifecycle_manager_navigation' in container 'robot1/nav2_container'
+[component_container_isolated-1] [INFO] [1797408856.125698659] [robot1.lifecycle_manager_navigation]: [34m[1mCreating and initializing lifecycle service clients[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.138638904] [robot1.lifecycle_manager_navigation]: [34m[1mStarting managed nodes bringup...[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.138692189] [robot1.lifecycle_manager_navigation]: [34m[1mConfiguring controller_server[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.138916483] [robot1.controller_server]: Configuring controller interface
+[component_container_isolated-1] [INFO] [1797408856.138938567] [robot1.controller_server]: getting progress checker plugins..
+[component_container_isolated-1] [INFO] [1797408856.138956217] [robot1.controller_server]: getting goal checker plugins..
+[component_container_isolated-1] [INFO] [1797408856.139125050] [robot1.controller_server]: Controller frequency set to 20.0000Hz
+[component_container_isolated-1] [INFO] [1797408856.139148120] [robot1.local_costmap.local_costmap]: Configuring
+[component_container_isolated-1] [INFO] [1797408856.142991736] [robot1.local_costmap.local_costmap]: Using plugin "obstacle_layer"
+[component_container_isolated-1] [INFO] [1797408856.145099630] [robot1.local_costmap.local_costmap]: Subscribed to Topics: scan
+[component_container_isolated-1] [INFO] [1797408856.147393885] [robot1.local_costmap.local_costmap]: Initialized plugin "obstacle_layer"
+[component_container_isolated-1] [INFO] [1797408856.147408249] [robot1.local_costmap.local_costmap]: Using plugin "inflation_layer"
+[component_container_isolated-1] [INFO] [1797408856.147847502] [robot1.local_costmap.local_costmap]: Initialized plugin "inflation_layer"
+[component_container_isolated-1] [INFO] [1797408856.159930301] [robot1.controller_server]: Created progress_checker : progress of type nav2_controller::PoseProgressChecker
+[component_container_isolated-1] [INFO] [1797408856.160258784] [robot1.controller_server]: Controller Server has progress  progress checkers available.
+[component_container_isolated-1] [INFO] [1797408856.160660309] [robot1.controller_server]: Created goal checker : goal of type nav2_controller::StoppedGoalChecker
+[component_container_isolated-1] [INFO] [1797408856.161103037] [robot1.controller_server]: Controller Server has goal  goal checkers available.
+[component_container_isolated-1] [INFO] [1797408856.161814100] [robot1.controller_server]: Created controller : FollowPath of type nav2_mppi_controller::MPPIController
+[component_container_isolated-1] [INFO] [1797408856.163346401] [robot1.controller_server]: Controller period is equal to model dt. Control sequence shifting is ON
+[component_container_isolated-1] [INFO] [1797408856.164484255] [robot1.controller_server]: ConstraintCritic instantiated with 1 power and 4.000000 weight.
+[component_container_isolated-1] [INFO] [1797408856.164497860] [robot1.controller_server]: Critic loaded : mppi::critics::ConstraintCritic
+[component_container_isolated-1] [INFO] [1797408856.165721233] [robot1.controller_server]: InflationCostCritic instantiated with 1 power and 300.000000 / 0.015000 weights. Critic will collision check based on footprint cost.
+[component_container_isolated-1] [INFO] [1797408856.165731457] [robot1.controller_server]: Critic loaded : mppi::critics::CostCritic
+[component_container_isolated-1] [INFO] [1797408856.166136269] [robot1.controller_server]: GoalCritic instantiated with 1 power and 22.000000 weight.
+[component_container_isolated-1] [INFO] [1797408856.166152144] [robot1.controller_server]: Critic loaded : mppi::critics::GoalCritic
+[component_container_isolated-1] [INFO] [1797408856.166584754] [robot1.controller_server]: GoalAngleCritic instantiated with 1 power, 15.000000 weight, 0.400000 angular threshold and symmetric_yaw_tolerance disabled
+[component_container_isolated-1] [INFO] [1797408856.166593006] [robot1.controller_server]: Critic loaded : mppi::critics::GoalAngleCritic
+[component_container_isolated-1] [INFO] [1797408856.167264712] [robot1.controller_server]: ReferenceTrajectoryCritic instantiated with 1 power and 8.000000 weight
+[component_container_isolated-1] [INFO] [1797408856.167272105] [robot1.controller_server]: Critic loaded : mppi::critics::PathAlignCritic
+[component_container_isolated-1] [INFO] [1797408856.168615844] [robot1.controller_server]: Critic loaded : mppi::critics::PathFollowCritic
+[component_container_isolated-1] [INFO] [1797408856.171283311] [robot1.controller_server]: Optimizer reset
+[component_container_isolated-1] [INFO] [1797408856.176062410] [MPPIController]: Configured MPPI Controller: FollowPath
+[component_container_isolated-1] [INFO] [1797408856.176076633] [robot1.controller_server]: Controller Server has FollowPath  controllers available.
+[component_container_isolated-1] [INFO] [1797408856.183146699] [robot1.lifecycle_manager_navigation]: [34m[1mConfiguring smoother_server[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.183261431] [robot1.smoother_server]: Configuring smoother server
+[component_container_isolated-1] [INFO] [1797408856.187240875] [robot1.smoother_server]: Created smoother : simple of type nav2_smoother::SimpleSmoother
+[component_container_isolated-1] [INFO] [1797408856.187690650] [robot1.smoother_server]: Smoother Server has simple  smoothers available.
+[component_container_isolated-1] [INFO] [1797408856.192130327] [robot1.lifecycle_manager_navigation]: [34m[1mConfiguring planner_server[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.192209313] [robot1.planner_server]: Configuring
+[component_container_isolated-1] [INFO] [1797408856.192231991] [robot1.global_costmap.global_costmap]: Configuring
+[component_container_isolated-1] [INFO] [1797408856.195732666] [robot1.global_costmap.global_costmap]: Using plugin "static_layer"
+[component_container_isolated-1] [INFO] [1797408856.196315531] [robot1.global_costmap.global_costmap]: Subscribing to the map topic (/robot1/collision_map) with transient local durability
+[component_container_isolated-1] [INFO] [1797408856.196718047] [robot1.global_costmap.global_costmap]: Initialized plugin "static_layer"
+[component_container_isolated-1] [INFO] [1797408856.196724327] [robot1.global_costmap.global_costmap]: Using plugin "obstacle_layer"
+[component_container_isolated-1] [INFO] [1797408856.197086885] [robot1.global_costmap.global_costmap]: Subscribed to Topics: scan
+[component_container_isolated-1] [INFO] [1797408856.198916889] [robot1.global_costmap.global_costmap]: Initialized plugin "obstacle_layer"
+[component_container_isolated-1] [INFO] [1797408856.198925469] [robot1.global_costmap.global_costmap]: Using plugin "inflation_layer"
+[component_container_isolated-1] [INFO] [1797408856.199309877] [robot1.global_costmap.global_costmap]: Initialized plugin "inflation_layer"
+[component_container_isolated-1] [INFO] [1797408856.208480149] [robot1.planner_server]: Created global planner plugin GridBased of type nav2_navfn_planner::NavfnPlanner
+[component_container_isolated-1] [INFO] [1797408856.208502894] [robot1.planner_server]: Configuring plugin GridBased of type NavfnPlanner
+[component_container_isolated-1] [INFO] [1797408856.208881354] [robot1.planner_server]: Planner Server has GridBased  planners available.
+[component_container_isolated-1] [INFO] [1797408856.214090803] [robot1.lifecycle_manager_navigation]: [34m[1mConfiguring route_server[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.214173367] [robot1.route_server]: Configuring
+[component_container_isolated-1] [INFO] [1797408856.218166816] [robot1.global_costmap.global_costmap]: StaticLayer: Resizing costmap to 1000 X 520 at 0.050000 m/pix
+[component_container_isolated-1] [INFO] [1797408856.225291058] [robot1.route_server]: Created GraphFileLoader GeoJsonGraphFileLoader of type nav2_route::GeoJsonGraphFileLoader
+[component_container_isolated-1] [INFO] [1797408856.225310029] [robot1.route_server]: Configuring geojson graph file loader
+[component_container_isolated-1] [INFO] [1797408856.225313941] [robot1.route_server]: No graph file provided to load yet.
+[component_container_isolated-1] [INFO] [1797408856.226542139] [robot1.route_server]: Created edge cost function plugin DistanceScorer of type nav2_route::DistanceScorer
+[component_container_isolated-1] [INFO] [1797408856.226551847] [robot1.route_server]: Configuring distance scorer.
+[component_container_isolated-1] [INFO] [1797408856.226699235] [robot1.route_server]: Created edge cost function plugin DynamicEdgesScorer of type nav2_route::DynamicEdgesScorer
+[component_container_isolated-1] [INFO] [1797408856.226702257] [robot1.route_server]: Configuring adjust edges scorer.
+[component_container_isolated-1] [INFO] [1797408856.228443045] [robot1.route_server]: Created route operation AdjustSpeedLimit of type nav2_route::AdjustSpeedLimit
+[component_container_isolated-1] [INFO] [1797408856.228454741] [robot1.route_server]: Configuring Adjust speed limit operation.
+[component_container_isolated-1] [INFO] [1797408856.229053268] [robot1.route_server]: Created route operation ReroutingService of type nav2_route::ReroutingService
+[component_container_isolated-1] [INFO] [1797408856.229059983] [robot1.route_server]: Configuring Rerouting service operation.
+[component_container_isolated-1] [INFO] [1797408856.230492014] [robot1.lifecycle_manager_navigation]: [34m[1mConfiguring behavior_server[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.230570381] [robot1.behavior_server]: Configuring
+[component_container_isolated-1] [INFO] [1797408856.232320288] [robot1.behavior_server]: Creating behavior plugin spin of type nav2_behaviors::Spin
+[component_container_isolated-1] [INFO] [1797408856.232935264] [robot1.behavior_server]: Creating behavior plugin backup of type nav2_behaviors::BackUp
+[component_container_isolated-1] [INFO] [1797408856.233418518] [robot1.behavior_server]: Creating behavior plugin drive_on_heading of type nav2_behaviors::DriveOnHeading
+[component_container_isolated-1] [INFO] [1797408856.233896183] [robot1.behavior_server]: Creating behavior plugin wait of type nav2_behaviors::Wait
+[move_to_server-7] [WARN] [1797408856.235269199] [robot1.move_to_server]: Drive blocked: waiting for Isaac drive_mode
+[component_container_isolated-1] [INFO] [1797408856.235750092] [robot1.behavior_server]: Configuring spin
+[component_container_isolated-1] [INFO] [1797408856.240182895] [robot1.behavior_server]: Configuring backup
+[component_container_isolated-1] [INFO] [1797408856.243815770] [robot1.behavior_server]: Configuring drive_on_heading
+[component_container_isolated-1] [INFO] [1797408856.247400091] [robot1.behavior_server]: Configuring wait
+[component_container_isolated-1] [INFO] [1797408856.251219319] [robot1.lifecycle_manager_navigation]: [34m[1mConfiguring velocity_smoother[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.251312540] [robot1.velocity_smoother]: Configuring velocity smoother
+[component_container_isolated-1] [INFO] [1797408856.254362248] [robot1.lifecycle_manager_navigation]: [34m[1mConfiguring collision_monitor[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.254443220] [robot1.collision_monitor]: Configuring
+[component_container_isolated-1] [INFO] [1797408856.257481748] [collision_monitor]: [scan]: Creating Scan
+[component_container_isolated-1] [INFO] [1797408856.258570344] [collision_monitor]: [Stop]: Creating Polygon
+[component_container_isolated-1] [INFO] [1797408856.263317237] [robot1.lifecycle_manager_navigation]: [34m[1mConfiguring bt_navigator[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.263397509] [robot1.bt_navigator]: Configuring
+[component_container_isolated-1] [INFO] [1797408856.266187820] [robot1.bt_navigator]: Creating navigator id navigate_to_pose of type nav2_bt_navigator::NavigateToPoseNavigator
+[component_container_isolated-1] [WARN] [1797408856.267993496] [robot1.bt_navigator]: Error_code parameters were not set. Using default values of: follow_path_error_code compute_path_error_code
+[component_container_isolated-1] Make sure these match your BT and there are not other sources of error codes youreported to your application
+[component_container_isolated-1] [INFO] [1797408856.314695161] [robot1.lifecycle_manager_navigation]: [34m[1mConfiguring waypoint_follower[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.314780676] [robot1.waypoint_follower]: Configuring
+[component_container_isolated-1] [INFO] [1797408856.327123876] [robot1.waypoint_follower]: Created waypoint_task_executor : wait_at_waypoint of type nav2_waypoint_follower::WaitAtWaypoint
+[component_container_isolated-1] [INFO] [1797408856.327439389] [robot1.waypoint_follower]: Waypoint pause duration is set to zero, disabling task executor plugin.
+[component_container_isolated-1] [INFO] [1797408856.327682781] [robot1.lifecycle_manager_navigation]: [34m[1mConfiguring docking_server[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.327745276] [robot1.docking_server]: Configuring docking_server
+[component_container_isolated-1] [INFO] [1797408856.327777568] [robot1.docking_server]: Controller frequency set to 50.0000Hz
+[component_container_isolated-1] [INFO] [1797408856.341082196] [robot1.docking_server]: Created charging dock plugin simple_charging_dock of type opennav_docking::SimpleChargingDock
+[component_container_isolated-1] [WARN] [1797408856.344221232] [robot1.docking_server]: Dock database filepath nor dock parameters set. Docking actions can only be executed specifying the dock pose via the action request. Or update the dock database via the reload_database service.
+[component_container_isolated-1] [INFO] [1797408856.344240226] [robot1.docking_server]: Docking Server has 1 dock types and 0 dock instances available.
+[component_container_isolated-1] [INFO] [1797408856.345442311] [robot1.lifecycle_manager_navigation]: [34m[1mActivating controller_server[0m[0m
+[component_container_isolated-1] [INFO] [1797408856.345518419] [robot1.controller_server]: Activating
+[component_container_isolated-1] [INFO] [1797408856.345543820] [robot1.local_costmap.local_costmap]: Activating
+[component_container_isolated-1] [INFO] [1797408856.345549682] [robot1.local_costmap.local_costmap]: Checking transform
+[component_container_isolated-1] [INFO] [1797408856.345567817] [robot1.local_costmap.local_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Invalid frame ID "odom" passed to canTransform argument target_frame - frame does not exist
+[component_container_isolated-1] [INFO] [1797408856.845706110] [robot1.local_costmap.local_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Invalid frame ID "odom" passed to canTransform argument target_frame - frame does not exist
+[component_container_isolated-1] [INFO] [1797408857.345744057] [robot1.local_costmap.local_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Invalid frame ID "odom" passed to canTransform argument target_frame - frame does not exist
+[move_to_server-7] [WARN] [1797408857.636534158] [robot1.move_to_server]: Drive blocked: imu missing or stale
+[move_to_server-7] [WARN] [1797408857.657703280] [robot1.move_to_server]: Drive blocked: localization or IMU TF unavailable
+[icp_odometry-3] [INFO] [1797408857.672310184] [robot1.lidar_odometry]: Odom: ratio=0.000000, std dev=99.995000m|99.995000rad, update time=0.000203s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408857.685211673] [robot1.amcl]: createLaserObject
+[icp_odometry-3] [INFO] [1797408857.786014431] [robot1.lidar_odometry]: Odom: ratio=0.868914, std dev=0.000100m|0.000173rad, update time=0.007141s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408857.845721632] [robot1.local_costmap.local_costmap]: start
+[icp_odometry-3] [INFO] [1797408857.892943110] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008948s delay=0.000000s
+[component_container_isolated-1] [WARN] [1797408857.996953284] [robot1.controller_server]: Parameter controller_server.verbose not found
+[icp_odometry-3] [INFO] [1797408857.997040647] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.012139s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408857.998348899] [robot1.controller_server]: Optimizer reset
+[component_container_isolated-1] [INFO] [1797408857.998633269] [MPPIController]: Activated MPPI Controller: FollowPath
+[component_container_isolated-1] [INFO] [1797408857.998656869] [robot1.controller_server]: Creating bond (controller_server) to lifecycle manager.
+[icp_odometry-3] [INFO] [1797408858.097604380] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008420s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408858.103095531] [robot1.lifecycle_manager_navigation]: Server controller_server connected with bond.
+[component_container_isolated-1] [INFO] [1797408858.103123178] [robot1.lifecycle_manager_navigation]: [34m[1mActivating smoother_server[0m[0m
+[component_container_isolated-1] [INFO] [1797408858.103391677] [robot1.smoother_server]: Activating
+[component_container_isolated-1] [INFO] [1797408858.103418723] [robot1.smoother_server]: Creating bond (smoother_server) to lifecycle manager.
+[icp_odometry-3] [INFO] [1797408858.195032502] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.006415s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408858.208126658] [robot1.lifecycle_manager_navigation]: Server smoother_server connected with bond.
+[component_container_isolated-1] [INFO] [1797408858.208152329] [robot1.lifecycle_manager_navigation]: [34m[1mActivating planner_server[0m[0m
+[component_container_isolated-1] [INFO] [1797408858.208431432] [robot1.planner_server]: Activating
+[component_container_isolated-1] [INFO] [1797408858.208466857] [robot1.global_costmap.global_costmap]: Activating
+[component_container_isolated-1] [INFO] [1797408858.208472569] [robot1.global_costmap.global_costmap]: Checking transform
+[component_container_isolated-1] [INFO] [1797408858.208536145] [robot1.global_costmap.global_costmap]: start
+[icp_odometry-3] [INFO] [1797408858.295561038] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007214s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408858.395792051] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.003509s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408858.498981447] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008583s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408858.604703230] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.006062s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408858.609675477] [robot1.planner_server]: Activating plugin GridBased of type NavfnPlanner
+[component_container_isolated-1] [INFO] [1797408858.611363400] [robot1.planner_server]: Creating bond (planner_server) to lifecycle manager.
+[icp_odometry-3] [INFO] [1797408858.712970831] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007627s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408858.715773195] [robot1.lifecycle_manager_navigation]: Server planner_server connected with bond.
+[component_container_isolated-1] [INFO] [1797408858.715799101] [robot1.lifecycle_manager_navigation]: [34m[1mActivating route_server[0m[0m
+[component_container_isolated-1] [INFO] [1797408858.716063088] [robot1.route_server]: Activating
+[component_container_isolated-1] [INFO] [1797408858.716304721] [robot1.route_server]: Creating bond (route_server) to lifecycle manager.
+[icp_odometry-3] [INFO] [1797408858.795768264] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007274s delay=0.033333s
+[component_container_isolated-1] [INFO] [1797408858.820956663] [robot1.lifecycle_manager_navigation]: Server route_server connected with bond.
+[component_container_isolated-1] [INFO] [1797408858.820989026] [robot1.lifecycle_manager_navigation]: [34m[1mActivating behavior_server[0m[0m
+[component_container_isolated-1] [INFO] [1797408858.821276689] [robot1.behavior_server]: Activating
+[component_container_isolated-1] [INFO] [1797408858.821292489] [robot1.behavior_server]: Activating spin
+[component_container_isolated-1] [INFO] [1797408858.821308574] [robot1.behavior_server]: Activating backup
+[component_container_isolated-1] [INFO] [1797408858.821315343] [robot1.behavior_server]: Activating drive_on_heading
+[component_container_isolated-1] [INFO] [1797408858.821321200] [robot1.behavior_server]: Activating wait
+[component_container_isolated-1] [INFO] [1797408858.821331301] [robot1.behavior_server]: Creating bond (behavior_server) to lifecycle manager.
+[icp_odometry-3] [INFO] [1797408858.849772867] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.009189s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408858.895243430] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.006881s delay=0.033333s
+[component_container_isolated-1] [INFO] [1797408858.926437269] [robot1.lifecycle_manager_navigation]: Server behavior_server connected with bond.
+[component_container_isolated-1] [INFO] [1797408858.926467525] [robot1.lifecycle_manager_navigation]: [34m[1mActivating velocity_smoother[0m[0m
+[component_container_isolated-1] [INFO] [1797408858.926741911] [robot1.velocity_smoother]: Activating
+[component_container_isolated-1] [INFO] [1797408858.926786291] [robot1.velocity_smoother]: Creating bond (velocity_smoother) to lifecycle manager.
+[icp_odometry-3] [INFO] [1797408858.944736039] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.005343s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408858.994169651] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.004411s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408859.031999975] [robot1.lifecycle_manager_navigation]: Server velocity_smoother connected with bond.
+[component_container_isolated-1] [INFO] [1797408859.032035461] [robot1.lifecycle_manager_navigation]: [34m[1mActivating collision_monitor[0m[0m
+[component_container_isolated-1] [INFO] [1797408859.032324042] [robot1.collision_monitor]: Activating
+[component_container_isolated-1] [INFO] [1797408859.032367334] [robot1.collision_monitor]: Creating bond (collision_monitor) to lifecycle manager.
+[icp_odometry-3] [INFO] [1797408859.049541333] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.012193s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408859.101808622] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.010058s delay=0.033333s
+[component_container_isolated-1] [INFO] [1797408859.137582782] [robot1.lifecycle_manager_navigation]: Server collision_monitor connected with bond.
+[component_container_isolated-1] [INFO] [1797408859.137615434] [robot1.lifecycle_manager_navigation]: [34m[1mActivating bt_navigator[0m[0m
+[component_container_isolated-1] [INFO] [1797408859.137908551] [robot1.bt_navigator]: Activating
+[icp_odometry-3] [INFO] [1797408859.155418875] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.003353s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408859.161658455] [robot1.bt_navigator]: Creating bond (bt_navigator) to lifecycle manager.
+[icp_odometry-3] [INFO] [1797408859.217247828] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.003515s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408859.266157628] [robot1.lifecycle_manager_navigation]: Server bt_navigator connected with bond.
+[component_container_isolated-1] [INFO] [1797408859.266183582] [robot1.lifecycle_manager_navigation]: [34m[1mActivating waypoint_follower[0m[0m
+[component_container_isolated-1] [INFO] [1797408859.266479519] [robot1.waypoint_follower]: Activating
+[component_container_isolated-1] [INFO] [1797408859.266511849] [robot1.waypoint_follower]: Creating bond (waypoint_follower) to lifecycle manager.
+[icp_odometry-3] [INFO] [1797408859.286544095] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008774s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408859.344794520] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.003327s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408859.371762750] [robot1.lifecycle_manager_navigation]: Server waypoint_follower connected with bond.
+[component_container_isolated-1] [INFO] [1797408859.371804058] [robot1.lifecycle_manager_navigation]: [34m[1mActivating docking_server[0m[0m
+[component_container_isolated-1] [INFO] [1797408859.372091901] [robot1.docking_server]: Activating docking_server
+[component_container_isolated-1] [INFO] [1797408859.378370053] [robot1.docking_server]: Creating bond (docking_server) to lifecycle manager.
+[icp_odometry-3] [INFO] [1797408859.413493804] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007982s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408859.481159097] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.009479s delay=0.033333s
+[component_container_isolated-1] [INFO] [1797408859.482182352] [robot1.lifecycle_manager_navigation]: Server docking_server connected with bond.
+[component_container_isolated-1] [INFO] [1797408859.482211123] [robot1.lifecycle_manager_navigation]: [34m[1mManaged nodes are active[0m[0m
+[component_container_isolated-1] [INFO] [1797408859.482215912] [robot1.lifecycle_manager_navigation]: [34m[1mCreating bond timer...[0m[0m
+[icp_odometry-3] [INFO] [1797408859.564727683] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.012432s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408859.611724849] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007360s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408859.684958129] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.013636s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408859.747568544] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.013777s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408859.803988114] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008466s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408859.862974374] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.009561s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408859.914339371] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.004023s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408860.015743544] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.013858s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408860.062339576] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008380s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408860.115431074] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.004700s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408860.171337894] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.005813s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408860.220446056] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.003684s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408860.286082743] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007071s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408860.352053736] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007521s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408860.432624222] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.020830s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408860.486503389] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008074s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408860.563234918] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.015215s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408860.619802052] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.004564s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408860.690054429] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.006378s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408860.759796714] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008611s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408860.821042070] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008762s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408860.881731832] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.009631s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408860.940394232] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007123s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408861.002701228] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007157s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408861.076667138] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.020319s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408861.127677654] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.009707s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408861.192160049] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.013355s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408861.246975788] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.005299s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408861.318670439] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.012544s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408861.397423044] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.025138s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408861.456426436] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.016406s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408861.516118469] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.006461s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408861.581943845] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007384s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408861.664001011] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008845s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408861.719765944] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.011427s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408861.787593728] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.021103s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408861.832890480] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.005835s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408861.893686609] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007396s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408861.947701565] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.002795s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408862.010903390] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.004811s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408862.074410753] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007274s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408862.133748905] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.004129s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408862.203383434] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.011457s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408862.271120255] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.017341s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408862.337111521] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.019057s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408862.397335433] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.016411s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408862.456812855] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.009641s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408862.519025365] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007486s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408862.584692973] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008082s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408862.645185319] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.005619s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408862.717801599] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.014146s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408862.778415879] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.016230s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408862.826097752] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.003621s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408862.886826809] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.005582s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408862.943939399] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.005030s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408863.001959591] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.004914s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408863.062857596] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.006628s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408863.130632869] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.014615s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408863.188241412] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.013319s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408863.241057648] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.003926s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408863.305597938] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.009681s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408863.368590027] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008584s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408863.439277947] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.016032s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408863.495828536] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.006610s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408863.561069432] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.011174s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408863.625020293] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.009229s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408863.683815310] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.010079s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408863.742316674] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.006954s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408863.815784936] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.016352s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408863.865954506] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007877s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408863.929042083] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.009268s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408863.994611679] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.013051s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408864.049726521] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.006477s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408864.108015452] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.003458s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408864.173134448] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007463s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408864.244694220] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.017703s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408864.299453955] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008554s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408864.366264504] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.012121s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408864.425576240] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007556s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408864.486499371] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.006626s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408864.545725337] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.004431s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408864.612740194] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.010562s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408864.669701479] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.006448s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408864.734655546] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008648s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408864.789373060] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.005228s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408864.848586988] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.004805s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408864.939900233] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007051s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408865.003366272] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.020451s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408865.043170806] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007101s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408865.094994649] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007561s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408865.149751187] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.004764s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408865.214907959] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.010338s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408865.275349565] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007614s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408865.335303725] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.006200s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408865.400360914] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007965s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408865.461679046] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008204s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408865.523779614] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008061s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408865.589397358] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.008233s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408865.647807407] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.005950s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408865.717469192] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.012775s delay=0.033333s
+[component_container_isolated-1] [INFO] [1797408865.763361831] [robot1.amcl]: initialPoseReceived
+[component_container_isolated-1] [WARN] [1797408865.763427976] [robot1.amcl]: Failed to transform initial pose in time (Lookup would require extrapolation into the future.  Requested time 12.975001 but the latest data is at time 12.945834, when looking up transform from frame [base_link] to frame [odom])
+[component_container_isolated-1] [INFO] [1797408865.763434269] [robot1.amcl]: Setting pose (12.975001): -8.500 -8.400 1.571
+[icp_odometry-3] [INFO] [1797408865.773354881] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.007164s delay=0.033333s
+[component_container_isolated-1] [INFO] [1797408865.773646855] [robot1.amcl]: Requesting no-motion update
+[component_container_isolated-1] [INFO] [1797408865.806901099] [robot1.bt_navigator]: Begin navigating from current location (-8.50, -8.00) to (5.70, -6.85)
+[component_container_isolated-1] [INFO] [1797408865.827717970] [robot1.controller_server]: Received a goal, begin computing control effort.
+[component_container_isolated-1] [WARN] [1797408865.827755411] [robot1.controller_server]: No goal checker was specified in parameter 'current_goal_checker'. Server will use only plugin loaded goal . This warning will appear once.
+[component_container_isolated-1] [WARN] [1797408865.827764318] [robot1.controller_server]: No progress checker was specified in parameter 'current_progress_checker'. Server will use only plugin loaded progress . This warning will appear once.
+[icp_odometry-3] [INFO] [1797408865.836089367] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.006282s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408865.896081145] [robot1.lidar_odometry]: Odom: ratio=0.872659, std dev=0.000100m|0.000173rad, update time=0.006520s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408865.987238633] [robot1.lidar_odometry]: Odom: ratio=0.850187, std dev=0.002151m|0.000680rad, update time=0.011065s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408866.085002753] [robot1.lidar_odometry]: Odom: ratio=0.821561, std dev=0.008781m|0.002777rad, update time=0.008380s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408866.190685341] [robot1.lidar_odometry]: Odom: ratio=0.815789, std dev=0.008310m|0.002628rad, update time=0.011573s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408866.298033947] [robot1.lidar_odometry]: Odom: ratio=0.859259, std dev=0.006132m|0.001939rad, update time=0.011229s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408866.395162719] [robot1.lidar_odometry]: Odom: ratio=0.833333, std dev=0.005846m|0.001849rad, update time=0.007836s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408866.492045764] [robot1.lidar_odometry]: Odom: ratio=0.834559, std dev=0.007070m|0.002236rad, update time=0.005373s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408866.599745582] [robot1.lidar_odometry]: Odom: ratio=0.855556, std dev=0.007101m|0.002245rad, update time=0.006023s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408866.705457250] [robot1.lidar_odometry]: Odom: ratio=0.859259, std dev=0.005894m|0.001864rad, update time=0.006930s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408866.811697280] [robot1.lidar_odometry]: Odom: ratio=0.817518, std dev=0.007411m|0.002344rad, update time=0.005966s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408866.877896482] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408866.915835663] [robot1.lidar_odometry]: Odom: ratio=0.843066, std dev=0.005427m|0.001716rad, update time=0.004491s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408867.027232113] [robot1.lidar_odometry]: Odom: ratio=0.838828, std dev=0.006210m|0.001964rad, update time=0.008608s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408867.125075293] [robot1.lidar_odometry]: Odom: ratio=0.845324, std dev=0.005315m|0.001681rad, update time=0.005920s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408867.235971799] [robot1.lidar_odometry]: Odom: ratio=0.833935, std dev=0.006397m|0.002023rad, update time=0.009370s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408867.338258799] [robot1.lidar_odometry]: Odom: ratio=0.805654, std dev=0.007498m|0.002371rad, update time=0.009343s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408867.441458363] [robot1.lidar_odometry]: Odom: ratio=0.800712, std dev=0.008142m|0.002575rad, update time=0.009892s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408867.543969692] [robot1.lidar_odometry]: Odom: ratio=0.797909, std dev=0.007059m|0.002232rad, update time=0.004301s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408867.660935607] [robot1.lidar_odometry]: Odom: ratio=0.794521, std dev=0.006824m|0.002158rad, update time=0.010188s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408867.764710932] [robot1.lidar_odometry]: Odom: ratio=0.806228, std dev=0.005920m|0.001872rad, update time=0.009934s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408867.865987499] [robot1.lidar_odometry]: Odom: ratio=0.815068, std dev=0.007265m|0.002297rad, update time=0.008997s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408867.927898538] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408867.968737217] [robot1.lidar_odometry]: Odom: ratio=0.805369, std dev=0.006644m|0.002101rad, update time=0.006933s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408868.078813349] [robot1.lidar_odometry]: Odom: ratio=0.791391, std dev=0.006318m|0.001998rad, update time=0.013080s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408868.180459162] [robot1.lidar_odometry]: Odom: ratio=0.796667, std dev=0.007297m|0.002307rad, update time=0.009700s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408868.278533729] [robot1.lidar_odometry]: Odom: ratio=0.786885, std dev=0.006686m|0.002114rad, update time=0.006129s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408868.380270207] [robot1.lidar_odometry]: Odom: ratio=0.794702, std dev=0.006439m|0.002036rad, update time=0.007306s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408868.482362488] [robot1.lidar_odometry]: Odom: ratio=0.791531, std dev=0.006635m|0.002098rad, update time=0.004643s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408868.594282110] [robot1.lidar_odometry]: Odom: ratio=0.805921, std dev=0.006313m|0.001996rad, update time=0.010503s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408868.708082004] [robot1.lidar_odometry]: Odom: ratio=0.785714, std dev=0.007542m|0.002385rad, update time=0.015931s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408868.812543714] [robot1.lidar_odometry]: Odom: ratio=0.792880, std dev=0.007060m|0.002233rad, update time=0.015302s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408868.906130229] [robot1.lidar_odometry]: Odom: ratio=0.817308, std dev=0.006413m|0.002028rad, update time=0.008394s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408868.927895280] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408869.004792361] [robot1.lidar_odometry]: Odom: ratio=0.812698, std dev=0.005951m|0.001882rad, update time=0.006625s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408869.109352265] [robot1.lidar_odometry]: Odom: ratio=0.797468, std dev=0.006104m|0.001930rad, update time=0.012344s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408869.211257525] [robot1.lidar_odometry]: Odom: ratio=0.804954, std dev=0.006236m|0.001972rad, update time=0.010449s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408869.318755082] [robot1.lidar_odometry]: Odom: ratio=0.802508, std dev=0.007098m|0.002244rad, update time=0.011308s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408869.417736036] [robot1.lidar_odometry]: Odom: ratio=0.802469, std dev=0.006622m|0.002094rad, update time=0.004816s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408869.532195010] [robot1.lidar_odometry]: Odom: ratio=0.802508, std dev=0.006602m|0.002088rad, update time=0.012239s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408869.644307614] [robot1.lidar_odometry]: Odom: ratio=0.802548, std dev=0.006317m|0.001998rad, update time=0.020212s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408869.751046451] [robot1.lidar_odometry]: Odom: ratio=0.813880, std dev=0.006570m|0.002078rad, update time=0.015897s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408869.850686053] [robot1.lidar_odometry]: Odom: ratio=0.800000, std dev=0.006313m|0.001996rad, update time=0.011583s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408869.952963503] [robot1.lidar_odometry]: Odom: ratio=0.803077, std dev=0.006569m|0.002077rad, update time=0.008264s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408869.977897983] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408870.067868902] [robot1.lidar_odometry]: Odom: ratio=0.798137, std dev=0.007110m|0.002248rad, update time=0.022000s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408870.153282823] [robot1.lidar_odometry]: Odom: ratio=0.799383, std dev=0.006656m|0.002105rad, update time=0.004952s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408870.262411367] [robot1.lidar_odometry]: Odom: ratio=0.796296, std dev=0.006497m|0.002055rad, update time=0.013812s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408870.365420085] [robot1.lidar_odometry]: Odom: ratio=0.779141, std dev=0.006280m|0.001986rad, update time=0.013691s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408870.457802989] [robot1.lidar_odometry]: Odom: ratio=0.801829, std dev=0.005777m|0.001827rad, update time=0.006688s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408870.563767824] [robot1.lidar_odometry]: Odom: ratio=0.797546, std dev=0.006523m|0.002063rad, update time=0.008829s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408870.667018139] [robot1.lidar_odometry]: Odom: ratio=0.786145, std dev=0.006658m|0.002106rad, update time=0.010285s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408870.777956260] [robot1.lidar_odometry]: Odom: ratio=0.796970, std dev=0.007533m|0.002382rad, update time=0.021263s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408870.868446642] [robot1.lidar_odometry]: Odom: ratio=0.811377, std dev=0.006318m|0.001998rad, update time=0.006027s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408870.977894727] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408870.977966389] [robot1.lidar_odometry]: Odom: ratio=0.807808, std dev=0.006666m|0.002108rad, update time=0.012677s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408871.076580002] [robot1.lidar_odometry]: Odom: ratio=0.801187, std dev=0.006439m|0.002036rad, update time=0.005924s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408871.198674922] [robot1.lidar_odometry]: Odom: ratio=0.804878, std dev=0.006852m|0.002167rad, update time=0.012365s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408871.303942815] [robot1.lidar_odometry]: Odom: ratio=0.778107, std dev=0.006758m|0.002137rad, update time=0.011218s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408871.408122266] [robot1.lidar_odometry]: Odom: ratio=0.782991, std dev=0.006260m|0.001980rad, update time=0.012875s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408871.508923215] [robot1.lidar_odometry]: Odom: ratio=0.809384, std dev=0.006579m|0.002080rad, update time=0.010827s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408871.608456806] [robot1.lidar_odometry]: Odom: ratio=0.792398, std dev=0.006777m|0.002143rad, update time=0.005860s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408871.713258459] [robot1.lidar_odometry]: Odom: ratio=0.802360, std dev=0.006624m|0.002095rad, update time=0.007906s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408871.811639005] [robot1.lidar_odometry]: Odom: ratio=0.803519, std dev=0.007577m|0.002396rad, update time=0.004989s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408871.920098557] [robot1.lidar_odometry]: Odom: ratio=0.803519, std dev=0.006848m|0.002166rad, update time=0.008967s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408872.023762304] [robot1.lidar_odometry]: Odom: ratio=0.809942, std dev=0.007111m|0.002249rad, update time=0.006557s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408872.027898960] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408872.129647076] [robot1.lidar_odometry]: Odom: ratio=0.811594, std dev=0.006665m|0.002108rad, update time=0.005371s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408872.236828419] [robot1.lidar_odometry]: Odom: ratio=0.806916, std dev=0.007207m|0.002279rad, update time=0.007560s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408872.344181805] [robot1.lidar_odometry]: Odom: ratio=0.810496, std dev=0.006711m|0.002122rad, update time=0.011790s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408872.440961246] [robot1.lidar_odometry]: Odom: ratio=0.802292, std dev=0.006691m|0.002116rad, update time=0.005461s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408872.543895983] [robot1.lidar_odometry]: Odom: ratio=0.798271, std dev=0.006289m|0.001989rad, update time=0.005193s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408872.649935617] [robot1.lidar_odometry]: Odom: ratio=0.810345, std dev=0.007366m|0.002329rad, update time=0.007157s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408872.761652587] [robot1.lidar_odometry]: Odom: ratio=0.818444, std dev=0.007169m|0.002267rad, update time=0.017772s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408872.856338036] [robot1.lidar_odometry]: Odom: ratio=0.816619, std dev=0.007240m|0.002290rad, update time=0.010948s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408872.962208498] [robot1.lidar_odometry]: Odom: ratio=0.816619, std dev=0.006488m|0.002052rad, update time=0.012920s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408873.027893844] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408873.057528875] [robot1.lidar_odometry]: Odom: ratio=0.820728, std dev=0.006897m|0.002181rad, update time=0.007909s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408873.161208936] [robot1.lidar_odometry]: Odom: ratio=0.806180, std dev=0.006714m|0.002123rad, update time=0.010634s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408873.263895381] [robot1.lidar_odometry]: Odom: ratio=0.813559, std dev=0.006707m|0.002121rad, update time=0.014006s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408873.357664259] [robot1.lidar_odometry]: Odom: ratio=0.811429, std dev=0.006615m|0.002092rad, update time=0.008251s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408873.462291055] [robot1.lidar_odometry]: Odom: ratio=0.823864, std dev=0.006776m|0.002143rad, update time=0.010452s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408873.563094100] [robot1.lidar_odometry]: Odom: ratio=0.805634, std dev=0.007578m|0.002396rad, update time=0.006878s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408873.672882068] [robot1.lidar_odometry]: Odom: ratio=0.817416, std dev=0.006869m|0.002172rad, update time=0.009837s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408873.785458993] [robot1.lidar_odometry]: Odom: ratio=0.813031, std dev=0.007706m|0.002437rad, update time=0.011344s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408873.892845381] [robot1.lidar_odometry]: Odom: ratio=0.819209, std dev=0.006990m|0.002211rad, update time=0.013278s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408873.989027412] [robot1.lidar_odometry]: Odom: ratio=0.833333, std dev=0.007557m|0.002390rad, update time=0.005071s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408874.077892954] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408874.094923970] [robot1.lidar_odometry]: Odom: ratio=0.824859, std dev=0.007284m|0.002303rad, update time=0.007292s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408874.193356880] [robot1.lidar_odometry]: Odom: ratio=0.788732, std dev=0.007181m|0.002271rad, update time=0.005602s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408874.297732860] [robot1.lidar_odometry]: Odom: ratio=0.834270, std dev=0.007276m|0.002301rad, update time=0.012349s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408874.393478498] [robot1.lidar_odometry]: Odom: ratio=0.819209, std dev=0.006938m|0.002194rad, update time=0.004951s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408874.506674103] [robot1.lidar_odometry]: Odom: ratio=0.817927, std dev=0.007214m|0.002281rad, update time=0.010842s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408874.613566132] [robot1.lidar_odometry]: Odom: ratio=0.815642, std dev=0.006932m|0.002192rad, update time=0.017735s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408874.710330273] [robot1.lidar_odometry]: Odom: ratio=0.819444, std dev=0.007711m|0.002438rad, update time=0.012335s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408874.809392718] [robot1.lidar_odometry]: Odom: ratio=0.821229, std dev=0.006889m|0.002178rad, update time=0.006320s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408874.924863985] [robot1.lidar_odometry]: Odom: ratio=0.823529, std dev=0.007510m|0.002375rad, update time=0.017329s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408875.015106199] [robot1.lidar_odometry]: Odom: ratio=0.831461, std dev=0.007276m|0.002301rad, update time=0.008403s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408875.077896935] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408875.120750256] [robot1.lidar_odometry]: Odom: ratio=0.814607, std dev=0.007173m|0.002268rad, update time=0.012509s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408875.226577872] [robot1.lidar_odometry]: Odom: ratio=0.828652, std dev=0.007817m|0.002472rad, update time=0.010751s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408875.331752119] [robot1.lidar_odometry]: Odom: ratio=0.839888, std dev=0.007356m|0.002326rad, update time=0.012696s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408875.442267545] [robot1.lidar_odometry]: Odom: ratio=0.823529, std dev=0.007263m|0.002297rad, update time=0.008939s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408875.545299814] [robot1.lidar_odometry]: Odom: ratio=0.819718, std dev=0.006688m|0.002115rad, update time=0.009178s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408875.647714291] [robot1.lidar_odometry]: Odom: ratio=0.841808, std dev=0.006926m|0.002190rad, update time=0.010932s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408875.751259778] [robot1.lidar_odometry]: Odom: ratio=0.841808, std dev=0.007371m|0.002331rad, update time=0.015526s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408875.847078879] [robot1.lidar_odometry]: Odom: ratio=0.824859, std dev=0.007003m|0.002215rad, update time=0.009955s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408875.944183531] [robot1.lidar_odometry]: Odom: ratio=0.824859, std dev=0.008076m|0.002554rad, update time=0.006762s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408876.127900734] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408876.252537182] [robot1.lidar_odometry]: Odom: ratio=0.839437, std dev=0.007243m|0.002290rad, update time=0.006693s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408876.365651228] [robot1.lidar_odometry]: Odom: ratio=0.824859, std dev=0.007733m|0.002445rad, update time=0.013750s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408876.464266229] [robot1.lidar_odometry]: Odom: ratio=0.838983, std dev=0.006733m|0.002129rad, update time=0.012203s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408876.564600690] [robot1.lidar_odometry]: Odom: ratio=0.830028, std dev=0.007150m|0.002261rad, update time=0.011593s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408876.659854621] [robot1.lidar_odometry]: Odom: ratio=0.837607, std dev=0.007347m|0.002323rad, update time=0.007730s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408876.758554552] [robot1.lidar_odometry]: Odom: ratio=0.830028, std dev=0.008092m|0.002559rad, update time=0.005833s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408876.860500870] [robot1.lidar_odometry]: Odom: ratio=0.835694, std dev=0.007231m|0.002287rad, update time=0.007485s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408876.961711949] [robot1.lidar_odometry]: Odom: ratio=0.832861, std dev=0.006775m|0.002143rad, update time=0.007505s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408877.063241122] [robot1.lidar_odometry]: Odom: ratio=0.832861, std dev=0.006706m|0.002121rad, update time=0.006593s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408877.127896230] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408877.163143707] [robot1.lidar_odometry]: Odom: ratio=0.838527, std dev=0.007330m|0.002318rad, update time=0.008293s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408877.263303546] [robot1.lidar_odometry]: Odom: ratio=0.849858, std dev=0.007608m|0.002406rad, update time=0.010350s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408877.369202388] [robot1.lidar_odometry]: Odom: ratio=0.838983, std dev=0.007056m|0.002231rad, update time=0.009447s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408877.469000635] [robot1.lidar_odometry]: Odom: ratio=0.841808, std dev=0.007474m|0.002364rad, update time=0.010258s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408877.572243474] [robot1.lidar_odometry]: Odom: ratio=0.842254, std dev=0.007787m|0.002463rad, update time=0.009895s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408877.677957229] [robot1.lidar_odometry]: Odom: ratio=0.833803, std dev=0.007606m|0.002405rad, update time=0.010121s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408877.782896163] [robot1.lidar_odometry]: Odom: ratio=0.830986, std dev=0.007889m|0.002495rad, update time=0.009587s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408877.889573588] [robot1.lidar_odometry]: Odom: ratio=0.833803, std dev=0.007032m|0.002224rad, update time=0.018560s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408877.988431020] [robot1.lidar_odometry]: Odom: ratio=0.825352, std dev=0.007244m|0.002291rad, update time=0.012828s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408878.111832676] [robot1.lidar_odometry]: Odom: ratio=0.831461, std dev=0.007331m|0.002318rad, update time=0.018297s delay=0.033333s
+[component_container_isolated-1] [INFO] [1797408878.177899728] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408878.207744782] [robot1.lidar_odometry]: Odom: ratio=0.831461, std dev=0.007320m|0.002315rad, update time=0.009640s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408878.313054120] [robot1.lidar_odometry]: Odom: ratio=0.839888, std dev=0.006968m|0.002203rad, update time=0.008738s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408878.416422172] [robot1.lidar_odometry]: Odom: ratio=0.839888, std dev=0.007819m|0.002473rad, update time=0.006656s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408878.524025688] [robot1.lidar_odometry]: Odom: ratio=0.829132, std dev=0.007826m|0.002475rad, update time=0.009881s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408878.624253868] [robot1.lidar_odometry]: Odom: ratio=0.828652, std dev=0.008006m|0.002532rad, update time=0.010677s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408878.723732104] [robot1.lidar_odometry]: Odom: ratio=0.835196, std dev=0.007569m|0.002393rad, update time=0.012864s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408878.819716491] [robot1.lidar_odometry]: Odom: ratio=0.821229, std dev=0.006950m|0.002198rad, update time=0.005423s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408878.930833072] [robot1.lidar_odometry]: Odom: ratio=0.822222, std dev=0.007122m|0.002252rad, update time=0.014673s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408879.028676485] [robot1.lidar_odometry]: Odom: ratio=0.826331, std dev=0.007436m|0.002352rad, update time=0.009301s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408879.129216467] [robot1.lidar_odometry]: Odom: ratio=0.811111, std dev=0.006284m|0.001987rad, update time=0.010489s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408879.177911102] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408879.236033200] [robot1.lidar_odometry]: Odom: ratio=0.812849, std dev=0.007561m|0.002391rad, update time=0.010814s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408879.369214814] [robot1.lidar_odometry]: Odom: ratio=0.818436, std dev=0.006733m|0.002129rad, update time=0.024761s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408879.470926808] [robot1.lidar_odometry]: Odom: ratio=0.810056, std dev=0.007255m|0.002294rad, update time=0.018117s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408879.570053295] [robot1.lidar_odometry]: Odom: ratio=0.822222, std dev=0.007536m|0.002383rad, update time=0.014007s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408879.669375848] [robot1.lidar_odometry]: Odom: ratio=0.818436, std dev=0.006472m|0.002047rad, update time=0.007533s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408879.772807462] [robot1.lidar_odometry]: Odom: ratio=0.824022, std dev=0.006991m|0.002211rad, update time=0.008417s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408879.875587350] [robot1.lidar_odometry]: Odom: ratio=0.818436, std dev=0.007077m|0.002238rad, update time=0.009552s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408879.975191024] [robot1.lidar_odometry]: Odom: ratio=0.812849, std dev=0.007034m|0.002224rad, update time=0.008693s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408880.074327034] [robot1.lidar_odometry]: Odom: ratio=0.812849, std dev=0.007659m|0.002422rad, update time=0.011876s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408880.183661291] [robot1.lidar_odometry]: Odom: ratio=0.812849, std dev=0.007767m|0.002456rad, update time=0.018517s delay=0.033333s
+[component_container_isolated-1] [INFO] [1797408880.227899120] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408880.278449595] [robot1.lidar_odometry]: Odom: ratio=0.815642, std dev=0.007297m|0.002307rad, update time=0.012128s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408880.382116052] [robot1.lidar_odometry]: Odom: ratio=0.815126, std dev=0.006888m|0.002178rad, update time=0.019352s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408880.473287828] [robot1.lidar_odometry]: Odom: ratio=0.807263, std dev=0.007856m|0.002484rad, update time=0.010716s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408880.575224570] [robot1.lidar_odometry]: Odom: ratio=0.815642, std dev=0.007042m|0.002227rad, update time=0.011688s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408880.672409977] [robot1.lidar_odometry]: Odom: ratio=0.798883, std dev=0.007179m|0.002270rad, update time=0.007463s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408880.775896366] [robot1.lidar_odometry]: Odom: ratio=0.807263, std dev=0.007164m|0.002265rad, update time=0.007910s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408880.879086471] [robot1.lidar_odometry]: Odom: ratio=0.809524, std dev=0.008513m|0.002692rad, update time=0.011307s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408880.982036882] [robot1.lidar_odometry]: Odom: ratio=0.812325, std dev=0.007681m|0.002429rad, update time=0.009267s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408881.083274799] [robot1.lidar_odometry]: Odom: ratio=0.815126, std dev=0.006588m|0.002083rad, update time=0.008334s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408881.188527393] [robot1.lidar_odometry]: Odom: ratio=0.815126, std dev=0.006812m|0.002154rad, update time=0.010712s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408881.227892303] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408881.293925228] [robot1.lidar_odometry]: Odom: ratio=0.810056, std dev=0.007815m|0.002471rad, update time=0.010812s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408881.397766784] [robot1.lidar_odometry]: Odom: ratio=0.812325, std dev=0.006857m|0.002169rad, update time=0.016723s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408881.496656588] [robot1.lidar_odometry]: Odom: ratio=0.823529, std dev=0.007196m|0.002275rad, update time=0.015962s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408881.593364203] [robot1.lidar_odometry]: Odom: ratio=0.821229, std dev=0.007319m|0.002314rad, update time=0.008275s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408881.704836169] [robot1.lidar_odometry]: Odom: ratio=0.835196, std dev=0.007886m|0.002494rad, update time=0.018748s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408881.802443030] [robot1.lidar_odometry]: Odom: ratio=0.818436, std dev=0.006669m|0.002109rad, update time=0.006632s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408881.910810022] [robot1.lidar_odometry]: Odom: ratio=0.824022, std dev=0.007177m|0.002270rad, update time=0.010529s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408882.018681679] [robot1.lidar_odometry]: Odom: ratio=0.837989, std dev=0.007011m|0.002217rad, update time=0.010556s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408882.123762208] [robot1.lidar_odometry]: Odom: ratio=0.821229, std dev=0.007264m|0.002297rad, update time=0.012850s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408882.227531701] [robot1.lidar_odometry]: Odom: ratio=0.832402, std dev=0.007399m|0.002340rad, update time=0.013040s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408882.277893654] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408882.331666988] [robot1.lidar_odometry]: Odom: ratio=0.826816, std dev=0.007548m|0.002387rad, update time=0.008176s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408882.443432074] [robot1.lidar_odometry]: Odom: ratio=0.829609, std dev=0.007978m|0.002523rad, update time=0.010730s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408882.550258080] [robot1.lidar_odometry]: Odom: ratio=0.824022, std dev=0.007946m|0.002513rad, update time=0.015789s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408882.654266382] [robot1.lidar_odometry]: Odom: ratio=0.843575, std dev=0.006715m|0.002124rad, update time=0.011934s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408882.759486597] [robot1.lidar_odometry]: Odom: ratio=0.832402, std dev=0.007245m|0.002291rad, update time=0.011647s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408882.863924494] [robot1.lidar_odometry]: Odom: ratio=0.829609, std dev=0.008190m|0.002590rad, update time=0.007320s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408882.981121720] [robot1.lidar_odometry]: Odom: ratio=0.832402, std dev=0.007882m|0.002492rad, update time=0.013675s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408883.094766837] [robot1.lidar_odometry]: Odom: ratio=0.832402, std dev=0.007933m|0.002509rad, update time=0.020530s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408883.193491187] [robot1.lidar_odometry]: Odom: ratio=0.843575, std dev=0.006999m|0.002213rad, update time=0.012308s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408883.277923487] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408883.291525890] [robot1.lidar_odometry]: Odom: ratio=0.833333, std dev=0.007071m|0.002236rad, update time=0.006761s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408883.402695297] [robot1.lidar_odometry]: Odom: ratio=0.860335, std dev=0.007616m|0.002408rad, update time=0.010676s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408883.505420424] [robot1.lidar_odometry]: Odom: ratio=0.854749, std dev=0.007442m|0.002353rad, update time=0.009077s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408883.618725312] [robot1.lidar_odometry]: Odom: ratio=0.837989, std dev=0.007692m|0.002432rad, update time=0.008347s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408883.726355861] [robot1.lidar_odometry]: Odom: ratio=0.857542, std dev=0.007784m|0.002462rad, update time=0.011703s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408883.828100212] [robot1.lidar_odometry]: Odom: ratio=0.852778, std dev=0.007161m|0.002265rad, update time=0.009148s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408883.942832415] [robot1.lidar_odometry]: Odom: ratio=0.868715, std dev=0.007486m|0.002367rad, update time=0.013000s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408884.039915331] [robot1.lidar_odometry]: Odom: ratio=0.871508, std dev=0.007667m|0.002424rad, update time=0.006342s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408884.152040874] [robot1.lidar_odometry]: Odom: ratio=0.857542, std dev=0.008043m|0.002543rad, update time=0.014054s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408884.267616295] [robot1.lidar_odometry]: Odom: ratio=0.807263, std dev=0.007728m|0.002444rad, update time=0.020216s delay=0.033333s
+[component_container_isolated-1] [INFO] [1797408884.327895973] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408884.366440190] [robot1.lidar_odometry]: Odom: ratio=0.851955, std dev=0.007922m|0.002505rad, update time=0.013779s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408884.473588503] [robot1.lidar_odometry]: Odom: ratio=0.865922, std dev=0.007905m|0.002500rad, update time=0.014214s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408884.575412614] [robot1.lidar_odometry]: Odom: ratio=0.871508, std dev=0.007955m|0.002515rad, update time=0.009396s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408884.683605697] [robot1.lidar_odometry]: Odom: ratio=0.868715, std dev=0.007515m|0.002376rad, update time=0.009219s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408884.790810679] [robot1.lidar_odometry]: Odom: ratio=0.866667, std dev=0.007947m|0.002513rad, update time=0.012251s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408884.893155517] [robot1.lidar_odometry]: Odom: ratio=0.869444, std dev=0.007763m|0.002455rad, update time=0.011857s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408884.993088812] [robot1.lidar_odometry]: Odom: ratio=0.861111, std dev=0.008215m|0.002598rad, update time=0.006607s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408885.102515094] [robot1.lidar_odometry]: Odom: ratio=0.866667, std dev=0.007853m|0.002483rad, update time=0.010179s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408885.208224235] [robot1.lidar_odometry]: Odom: ratio=0.850000, std dev=0.008247m|0.002608rad, update time=0.011967s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408885.310353232] [robot1.lidar_odometry]: Odom: ratio=0.872222, std dev=0.007304m|0.002310rad, update time=0.010312s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408885.327890816] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408885.418011931] [robot1.lidar_odometry]: Odom: ratio=0.880556, std dev=0.007998m|0.002529rad, update time=0.012603s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408885.531510525] [robot1.lidar_odometry]: Odom: ratio=0.875000, std dev=0.007501m|0.002372rad, update time=0.013700s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408885.649496350] [robot1.lidar_odometry]: Odom: ratio=0.872222, std dev=0.008202m|0.002594rad, update time=0.018205s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408885.750607712] [robot1.lidar_odometry]: Odom: ratio=0.875000, std dev=0.007437m|0.002352rad, update time=0.011599s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408885.863061551] [robot1.lidar_odometry]: Odom: ratio=0.869444, std dev=0.008195m|0.002592rad, update time=0.019130s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408885.971058469] [robot1.lidar_odometry]: Odom: ratio=0.872222, std dev=0.007743m|0.002449rad, update time=0.017005s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408886.076716748] [robot1.lidar_odometry]: Odom: ratio=0.891667, std dev=0.007509m|0.002375rad, update time=0.010056s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408886.182586045] [robot1.lidar_odometry]: Odom: ratio=0.880556, std dev=0.008159m|0.002580rad, update time=0.012749s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408886.286942717] [robot1.lidar_odometry]: Odom: ratio=0.886111, std dev=0.007310m|0.002312rad, update time=0.010652s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408886.377924280] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408886.388062965] [robot1.lidar_odometry]: Odom: ratio=0.872222, std dev=0.007530m|0.002381rad, update time=0.008182s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408886.493339493] [robot1.lidar_odometry]: Odom: ratio=0.888889, std dev=0.007848m|0.002482rad, update time=0.011141s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408886.597090815] [robot1.lidar_odometry]: Odom: ratio=0.883333, std dev=0.007855m|0.002484rad, update time=0.011658s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408886.710636242] [robot1.lidar_odometry]: Odom: ratio=0.894444, std dev=0.008360m|0.002644rad, update time=0.019610s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408886.808862363] [robot1.lidar_odometry]: Odom: ratio=0.891667, std dev=0.007185m|0.002272rad, update time=0.013565s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408886.916652975] [robot1.lidar_odometry]: Odom: ratio=0.902778, std dev=0.007357m|0.002327rad, update time=0.011845s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408887.017573832] [robot1.lidar_odometry]: Odom: ratio=0.894444, std dev=0.007146m|0.002260rad, update time=0.012540s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408887.130882995] [robot1.lidar_odometry]: Odom: ratio=0.886111, std dev=0.008207m|0.002595rad, update time=0.016535s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408887.232922134] [robot1.lidar_odometry]: Odom: ratio=0.869444, std dev=0.008358m|0.002643rad, update time=0.018900s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408887.328514457] [robot1.lidar_odometry]: Odom: ratio=0.883333, std dev=0.007113m|0.002249rad, update time=0.007346s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408887.377910743] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408887.443147663] [robot1.lidar_odometry]: Odom: ratio=0.886111, std dev=0.007520m|0.002378rad, update time=0.016024s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408887.545332432] [robot1.lidar_odometry]: Odom: ratio=0.875000, std dev=0.007772m|0.002458rad, update time=0.014279s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408887.650482469] [robot1.lidar_odometry]: Odom: ratio=0.883333, std dev=0.007743m|0.002449rad, update time=0.011913s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408887.765468134] [robot1.lidar_odometry]: Odom: ratio=0.869444, std dev=0.007322m|0.002316rad, update time=0.017201s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408887.873272828] [robot1.lidar_odometry]: Odom: ratio=0.880556, std dev=0.007183m|0.002271rad, update time=0.019146s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408887.968630649] [robot1.lidar_odometry]: Odom: ratio=0.886111, std dev=0.008062m|0.002549rad, update time=0.007878s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408888.083719357] [robot1.lidar_odometry]: Odom: ratio=0.880556, std dev=0.007826m|0.002475rad, update time=0.010062s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408888.205440111] [robot1.lidar_odometry]: Odom: ratio=0.866667, std dev=0.007670m|0.002425rad, update time=0.020458s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408888.301252392] [robot1.lidar_odometry]: Odom: ratio=0.877095, std dev=0.007241m|0.002290rad, update time=0.013729s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408888.403463455] [robot1.lidar_odometry]: Odom: ratio=0.888268, std dev=0.007735m|0.002446rad, update time=0.010553s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408888.427896085] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408888.499060675] [robot1.lidar_odometry]: Odom: ratio=0.885154, std dev=0.007749m|0.002450rad, update time=0.008509s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408888.599641507] [robot1.lidar_odometry]: Odom: ratio=0.882353, std dev=0.007726m|0.002443rad, update time=0.007474s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408888.711053487] [robot1.lidar_odometry]: Odom: ratio=0.882353, std dev=0.008381m|0.002650rad, update time=0.018283s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408888.805823441] [robot1.lidar_odometry]: Odom: ratio=0.885154, std dev=0.007597m|0.002402rad, update time=0.008050s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408888.914431297] [robot1.lidar_odometry]: Odom: ratio=0.870786, std dev=0.007437m|0.002352rad, update time=0.018561s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408889.007511336] [robot1.lidar_odometry]: Odom: ratio=0.884831, std dev=0.007191m|0.002274rad, update time=0.013543s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408889.110056372] [robot1.lidar_odometry]: Odom: ratio=0.867977, std dev=0.007401m|0.002340rad, update time=0.014645s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408889.206125973] [robot1.lidar_odometry]: Odom: ratio=0.879214, std dev=0.007443m|0.002354rad, update time=0.007205s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408889.322815411] [robot1.lidar_odometry]: Odom: ratio=0.861972, std dev=0.007927m|0.002507rad, update time=0.023673s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408889.410082238] [robot1.lidar_odometry]: Odom: ratio=0.870057, std dev=0.008290m|0.002621rad, update time=0.008528s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408889.427893722] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408889.517292197] [robot1.lidar_odometry]: Odom: ratio=0.872881, std dev=0.007360m|0.002328rad, update time=0.011958s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408889.613032047] [robot1.lidar_odometry]: Odom: ratio=0.858757, std dev=0.007915m|0.002503rad, update time=0.009293s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408889.719353003] [robot1.lidar_odometry]: Odom: ratio=0.870057, std dev=0.007397m|0.002339rad, update time=0.013682s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408889.820310052] [robot1.lidar_odometry]: Odom: ratio=0.864023, std dev=0.008013m|0.002534rad, update time=0.007722s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408889.927261894] [robot1.lidar_odometry]: Odom: ratio=0.881020, std dev=0.006715m|0.002124rad, update time=0.011647s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408890.025587980] [robot1.lidar_odometry]: Odom: ratio=0.872159, std dev=0.007015m|0.002218rad, update time=0.010957s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408890.135498933] [robot1.lidar_odometry]: Odom: ratio=0.880682, std dev=0.007060m|0.002233rad, update time=0.023733s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408890.235634632] [robot1.lidar_odometry]: Odom: ratio=0.877493, std dev=0.007656m|0.002421rad, update time=0.015574s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408890.332900759] [robot1.lidar_odometry]: Odom: ratio=0.877493, std dev=0.007686m|0.002430rad, update time=0.009916s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408890.431348752] [robot1.lidar_odometry]: Odom: ratio=0.863248, std dev=0.007295m|0.002307rad, update time=0.010575s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408890.477898352] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408890.535710686] [robot1.lidar_odometry]: Odom: ratio=0.870690, std dev=0.007570m|0.002394rad, update time=0.010357s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408890.643898291] [robot1.lidar_odometry]: Odom: ratio=0.862464, std dev=0.006411m|0.002027rad, update time=0.017315s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408890.736910104] [robot1.lidar_odometry]: Odom: ratio=0.864943, std dev=0.007440m|0.002353rad, update time=0.010224s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408890.835659325] [robot1.lidar_odometry]: Odom: ratio=0.876437, std dev=0.007369m|0.002330rad, update time=0.010552s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408890.935501879] [robot1.lidar_odometry]: Odom: ratio=0.862857, std dev=0.007021m|0.002220rad, update time=0.011515s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408891.039480417] [robot1.lidar_odometry]: Odom: ratio=0.859599, std dev=0.007570m|0.002394rad, update time=0.012422s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408891.139836306] [robot1.lidar_odometry]: Odom: ratio=0.868195, std dev=0.007045m|0.002228rad, update time=0.006995s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408891.252059525] [robot1.lidar_odometry]: Odom: ratio=0.864162, std dev=0.008088m|0.002558rad, update time=0.016871s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408891.356767292] [robot1.lidar_odometry]: Odom: ratio=0.872832, std dev=0.007656m|0.002421rad, update time=0.019038s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408891.449420596] [robot1.lidar_odometry]: Odom: ratio=0.864943, std dev=0.007433m|0.002351rad, update time=0.012944s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408891.477897170] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408891.558211279] [robot1.lidar_odometry]: Odom: ratio=0.869565, std dev=0.006769m|0.002141rad, update time=0.016744s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408891.654420451] [robot1.lidar_odometry]: Odom: ratio=0.849275, std dev=0.006963m|0.002202rad, update time=0.011712s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408891.753325918] [robot1.lidar_odometry]: Odom: ratio=0.858790, std dev=0.006468m|0.002045rad, update time=0.010330s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408891.861338537] [robot1.lidar_odometry]: Odom: ratio=0.861272, std dev=0.007326m|0.002317rad, update time=0.013160s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408891.967245263] [robot1.lidar_odometry]: Odom: ratio=0.850144, std dev=0.006882m|0.002176rad, update time=0.016290s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408892.077477370] [robot1.lidar_odometry]: Odom: ratio=0.852174, std dev=0.006405m|0.002025rad, update time=0.020774s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408892.182641300] [robot1.lidar_odometry]: Odom: ratio=0.859238, std dev=0.007041m|0.002227rad, update time=0.020956s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408892.280690103] [robot1.lidar_odometry]: Odom: ratio=0.841642, std dev=0.006992m|0.002211rad, update time=0.013977s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408892.396430104] [robot1.lidar_odometry]: Odom: ratio=0.828986, std dev=0.007568m|0.002393rad, update time=0.024150s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408892.481744872] [robot1.lidar_odometry]: Odom: ratio=0.841040, std dev=0.007310m|0.002312rad, update time=0.009152s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408892.527895849] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408892.582293472] [robot1.lidar_odometry]: Odom: ratio=0.849558, std dev=0.007416m|0.002345rad, update time=0.010139s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408892.686129574] [robot1.lidar_odometry]: Odom: ratio=0.866261, std dev=0.007606m|0.002405rad, update time=0.008721s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408892.805567102] [robot1.lidar_odometry]: Odom: ratio=0.831858, std dev=0.007326m|0.002317rad, update time=0.018769s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408892.897074861] [robot1.lidar_odometry]: Odom: ratio=0.839286, std dev=0.007191m|0.002274rad, update time=0.008416s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408892.998633638] [robot1.lidar_odometry]: Odom: ratio=0.839286, std dev=0.007705m|0.002437rad, update time=0.009800s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408893.098556836] [robot1.lidar_odometry]: Odom: ratio=0.849850, std dev=0.006681m|0.002113rad, update time=0.008706s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408893.203970387] [robot1.lidar_odometry]: Odom: ratio=0.826866, std dev=0.006935m|0.002193rad, update time=0.010907s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408893.309674917] [robot1.lidar_odometry]: Odom: ratio=0.832836, std dev=0.007246m|0.002291rad, update time=0.014152s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408893.415543719] [robot1.lidar_odometry]: Odom: ratio=0.831832, std dev=0.006814m|0.002155rad, update time=0.016463s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408893.515149042] [robot1.lidar_odometry]: Odom: ratio=0.837920, std dev=0.006901m|0.002182rad, update time=0.011644s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408893.527893913] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408893.623671518] [robot1.lidar_odometry]: Odom: ratio=0.835866, std dev=0.006852m|0.002167rad, update time=0.014308s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408893.724106511] [robot1.lidar_odometry]: Odom: ratio=0.835366, std dev=0.006814m|0.002155rad, update time=0.010643s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408893.838465641] [robot1.lidar_odometry]: Odom: ratio=0.849693, std dev=0.007506m|0.002374rad, update time=0.016630s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408893.936971107] [robot1.lidar_odometry]: Odom: ratio=0.846154, std dev=0.007646m|0.002418rad, update time=0.012591s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408894.032347190] [robot1.lidar_odometry]: Odom: ratio=0.833846, std dev=0.006965m|0.002203rad, update time=0.007881s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408894.146428530] [robot1.lidar_odometry]: Odom: ratio=0.826748, std dev=0.007437m|0.002352rad, update time=0.023418s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408894.241909885] [robot1.lidar_odometry]: Odom: ratio=0.852665, std dev=0.006944m|0.002196rad, update time=0.013140s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408894.355121688] [robot1.lidar_odometry]: Odom: ratio=0.822086, std dev=0.006941m|0.002195rad, update time=0.023112s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408894.449856677] [robot1.lidar_odometry]: Odom: ratio=0.849530, std dev=0.006374m|0.002016rad, update time=0.015172s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408894.552319095] [robot1.lidar_odometry]: Odom: ratio=0.831250, std dev=0.007697m|0.002434rad, update time=0.014169s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408894.577938252] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408894.647857938] [robot1.lidar_odometry]: Odom: ratio=0.843949, std dev=0.007282m|0.002303rad, update time=0.007872s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408894.759189012] [robot1.lidar_odometry]: Odom: ratio=0.847134, std dev=0.007179m|0.002270rad, update time=0.014673s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408894.865702073] [robot1.lidar_odometry]: Odom: ratio=0.827586, std dev=0.006732m|0.002129rad, update time=0.015910s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408894.972219754] [robot1.lidar_odometry]: Odom: ratio=0.810726, std dev=0.007123m|0.002252rad, update time=0.022174s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408895.070455045] [robot1.lidar_odometry]: Odom: ratio=0.832258, std dev=0.007003m|0.002215rad, update time=0.020555s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408895.162439868] [robot1.lidar_odometry]: Odom: ratio=0.848387, std dev=0.007448m|0.002355rad, update time=0.011039s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408895.271255083] [robot1.lidar_odometry]: Odom: ratio=0.825243, std dev=0.006775m|0.002143rad, update time=0.016463s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408895.374704724] [robot1.lidar_odometry]: Odom: ratio=0.803738, std dev=0.006228m|0.001969rad, update time=0.012199s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408895.472258167] [robot1.lidar_odometry]: Odom: ratio=0.811502, std dev=0.007198m|0.002276rad, update time=0.008490s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408895.577444407] [robot1.lidar_odometry]: Odom: ratio=0.827362, std dev=0.007627m|0.002412rad, update time=0.012288s delay=0.000000s
+[component_container_isolated-1] [INFO] [1797408895.577898506] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408895.675323867] [robot1.lidar_odometry]: Odom: ratio=0.828947, std dev=0.006725m|0.002127rad, update time=0.011480s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408895.785990150] [robot1.lidar_odometry]: Odom: ratio=0.831683, std dev=0.007139m|0.002258rad, update time=0.019076s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408895.881040165] [robot1.lidar_odometry]: Odom: ratio=0.826667, std dev=0.008490m|0.002685rad, update time=0.009515s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408895.982883203] [robot1.lidar_odometry]: Odom: ratio=0.821782, std dev=0.006258m|0.001979rad, update time=0.009428s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408896.092335782] [robot1.lidar_odometry]: Odom: ratio=0.835570, std dev=0.007561m|0.002391rad, update time=0.018758s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408896.188414509] [robot1.lidar_odometry]: Odom: ratio=0.825503, std dev=0.007233m|0.002287rad, update time=0.011146s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408896.291427035] [robot1.lidar_odometry]: Odom: ratio=0.828283, std dev=0.007356m|0.002326rad, update time=0.011403s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408896.399049554] [robot1.lidar_odometry]: Odom: ratio=0.856164, std dev=0.007082m|0.002239rad, update time=0.011612s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408896.504630998] [robot1.lidar_odometry]: Odom: ratio=0.842466, std dev=0.006886m|0.002178rad, update time=0.013422s delay=0.033333s
+[component_container_isolated-1] [INFO] [1797408896.577895342] [robot1.controller_server]: Passing new path to controller.
+[icp_odometry-3] [INFO] [1797408896.607237595] [robot1.lidar_odometry]: Odom: ratio=0.838488, std dev=0.007621m|0.002410rad, update time=0.013002s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408896.712602759] [robot1.lidar_odometry]: Odom: ratio=0.851724, std dev=0.006285m|0.001988rad, update time=0.018242s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408896.811713734] [robot1.lidar_odometry]: Odom: ratio=0.847222, std dev=0.007071m|0.002236rad, update time=0.012640s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408896.922238169] [robot1.lidar_odometry]: Odom: ratio=0.850694, std dev=0.008082m|0.002556rad, update time=0.009852s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408897.024438463] [robot1.lidar_odometry]: Odom: ratio=0.853659, std dev=0.007210m|0.002280rad, update time=0.009732s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408897.124307614] [robot1.lidar_odometry]: Odom: ratio=0.853659, std dev=0.006228m|0.001969rad, update time=0.007505s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408897.228739765] [robot1.lidar_odometry]: Odom: ratio=0.850694, std dev=0.007536m|0.002383rad, update time=0.009909s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408897.329803114] [robot1.lidar_odometry]: Odom: ratio=0.846154, std dev=0.007495m|0.002370rad, update time=0.008973s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408897.441250647] [robot1.lidar_odometry]: Odom: ratio=0.853147, std dev=0.007720m|0.002441rad, update time=0.019399s delay=0.033333s
+[component_container_isolated-1] [INFO] [1797408897.477913909] [robot1.controller_server]: Reached the goal!
+[component_container_isolated-1] [INFO] [1797408897.478882117] [robot1.controller_server]: Optimizer reset
+[component_container_isolated-1] [INFO] [1797408897.507182801] [robot1.bt_navigator]: Goal succeeded
+[icp_odometry-3] [INFO] [1797408897.538095496] [robot1.lidar_odometry]: Odom: ratio=0.836806, std dev=0.007648m|0.002419rad, update time=0.012531s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408897.637741259] [robot1.lidar_odometry]: Odom: ratio=0.840278, std dev=0.007167m|0.002266rad, update time=0.011251s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408897.739098570] [robot1.lidar_odometry]: Odom: ratio=0.840278, std dev=0.007181m|0.002271rad, update time=0.010112s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408897.841083058] [robot1.lidar_odometry]: Odom: ratio=0.840278, std dev=0.007602m|0.002404rad, update time=0.012081s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408897.947516818] [robot1.lidar_odometry]: Odom: ratio=0.836237, std dev=0.007461m|0.002360rad, update time=0.016516s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408898.042764732] [robot1.lidar_odometry]: Odom: ratio=0.850694, std dev=0.006658m|0.002105rad, update time=0.009895s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408898.146352261] [robot1.lidar_odometry]: Odom: ratio=0.860140, std dev=0.006701m|0.002119rad, update time=0.011312s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408898.247687703] [robot1.lidar_odometry]: Odom: ratio=0.856643, std dev=0.007270m|0.002299rad, update time=0.014914s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408898.345517620] [robot1.lidar_odometry]: Odom: ratio=0.860140, std dev=0.006807m|0.002153rad, update time=0.010820s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408898.487089466] [robot1.lidar_odometry]: Odom: ratio=0.850694, std dev=0.007065m|0.002234rad, update time=0.008697s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408898.592983522] [robot1.lidar_odometry]: Odom: ratio=0.854167, std dev=0.006958m|0.002200rad, update time=0.013478s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408898.692132934] [robot1.lidar_odometry]: Odom: ratio=0.856643, std dev=0.007542m|0.002385rad, update time=0.012219s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408898.791925747] [robot1.lidar_odometry]: Odom: ratio=0.850694, std dev=0.007454m|0.002357rad, update time=0.011201s delay=0.000000s
+[move_to_server-7] [INFO] [1797408898.861634661] [robot1.move_to_server]: Terminal pose held for at least 1.0 s: position error=0.047 m, yaw error=0.002 rad, speed=0.003 m/s, yaw speed=0.007 rad/s
+[icp_odometry-3] [INFO] [1797408898.900657917] [robot1.lidar_odometry]: Odom: ratio=0.854167, std dev=0.007206m|0.002279rad, update time=0.022345s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408898.992263865] [robot1.lidar_odometry]: Odom: ratio=0.850694, std dev=0.007488m|0.002368rad, update time=0.010246s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408899.097238365] [robot1.lidar_odometry]: Odom: ratio=0.853147, std dev=0.007087m|0.002241rad, update time=0.013052s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408899.203018864] [robot1.lidar_odometry]: Odom: ratio=0.852632, std dev=0.007462m|0.002360rad, update time=0.019444s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408899.294225985] [robot1.lidar_odometry]: Odom: ratio=0.856140, std dev=0.007836m|0.002478rad, update time=0.009867s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408899.398861777] [robot1.lidar_odometry]: Odom: ratio=0.849123, std dev=0.007747m|0.002450rad, update time=0.011664s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408899.501975561] [robot1.lidar_odometry]: Odom: ratio=0.856140, std dev=0.007868m|0.002488rad, update time=0.017131s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408899.603217397] [robot1.lidar_odometry]: Odom: ratio=0.856140, std dev=0.007783m|0.002461rad, update time=0.012442s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408899.703198325] [robot1.lidar_odometry]: Odom: ratio=0.853147, std dev=0.007645m|0.002417rad, update time=0.012953s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408899.805799297] [robot1.lidar_odometry]: Odom: ratio=0.852632, std dev=0.007229m|0.002286rad, update time=0.014033s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408899.905309943] [robot1.lidar_odometry]: Odom: ratio=0.849650, std dev=0.007158m|0.002264rad, update time=0.011444s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408900.001064588] [robot1.lidar_odometry]: Odom: ratio=0.847222, std dev=0.007632m|0.002413rad, update time=0.009731s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408900.101967531] [robot1.lidar_odometry]: Odom: ratio=0.850694, std dev=0.007433m|0.002350rad, update time=0.011644s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408900.207023780] [robot1.lidar_odometry]: Odom: ratio=0.856643, std dev=0.007497m|0.002371rad, update time=0.013450s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408900.311676555] [robot1.lidar_odometry]: Odom: ratio=0.847222, std dev=0.007910m|0.002501rad, update time=0.013582s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408900.424678600] [robot1.lidar_odometry]: Odom: ratio=0.847222, std dev=0.007943m|0.002512rad, update time=0.011089s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408900.527303850] [robot1.lidar_odometry]: Odom: ratio=0.856643, std dev=0.007256m|0.002295rad, update time=0.012697s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408900.631749796] [robot1.lidar_odometry]: Odom: ratio=0.860140, std dev=0.007462m|0.002360rad, update time=0.017881s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408900.725857632] [robot1.lidar_odometry]: Odom: ratio=0.860140, std dev=0.007486m|0.002367rad, update time=0.010698s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408900.828516132] [robot1.lidar_odometry]: Odom: ratio=0.847222, std dev=0.007327m|0.002317rad, update time=0.011720s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408900.926927330] [robot1.lidar_odometry]: Odom: ratio=0.860140, std dev=0.008229m|0.002602rad, update time=0.009854s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408901.024411955] [robot1.lidar_odometry]: Odom: ratio=0.847222, std dev=0.008059m|0.002549rad, update time=0.007266s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408901.131312864] [robot1.lidar_odometry]: Odom: ratio=0.860140, std dev=0.007933m|0.002509rad, update time=0.012992s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408901.239159399] [robot1.lidar_odometry]: Odom: ratio=0.854167, std dev=0.007464m|0.002360rad, update time=0.016349s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408901.339672225] [robot1.lidar_odometry]: Odom: ratio=0.863636, std dev=0.007584m|0.002398rad, update time=0.013054s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408901.447355103] [robot1.lidar_odometry]: Odom: ratio=0.850694, std dev=0.007374m|0.002332rad, update time=0.011266s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408901.549118716] [robot1.lidar_odometry]: Odom: ratio=0.853147, std dev=0.007092m|0.002243rad, update time=0.014951s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408901.659858406] [robot1.lidar_odometry]: Odom: ratio=0.850694, std dev=0.006939m|0.002194rad, update time=0.012074s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408901.768235880] [robot1.lidar_odometry]: Odom: ratio=0.853659, std dev=0.006831m|0.002160rad, update time=0.011878s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408901.867323277] [robot1.lidar_odometry]: Odom: ratio=0.861111, std dev=0.006514m|0.002060rad, update time=0.010904s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408901.969926806] [robot1.lidar_odometry]: Odom: ratio=0.857639, std dev=0.006381m|0.002018rad, update time=0.012053s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408902.087022159] [robot1.lidar_odometry]: Odom: ratio=0.864111, std dev=0.006406m|0.002026rad, update time=0.024266s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408902.177476828] [robot1.lidar_odometry]: Odom: ratio=0.857639, std dev=0.006359m|0.002011rad, update time=0.013120s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408902.275125318] [robot1.lidar_odometry]: Odom: ratio=0.843750, std dev=0.006616m|0.002092rad, update time=0.012414s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408902.377999689] [robot1.lidar_odometry]: Odom: ratio=0.843750, std dev=0.006637m|0.002099rad, update time=0.013882s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408902.486373462] [robot1.lidar_odometry]: Odom: ratio=0.847222, std dev=0.007430m|0.002350rad, update time=0.015843s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408902.586954492] [robot1.lidar_odometry]: Odom: ratio=0.836806, std dev=0.007046m|0.002228rad, update time=0.012351s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408902.687161575] [robot1.lidar_odometry]: Odom: ratio=0.836806, std dev=0.006814m|0.002155rad, update time=0.012172s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408902.783720992] [robot1.lidar_odometry]: Odom: ratio=0.839721, std dev=0.006656m|0.002105rad, update time=0.010650s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408902.885935050] [robot1.lidar_odometry]: Odom: ratio=0.843750, std dev=0.007103m|0.002246rad, update time=0.010950s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408903.183467941] [robot1.lidar_odometry]: Odom: ratio=0.850694, std dev=0.007369m|0.002330rad, update time=0.022511s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408903.280084990] [robot1.lidar_odometry]: Odom: ratio=0.850694, std dev=0.007248m|0.002292rad, update time=0.016406s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408903.389227187] [robot1.lidar_odometry]: Odom: ratio=0.850174, std dev=0.006808m|0.002153rad, update time=0.018896s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408903.490186688] [robot1.lidar_odometry]: Odom: ratio=0.850694, std dev=0.006708m|0.002121rad, update time=0.015458s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408903.584819686] [robot1.lidar_odometry]: Odom: ratio=0.847222, std dev=0.006112m|0.001933rad, update time=0.011062s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408903.683223315] [robot1.lidar_odometry]: Odom: ratio=0.843750, std dev=0.006199m|0.001960rad, update time=0.009379s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408903.784280570] [robot1.lidar_odometry]: Odom: ratio=0.854167, std dev=0.006583m|0.002082rad, update time=0.011790s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408903.892005993] [robot1.lidar_odometry]: Odom: ratio=0.857143, std dev=0.006207m|0.001963rad, update time=0.018009s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408903.990080326] [robot1.lidar_odometry]: Odom: ratio=0.857143, std dev=0.006261m|0.001980rad, update time=0.013626s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408904.086551411] [robot1.lidar_odometry]: Odom: ratio=0.864583, std dev=0.006856m|0.002168rad, update time=0.012135s delay=0.000000s
+[icp_odometry-3] [INFO] [1797408904.193376213] [robot1.lidar_odometry]: Odom: ratio=0.864111, std dev=0.007217m|0.002282rad, update time=0.020538s delay=0.033333s
+[icp_odometry-3] [INFO] [1797408904.288929996] [robot1.lidar_odometry]: Odom: ratio=0.867596, std dev=0.007154m|0.002262rad, update time=0.011860s delay=0.000000s

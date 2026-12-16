@@ -1,0 +1,18 @@
+[1] 정상 자율주행 시작
+[2] 돌발 장애물 생성: (-8.34, -6.16)
+[3] 실제 로봇 안전 정지 확인
+[4] 장애물 통과 및 주행 재개 확인
+{
+  "obstacle": [
+    -8.338175012740123,
+    -6.162567036786186,
+    0.32,
+    0.32
+  ],
+  "stopped": true,
+  "crossed_obstacle": true,
+  "local_escape_completed": false,
+  "contacts": 0,
+  "min_center_distance_m": 0.8366320837704965,
+  "physical_pass": false
+}

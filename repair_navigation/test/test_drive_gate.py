@@ -314,3 +314,50 @@ def test_pre_reset_ekf_output_is_not_accepted_after_ack(rig):
 def test_ground_truth_gate_never_calls_ekf_reset(rig):
     gate, _, _, _ = rig(False)
     assert gate.reset_client is None
+
+
+def test_escape_gate_requires_matching_fresh_monitored_command(rig):
+    gate, clock, feed, _ = rig()
+    gate.receive_mode(String(data='sensor:escape'))
+    feed()
+    assert gate.begin()
+    gate.enable_escape_channel()
+    gate.hold_for_escape()
+
+    retreat = Twist()
+    retreat.linear.x = -.1
+    gate.publisher.reset_mock()
+    gate.command(retreat)
+    gate._escape_command(retreat)
+    gate.publisher.publish.assert_not_called()
+
+    gate.allow_escape_command(retreat)
+    lateral = Twist()
+    lateral.linear.y = .1
+    gate._escape_command(lateral)
+    gate.publisher.publish.assert_not_called()
+    gate._escape_command(retreat)
+    gate.publisher.publish.assert_called_once_with(retreat)
+
+    clock.wall += .14
+    gate.tick()
+    gate.publisher.publish.assert_called_with(Twist())
+    gate.publisher.reset_mock()
+    gate._escape_command(retreat)
+    gate.publisher.publish.assert_not_called()
+
+    gate.finish_escape()
+    gate.publisher.reset_mock()
+    gate._escape_command(retreat)
+    gate.publisher.publish.assert_not_called()
+    gate.command(retreat)
+    gate.publisher.publish.assert_called_once_with(retreat)
+
+
+@pytest.mark.parametrize('bounds', [None, [], [-.5, -.4, .80, .4], [-.5, -.4, float('nan'), .4]])
+def test_escape_rejects_unverified_or_protruding_body(bounds):
+    from repair_navigation.local_escape import require_protected_body
+
+    with pytest.raises(ValueError, match='entire stowed robot'):
+        require_protected_body(bounds)
+    require_protected_body([-.52, -.42, .52, .42])

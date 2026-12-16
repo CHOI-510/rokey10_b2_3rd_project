@@ -1,0 +1,51 @@
+/robot1/escape_collision_monitor:
+  ros__parameters:
+    use_sim_time: true
+    enable_stamped_cmd_vel: false
+    base_frame_id: base_link
+    odom_frame_id: odom
+    cmd_vel_in_topic: cmd_vel_escape
+    cmd_vel_out_topic: cmd_vel_escape_monitored
+    source_timeout: 0.35
+    transform_tolerance: 0.2
+    polygons: [EscapeStop]
+    EscapeStop:
+      type: velocity_polygon
+      action_type: stop
+      min_points: 1
+      holonomic: true
+      velocity_polygons: [left, right, reverse, fallback]
+      left:
+        points: "[[0.56,0.56],[0.56,-0.50],[-0.56,-0.50],[-0.56,0.56]]"
+        linear_min: 0.099
+        linear_max: 0.101
+        theta_min: 0.0
+        theta_max: 0.0
+        direction_start_angle: 1.56
+        direction_end_angle: 1.58
+      right:
+        points: "[[0.56,0.50],[0.56,-0.56],[-0.56,-0.56],[-0.56,0.50]]"
+        linear_min: 0.099
+        linear_max: 0.101
+        theta_min: 0.0
+        theta_max: 0.0
+        direction_start_angle: -1.58
+        direction_end_angle: -1.56
+      reverse:
+        points: "[[0.56,0.50],[0.56,-0.50],[-0.72,-0.50],[-0.72,0.50]]"
+        linear_min: 0.099
+        linear_max: 0.101
+        theta_min: 0.0
+        theta_max: 0.0
+        direction_start_angle: 3.13
+        direction_end_angle: -3.13
+      fallback:
+        points: "[[0.66,0.56],[0.66,-0.56],[-0.72,-0.56],[-0.72,0.56]]"
+        linear_min: 0.0
+        linear_max: 5.0
+        theta_min: -5.0
+        theta_max: 5.0
+        direction_start_angle: -3.141592653589793
+        direction_end_angle: 3.141592653589793
+    observation_sources: [scan]
+    scan: {type: scan, topic: scan, enabled: true}

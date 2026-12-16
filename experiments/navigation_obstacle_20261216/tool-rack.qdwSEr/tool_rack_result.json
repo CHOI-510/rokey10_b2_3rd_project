@@ -1,0 +1,32 @@
+{
+  "target": "tool_rack",
+  "goal": [
+    5.7,
+    -6.85,
+    -1.571
+  ],
+  "physical_pass": false,
+  "obstacle": [
+    -6.505322049637471,
+    -7.734823148471463,
+    0.32,
+    0.32
+  ],
+  "stopped": true,
+  "crossed_obstacle": true,
+  "min_center_distance_m": 1.194728348872187,
+  "action_status": 4,
+  "final_pose": [
+    5.716467380523682,
+    -6.839571475982666,
+    -1.5603080162331038
+  ],
+  "position_error_m": 0.019491760682191536,
+  "yaw_error_deg": 0.6126055444655385,
+  "settled_1sec": true,
+  "collision_stop_observed": false,
+  "local_escape_completed": false,
+  "navigation_resumed": false,
+  "escape_count": 0,
+  "contacts": 0
+}

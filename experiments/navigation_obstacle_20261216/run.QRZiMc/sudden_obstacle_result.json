@@ -1,0 +1,14 @@
+{
+  "obstacle": [
+    -8.338175012740123,
+    -6.162567036786186,
+    0.32,
+    0.32
+  ],
+  "stopped": true,
+  "crossed_obstacle": true,
+  "local_escape_completed": false,
+  "contacts": 0,
+  "min_center_distance_m": 0.8366320837704965,
+  "physical_pass": false
+}

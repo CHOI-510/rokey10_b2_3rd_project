@@ -1,0 +1,14 @@
+{
+  "physical_pass": true,
+  "obstacle": [
+    -4.844515750475466,
+    -7.51652404243535,
+    0.32,
+    0.32
+  ],
+  "action_status": 4,
+  "position_error_m": 0.04179790840288121,
+  "yaw_error_deg": 0.05151864321579346,
+  "settled_1sec": true,
+  "contacts": 0
+}

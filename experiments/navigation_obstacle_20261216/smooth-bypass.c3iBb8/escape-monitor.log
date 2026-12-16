@@ -1,0 +1,22 @@
+[INFO] [launch]: All log files can be found below /home/rokey/.ros/log/2026-12-16-17-14-15-359864-IsaacSim16-137196
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [collision_monitor-1]: process started with pid [137207]
+[INFO] [lifecycle_manager-2]: process started with pid [137208]
+[lifecycle_manager-2] [INFO] [1797408855.419582960] [robot1.lifecycle_manager_escape]: Creating
+[lifecycle_manager-2] [INFO] [1797408855.421720416] [robot1.lifecycle_manager_escape]: [34m[1mCreating and initializing lifecycle service clients[0m[0m
+[collision_monitor-1] [INFO] [1797408855.422458288] [robot1.escape_collision_monitor]: 
+[collision_monitor-1] 	escape_collision_monitor lifecycle node launched. 
+[collision_monitor-1] 	Waiting on external lifecycle transitions to activate
+[collision_monitor-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[lifecycle_manager-2] [INFO] [1797408855.422613811] [robot1.lifecycle_manager_escape]: [34m[1mStarting managed nodes bringup...[0m[0m
+[lifecycle_manager-2] [INFO] [1797408855.422636266] [robot1.lifecycle_manager_escape]: [34m[1mConfiguring escape_collision_monitor[0m[0m
+[collision_monitor-1] [INFO] [1797408855.605550468] [robot1.escape_collision_monitor]: Configuring
+[collision_monitor-1] [INFO] [1797408855.607834897] [collision_monitor]: [scan]: Creating Scan
+[collision_monitor-1] [INFO] [1797408855.608831365] [collision_monitor]: [EscapeStop]: Creating Polygon
+[collision_monitor-1] [INFO] [1797408855.608838604] [collision_monitor]: [EscapeStop]: Creating VelocityPolygon
+[lifecycle_manager-2] [INFO] [1797408855.613218366] [robot1.lifecycle_manager_escape]: [34m[1mActivating escape_collision_monitor[0m[0m
+[collision_monitor-1] [INFO] [1797408855.613520797] [robot1.escape_collision_monitor]: Activating
+[collision_monitor-1] [INFO] [1797408855.613538935] [robot1.escape_collision_monitor]: Creating bond (escape_collision_monitor) to lifecycle manager.
+[lifecycle_manager-2] [INFO] [1797408855.716525575] [robot1.lifecycle_manager_escape]: Server escape_collision_monitor connected with bond.
+[lifecycle_manager-2] [INFO] [1797408855.716558106] [robot1.lifecycle_manager_escape]: [34m[1mManaged nodes are active[0m[0m
+[lifecycle_manager-2] [INFO] [1797408855.716562663] [robot1.lifecycle_manager_escape]: [34m[1mCreating bond timer...[0m[0m

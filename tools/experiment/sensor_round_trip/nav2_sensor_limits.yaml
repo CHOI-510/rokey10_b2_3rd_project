@@ -140,8 +140,9 @@ local_costmap:
           clearing: true
           marking: true
           inf_is_valid: true
-          obstacle_min_range: 0.8
+          obstacle_min_range: 0.15
           obstacle_max_range: 8.0
+          max_obstacle_height: 2.0
           raytrace_max_range: 10.0
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
@@ -175,8 +176,9 @@ global_costmap:
           clearing: true
           marking: true
           inf_is_valid: true
-          obstacle_min_range: 0.8
+          obstacle_min_range: 0.15
           obstacle_max_range: 8.0
+          max_obstacle_height: 2.0
           raytrace_max_range: 10.0
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
