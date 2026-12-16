@@ -24,7 +24,7 @@ from launch_ros.actions import Node
 from repair_common import deploy
 from repair_common.config_loader import _config_dir, load_robots
 
-PASS_NAV = ('scan_refine', 'lidar_icp', 'sensor_odom', 'manip_task', 'require_sim_mode', 'nav_profile',
+PASS_NAV = ('scan_refine', 'terminal_recovery', 'nav2_params_file', 'move_to_params_file', 'lidar_icp', 'sensor_odom', 'manip_task', 'require_sim_mode', 'nav_profile',
             'wheel_kinematics_file', 'isolated_local_escape', 'isolated_escape_body_bounds',
             'forward_vision', 'vision_slowdown', 'nav_vision_weights')
 
@@ -170,6 +170,9 @@ def generate_launch_description():
         d('depth_fallback', default_value='off', choices=['off', 'model_missing', 'all']),
         d('manip_task', default_value='false'),
         d('scan_refine', default_value='false'),
+        d('terminal_recovery', default_value='', choices=['', 'true', 'false']),
+        d('nav2_params_file', default_value=''),
+        d('move_to_params_file', default_value=''),
         d('lidar_icp', default_value='false'),
         d('sensor_odom', default_value='false'),
         d('isolated_local_escape', default_value='false', choices=['true', 'false']),

@@ -36,6 +36,10 @@ def main():
     system = commands.choices['system']
     system.add_argument('--wheel-kinematics-file', type=Path, help='Existing ROS wheel calibration YAML')
     system.add_argument('--lidar-icp', action='store_true')
+    system.add_argument('--scan-refine', action='store_true')
+    system.add_argument('--terminal-recovery', action='store_true')
+    system.add_argument('--nav2-params-file', type=Path, help='Verified Nav2 YAML (replaces nav-profile)')
+    system.add_argument('--move-to-params-file', type=Path, help='Verified MoveTo ROS parameter YAML')
     system.add_argument('--isolated-local-escape', action='store_true')
     system.add_argument('--isolated-escape-body-bounds', help='Measured stowed footprint as [xmin,ymin,xmax,ymax] in m')
     system.add_argument('--forward-vision', action='store_true')
@@ -77,6 +81,13 @@ def main():
         path = getattr(args, name, None)
         if path is not None and not path.is_file():
             parser.error(f'calibration file missing: {path}')
+
+    if args.command == 'system':
+        if args.terminal_recovery and not (args.sensor_config and args.scan_refine):
+            parser.error('--terminal-recovery requires sensor mode and --scan-refine')
+        for path in (args.nav2_params_file, args.move_to_params_file):
+            if path is not None and not path.is_file():
+                parser.error(f'parameter file missing: {path}')
 
     if args.command == 'system' or (args.command == 'standalone' and args.live):
         from overlay import verify
@@ -127,7 +138,11 @@ def main():
             argv += ['sensor_odom:=true', f'wheel_kinematics_file:={args.wheel_kinematics_file.resolve()}']
         if args.lidar_icp:
             argv += ['lidar_icp:=true']
-        for flag in ('isolated_local_escape', 'forward_vision', 'vision_slowdown'):
+        for name in ('nav2_params_file', 'move_to_params_file'):
+            if path := getattr(args, name):
+                argv.append(f'{name}:={path.resolve()}')
+        for flag in ('scan_refine', 'terminal_recovery', 'isolated_local_escape',
+                     'forward_vision', 'vision_slowdown'):
             if getattr(args, flag):
                 argv.append(f'{flag}:=true')
         if args.isolated_escape_body_bounds:

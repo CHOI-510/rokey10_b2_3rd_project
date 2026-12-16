@@ -44,3 +44,27 @@ ros2 launch repair_bringup up.launch.py layout:=two host:=gpu_a robots:=robot1 \
 - #117의 학습·검출 결과는 [이관된 기존 실험](experiments/nav_d455_yolo11n/README.md)에 있다. #119 · #120의 기존 기록은 1.130 m에서 0.40 → 0.20 m/s 명령과 0.52초 후 EKF 0.159 m/s를 보고했다. 이번 실행에서 물리 검증을 반복하지 않았다.
 - Isaac, 학습 가중치를 사용한 추론, 실제 RGB-D/TF 동기화, 제동·회피 거리, 실제 주행과 현장 수납 외곽은 이번 실행에서 **NOT TESTED**다.
 - [실행별 결과와 재현 절차](experiments/v2_navigation_launch/README.md)에 Run ID와 원본 증거 위치를 기록했다. 커밋·Push·PR은 사용자에게 인계한다.
+
+## #113 정차 보정과 전용 파라미터 선택
+
+`./run.sh system`에서 다음 인자를 선택할 수 있다. 생략 시 기존 baseline 설정을 사용한다.
+
+| 인자 | 적용 대상 |
+| --- | --- |
+| `--scan-refine` | MoveTo의 LiDAR 지도 정합을 켠다. |
+| `--terminal-recovery` | MoveTo의 정차 실패 복구를 켠다. 센서 모드와 `--scan-refine`이 필요하다. 생략 시 MoveTo YAML의 값을 유지하며 기본값은 꺼짐이다. |
+| `--nav2-params-file FILE` | 지정 Nav2 YAML을 사용한다. `--nav-profile`보다 우선한다. 운영 지도, AMCL 시작 위치 및 Drive Gate 토픽 연결은 기존 launch가 적용한다. |
+| `--move-to-params-file FILE` | 지정 MoveTo ROS 파라미터 YAML을 읽는다. `/robot1/move_to_server` 등 실제 노드명에 맞춰야 한다. 센서 모드, Drive Gate 및 명시한 실행 옵션은 launch 설정이 우선한다. |
+
+`anticipatory`는 V2 기본 Nav2 파일에 10 m 로컬 창, MPPI 64스텝(3.2 s), 인플레이션 0.85 m와 공통 속도·정지 설정을 적용한다. #113 원본 최종 시험은 별도 Nav2 YAML에서 6 m 로컬 창, MPPI 48스텝(2.4 s), 인플레이션 1.0 m를 사용했고 MoveTo의 스캔 보정·복구·격리 회피를 별도로 켰다. `anticipatory` 선택만으로 이 옵션들은 활성화되지 않는다.
+
+현장 시험에는 최신 Pocket 장면의 footprint, 수납 외곽, 스캔 참조면 및 충돌 모니터 정지·센서 제한을 검증한 파일을 지정한다. 원본 시험 파일과 실측 외곽은 자동 선택되지 않는다.
+
+```bash
+./run.sh system --robots 1 --domain 218 --headless --tray-profile pocket \
+  --sensor-config "${SENSOR_CONFIG:?set verified sensor YAML}" \
+  --wheel-kinematics-file "${WHEEL_CONFIG:?set verified wheel YAML}" \
+  --scan-refine --terminal-recovery \
+  --nav2-params-file "${NAV2_PARAMS:?set verified Nav2 YAML}" \
+  --move-to-params-file "${MOVE_TO_PARAMS:?set verified MoveTo YAML}"
+```

@@ -27,7 +27,7 @@ def generate_launch_description():
     equipment_launch = os.path.join(get_package_share_directory('repair_equipment'),
                                     'launch', 'fake_equipment.launch.py')
     args = ('use_fake', 'fake_nav', 'fake_manip', 'manip_task', 'encounter_yield',
-            'sensor_odom', 'wheel_kinematics_file', 'use_sim_time', 'scan_refine',
+            'sensor_odom', 'wheel_kinematics_file', 'use_sim_time', 'scan_refine', 'terminal_recovery',
             'require_sim_mode', 'sensor_freshness_sec', 'lidar_icp',
             'nav2_params_file', 'move_to_params_file', 'nav_profile', 'isolated_local_escape',
             'isolated_escape_body_bounds', 'forward_vision', 'vision_slowdown', 'nav_vision_weights')
@@ -80,6 +80,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('scan_refine', default_value='false'),
+        DeclareLaunchArgument('terminal_recovery', default_value='', choices=['', 'true', 'false']),
         DeclareLaunchArgument('lidar_icp', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('nav_profile', default_value='baseline', choices=['baseline', 'anticipatory']),
         DeclareLaunchArgument('nav2_params_file', default_value=''),

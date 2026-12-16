@@ -234,6 +234,9 @@ def _setup(context):
         ]))
         move_to_params = LaunchConfiguration('move_to_params_file').perform(context)
         move_to_overrides = [move_to_params] if move_to_params else []
+        terminal_recovery = LaunchConfiguration('terminal_recovery').perform(context)
+        if terminal_recovery:
+            move_to_features['terminal_recovery'] = terminal_recovery == 'true'
         nodes.extend([
             Node(
                 package='robot_localization', executable='ekf_node', name='ekf',
@@ -288,6 +291,7 @@ def generate_launch_description():
         DeclareLaunchArgument('manip_task', default_value='false', description='ManipTask 번역 서버 실행 (capabilities.yaml manip_task 와 함께 켠다)'),
         DeclareLaunchArgument('lidar_icp', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('scan_refine', default_value='false'),
+        DeclareLaunchArgument('terminal_recovery', default_value='', choices=['', 'true', 'false']),
         DeclareLaunchArgument('nav_profile', default_value='baseline', choices=['baseline', 'anticipatory']),
         DeclareLaunchArgument('nav2_params_file', default_value=''),
         DeclareLaunchArgument('move_to_params_file', default_value=''),
