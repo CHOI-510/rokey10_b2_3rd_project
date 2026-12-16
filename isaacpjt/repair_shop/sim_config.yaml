@@ -25,7 +25,7 @@ worker_walk:
 customer:
   enabled: true
   prim: /World/Customer_F_Business_02
-  asset: Isaac/People/Characters/F_Business_02/F_Business_02.usd
+  asset_path: Isaac/People/Characters/F_Business_02/F_Business_02.usd
   position: [15.4, -6.3, 0.125]
   look_at: [12.3, -8.79]
   forward_yaw_offset_deg: 90

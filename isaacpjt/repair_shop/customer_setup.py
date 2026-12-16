@@ -20,7 +20,7 @@ def add_customer(stage, config):
         assets_root = get_assets_root_path() or FALLBACK_ASSET_ROOT
     except Exception:
         assets_root = FALLBACK_ASSET_ROOT
-    configured_asset = config['asset']
+    configured_asset = config['asset_path']
     if '://' in configured_asset or os.path.isabs(configured_asset):
         asset_path = configured_asset
     else:
