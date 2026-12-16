@@ -15,7 +15,7 @@ import numpy as np
 WORKER_TRAY_BOUNDS = (0.9, 2.1, 5.2, 6.0)
 CELL_M = 0.01
 EDGE_MARGIN_M = 0.02      # 트레이 가장자리 여유
-ITEM_GAP_M = 0.03         # 물품 사이 여유 (그리퍼 손가락 · 흡착판이 들어갈 틈)
+ITEM_GAP_M = 0.05         # 물품 사이 여유 (그리퍼 손가락 · 흡착판이 들어갈 틈 + 놓은 뒤 이탈 여유: 시험에서 놓은 직후 최대 5 cm 미끄러진 사례가 있었다)
 
 
 @dataclass(frozen=True)

@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from worker_tray_layout import WORKER_TRAY_BOUNDS, mark_placed, occupancy_from_depth, plan_slot
+from worker_tray_layout import ITEM_GAP_M, WORKER_TRAY_BOUNDS, mark_placed, occupancy_from_depth, plan_slot
 
 SURFACE = 0.45
 CAM_Z = 2.0
@@ -61,7 +61,7 @@ class TrayLayoutTest(unittest.TestCase):
         occ = np.zeros((120, 80), bool)
         seen = np.ones_like(occ)
         occ[:, :] = True
-        occ[100:119, 60:79] = False            # 먼 구석만 비어 있음
+        occ[70:119, 30:79] = False            # 먼 구석만 비어 있음 (물품 사이 여유 ITEM_GAP_M 를 빼도 들어갈 크기)
         self.assertIsNone(plan_slot(occ, seen, (0.1, 0.1), reference_xy=(0.9, 5.2), reach_radius_m=0.5))
         self.assertIsNotNone(plan_slot(occ, seen, (0.1, 0.1), reference_xy=(0.9, 5.2)))
 
@@ -75,7 +75,7 @@ class TrayLayoutTest(unittest.TestCase):
             for o in slots:
                 gap_x = abs(s.x_m - o.x_m) - (s.size_x_m + o.size_x_m) / 2
                 gap_y = abs(s.y_m - o.y_m) - (s.size_y_m + o.size_y_m) / 2
-                self.assertGreaterEqual(max(gap_x, gap_y), 0.03 - 1e-6)
+                self.assertGreaterEqual(max(gap_x, gap_y), ITEM_GAP_M - 1e-6)
             slots.append(s)
             occ = mark_placed(occ, s)
 
