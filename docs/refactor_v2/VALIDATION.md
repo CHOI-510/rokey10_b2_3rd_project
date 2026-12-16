@@ -47,3 +47,23 @@ ISAAC_DIR=/path/to/isaacsim ./run.sh sim --robots 1
 - NOT TESTED — 현장 설비, GUI·Web 실운영, 멀티 PC DDS. Open-RMF는 기준선부터 남은 그래프 문제가 해결된 뒤 실행한다.
 - UNVERIFIED — 홈 트레이 통합 물리, 개별 로봇 USD/URDF 대응, Isaac MDL 해석, 장비 데모의 외부 텍스처, 범퍼 재질의 레이어 바깥 Prim 대상 경고. 사라진 외부 재질은 임의로 대체하지 않았다.
 - NOT IMPLEMENTED — 전방·CCTV 추론, 공통 스킬 계약의 전면 전환, 전체 관측 프로파일, 독립 트레이 적재 CLI, Voice, MoveIt.
+
+## PR #112 후속
+
+단독 정면 관측 계획 예시. 등록된 위치를 사용하며 추가 ROS 응용 노드가 필요 없다.
+
+```yaml
+start_at: toolbox_scan
+stages:
+  - skill: front_scan
+```
+
+`grasp` 단계는 `item` 및 같은 정차 위치에서 획득한 `pose_base: [x, y, z, yaw]`(m, rad)를 요구한다. 같은 실행에 `tray_load`, `tray_retrieve`, `workbench_place`를 선택할 수 있다. 작업대 배치에는 등록된 `preset`이 필요하다. 파지·적재 이력 없이 후속 단계를 호출하면 실패한다. 이 실험은 주행 중 물품 상태나 위치 전환을 대체하지 않는다.
+
+- PASS · OpenUSD 홈 트레이 `run_20261216T084415013829Z_jeong_pocket-cpu_4388c0cb`. 4대 생성, gripper 각 29개/suction 각 5개 충돌 Prim. 차체 좌표 최대 반폭 (0.46125, 0.39158) m, Nav2 한계 (0.52, 0.42) m. 인증 범위는 빈 트레이의 정적 형상이다.
+- 진단 · 첫 홈 트레이 검사 `run_20261216T084324008009Z_jeong_pocket-cpu_cc1063c3`는 CPU 환경에서 Isaac stage getter를 호출해 실패했다. 동일 함수가 검사 대상 USD stage를 받도록 바꿔 통과했다.
+- NOT TESTED · 선제 회피 프로파일의 검증은 동일 시드에서 baseline과 비교한다. 표본당 장애물 출현 이후 최초 감속/재계획까지 시간(s), 최소 여유 거리(m), 최고 저크(m/s³), 경로 길이(m), 정지 여부를 기록한다. 렌더와 PhysX 실행은 이번 작업에서 수행하지 않았다.
+- PASS · ROS Jazzy 기본 패키지 11개. 신규 계층 공통 YAML 설치 확인. 후속 빌드 `run_20261216T084706147549Z_jeong_final_7fb6a6be`에서 빌드는 통과했고, 이어진 품목 계약의 이전 YAML 키 검사 1건을 운영 경로 검증으로 수정했다.
+- PASS · 계약 119건, 홈 트레이 합성 및 사전 검사 `run_20261216T084828345903Z_jeong_verified_941ee854`. 테스트에는 기존 주행·비전·bringup 계약도 포함한다.
+- PASS · 설치된 두 비전 역할 노드에서 `diagnostic_msgs/msg/DiagnosticArray`의 MODEL MISSING 수신. 영상 추론 결과는 미검증. `run_20261216T084905107106Z_jeong_roles_5ec7e220`. 최초 실행의 ROS CLI 타입 자동 탐색 실패는 명시 타입으로 재실행했다.
+- PASS · 단위 267건 및 Fake 공급·회수·복귀. 격리 도메인 211, 133.811 s wall, 종료 0. `run_20261216T084834021580Z_jeong_smoke_d8be5cd0`. 원본 로그·설정은 개발 PC `/tmp/repair-v2-followup/`에 있다.
