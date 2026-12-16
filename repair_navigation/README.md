@@ -43,7 +43,7 @@ launch에 `scan_refine:=true`를 주면 선택형 LiDAR 지도 정합을 사용�
 ## 1차 이후 · 주행 비전 · RMF
 
 정밀 주차(트레이 앞 마커 · 마지막 30 cm 보정)와 카메라 장애물은 [로드맵 「비전」](../docs/ROADMAP.md#비전--셋으로-나눔). 2차: 관제가 잠근 동선 구역을 **Nav2 Keepout Filter** 마스크로 받아 경로가 구역을 피하게 ([장비 · 동선 잠금](../docs/EQUIPMENT.md#동선-잠금-차량)).
-Open-RMF(L1~L3)는 fleet adapter 가 `/robotN/move_to` 를 그대로 부르므로 이 패키지 변경은 없음. adapter 의 `move_mode_enabled` 를 켜야 MoveTo `mode` 를 보낸다(기본 꺼짐).
+Open-RMF(L1~L3)는 fleet adapter가 `/robotN/move_to`를 호출한다. `rmf.launch.py`는 pin `c388eb398faa7c73dae57dc5ccd96a979b3b572d`의 `move_mode_enabled`를 기본으로 켜서 itinerary 경유점에 `TRANSIT`, 최종점에 `FINAL`을 전달한다. `TRANSIT`은 추가 terminal alignment를 건너뛰지만 Nav2의 waypoint별 `NavigateToPose`를 연속 경로로 바꾸지는 않는다. 이동 전체 경로를 합치는 기능은 adapter와 action 계약 확장이 필요하다.
 # Sensor odometry (experimental)
 
 기존 Ground Truth 주행은 기본값으로 유지한다. 센서 경로는 `robot.launch.py`
