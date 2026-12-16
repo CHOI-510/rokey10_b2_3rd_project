@@ -206,7 +206,7 @@ def test_sensor_lifecycle_closes_resources_in_order(tmp_path, monkeypatch, fail)
     arm.close.side_effect = lambda: events.append('arm close')
     stub('arm_link', ArmLink=lambda _: arm, ArmTask=Mock(), HomeTimer=Mock(), home_result=Mock(), q_inv=Mock(), q_mul=Mock(), q_rot=Mock(),
          robot_base_path=Mock(),
-         set_world_pose=Mock(), world_pose=Mock(return_value=None))
+         set_world_pose=Mock(), toolbox_slot_seated=Mock(), world_pose=Mock(return_value=None))
     stub('arm_motion', ArmMotion=Mock())
     monkeypatch.delitem(sys.modules, "bridges.manipulator_bridge", raising=False)
     monkeypatch.delitem(sys.modules, "bridges.skill_registry", raising=False)
@@ -284,6 +284,15 @@ def test_robot_launch_wires_isolated_escape_and_vision(monkeypatch, tmp_path):
     nav = ROOT / 'robotics/repair_navigation'
     monkeypatch.setattr(module, 'get_package_share_directory', lambda package: str(nav))
     monkeypatch.setattr(module, 'Node', lambda **options: options)
+    original_load = module.ConfigLoader.load
+
+    def configured_stream(loader, name):
+        data = original_load(loader, name)
+        if name == 'vision/streams.yaml':
+            data['navigation']['image_suffix'] = 'forward_test/rgb'
+        return data
+
+    monkeypatch.setattr(module.ConfigLoader, 'load', configured_stream)
     monkeypatch.setattr(module.tempfile, 'tempdir', str(tmp_path))
     context = feature_context(
         module, sensor_odom='true', isolated_local_escape='true',
@@ -311,6 +320,7 @@ def test_robot_launch_wires_isolated_escape_and_vision(monkeypatch, tmp_path):
     assert move['isolated_escape_body_bounds'] == [-0.47, -0.4, 0.47, 0.4]
     detector = nodes['nav_camera_detector']['parameters'][0]
     assert detector['robot_namespace'] == 'robot1'
+    assert detector['rgb_topic'] == '/robot1/forward_test/rgb'
     assert detector['model_path'] == '/models/nav.pt'
 
 

@@ -186,10 +186,11 @@ def _setup(context):
                                   'node_names': ['escape_collision_monitor']}]),
             ])
         if forward_vision:
-            model_env = ConfigLoader().load('vision/streams.yaml')['navigation']['model_env']
-            model_path = LaunchConfiguration('nav_vision_weights').perform(context) or os.getenv(model_env)
+            stream = ConfigLoader().load('vision/streams.yaml')['navigation']
+            model_path = LaunchConfiguration('nav_vision_weights').perform(context) or os.getenv(stream['model_env'])
             detector_params = {
                 'use_sim_time': sim_time_parameter, 'robot_namespace': ns,
+                'rgb_topic': f"/{ns}/{stream['image_suffix']}",
                 'camera_reliable': False, 'confidence': 0.35, 'cpu_threads': 2,
             }
             if model_path:

@@ -460,3 +460,18 @@ def test_vision_scales_only_after_drive_gate_accepts_command(rig):
     gate.command(normal)
     gate.publisher.publish.assert_called_with(Twist())
     assert gate.fault
+
+
+def test_direct_drive_ready_requires_ownership_and_live_sensor_state(rig):
+    from types import SimpleNamespace
+    from std_msgs.msg import String
+
+    gate, clock, feed, _ = rig()
+    gate.receive_mode(String(data='sensor:startup'))
+    feed()
+    assert not gate.toolbox_drive_ready(None, SimpleNamespace()).success
+    assert gate.set_toolbox_drive(SimpleNamespace(data=True), SimpleNamespace()).success
+    assert gate.toolbox_drive_ready(None, SimpleNamespace()).success
+    clock.wall += 0.4
+    assert not gate.toolbox_drive_ready(None, SimpleNamespace()).success
+    assert gate.toolbox_drive  # Health failure retains the exclusive lock for reconciliation.

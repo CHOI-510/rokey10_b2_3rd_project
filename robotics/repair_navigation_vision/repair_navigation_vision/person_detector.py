@@ -78,6 +78,7 @@ class PersonDetector(Node):
 
         namespace = self.get_parameter("robot_namespace").value.strip("/")
         prefix = f"/{namespace}/{self.camera_stream}" if namespace else f"/{self.camera_stream}"
+        rgb_topic = self.declare_parameter("rgb_topic", f"{prefix}/rgb").value
         image_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
         camera_reliable = self.declare_parameter(
             "camera_reliable",
@@ -114,7 +115,7 @@ class PersonDetector(Node):
         self._image_group = MutuallyExclusiveCallbackGroup()
         self._inference_group = MutuallyExclusiveCallbackGroup()
         self._subscription = self.create_subscription(
-            Image, f"{prefix}/rgb", self._receive, camera_qos, callback_group=self._image_group
+            Image, rgb_topic, self._receive, camera_qos, callback_group=self._image_group
         )
         # Poll faster than the rate limit so timer jitter does not skip a full interval.
         self._timer = self.create_timer(
