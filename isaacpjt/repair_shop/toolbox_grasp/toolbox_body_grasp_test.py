@@ -42,8 +42,8 @@ ap.add_argument('--capture-front', action='store_true', help='정면 RGB-D와 �
 ap.add_argument('--approach-goal', type=float, nargs=3, metavar=('X', 'Y', 'YAW'),
                 help='정면 인식이 계산한 world 접근 목표만 단독 실행 (--current-scene --waypoint-scan 필요)')
 ap.add_argument('--attempt-pick', action='store_true', help='정면 검출 이후 기존 상공 파지 시험도 시도')
-ap.add_argument('--vision-python', default=str(Path.home() / '3rd_project_ws/envs/seg13/bin/python'))
-ap.add_argument('--vision-weights', default=str(Path.home() / '3rd_project_ws/data/models/toolbox_AB_seg_best.pt'))
+ap.add_argument('--vision-python', default=os.environ.get('REPAIR_TOOLBOX_VISION_PYTHON'))
+ap.add_argument('--vision-weights', default=os.environ.get('REPAIR_TOOLBOX_WEIGHTS'))
 ap.add_argument('--standoff', type=float, default=None, help='로봇 차체 중심 ↔ 상자 중심 앞뒤 거리 (m). 기본: 걸기 0.95 · 위에서 집기 0.80 (더 가까이 서서 팔꿈치가 위로 접히게)')
 ap.add_argument('--lateral', type=float, default=0.0, help='상자가 로봇 기준 왼쪽(+)으로 치우친 양 (m)')
 ap.add_argument('--hook-frac', type=float, default=0.40, help='구멍 높이 비율 (0=몸통 윗면, 1=바 윗면)')
@@ -109,6 +109,15 @@ ap.add_argument('--probe-pad', action='store_true', help='클램프 후 바 위�
 ap.add_argument('--res', type=int, nargs=2, default=[640, 480])
 ap.add_argument('--timeout', type=float, default=240.0, help='전체 시뮬 시간 상한 (s)')
 args, kit_args = ap.parse_known_args()
+if args.current_scene and not (args.waypoint_scan and args.capture_front) and args.approach_goal is None:
+    if not args.vision_weights or not Path(args.vision_weights).expanduser().is_file():
+        ap.error('toolbox model missing: set --vision-weights or REPAIR_TOOLBOX_WEIGHTS')
+    if not args.vision_python:
+        ap.error('set --vision-python or REPAIR_TOOLBOX_VISION_PYTHON to a Python with ultralytics')
+    args.vision_python = os.path.expanduser(args.vision_python)
+    args.vision_weights = str(Path(args.vision_weights).expanduser().resolve())
+    if not os.access(args.vision_python, os.X_OK):
+        ap.error(f'vision Python is not executable: {args.vision_python}')
 if (args.capture_front or args.approach_goal is not None) and (
         not args.current_scene or not args.waypoint_scan or args.items):
     ap.error('independent front/approach stage requires --current-scene --waypoint-scan and a single item')
