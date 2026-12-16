@@ -34,7 +34,8 @@ def test_apply_demo_is_explicit_and_changes_only_listed_items():
     inv.on_change = lambda i, c: saved.append((i, c))
     changes = inv.apply_demo(cfg['demo'])
     assert inv.items['bulb_box']['count'] == 20 and inv.items['toolbox_A']['count'] == 2
-    assert inv.items['front_bumper']['count'] == 3 and inv.items['driver']['count'] == 2
+    assert inv.items['front_bumper']['count'] == 3
+    assert not {'part_A', 'driver', 'wrench', 'socket_wrench'} & inv.items.keys()
     assert ('bulb_box', 0, 20) in changes and ('bulb_box', 20) in saved
 
 

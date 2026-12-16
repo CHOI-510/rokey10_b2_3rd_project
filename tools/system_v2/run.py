@@ -43,6 +43,7 @@ def main():
     system.add_argument('--isolated-local-escape', action='store_true')
     system.add_argument('--isolated-escape-body-bounds', help='Measured stowed footprint as [xmin,ymin,xmax,ymax] in m')
     system.add_argument('--forward-vision', action='store_true')
+    system.add_argument('--no-cctv', action='store_true', help='Disable surveillance cameras for sensor-only validation')
     system.add_argument('--vision-slowdown', action='store_true')
     system.add_argument('--nav-vision-weights', type=Path, help='Local YOLO11n weights on the navigation host')
     standalone = commands.add_parser('standalone')
@@ -141,6 +142,8 @@ def main():
         host = 'ops' if args.host == 'control' else args.host or 'gpu_a'
         argv = launch + ['up.launch.py', f'layout:={layout}', f'host:={host}', f'robots:={robots}', f'nav_profile:={args.nav_profile}']
         argv += [f'tray_profile:={args.tray_profile}']
+        if args.no_cctv:
+            isaac_args.append('--no-cctv')
         if isaac_args:
             argv += [f'isaac_args:={shlex.join(isaac_args)}']
         if args.sensor_config:

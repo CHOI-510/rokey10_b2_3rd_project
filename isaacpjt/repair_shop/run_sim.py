@@ -47,6 +47,7 @@ parser.add_argument('--physics-lidar-noise-sigma', type=float, default=0.0,
                     help='Gaussian distance noise sigma in meters (PhysX lidar only; default: 0)')
 parser.add_argument('--play-on-start', action='store_true',
                     help='Start the timeline after scene initialization (automated validation)')
+parser.add_argument('--no-cctv', action='store_true', help='Skip surveillance cameras for a sensor-only run')
 parser.add_argument('--no-render', action='store_true',
                     help='Skip RTX rendering steps for high-speed headless physics integration tests')
 parser.add_argument('--sim-telemetry-file', default='',
@@ -244,7 +245,7 @@ def main(resources):
             raise
         return
 
-    if not args.no_render and standalone is None:
+    if not args.no_render and not args.no_cctv and standalone is None:
         try:
             from cctv_setup import install_cctv
 
