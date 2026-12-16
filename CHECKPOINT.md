@@ -29,21 +29,21 @@ export REPAIR_VISION_PYTHON=/absolute/path/to/vision-venv/bin/python
 export REPAIR_TOOLBOX_WEIGHTS=/absolute/path/to/toolbox_AB_seg_best.pt
 export REPAIR_RETAIL_WEIGHTS=/absolute/path/to/retail_3cls_seg_best.pt
 export SEG13_WEIGHTS=/absolute/path/to/seg13/best.pt
-export ROS_DOMAIN_ID=218
-./run.sh system --robots 1 --domain 218 --headless --tray-profile pocket --toolbox-supply-only --toolbox-direct-approach
+export ROS_DOMAIN_ID=141
+./run.sh system --robots 1 --domain 141 --headless --tray-profile pocket --toolbox-supply-only --toolbox-direct-approach
 ```
 
 같은 overlay와 도메인을 적용한 다른 터미널에서 공급 완료 뒤 회수를 요청한다. 빈 시연 DB에는 요청 전 `ros2 run repair_control cli inventory apply-demo`를 한 번 사용한다.
 
 ```bash
-./run.sh check --runtime --robots robot1 --timeout 12
+./run.sh check --runtime --robots robot1 --timeout 120 --wait-ready
 ./run.sh scenario toolbox_supply --item toolbox_A
 ros2 run repair_control cli ops CLEANUP --workplace lift_1 --robots robot1
 ```
 
-- 독립 Skill은 [단독 플랜 생성 및 실행](experiments/pr112_followup/report.md#공통-skill로-정면-인식부터-pocket까지)의 `./run.sh standalone --live --headless --plan /tmp/toolbox-A-live.yaml --tray-profile pocket --domain 219`를 사용한다.
-- 통합 3대는 `./run.sh system --robots 3 --domain 218 --headless --tray-profile pocket`. 선택 4대는 같은 명령에서 `--robots 4`.
-- 분산은 GPU A에서 `./run.sh system --host gpu_a --robots 3 --domain 218 --headless --tray-profile pocket`, 관제 PC에서 `./run.sh system --host control --robots 3 --domain 218 --tray-profile pocket`. 공통 DDS 설정을 적용하고 localhost 전용 검색을 해제한다.
+- 독립 Skill은 [단독 플랜 생성 및 실행](experiments/pr112_followup/report.md#공통-skill로-정면-인식부터-pocket까지)의 `./run.sh standalone --live --headless --plan /tmp/toolbox-A-live.yaml --tray-profile pocket --domain 141`를 사용한다.
+- 통합 3대는 `./run.sh system --robots 3 --domain 141 --headless --tray-profile pocket`. 선택 4대는 같은 명령에서 `--robots 4`.
+- 분산은 GPU A에서 `./run.sh system --host gpu_a --robots 3 --domain 141 --headless --tray-profile pocket`, 관제 PC에서 `./run.sh system --host control --robots 3 --domain 141 --tray-profile pocket`. 공통 DDS 설정을 적용하고 localhost 전용 검색을 해제한다.
 - 기본 기존 주행을 사용한다. robot1 센서 주행은 단일 로봇 system 명령에 `--sensor-config isaacpjt/repair_shop/config/robot1_sensor_input_lidar_icp.yaml --wheel-kinematics-file robotics/repair_navigation/params/robot1_wheel_kinematics_lidar_icp.yaml`을 함께 추가한다. ICP가 설치된 환경에서는 `--lidar-icp`를 선택할 수 있다.
 
 ## 검증과 남은 인수
@@ -61,7 +61,7 @@ GPU A robot1에서 센서 주행과 전방 인식·보조 감속을 같이 확�
 
 ```bash
 export REPAIR_NAV_VISION_WEIGHTS=/absolute/path/to/nav_yolo11n.pt
-./run.sh system --robots 1 --domain 218 --headless --tray-profile pocket \
+./run.sh system --robots 1 --domain 141 --headless --tray-profile pocket \
   --sensor-config isaacpjt/repair_shop/config/robot1_sensor_input_lidar_icp.yaml \
   --wheel-kinematics-file robotics/repair_navigation/params/robot1_wheel_kinematics_lidar_icp.yaml \
   --forward-vision --vision-slowdown
@@ -88,9 +88,9 @@ export REPAIR_NAV_VISION_WEIGHTS=/absolute/path/to/nav_yolo11n.pt
 위 GPU A 환경에서 승인된 `REPAIR_VISION_PYTHON` 및 `REPAIR_TOOLBOX_WEIGHTS`를 설정한다. 기존 단품 공급으로 A/B를 같은 작업대에 각각 인계한 후 등록된 두 상자를 회수한다.
 
 ```bash
-export ROS_DOMAIN_ID=218
-./run.sh system --robots 1 --domain 218 --headless --tray-profile pocket \
-  --db-path /tmp/v2-pocket-cleanup.db --apply-demo-inventory --no-gui --no-web \
+export ROS_DOMAIN_ID=141
+./run.sh system --robots 1 --domain 141 --headless --tray-profile pocket \
+  --db-path /tmp/v2-pocket-cleanup-141.db --apply-demo-inventory --no-gui --no-web \
   --toolbox-supply-only --toolbox-direct-approach --toolbox-batch-cleanup
 # 같은 도메인의 별도 터미널에서 한 작업이 끝난 뒤 다음 명령을 실행
 ./run.sh scenario toolbox_supply --item toolbox_A
@@ -108,3 +108,13 @@ ros2 run repair_control cli ops CLEANUP --workplace lift_1 --robots robot1
 - **P3 부분 완료** · 불확실한 결과와 적재 중 취소를 격리하고 최근 실행기 load를 진단에 포함한다. 격리 후 자동 재파지·복귀는 보류. 조작 중단·복구의 실제 동작은 미검증.
 - **판매대** · `retail.oil_grasp`는 기존 운영 PickPlace 액션의 클라이언트다. 모델 클래스 설정은 `repair_common/config/vision/models.yaml`에서 공유한다. 운영 판매대 공급은 `shelf_search_pick` 검증 전까지 차단하고, 전구박스의 집기 대상 프림과 모델 양성 캡처를 확인해야 한다. 주행·지도·CCTV·설비와 MoveIt 설정은 이번 변경 범위에 포함하지 않았다.
 - 재개 시 `git fetch origin`과 `git log -5 --oneline origin/refactor/system-v2`로 이 표의 커밋을 대조한다. GPU가 확보되면 위 단일 로봇 A/B 회수 명령부터 수행한다.
+
+## 교육장 인수 전 Headless 진행
+
+- `f2cbb22` · `tools/system_v2/runtime_check.py`에 `--wait-ready` 추가. 초기 BLOCKED 응답 이후에도 지정 시간 안에서 READY를 기다린다. 단발 조회는 기존 동작을 유지한다.
+- `bcc9f43` · `run_isaac.sh`에서 실행기와 Isaac 자식에 종료 신호를 전달할 전용 프로세스 그룹을 사용한다. CPU 회귀에서 생성자를 건너뛰는 손목 카메라 fixture에 신규 상태 필드를 추가했다.
+- `c7e118c` · #67 흡착 시험에 공통 `--tray-profile pocket` 선택과 공통 Lula 정책 연결. 물리 실패 시 비정상 종료 코드를 반환한다.
+- RTX 2060 12GB와 Isaac 5.1.0 사용. Pocket robot1 실제 수납과 손목 RGB-D `rgbd_captured` PASS (`run_20261216T230106227767Z_jeong_v2-headless-pocket_eface2bf`).
+- 운영 센서 구성에서 READY, Drive Gate 조회, scan·IMU·휠/EKF·AMCL·전방 RGB/Depth/CameraInfo 발행을 확인했다. 예약 이동 요청 시 localization이 stale로 변해 안전하게 거절됐다 (`run_20261216T230442602084Z_jeong_v2-headless-nav_18092c09`). 물리 이동은 추가 확인 중이다.
+- `toolbox_AB_seg_best.pt`, `retail_3cls_seg_best.pt`, 팀 승인 `nav_yolo11n.pt`는 로컬 검색 결과 미확보. 모델 의존 파지·인식·보조 감속은 BLOCKED. 발견한 조립용 `assembly_yolo11n.pt`는 사용하지 않았다.
+- 종료는 포그라운드 `run.sh` 또는 ROS launch에서 Ctrl+C를 사용한다. 다음 Isaac 실행 전에 `nvidia-smi`와 `pgrep -af '[r]un_sim.py|[s]uction_box_carry_test.py'`로 동일 세션 프로세스가 정리됐는지 확인한다. 분산 실행은 양 PC에서 도메인 141과 동일 로봇 목록을 사용한다.
