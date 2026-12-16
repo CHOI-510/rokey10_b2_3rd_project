@@ -73,7 +73,9 @@ grasp:
   retreat_mode: up                  # 슬롯 방출 뒤 후퇴: side(수평으로 먼저) | axis(접근축 반대로)
   # 층별 덮어쓰기 (index): 3층(2)은 팔이 닿는 한계라 하강 시작 · 진열대 밖 경유 거리를 짧게
   level_overrides:
-    2: {pre_dist_max_m: 0.08, approach_out_candidates_m: [0.04], link_clearance_margin_m: 0.05, q3_max_deg: 0.0}
+    # 품목별 팔꿈치 가지 제한: 워셔액은 J3<=0 해만 운반 중 선반 판과 간격이 유지된다.
+    # 엔진오일은 제한하지 않는다 (J3>0 해가 운반 시작 시 팔뚝-쥔품목 충돌을 피한다).
+    2: {pre_dist_max_m: 0.08, approach_out_candidates_m: [0.04], link_clearance_margin_m: 0.05, q3_max_deg_by_item: {washer_fluid: 0.0}}
   # 닫힘축 후보: 짧은 변 수직(0°) 먼저, 막히면 이만큼 비튼 축도 (그 방향 품목 폭이 열린 폭에 들어올 때만). 모서리 접촉 파지가 되므로 작은 각만.
   closing_yaw_offsets_deg: [0, 15, -15]
   search_budget_s: 150

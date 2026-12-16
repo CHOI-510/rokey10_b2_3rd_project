@@ -48,7 +48,7 @@ isaacpjt/repair_shop/retail_grasp/run.sh --out /tmp/retail_oil --item engine_oil
 1. 스캔 → 검출 → 마스크 깊이점으로 윗면 직사각형 맞춤 (GT 중심 오차 수 mm, yaw ≈1°).
 2. 선택 품목과 **같은 x 축**으로 메카넘 접근 (공구상자와 같은 `approach_goal`).
 3. 판 사이 틈 0.58 m 라 수직 위파지가 불가능 → 손을 로봇 쪽으로 기울이는(0–81°) 후보를 만들고, 후보마다 IK 연속해(Lula 시드 + 무작위 시드)를 풀어
-   **팔 링크 충돌 메시 ↔ 위/아래 판 · 옆판 · 뒷판** 간격(`retail_collision.py`)을 재서 여유를 만족하는 것만 쓴다. 3층은 팔이 닿는 한계라 접근 거리를 짧게, 간격 여유를 크게 둔다 (`level_overrides`).
+   **팔 링크 충돌 메시 ↔ 위/아래 판 · 옆판 · 뒷판** 간격(`retail_collision.py`)을 재서 여유를 만족하는 것만 쓴다. 3층은 팔이 닿는 한계라 접근 거리를 짧게, 간격 여유를 크게 두고, 팔꿈치 가지(J3 부호) 제한을 품목별로 둔다 (`level_overrides` · `q3_max_deg_by_item`).
 4. 검증된 관절해 재생 → 양쪽 패드 접촉 후 조임 → 곧게 올림 → 로봇 쪽으로 수평으로 빼냄 → 진열대 밖에서 수직으로 낮춤 → UR 베이스 둘레 연속 궤도 운반 → spare 홈에 놓기 → 위로 후퇴 → 홈 복귀.
    운반 경로는 여러 시작 자세에서 풀어 **아래 단 품목과 간격이 있고 홈 복귀 관절 이동이 작은** 가지를 고른다 (국소 IK 가지가 시작 자세에 민감).
 5. 트레이 재파지: 카메라를 홈 위로 → 깊이로 품목 윗면 직사각형 맞춤 → 수직 위파지 → 작업자 트레이 위로 운반 → 내려놓기 → 트레이 위 안착 검증 → 홈 복귀.
@@ -56,9 +56,26 @@ isaacpjt/repair_shop/retail_grasp/run.sh --out /tmp/retail_oil --item engine_oil
 
 ## 검증 결과 · 한계
 
-기록은 `experiments/retail_display_grasp_v2/` (v2: 2품목 × 3층 전체 흐름) 와 `experiments/retail_display_grasp/` (초기 파지·트레이 시험) 참고. 최종 일괄 시험 요약은 아래.
+기록은 `experiments/retail_display_grasp_v3/` (v3: 3층 팔꿈치 가지 품목별 분리 후 재검증) · `experiments/retail_display_grasp_v2/` (v2: 2품목 × 3층 전체 흐름) · `experiments/retail_display_grasp/` (초기 파지·트레이 시험) 참고. 최종 일괄 시험 요약은 아래.
 
-### 최종 배치 (`v4`, 2026-12-17 05:24–05:41 KST)
+### 후속 수정 배치 (`v3`, 2026-12-17 08:38–08:56 KST)
+
+3층 `level_overrides` 의 팔꿈치 가지 제한을 공통 `q3_max_deg: 0.0` 에서 `q3_max_deg_by_item: {washer_fluid: 0.0}` 로 분리했다. `engine_oil` 3층은 제한을 풀어 J3 > 0 해(링크 간격 0.066 m)를 쓰고, `washer_fluid` 3층은 기존 J3 ≤ 0 해를 유지한다. 6조합 각 1회 + `engine_oil` 3층 반복 1회 = **7/7 PASS**.
+
+| 품목 | 층(index) | run 해시 | 판정 | 결과 | wall |
+|---|---|---|---|---|---|
+| engine_oil | 2 (3층) | `e3b12052` | PASS | Tray1 안착 (z 0.450 m) | 184 s |
+| washer_fluid | 2 (3층) | `30d0d3d5` | PASS | Tray1 안착 | 155 s |
+| engine_oil | 2 (3층) | `c440ad9b` | PASS | Tray1 안착 (반복) | 184 s |
+| engine_oil | 0 (1층) | `387843bc` | PASS | Tray1 안착 | 128 s |
+| engine_oil | 1 (2층) | `59165b18` | PASS | Tray1 안착 | 121 s |
+| washer_fluid | 0 (1층) | `2b775c30` | PASS | Tray1 안착 | 123 s |
+| washer_fluid | 1 (2층) | `58fc590a` | PASS | Tray1 안착 | 140 s |
+
+- v2 실패 원인: `engine_oil` 3층은 J3 ≤ 0 해(`q0=[15,-63,-19,-52,219,-142]`)를 골라 `carry_up` 에서 팔뚝이 쥔 병에 닿았다. J3 제한을 품목별로 나누자 J3 > 0 해(`q0=[15,-81,19,-72,219,-142]`)가 선택되어 충돌 0건으로 통과했다.
+- 모든 PASS run 파지·트레이 재파지·작업자 트레이 안착 충돌 0건. 상세는 `experiments/retail_display_grasp_v3/report.md`.
+
+### v2 최종 배치 (`v4`, 2026-12-17 05:24–05:41 KST)
 
 `run.sh --item <품목> --level <index> --no-close-scan` 6조합 각 1회. 판정은 로그의 `[retail_test] RESULT:` 줄 기준 (종료 코드는 FAIL 도 0).
 
@@ -83,12 +100,12 @@ isaacpjt/repair_shop/retail_grasp/run.sh --out /tmp/retail_oil --item engine_oil
 | 3차 (v4) | 05:24–05:41 | 운반 경로 후보 14개 중 홈 복귀 이동 최소 선택 | 5/6 | engine_oil 3층 `carry_up` (팔뚝 ↔ 쥔 병) |
 
 - 1·2층(index 0·1) 네 조합은 세 배치 모두 PASS (12/12).
-- 3층(index 2)은 배치마다 실패 품목이 바뀌었다(워셔액 2회 → 엔진오일 1회). 배치 간 코드·설정이 달라 동일 조건 반복은 아니며, 3층 간헐 실패는 아직 남아 있다.
+- 3층(index 2)은 v2 배치마다 실패 품목이 바뀌었다(워셔액 2회 → 엔진오일 1회). 배치 간 코드·설정이 달라 동일 조건 반복은 아니었다. 이후 v3 에서 3층 팔꿈치 가지 제한을 품목별로 분리해 7/7 PASS 로 해결했다.
 - 초기 시험 `experiments/retail_display_grasp/`: engine_oil 파지→spare 홈 PASS, 기존 `ArmTask place tray` 대행은 `place_settle_failed`, bulb_box 는 `item_wider_than_gripper_opening` 안전 거부, washer_fluid 3층은 `ceiling_or_reach_infeasible` (각 1회, 설계 확인용).
 
 한계 (정직하게):
 
-- 3층(index 2)은 로봇 어깨 높이(0.73 m)에서 팔이 닿는 한계라 접근 자세 후보가 거의 없다(기울기 63° 한 가지). 최종 v4 배치에서 washer_fluid 3층은 통과했지만 engine_oil 3층은 운반 시작에서 팔뚝이 쥔 병에 닿아 실패했다. 아래 단 간격 0–8 mm 로 여유가 거의 없어 운반 경로 후보를 더 넓히거나 3층 접근 자세를 바꿔야 한다.
+- 3층(index 2)은 로봇 어깨 높이(0.73 m)에서 팔이 닿는 한계라 접근 자세 후보가 거의 없다(engine_oil 기울기 63° · washer_fluid 50°). v3 에서 품목별 J3 가지 제한으로 두 품목 모두 통과했지만 `engine_oil` 3층 2회 · `washer_fluid` 3층 1회 재시험뿐이라 반복 통계는 부족하다. 품목별 J3 제한은 현재 배치(C4·C7)에서 관측한 결과이므로 배치가 바뀌면 재검증해야 한다.
 - 전구박스는 한 변 140 mm > 열린 폭 119 mm → `item_wider_than_gripper_opening` 로 안전 거부. 에셋 축소 후 재시험 필요.
 - 근접 스캔(`close_scan`)은 꺼둠(`--no-close-scan`), 원거리 맞춤만 사용.
 - Nav2 대신 작업자 트레이 앞 위치로의 이동은 시험에서 순간이동(teleport)으로 대체했다 (물리 주행 아님).
