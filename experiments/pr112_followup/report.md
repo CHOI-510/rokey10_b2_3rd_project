@@ -92,11 +92,21 @@ ISAAC="$ISAAC_DIR" OUT=/tmp/pr112-suction-L \
   --box StockBox_1_1_1_L
 ```
 
-범퍼는 기존 협동 모델·마커 환경을 준비한 다음 별도 세션에서 `./run.sh system --robots 3 --domain 218 --tray-profile pocket --cooperative-transport`로 기동한다. 기존 관리자·작업자 요청 화면에서 범퍼 공급을 선택한다.
+범퍼는 기존 협동 모델·마커 환경과 `COBOT3_SEG13_PYTHON`을 준비한 다음 별도 세션에서 `./run.sh system --robots 3 --domain 218 --tray-profile pocket --cooperative-transport`로 기동한다. 기존 관리자·작업자 요청 화면에서 범퍼 공급을 선택한다.
 
 ### #111 회수 원본
 
-#111의 다중 회수는 원본 checkout에서 별도 실험한다. 원본 README의 `--return-to-shelf --items toolbox_A`를 사용하며 `--help`에서 해당 checkout의 모델 인자를 확인한다. #111 원본은 작업자 트레이에서 책상까지 장거리 이동을 시험용 순간이동으로 처리한다. 이 실행은 V2 통합 회수의 합격 근거에 포함하지 않는다.
+#111의 다중 회수는 원본 checkout에서 별도 실험한다. 장거리 운송은 원본의 시험용 순간이동 경로다. 이 실행은 V2 통합 회수의 합격 근거에 포함하지 않는다.
+
+```bash
+git fetch origin pull/111/head
+git worktree add --detach /tmp/repair-pr111-return 97f50e5d6f77e95f883b080f6406ace237e6e74c
+cd /tmp/repair-pr111-return
+ISAAC="$ISAAC_DIR" isaacpjt/repair_shop/toolbox_grasp/run.sh \
+  --out /tmp/pr111-return-A --return-to-shelf --items toolbox_A \
+  --vision-python "$REPAIR_TOOLBOX_VISION_PYTHON" \
+  --vision-weights "$REPAIR_TOOLBOX_WEIGHTS" --retail-weights "$REPAIR_RETAIL_WEIGHTS"
+```
 
 ## 증거
 

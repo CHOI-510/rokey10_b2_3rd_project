@@ -358,7 +358,8 @@ class CoopTaskRunner:
         self.bumper_detect = str(env.get('COOP_BUMPER_DETECT', ccfg.get('bumper_detect', 'stand'))).lower()
         self.gather_half_flank = float(env.get('COOP_HALF_FLANK_M', ccfg.get('gather_half_flank_m', 1.24)))
         self.observe_descent_speed = float(env.get('COOP_OBS_DESCENT_SPEED', ccfg.get('observe_descent_speed', 0.7)))
-        self.seg_python = os.path.expanduser(str(ccfg.get('seg_python', '~/3rd_project_ws/envs/seg13/bin/python')))
+        self.seg_python = os.path.expanduser(os.environ.get(
+            'COBOT3_SEG13_PYTHON', str(ccfg.get('seg_python', '~/3rd_project_ws/envs/seg13/bin/python'))))
         self.snap_dir = env.get('COOP_SNAP_DIR', '')
         self._snap_queue: list = []
         self._snap_done: set = set()
