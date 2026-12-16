@@ -238,7 +238,8 @@ def wrist(fake_ros, monkeypatch):
     w.publish_capture = lambda t, **_: captures.append(t)
     arm = object.__new__(bridge.SkillExecutor)
     vars(arm).update(task=None, pending=None, coop_locked=False, homing=False, attach=False,
-                     observation=Observation(), held={}, toolbox_camera=w, world=types.SimpleNamespace(current_time=1.0),
+                     observation=Observation(), held={}, toolbox_camera=w, toolbox_load_uncertain=False,
+                     world=types.SimpleNamespace(current_time=1.0),
                      link=types.SimpleNamespace(take=lambda: None, spin=lambda: None, stop_requested=lambda _: False),
                      local_cancel=False, rcfg={'name': 'robot1'}, homes=[])
     arm._start_home = lambda: arm.homes.append(True)
