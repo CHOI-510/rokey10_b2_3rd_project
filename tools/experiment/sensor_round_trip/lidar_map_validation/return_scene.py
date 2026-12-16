@@ -1,6 +1,7 @@
 """Create a test-only USD overlay that starts Robot1 at lift_1_wait."""
 import math
 from pathlib import Path
+import yaml
 import sys
 
 from pxr import Gf, Sdf, Usd, UsdGeom
