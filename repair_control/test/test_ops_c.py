@@ -179,7 +179,7 @@ def test_bumper_supply_and_dispose_use_cooperative_runner(monkeypatch):
     node.tasks.get(tid).state = TaskState.SUCCESS
     ok, tid2, _, msg = node.ops.command('CLEANUP', WP, ['front_bumper'])
     assert ok, msg
-    assert started[1][1:4] == ('BUMPER_DISPOSE', 'bumper_rack_1', 'waste')
+    assert started[1][1:4] == ('BUMPER_DISPOSE', 'bumper_rack_park_1', 'waste')
     assert node.inventory.items['front_bumper']['count'] == before - 1     # 폐기는 재고 변화 없음
 
 
