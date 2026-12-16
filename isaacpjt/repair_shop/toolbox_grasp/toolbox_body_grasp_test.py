@@ -156,7 +156,7 @@ def log(msg):
 
 
 # ── 장면: robot1 만 · 보관 위치 앞에 정차 ────────────────────────────────
-cfg = load_config()
+cfg = load_config('pocket' if args.slot_clear is None else 'stable')
 cfg['grasp_mode'] = 'physics'
 # main(#52 병합 후)은 공구상자를 toolbox_table_items 에 두고 tool_table_set 으로 고른다. 이전 구조(tool_table_items)도 지원.
 ITEMS_KEY = 'tool_table_items'
