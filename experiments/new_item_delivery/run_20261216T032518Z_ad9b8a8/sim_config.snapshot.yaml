@@ -1,0 +1,257 @@
+# Isaac 통합 설정 · 이름은 repair_common/config 의 robots.yaml · locations.yaml 과 맞춘다
+# 원본 장면(environment_setting_robot1_nav_05.usd)은 수정하지 않고 런타임/사본으로 통일된 하드웨어와 소품을 조립한다.
+
+env_usd: assets/environment_setting_robot1_nav_05.usd
+spawn_from_config: true             # true = robot1 을 robot2~4 로 복제 (4대 충전소 배치)
+build_graphs: false                 # false = 장면에 저장된 ROS2 그래프 사용
+
+camera:
+  width: 640
+  height: 403
+  rate_hz: 5
+
+robots:                             # locations.yaml charge_A~D 와 일치
+  - name: robot1
+    prim: /World/robot1
+    graph: /World/Robot1ROS2
+    spawn: [-8.5, -6.0, 1.571]
+    tcp_prim: /World/robot1/gripper_center
+    hardware: gripper               # gripper = 2F-140 투핑거 (공구상자 담당) · suction = 4컵 흡착 (박스 담당)
+  - {name: robot2, clone_from: robot1, spawn: [-6.4, -6.0, 1.571], hardware: gripper}
+  - {name: robot3, clone_from: robot1, spawn: [-4.3, -6.0, 1.571], hardware: suction}
+  - {name: robot4, clone_from: robot1, spawn: [-2.2, -6.0, 1.571], hardware: suction}
+
+# ── 통일 하드웨어 & 소품 · 거치대 환경 (unified_env.py) ───────────────────
+unified_env:
+  enabled: true
+  # 품목은 실제 USD 프림을 사용한다. 임시 프록시 큐브는 만들지 않는다.
+  trial_items: {}
+  trial_tray:
+    enabled: false
+    xy_m: [-0.20, 0.0]
+    size_m: [0.36, 0.48]
+    plate_m: 0.008
+    wall_m: 0.008
+    rim_m: 0.035
+    gap_m: 0.002
+    divider_y_m: -0.08
+    target_y_m: {tool: -0.16, cargo: 0.08}
+  # B 계약. null은 미측정이며 파지 실행 권한을 부여하지 않는다.
+  manipulation_profiles:
+    toolbox_A: {approach: top, grasp_offset_m: null, placement_yaw_rad: null, tray_target: tool}
+    toolbox_B: {approach: top, grasp_offset_m: null, placement_yaw_rad: null, tray_target: tool}
+    bulb_box: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: cargo}
+    engine_oil: {approach: top, grasp_offset_m: null, placement_yaw_rad: null, tray_target: cargo}
+    washer_fluid: {approach: top, grasp_offset_m: null, placement_yaw_rad: null, tray_target: cargo}
+  arm_forward_m: 0.25               # 차체 전방(+0.25m) 장착 + 손목 WristD455 사본 자동 준비
+  robot_hardware:                   # PR #35 · PR #36 100% 동일 공용 하드웨어 (4대 로봇 전부 적용)
+    arm_raise_m: 0.25               # UR10e 받침대 라이저 (+0.25 m)
+    pedestal: column                  # tray = 차체 폭 일체형 블록 + 트레이 홈 (robots[].hardware 별 홈 배치) · column = 기존 기둥 라이저
+    pad_cap: taper                  # 2F-140 공용 테이퍼 고무패드 (상단 2mm -> 손끝 5mm)
+    cap_layer_m: 0.002
+    cap_taper_m: 0.003
+    mimic_freq: 25000.0
+    mimic_damping: 0.7
+    pad_mu: 3.00
+    pad_torsion_m: 0.14
+    finger_max_force: 110.0         # G1·G2 검증: 55 는 정지각 0.38rad 로 덜 조여 운반 중 숙임 · 2F-140 손가락 force drive 상한 (예압 토크 = min(강성 1500 x 예압각, 이 값))
+  tool_table_set: toolbox           # 실제 A/B USD 배치 · tools 세트는 기존 공구 검증용
+  tool_table_items:                 # 긴 테이블 공구함(/World/ToolTable, 상판 z=0.80m) 위 3종 물체 배치
+    driver:
+      prim: /World/items/driver
+      usd: drill.usda               # COBOT3_SEG13_ASSET 내 에셋 (미설치 시 물리 대역 상자 자동 생성)
+      xy: [2.60, -8.50]            # Bay 1 (상판 앞모서리 -8.668 안쪽 11.2cm · 안전 정차 y=-7.84 기준 전방 0.94m)
+      yaw_deg: 90.0                 # 측면 수평 파지(side grasp) 시 손잡이 목 창이 로봇 정면을 향하도록 배치
+      target_max_len: 0.24
+      yup_to_zup: true
+      mass_kg: 1.30
+      fallback_size: [0.07, 0.16, 0.22]
+    wrench:
+      prim: /World/items/wrench
+      usd: ../../repair_equipment/asset/spanner_Wrench.usda
+      xy: [3.80, -8.50]             # Bay 2 (tool_rack_wrench y=-7.84 정차 시 앞 0.97m · 왼쪽 0.40m)
+      yaw_deg: -46.0                # 기본 grasp_quat 손가락 닫힘축과 수직 정렬
+      mass_kg: 0.45
+      fallback_size: [0.30, 0.06, 0.025]
+    socket_wrench:
+      prim: /World/items/socket_wrench
+      usd: socket_wrench.usda       # COBOT3_SEG13_ASSET 내 에셋
+      xy: [5.42, -8.81]             # Bay 3 (tool_rack_socket y=-7.84 정차 시 앞 0.97m · 왼쪽 0.40m)
+      yaw_deg: 44.0                 # yup_to_zup 회전 후 얇은 손잡이 폭(2.5cm)이 손가락 닫힘축과 수직 정렬
+      target_max_len: 0.16
+      yup_to_zup: true
+      mass_kg: 0.25
+      fallback_size: [0.16, 0.035, 0.025]
+  toolbox_table_items:
+    toolbox_A:
+      prim: /World/items/toolbox_A
+      usd: assets/toolbox/Toolbox_A_Gripper.usda   # 0.32 x 0.110 x 0.25 m · 0.8 kg · 손잡이 없음 (몸통 위 수직 파지, #65)
+      xy: [2.60, -8.50]            # 기존 driver Bay 1 자리
+      yaw_deg: 0.0                  # 긴 변(x)이 테이블과 나란히 → 위에서 내려 손가락이 몸통 폭(y, 110 mm)으로 닫힘
+      mass_kg: 0.8
+      fallback_size: [0.32, 0.110, 0.25]
+    toolbox_B:
+      prim: /World/items/toolbox_B
+      usd: assets/toolbox/Toolbox_B_Gripper.usda
+      xy: [3.80, -8.50]             # 기존 wrench Bay 2 자리
+      yaw_deg: 0.0
+      mass_kg: 0.8
+      fallback_size: [0.32, 0.110, 0.25]
+  bumper_transport:
+    enabled: true
+    bumper_prim: /World/coop_bumper
+    bumper_usd: Front_Bumper.usd    # COBOT3_SEG13_ASSET 내 에셋 (미설치 시 실치수 8kg 물리 대역 생성)
+    mass_kg: 8.0
+    handles:                        # 작업자가 범퍼 윗 테두리에 볼트 클램프로 탈부착하는 운반 손잡이 2개 (차콜 새틴 마운트 + 핀 + 둥근 T 바, Front_Bumper.usd 루트 좌표)
+      enabled: true                 # false = 기존 날개(wing) 마찰 파지
+      x_m: 0.075                    # 무게중심(x 0.098, 충돌체 부피 기준)보다 2.3cm 뒤 — 윗면 평탄부 안에 들어오게 (무게중심은 잡는 선보다 12cm 아래라 진자 안정)
+      y_abs_m: 0.60                 # 긴 축 ±0.60m (윗 테두리 평탄 구간 z≈0.314)
+      base_z0_m: 0.300
+      base_z1_m: 0.335
+      neck_thick_m: 0.035           # 2F-140 이 집는 목 두께 (범퍼 두께 방향)
+      neck_h_m: 0.090
+      bar_radius_m: 0.0325          # 둥근 T 바(지름 65mm)가 패드 위에 걸려 무게를 받침
+      bar_rise_m: 0.028             # 목 위 끝 → T 바 중심 높이 (T 바 아래면이 TCP 위 35mm, H2 검증 여유와 동일)
+      width_m: 0.080
+      tcp_dz_m: 0.010
+      approach_dz_m: 0.16
+      marker:                       # 손잡이 뒤쪽 판에 붙인 ArUco 라벨 (DICT_4X4_50) · 손목 D455 로 손잡이 위치·범퍼 자세 인식
+        enabled: true
+        ids: {neg: 10, pos: 11}
+        size_m: 0.050               # 검은 테두리 포함 마커 한 변
+        label_m: 0.070              # 흰 여백 포함 라벨 한 변 (여백 10mm ≈ 1칸)
+        x_m: -0.045                 # 라벨 중심 (범퍼 루트 x)
+        observe_dist_m: 0.55        # 관측 자세: 카메라를 라벨에서 광축 방향 0.55m 뒤에 둠 (0.42 는 열린 그리퍼 끝이 손잡이 핀 위 몇 cm 까지 내려와 범퍼를 침)
+        observe_approach_hi_m: 0.30 # 관측 자세로 갈 때 바로 위 0.30m 를 먼저 지난 뒤 수직 하강 (관절 보간 중 손이 범퍼 높이로 내려와 치는 것 방지)
+        prior_root_z_above_stand_m: 0.20   # 사전 위치(거치대 설정값)용 루트 높이 근사 — GT 아님
+    control:                        # 협동 운반 제어 (실험 시 COOP_POSE_SOURCE/COOP_IK_HZ/COOP_PROFILE 환경변수로 덮어씀)
+      pose_source: physics          # physics = PhysX 텐서 최신 자세 · usd = 기존 USD Xform(렌더 주기에만 갱신, 대조군)
+      ik_hz: 120                    # 폐쇄 사슬 IK 주기 (관절 드라이브는 매 물리 스텝 유지)
+      profile: ramp                 # ramp = 가감속 ramp_s 초 + 정속 · min_jerk = 기존(긴 구간에서 출발이 수십 초 지연)
+      ramp_s: 1.5
+      merge_collinear: true         # 같은 방향으로 이어지는 운반 구간 합치기 (후진 이탈 + 복도 후진)
+      track_governor_mm: 150        # 대형이 기준보다 15cm 넘게 뒤처지면 기준 진행 일시정지 (메카넘 옆걸음 미끄러짐 대응)
+      track_governor_deg: 3.0       # 대형 회전이 기준보다 3° 넘게 뒤처져도 일시정지
+      bumper_detect: seg            # seg = 리더 손목 카메라 + seg13 AI 분할(front_bumper)로 범퍼 대략 위치 포착 → 마커 사전 위치 · stand = 거치대 설정값
+      seg_python: ~/3rd_project_ws/envs/seg13/bin/python   # ultralytics 있는 비전 venv (Isaac Python 에는 없음)
+      grasp_perception: marker      # marker = 손목 카메라 ArUco 인식으로 손잡이·범퍼 자세 추정 (GT 는 오차 기록용) · gt = 기존 시뮬 좌표
+      observe_descent_speed: 0.7    # 마커 관측 자세로 내려갈 때 팔 관절 속도(rad/s). 빠르면 오버슈트로 손이 범퍼를 침
+      corner_turn: true             # 모서리에서 대형 제자리 90° 회전 후 앞으로 주행 (false = 기존 옆걸음 경로)
+      free_arm_scale: 1.6           # 빈 손 이동 구간(접근·복귀) 팔 속도 배율 (상한 3.0 rad/s) — 접촉·운반 구간은 1.0
+      carry_v_mps: 0.34             # 운반 직선 속도 (상향 시험은 COOP_CARRY_V 로)
+      carry_w_rad_s: 0.20
+      gather_v_mps: 1.15
+      level_gain: 0.0               # 손잡이 장착 시 끔 (하드웨어만으로 검증) · 날개 파지 대조군은 0.6
+      #                             # 운반 중 범퍼 숙임(그립 축 둘레) 적분 보정 이득 [1/s] (0 = 끔) · 범퍼 자세 GT 사용
+      level_max_deg: 12.0
+      release_out_m: 0.16           # 내려놓은 뒤 손가락을 앞축 바깥으로 빼는 거리 (밀어 넣은 0.14m + 여유)
+      preload_rad: 0.08             # 정지각 예압 (G1·G2 검증)
+      drop_guard_dz_m: 0.05         # 운반 중 범퍼가 들기 직후보다 5cm 넘게 내려가면 즉시 정지 · fail
+    pickup_stand:                   # LargeWarehouse~PartsRack 사이 코너 (빨간 표시 구역)
+      prim: /World/items/fixture_bumper_stand
+      xy: [-6.80, 8.50]
+      top_z: 0.25
+      station_yaw_deg: 90.0
+    receiving_stands:               # 차량 리프트 개수(lift_1, lift_2)만큼 작업자 초록 트레이(Tray1, Tray2) 우측 배치
+      lift_1_tray:
+        prim: /World/items/fixture_place_stand_lift_1
+        xy: [4.30, 5.60]
+        top_z: 0.25
+        station_yaw_deg: 90.0
+      lift_2_tray:
+        prim: /World/items/fixture_place_stand_lift_2
+        xy: [15.30, 5.60]
+        top_z: 0.25
+        station_yaw_deg: 90.0
+
+# ── 단일 팔 동작 설정 (arm_link.py · arm_motion.py) ───────────────────────
+grasp_mode: physics                 # physics = 실제 마찰 파지 · attach = 소환 부착 (0.5차 호환)
+pick_to_base_tray: true             # PR #35 검증 구간: 공구함 테이블(0.80m) pick -> 로봇 베이스 트레이 place
+
+items:
+  toolbox_A:
+    prim: /World/items/toolbox_A
+    usd: assets/toolbox/Toolbox_A_Gripper.usda
+    approach: top
+  toolbox_B:
+    prim: /World/items/toolbox_B
+    usd: assets/toolbox/Toolbox_B_Gripper.usda
+    approach: top
+  bulb_box:
+    prim: /World/PartsRack/BulbBox
+    blocked_reason: missing_item_usd
+  engine_oil:
+    prim: /World/PartsRack/EngineOil_L0_C4_Front
+    usd: ../../repair_equipment/asset/Oil_Canister.usda
+    approach: top
+  washer_fluid:
+    prim: /World/PartsRack/WasherFluid_L0_C6_Front
+    usd: ../../repair_equipment/asset/WasherFluid_Graspable.usda
+    approach: top
+  driver:
+    prim: /World/items/driver
+    approach: side                      # PR #35 · PR #40 전동드릴 수평 측면 손잡이 목 파지
+    grasp_z_offset: 0.082
+  wrench:
+    prim: /World/items/wrench
+    grasp_z_offset: 0.037
+    grasp_local_xy: [-0.02, 0.003]    # PR #35 검증된 스패너 무게중심(SPANNER_REF) 파지점
+  socket_wrench:
+    prim: /World/items/socket_wrench
+    grasp_z_offset: 0.035
+  part_A:
+    prim: /World/items/socket_wrench
+    grasp_z_offset: 0.035
+  waste:
+    prim: /World/items/waste
+    teleport: true
+    pick_offset: [0.63, 0.0, 0.82]
+
+place_targets:
+  tray: {offset: [1.06, 0.0, 0.47], above: 0.04}        # 작업자 옆 초록 작업대(Tray1/2 상판 0.45 m · #76) · z = 상판 + 0.02 · 안전 정차 x=2.93 대비 1.87m 지점
+  rack: {offset: [0.97, 0.40, 0.82], above: 0.03}       # 긴 테이블 공구함(/World/ToolTable · 안전 정차 y=-7.84 대비 y=-8.81 상판 안착)
+  bin:  {offset: [0.65, 0.0, 0.85], above: 0.05}        # 폐부품 회수함(/World/ScrapStorage)
+
+arm:
+  approach_height: 0.12
+  lift_height: 0.15
+  grasp_quat: [0.0, 0.927184, 0.374607, 0.0]
+  teleport_drop: 0.03
+  step_timeout: 35.0          # 팔 단계별 sim 초 (wall 90 s 상한)
+
+# ── 차량 경로 · 장비 (equipment_link.py · lift_setup.py) ──────────
+# 키 = repair_common/config/equipment.yaml 의 장비 이름. ROS 쪽: ros2 launch repair_equipment fake_equipment.launch.py real:=lift_1,lift_2
+# 리프트는 Play 전에 상엽 데모 장면(repair_world_12.11.usd)의 설정 끝난 리프트를 Station 자리에 불러온다 (장면 파일은 안 바뀜).
+# 문제 있으면 enabled: false (그 장비만 꺼지고 로봇은 그대로)
+vehicle_defaults: &vehicle_defaults
+  asset: ../../repair_equipment/asset/Sonata_Maintenance_V5.usda
+  route_root: /World/VehicleRoutes
+  outside_yaw_deg: 180.0             # entry 시작 방향; exit은 entry 경로 역순으로 후진
+  wheelbase_m: 2.84
+  max_speed_mps: 0.9
+  acceleration_mps2: 0.4
+  deceleration_mps2: 0.65
+  max_steer_rad: 0.52
+  lookahead_m: 1.4
+  stop_tolerance_m: 0.08
+  settle_time_s: 0.3
+  timeout_s: 180.0
+  lifts:
+    lift_1:
+      turn: Turn1
+      prelift: PreLift1
+      dock: /World/Station1/VehicleDock
+      fixed_body: /World/Equipment/lift_1/Lift/car_lift/car_lift_body
+      dock_yaw_deg: 90.0
+    lift_2:
+      turn: Turn2
+      prelift: PreLift2
+      dock: /World/Station2/VehicleDock
+      fixed_body: /World/Equipment/lift_2/Lift/car_lift/car_lift_body
+      dock_yaw_deg: 90.0
+
+equipment:
+  lift_1: {kind: lift, spawn: {station: /World/Station1, car_placeholder: /World/Car1, driveable: true}}
+  lift_2: {kind: lift, spawn: {station: /World/Station2, car_placeholder: /World/Car2, driveable: true}}
+  car_1: {<<: *vehicle_defaults, kind: vehicle, prim: /World/VehicleRuntime/car_1, start: parking_1}
+  car_2: {<<: *vehicle_defaults, kind: vehicle, prim: /World/VehicleRuntime/car_2, start: parking_2}

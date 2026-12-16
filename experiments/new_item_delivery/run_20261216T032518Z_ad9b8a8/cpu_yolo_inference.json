@@ -1,0 +1,66 @@
+{
+  "torch": "2.15.0+cu132",
+  "cuda_available": false,
+  "results": [
+    {
+      "item": "toolbox_A",
+      "weights": "/home/rokey/Downloads/toolbox_AB_seg_best.pt",
+      "class_names": {
+        "0": "toolbox_A",
+        "1": "toolbox_B"
+      },
+      "source": "experiments/toolbox_body_grasp/toolbox_body_grasp_A0/run_20261215T073210910856Z_dbwlghks321-MS-7D77_toolbox_body_grasp_A0_99a4d5d5/logs/wrist_rgb.png",
+      "shape_hw": [
+        480,
+        640
+      ],
+      "device": "cpu",
+      "elapsed_s": 0.206,
+      "conf": 0.970377,
+      "mask_pixels": 18412,
+      "meta": {
+        "select": "conf",
+        "n_candidates": 1,
+        "conf_floor": 0.15,
+        "imgsz": 640,
+        "device": "cpu",
+        "candidates": [
+          {
+            "conf": 0.97,
+            "px": 18412
+          }
+        ]
+      }
+    },
+    {
+      "item": "toolbox_B",
+      "weights": "/home/rokey/Downloads/toolbox_AB_seg_best.pt",
+      "class_names": {
+        "0": "toolbox_A",
+        "1": "toolbox_B"
+      },
+      "source": "experiments/toolbox_body_grasp/toolbox_body_grasp_B0/run_20261215T073309552394Z_dbwlghks321-MS-7D77_toolbox_body_grasp_B0_24306008/logs/wrist_rgb.png",
+      "shape_hw": [
+        480,
+        640
+      ],
+      "device": "cpu",
+      "elapsed_s": 0.04,
+      "conf": 0.976503,
+      "mask_pixels": 18516,
+      "meta": {
+        "select": "conf",
+        "n_candidates": 1,
+        "conf_floor": 0.15,
+        "imgsz": 640,
+        "device": "cpu",
+        "candidates": [
+          {
+            "conf": 0.977,
+            "px": 18516
+          }
+        ]
+      }
+    }
+  ]
+}
