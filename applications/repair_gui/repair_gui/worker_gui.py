@@ -31,7 +31,7 @@ from sensor_msgs.msg import Image
 from std_srvs.srv import SetBool
 
 from repair_common import names
-from repair_common.config_loader import load_equipment, load_locations, load_robots
+from repair_common.config_loader import load_cctv, load_equipment, load_locations, load_robots
 
 from . import ops_view, ui_scale
 from .db_view import DbDashboard
@@ -447,6 +447,51 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
         self.timer.start(300)
 
     # ── 화면 구성
+    def _open_cctv(self):
+        existing = getattr(self, '_cctv_dialog', None)
+        if existing is not None:
+            existing.raise_()
+            existing.activateWindow()
+            return
+        cameras = load_cctv().get('cameras', [])
+        dialog = self._cctv_dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle('정비소 CCTV')
+        dialog.setAttribute(QtCore.Qt.WA_DeleteOnClose)
+        layout = QtWidgets.QGridLayout(dialog)
+        feeds = {}
+        for i, camera in enumerate(cameras):
+            box = QtWidgets.QGroupBox(camera['label'])
+            panel = QtWidgets.QVBoxLayout(box)
+            view = QtWidgets.QLabel('영상 수신 대기')
+            view.setAlignment(QtCore.Qt.AlignCenter)
+            view.setMinimumSize(px(280), px(158))
+            panel.addWidget(view)
+            layout.addWidget(box, i // 2, i % 2)
+            feeds[camera['id']] = (camera['topic'], view)
+
+        self.node.watch_cameras({cid: topic for cid, (topic, _) in feeds.items()})
+
+        def refresh():
+            for topic, view in feeds.values():
+                frame = self.node.cam_frames.get(topic)
+                if frame is None or frame.encoding != 'rgb8':
+                    continue
+                img = QtGui.QImage(bytes(frame.data), frame.width, frame.height, frame.step,
+                                   QtGui.QImage.Format_RGB888)
+                if not img.isNull():
+                    view.setPixmap(fit_frame(QtGui.QPixmap.fromImage(img), view.size()))
+
+        def close():
+            timer.stop()
+            self.node.watch_cameras(dict.fromkeys(feeds, ''))
+            self._cctv_dialog = None
+
+        timer = QtCore.QTimer(dialog)
+        timer.timeout.connect(refresh)
+        timer.start(100)
+        dialog.finished.connect(close)
+        dialog.show()
+
     def _top_bar(self):
         top = QtWidgets.QHBoxLayout()
         title = QtWidgets.QLabel('정비소 어시스턴트 로봇 관제')
@@ -469,6 +514,9 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
             b.clicked.connect(lambda _, i=i: self.show_page(i))
             self.page_btns.append(b)
             top.addWidget(b)
+        cctv = QtWidgets.QPushButton('CCTV')
+        cctv.clicked.connect(self._open_cctv)
+        top.addWidget(cctv)
         top.addSpacing(10)
         self.conn = QtWidgets.QLabel('● 연결 대기')
         self.conn.setStyleSheet(f'color:{C_MUTED};font-weight:700')
