@@ -10,57 +10,17 @@ if args.current_scene:
     if not run('front_home', lambda: motion.goto_joints(home), 20):
         finish('front_home_failed')
     cam_path = f'{rprim}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color'
-    cp, cq = world_pose(cam_path)
-    tp, tq = world_pose(rcfg['tcp_prim'])
-    tool_r = _quat_to_rotm(tq)
-    rel_p = tool_r.T @ (np.asarray(cp) - np.asarray(tp))
-    rel_r = tool_r.T @ _quat_to_rotm(cq)
-    # 광축을 전방에서 25도 아래로 기울여 위에서 상자를 바라본다.
-    tilt = math.radians(8.0 if args.waypoint_scan else 25.0)
-    forward3 = np.append(fwd, 0.)
-    up3 = np.array([0., 0., 1.])
-    desired_cam = np.column_stack((np.append(-left, 0.), math.sin(tilt) * forward3 + math.cos(tilt) * up3,
-                                   -math.cos(tilt) * forward3 + math.sin(tilt) * up3))
-    desired_tool = desired_cam @ rel_r.T
-    camera_pos = (np.array([*base_xy, 1.05]) + np.append(fwd * 0.30, 0.) if args.waypoint_scan
-                  else np.array([*store_xy, table_z_guess + 0.55]) - np.append(fwd * 0.55, 0.))
-    front_pos = camera_pos - desired_tool @ rel_p
-    front_q = _rotm_to_quat(desired_tool)
-    if _iter == 0:   # 정면 관측·스캔 영상은 첫 대상에서만 (이후 대상은 같은 검출 결과 재사용)
-        base_pose = world_pose(motion.base)
-        motion.ik.set_robot_base_pose(*base_pose)
-        tool_q = q_mul(front_q, q_inv(motion.tcp_rotation))
-        tool_pos = front_pos - q_rot(tool_q, motion.tcp_offset)
-        # J1은 0으로 고정하고 나머지 다섯 축으로 광축·높이·전방 거리를 푼다.
-        # 카메라의 좌우 위치는 고정하지 않아 손목 장착 오프셋을 흡수한다.
-        solutions = []
-        axes = np.array([np.append(fwd, 0.), [0., 0., 1.]])
-        for shoulder, elbow, wrist in [(-75, 95, -90), (-95, 130, 0), (-65, 68, -22), (-70, 80, 0)]:
-            q = np.deg2rad([0, shoulder, elbow, -110, -90, wrist]).astype(float)
-            for _ in range(120):
-                err, _, _ = motion._pose_error(q, front_pos, front_q)
-                e = np.r_[axes @ err[:3], err[3:]]
-                if np.linalg.norm(e[:2]) < 0.012 and np.linalg.norm(e[2:]) < 0.05:
-                    break
-                jac = np.empty((5, 5))
-                for j in range(1, 6):
-                    q1 = q.copy(); q1[j] += 1e-5
-                    e1, _, _ = motion._pose_error(q1, front_pos, front_q)
-                    jac[:, j - 1] = (np.r_[axes @ e1[:3], e1[3:]] - e) / 1e-5
-                q[1:] -= jac.T @ np.linalg.solve(jac @ jac.T + 0.01 ** 2 * np.eye(5), e)
-                q[1:] = np.clip(q[1:], motion.limits[motion.arm][1:, 0], motion.limits[motion.arm][1:, 1])
-            if np.linalg.norm(e[:2]) < 0.012 and np.linalg.norm(e[2:]) < 0.05 and motion._within_limits(motion.arm, q):
-                limits = motion.limits[motion.arm]
-                for j in range(1, 6):
-                    equivalent = [q[j] + 2 * math.pi * k for k in range(-2, 3)
-                                  if limits[j, 0] <= q[j] + 2 * math.pi * k <= limits[j, 1]]
-                    q[j] = min(equivalent, key=lambda angle: abs(angle - home[j]))
-                solutions.append(q.copy())
-        if not solutions:
-            finish('front_observe_no_ik')
-        # 어깨를 뒤로 접는 기존 HOME 분기를 우선한다.
-        solution = min(solutions, key=lambda q: 4.0 * abs(q[1] - home[1]) + np.linalg.norm(q[2:] - home[2:]))
-        log(f'정면 관측 IK J1={math.degrees(solution[0]):.1f}° · 후보 {len(solutions)}개')
+    if _iter == 0:
+        from toolbox_grasp.front_scan import front_scan_joints
+        camera_position = (None if args.waypoint_scan else
+                           np.array([*store_xy, table_z_guess + 0.55]) - np.append(fwd * 0.55, 0.))
+        try:
+            solution = front_scan_joints(
+                motion, rcfg, cam_path, home=home, view_origin=base_xy, forward=fwd,
+                camera_position=camera_position, tilt_deg=8.0 if args.waypoint_scan else 25.0,
+            )
+        except ValueError as exc:
+            finish(str(exc))
         log(f'정면 관측 목표 관절(deg)={np.round(np.rad2deg(solution), 1).tolist()}')
         if not run('front_observe', lambda: motion.goto_joints(solution), 20):
             log(f'정면 관측 실제 관절(deg)={np.round(np.rad2deg(motion._positions(motion.arm)), 1).tolist()}')
