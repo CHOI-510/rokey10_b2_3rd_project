@@ -38,8 +38,21 @@ ap.add_argument('--gui', action='store_true')
 ap.add_argument('--items', default=None, help='A+B 연속 시험: 예 toolbox_A,toolbox_B (waypoint-scan 전용)')
 ap.add_argument('--current-scene', action='store_true', help='현재 GPU 장면의 실제 공구상자와 책상 배치 사용')
 ap.add_argument('--waypoint-scan', action='store_true', help='임시 웨이포인트 스캔과 바퀴 주행을 포함한 시험')
+ap.add_argument('--return-to-shelf', action='store_true',
+                help='정리 시험: 작업자 트레이(Tray1)에 놓인 상자를 집어 책상 보관 위치에 원래대로 내려놓기. '
+                     '주행은 시험에서 순간이동으로 대체 (실제는 Nav2). --items/--waypoint-scan/--current-scene 과 함께 쓰지 않음')
+ap.add_argument('--tray-base-pose', type=float, nargs=3, default=[2.93, 5.57, math.pi], metavar=('X', 'Y', 'YAW'),
+                help='--return-to-shelf: 작업자 트레이 앞 로봇 정차 pose (world m·rad). 기본 lift_1_tray. 트레이 위치/방향이 바뀌면 이 값만 바꾼다')
+ap.add_argument('--tray-standoff', type=float, default=1.00, help='--return-to-shelf: 정차 위치 ↔ 첫 상자 앞뒤 거리 (시험 배치용)')
+ap.add_argument('--desk-yaw', type=float, default=-math.pi / 2, help='--return-to-shelf: 책상 앞 정차 yaw (책상을 바라보는 방향)')
+ap.add_argument('--desk-standoff', type=float, default=0.80, help='--return-to-shelf: 책상 앞 정차 위치 ↔ 내려놓을 위치 거리 (m). 차체가 책상 모서리에 닿지 않을 값')
+ap.add_argument('--table-z', type=float, default=None, help='--return-to-shelf: 작업자 트레이 윗면 높이 (m, 기본 0.45)')
+ap.add_argument('--desk-z', type=float, default=0.45, help='--return-to-shelf: 책상 윗면 높이 (m). 기본 0.45 = 기존 시험(PR #106)의 보정된 책상 높이')
 ap.add_argument('--attempt-pick', action='store_true', help='정면 검출 이후 기존 상공 파지 시험도 시도')
 ap.add_argument('--vision-python', default=str(Path.home() / '3rd_project_ws/envs/seg13/bin/python'))
+ap.add_argument('--retail-weights', default=str(Path.home() / '3rd_project_ws/data/models/retail_3cls_seg_best.pt'),
+                help='진열대 3종(bulb_box/engine_oil/washer_fluid) 모델. 정리 스캔에서 공구상자 모델과 함께 돌려 탐지만 한다')
+ap.add_argument('--scan-tilt-deg', type=float, default=45.0, help='--return-to-shelf: 트레이 스캔 시선의 수평면 대비 내려보는 각 (수직 90° 는 A/B 구분 불가)')
 ap.add_argument('--vision-weights', default=str(Path.home() / '3rd_project_ws/data/models/toolbox_AB_seg_best.pt'))
 ap.add_argument('--standoff', type=float, default=None, help='로봇 차체 중심 ↔ 상자 중심 앞뒤 거리 (m). 기본: 걸기 0.95 · 위에서 집기 0.80 (더 가까이 서서 팔꿈치가 위로 접히게)')
 ap.add_argument('--lateral', type=float, default=0.0, help='상자가 로봇 기준 왼쪽(+)으로 치우친 양 (m)')
@@ -62,6 +75,12 @@ ap.add_argument('--occupied', default=None, choices=['toolbox_A', 'toolbox_B'],
                 help='이 홈에 상자를 미리 넣어 둠 → 그리퍼 몸통이 반대편에 오도록 접근 (관제가 주는 트레이 상태 대역)')
 ap.add_argument('--flip-place', action='store_true', help='진단: 홈 접근 방향을 기본의 반대로 (이웃 상자 없이 방향 효과만 분리)')
 ap.add_argument('--occ-bias', type=float, default=0.005, help='이웃 홈이 차 있으면 놓기 목표를 이웃 반대쪽으로 치우치는 양 (m)')
+ap.add_argument('--inject-jam-mm', type=float, default=0.0, help='시험 전용: 첫 적재의 홈 위·삽입 목표를 홈 짧은 변 방향으로 이만큼(mm) 비껴 일부러 걸림을 만든다 (복구 로직 검증용)')
+ap.add_argument('--recover-tries', type=int, default=3, help='홈 걸림 복구 시도 횟수: 놓고 → 로봇 트레이 스캔(depth)으로 기울기 분석 → 낮은 쪽 파지 → 살짝 들었다 놓기 → 재스캔')
+ap.add_argument('--regrasp-lift', type=float, default=0.05, help='재파지 때 들어올리는 높이 (m)')
+ap.add_argument('--regrasp-shift', type=float, default=0.07, help='기울기가 긴 변 방향이면 파지 위치를 낮은 쪽으로 옮기는 양 (m)')
+ap.add_argument('--reseat-tries', type=int, default=0, help='넣기(slot_down)가 걸리면 그리퍼를 수직으로 살짝 들었다가 다시 내리는 재안착 시도 횟수 (0 = 끔)')
+ap.add_argument('--reseat-lift', type=float, default=0.04, help='재안착 시 현재 높이에서 들어올리는 양 (m)')
 ap.add_argument('--search-mm', type=float, default=6.0, help='넣기 막힘 시 재시도 탐색 간격 (mm, 0 = 탐색 안 함)')
 ap.add_argument('--handle-pad', action='store_true', help='손잡이 전용 패드(바가 끼는 홈 리브 2개) 부착')
 ap.add_argument('--pad-rib-h', type=float, default=0.010)
@@ -106,7 +125,13 @@ ap.add_argument('--probe-pad', action='store_true', help='클램프 후 바 위�
 ap.add_argument('--res', type=int, nargs=2, default=[640, 480])
 ap.add_argument('--timeout', type=float, default=240.0, help='전체 시뮬 시간 상한 (s)')
 args, kit_args = ap.parse_known_args()
-if args.current_scene:
+if args.return_to_shelf:
+    args.search_mm = 0.0               # 걸렸을 때 위치를 바꿔 계속 누르는 탐색은 쓰지 않는다 (아래 스캔 기반 복구로 대체)
+    args.reseat_tries = 0
+    if not args.items:
+        args.items = 'toolbox_A,toolbox_B'            # 기본: 트레이에 있는 공구상자 A·B 를 모두 대상으로 (있는 것만 적재)
+    args.item = args.items.split(',')[0]
+if args.current_scene or args.return_to_shelf:
     args.contact_log = True
 if args.body_grasp:
     args.topdown = True
@@ -163,6 +188,23 @@ if args.current_scene:
             v['toolbox_table_items'] = {}
     args.standoff = 0.80
 store_xy = np.array(item_cfg['xy'], float)                      # 관제가 주는 '보관 위치'
+desk_xy = None
+if args.return_to_shelf:
+    if args.waypoint_scan or args.current_scene:
+        raise SystemExit('--return-to-shelf 는 --waypoint-scan / --current-scene 과 함께 쓸 수 없음')
+    # 책상 보관 위치(원위치) = 현재 환경 USD 의 공구상자 자리. 집을 위치 = 작업자 트레이(Tray1) 앞쪽 가장자리 근처
+    DESK_XY = {'toolbox_A': np.array([4.233466, -8.08]), 'toolbox_B': np.array([6.183466, -8.08])}   # 책상 위 원위치 = 기존 시험의 보정된 공구상자 자리 (환경 USD y -8.40 에서 +0.32 m)
+    _ty = float(args.tray_base_pose[2])
+    _tf = np.array([math.cos(_ty), math.sin(_ty)])                 # 로봇 정차 방향 (= 트레이 쪽)
+    _tb = np.array(args.tray_base_pose[:2], float)
+    # 시험용 상자 배치: 정차 위치에서 로봇 전방으로 standoff 만큼 떨어진 곳부터 전방으로 19 cm 간격 (로봇 기준 상대 배치)
+    TRAY_XY = {'toolbox_A': _tb + _tf * args.tray_standoff, 'toolbox_B': _tb + _tf * (args.tray_standoff + 0.19)}
+    TRAY_CENTER = TRAY_XY['toolbox_A'] + _tf * 0.08                # 스캔이 바라볼 트레이 중심 (관제가 아는 값)
+    desk_xy = DESK_XY[args.item]
+    store_xy = TRAY_XY[args.item].copy()
+    args.standoff = args.tray_standoff
+    if args.table_z is None:
+        args.table_z = 0.45
 log(f'관제 보관 위치 {args.item}: xy={store_xy.tolist()}')
 # 교란은 실제 물체만 옮긴다 (CV 가 찾아야 함 · 로봇 정차 위치는 보관 위치 기준 그대로)
 for v in cfg.values():
@@ -171,10 +213,12 @@ for v in cfg.values():
         ti['xy'] = [float(store_xy[0] + args.xy_noise[0]), float(store_xy[1] + args.xy_noise[1])]
         ti['yaw_deg'] = float(ti.get('yaw_deg', 0.0)) + args.yaw_noise_deg
 # 테이블은 상자보다 -y 쪽 · 로봇은 +y 쪽에서 -y 를 바라봄
-yaw_r = -math.pi / 2
+yaw_r = float(args.tray_base_pose[2]) if args.return_to_shelf else -math.pi / 2
 fwd = np.array([math.cos(yaw_r), math.sin(yaw_r)])
 left = np.array([-fwd[1], fwd[0]])
 base_xy = store_xy - fwd * args.standoff - left * args.lateral
+if args.return_to_shelf:
+    base_xy = np.array(args.tray_base_pose[:2], float)          # 트레이 정차 pose 를 그대로 사용 (상자 배치와 무관)
 if args.waypoint_scan:
     if not args.current_scene:
         raise SystemExit('--waypoint-scan requires --current-scene')
@@ -184,9 +228,21 @@ if args.waypoint_scan:
     fwd = np.array([math.cos(yaw_r), math.sin(yaw_r)])
     left = np.array([-fwd[1], fwd[0]])
     base_xy = np.array([wp['scan_waypoint']['x'], wp['scan_waypoint']['y']], float)
+if args.return_to_shelf:
+    ITEM_CFGS = {}
+    for v in cfg.values():
+        if isinstance(v, dict):
+            for _k in ('toolbox_table_items', 'tool_table_items'):
+                for _nm, _c in (v.get(_k) or {}).items():
+                    if _nm.startswith('toolbox_'):
+                        ITEM_CFGS[_nm] = dict(_c)
+    for v in cfg.values():            # 장면의 책상/선반 품목은 쓰지 않는다 (상자는 아래에서 Tray1 위에 만든다)
+        if isinstance(v, dict) and 'toolbox_table_items' in v:
+            v['tool_table_set'] = 'toolbox'
+            v['toolbox_table_items'] = {}
 r1 = next(r for r in cfg['robots'] if r['name'] == 'robot1')
 orig_spawn = list(r1['spawn'])                                # 장면 USD 안 robot1 위치 (clone_spawn 기준)
-if args.current_scene:
+if args.current_scene or args.return_to_shelf:
     source = Usd.Stage.Open(str(SHOP / cfg['env_usd']))
     source_matrix = UsdGeom.Xformable(source.GetPrimAtPath(r1['prim'])).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
     pos = source_matrix.ExtractTranslation()
@@ -216,19 +272,40 @@ from isaacsim.core.utils.stage import get_current_stage  # noqa: E402
 
 stage = get_current_stage()
 if args.current_scene:
-    # 시험 세션에서만 상판을 작업자 트레이 높이로 조정하고 물품도 함께 옮긴다.
+    # 옛 환경 USD(책상 상판 0.80 m)일 때만 시험 세션에서 상판을 작업자 트레이 높이로 조정하고 물품도 함께 옮긴다. 새 환경 USD 는 이미 반영돼 있다.
     table = stage.GetPrimAtPath('/World/ToolTable')
-    tx = UsdGeom.Xformable(table)
-    table_matrix = tx.GetLocalTransformation()
-    tx.MakeMatrixXform().Set(table_matrix * Gf.Matrix4d().SetScale(Gf.Vec3d(1., 1., 0.5625)))
-    for path in ('/World/Toolboxes/ToolBox_A1', '/World/Toolboxes/ToolBox_A2',
-                 '/World/Toolboxes/ToolBox_B1', '/World/Toolboxes/ToolBox_B2'):
-        prim = stage.GetPrimAtPath(path)
-        if prim.IsValid():
-            xf = UsdGeom.Xformable(prim)
-            box_matrix = xf.GetLocalTransformation()
-            xf.MakeMatrixXform().Set(box_matrix * Gf.Matrix4d().SetTranslate(Gf.Vec3d(0., 0.32, -0.35)))
-    log('시험 세션: 책상 상판 z=0.45m · 공구상자 y +0.32m / z -0.35m')
+    _ct_top = float(UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render']).ComputeWorldBound(table).ComputeAlignedRange().GetMax()[2])
+    if _ct_top > 0.60:
+        tx = UsdGeom.Xformable(table)
+        table_matrix = tx.GetLocalTransformation()
+        tx.MakeMatrixXform().Set(table_matrix * Gf.Matrix4d().SetScale(Gf.Vec3d(1., 1., 0.5625)))
+        for path in ('/World/Toolboxes/ToolBox_A1', '/World/Toolboxes/ToolBox_A2',
+                     '/World/Toolboxes/ToolBox_B1', '/World/Toolboxes/ToolBox_B2'):
+            prim = stage.GetPrimAtPath(path)
+            if prim.IsValid():
+                xf = UsdGeom.Xformable(prim)
+                box_matrix = xf.GetLocalTransformation()
+                xf.MakeMatrixXform().Set(box_matrix * Gf.Matrix4d().SetTranslate(Gf.Vec3d(0., 0.32, -0.35)))
+        log('시험 세션: 책상 상판 z=0.45m · 공구상자 y +0.32m / z -0.35m')
+    else:
+        log('환경 USD 에 책상/공구상자 보정이 이미 반영됨')
+if args.return_to_shelf:
+    # 환경 USD 에 PR #106 보정(책상 상판 0.45 m · 공구상자 y +0.32 m)이 이미 반영돼 있으면 건너뛴다. 옛 환경 USD 일 때만 세션에서 보정한다.
+    _table = stage.GetPrimAtPath('/World/ToolTable')
+    _top_z = float(UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render']).ComputeWorldBound(_table).ComputeAlignedRange().GetMax()[2])
+    if _top_z > 0.60:
+        _tx = UsdGeom.Xformable(_table)
+        _tm = _tx.GetLocalTransformation()
+        _tx.MakeMatrixXform().Set(_tm * Gf.Matrix4d().SetScale(Gf.Vec3d(1., 1., float(args.desk_z) / _top_z)))
+        for _path in ('/World/Toolboxes/ToolBox_A2', '/World/Toolboxes/ToolBox_B2'):          # 남는 상자도 같은 보정 (책상 위에 놓이게)
+            _bp = stage.GetPrimAtPath(_path)
+            if _bp.IsValid():
+                _bx = UsdGeom.Xformable(_bp)
+                _bm = _bx.GetLocalTransformation()
+                _bx.MakeMatrixXform().Set(_bm * Gf.Matrix4d().SetTranslate(Gf.Vec3d(0., 0.32, float(args.desk_z) - _top_z)))
+        log(f'시험 세션: 옛 환경 USD → 책상 상판 z {_top_z:.2f} → {args.desk_z:.2f} m · 남는 공구상자 y +0.32 m 보정')
+    else:
+        log(f'환경 USD 에 이미 보정 반영됨: 책상 상판 z {_top_z:.2f} m')
 rcfg = cfg['robots'][0]
 from clone_spawn import _spawn_matrix  # noqa: E402
 _rp = stage.GetPrimAtPath(rcfg['prim'])
@@ -366,6 +443,28 @@ def add_handle_wedge(top_w, half_y):
 
 occptr = None
 occ_prim = None
+if args.return_to_shelf:
+    args.occupied = None
+    for _n in ('1', '2'):
+        _orig = stage.GetPrimAtPath(f'/World/Toolboxes/ToolBox_{args.item[-1]}{_n}')
+        if _orig.IsValid():
+            _orig.SetActive(False)                                    # 책상 위 원본 상자 치움 (반환 자리를 비움)
+    from unified_env import spawn_dynamic_item                       # 책상 품목과 같은 물리 설정(질량·CCD·마찰 재질)
+    ITEM_PRIMS = {}
+    _names = args.items.split(',') if args.items else [args.item]
+    for _nm in _names:
+        for _n in ('1', '2'):
+            _orig = stage.GetPrimAtPath(f'/World/Toolboxes/ToolBox_{_nm[-1]}{_n}')
+            if _orig.IsValid():
+                _orig.SetActive(False)                                # 책상 위 원본 상자 치움 (반환 자리를 비움)
+        ITEM_PRIMS[_nm] = f'/World/items/tray_{_nm}'
+        _icfg = ITEM_CFGS[_nm]
+        _xy = TRAY_XY[_nm]
+        _info = spawn_dynamic_item(stage, ITEM_PRIMS[_nm], str(SHOP / _icfg['usd']), (float(_xy[0]), float(_xy[1])),
+                                   float(args.table_z), yaw_deg=math.degrees(float(args.tray_base_pose[2])) + 90.0, mass_kg=float(_icfg.get('mass_kg', 0.8)))
+        log(f'상자 생성 {_nm}: {_info}')
+    item_prim = ITEM_PRIMS[args.item]
+    log(f'정리 시험: {_names} 를 Tray1 위에 올림 → 스캔(AI) 후 하나씩 책상 원위치로 반환 (책상 z {args.desk_z})')
 if args.occupied:
     from pxr import UsdPhysics  # noqa: F401
     m_s = UsdGeom.Xformable(stage.GetPrimAtPath(slots[args.occupied])).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
@@ -619,6 +718,22 @@ class _TargetDone(BaseException):
     pass
 
 
+class _PhaseDone(BaseException):
+    pass
+
+
+class _NothingToLoad(BaseException):
+    pass
+
+
+class _PlacementBad(BaseException):
+    def __init__(self, reason):
+        self.reason = reason
+
+
+PHASE = 'load'      # --return-to-shelf: 'load' = 작업자 트레이 → 로봇 트레이 홈 · 'unload' = 홈 → 책상
+
+
 TARGETS = []      # 이번 실행에서 순서대로 집을 품목
 TARGET_RESULTS = {}
 
@@ -687,10 +802,292 @@ def tcp_frame_vectors():
 
 
 
+TRAY_STATE = {'base_xy': base_xy.copy(), 'yaw': yaw_r, 'fwd': fwd.copy(), 'left': left.copy(), 'down_q': down_q.copy()}
+
+
+def teleport_base(goal_xy, goal_yaw, carry_rbs=None):
+    """(시험 전용) 로봇 베이스를 목표 xy·yaw 로 순간이동. 로봇 트레이 홈에 실린 상자(carry_rbs)를 같은 강체 변환으로 함께 옮긴다.
+    실제 시스템에서는 이 구간이 Nav2 주행이다."""
+    bp, bq = world_pose(f'{rprim}/base_link')
+    Rb = _quat_to_rotm(bq)
+    dth = goal_yaw - math.atan2(Rb[1, 0], Rb[0, 0])
+    cs_, sn_ = math.cos(dth), math.sin(dth)
+    rot_xy = lambda v: np.array([cs_ * v[0] - sn_ * v[1], sn_ * v[0] + cs_ * v[1]])    # noqa: E731
+    rp_, ro_ = motion.robot.get_world_poses()
+    rp_ = np.asarray(rp_.numpy() if hasattr(rp_, 'numpy') else rp_, float).reshape(-1, 3)[0]
+    ro_ = np.asarray(ro_.numpy() if hasattr(ro_, 'numpy') else ro_, float).reshape(-1, 4)[0]
+    new_xy = np.asarray(goal_xy, float) + rot_xy(rp_[:2] - np.asarray(bp[:2]))
+    yaw_root = 2 * math.atan2(ro_[3], ro_[0]) + dth
+    q_dz = np.array([math.cos(dth / 2), 0.0, 0.0, math.sin(dth / 2)])
+    moved = []
+    for rb_ in (carry_rbs or []):
+        p0_, q0_ = world_pose(rb_)
+        moved.append((rb_, np.append(np.asarray(goal_xy, float) + rot_xy(np.asarray(p0_[:2]) - np.asarray(bp[:2])), p0_[2]),
+                      q_mul(q_dz, np.asarray(q0_, float))))
+    motion.robot.set_world_poses(positions=np.array([[new_xy[0], new_xy[1], rp_[2]]]),
+                                 orientations=np.array([[math.cos(yaw_root / 2), 0.0, 0.0, math.sin(yaw_root / 2)]]))
+    motion.robot.set_dof_velocities(np.zeros((1, len(list(motion.robot.dof_names)))))
+    if moved:
+        from isaacsim.core.prims import SingleRigidPrim             # 물리 강체 전용: 위치 지정 + 속도 0 (XForm 래퍼는 물리에 반영 안 될 수 있음)
+        for rb_, p1_, q1_ in moved:
+            _rbp = SingleRigidPrim(rb_)
+            _rbp.set_world_pose(position=p1_, orientation=q1_)
+            _rbp.set_linear_velocity(np.zeros(3))
+            _rbp.set_angular_velocity(np.zeros(3))
+    return [m[1] for m in moved]
+
+
+def scan_slot_tilt(sname):
+    """로봇 트레이 홈 sname 을 손목 깊이 카메라로 스캔해 홈 안 상자의 기울기를 분석한다.
+    홈 좌표계(u: 긴 변, v: 짧은 변, h: 홈 바닥 위 높이)로 옮긴 점군에서, 구간별 윗가장자리 높이 분포를 직선으로 맞춰 기울기를 구한다.
+    반환: dict(tilt_deg, tilt_u_deg, tilt_v_deg, slope_u, intercept_u, h_top, seated, v_center) 또는 None(스캔 불가)."""
+    from isaacsim.core.utils.viewports import set_camera_view as _unused  # noqa: F401
+    import robot_hardware as _rhm
+    _rh_depth = float(_rhm.TRAY_LAYOUTS['gripper'][sname][4])
+    sp_, sq_ = world_pose(slots[sname])
+    sp_ = np.array(sp_, float)
+    Rs_ = _quat_to_rotm(sq_)
+    ux_, uy_ = Rs_[:, 0], Rs_[:, 1]
+    cam_path = f'{rprim}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color'
+    cp_, cq_ = world_pose(cam_path)
+    tp_, tq_ = world_pose(rcfg['tcp_prim'])
+    tool_r_ = _quat_to_rotm(tq_)
+    rel_p_ = tool_r_.T @ (np.asarray(cp_) - np.asarray(tp_))
+    rel_r_ = tool_r_.T @ _quat_to_rotm(cq_)
+    ur_xy_ = np.array(world_pose(f'{rprim}/ur_base_link')[0][:2])
+    dir_h_ = sp_[:2] - ur_xy_
+    dir_h_ /= np.linalg.norm(dir_h_)
+    reached = False
+    side_h_ = np.array([-dir_h_[1], dir_h_[0]])                                   # 홈 긴 변 방향에 수직인 수평 방향
+    box_top_ = np.array([*sp_[:2], sp_[2] + 0.28])
+    # (높이, 로봇 중심 쪽 물러남, 옆으로 이동) 후보. 깊이 카메라 최소 유효 거리(0.30 m)보다 충분히 멀리서(상자 윗면까지 0.42 m 이상) 본다.
+    for hgt_, off_, lat_ in ((0.85, 0.0, 0.0), (0.70, 0.30, 0.0), (0.65, 0.0, 0.35), (0.65, 0.0, -0.35), (0.75, 0.25, 0.25), (0.75, 0.25, -0.25), (0.95, 0.0, 0.0)):
+        cam_pos_ = np.array([*(sp_[:2] - dir_h_ * off_ + side_h_ * lat_), sp_[2] + hgt_])
+        if float(np.linalg.norm(cam_pos_ - box_top_)) < 0.42:
+            continue
+        zc_ = cam_pos_ - np.array([*sp_[:2], sp_[2] + 0.12])
+        zc_ /= np.linalg.norm(zc_)
+        xc_ = np.cross([0.0, 0.0, 1.0], zc_)
+        if np.linalg.norm(xc_) < 1e-3:                                          # 수직 시선이면 외적이 0 → 홈 짧은 변 방향을 카메라 x 축으로
+            xc_ = np.array([side_h_[0], side_h_[1], 0.0])
+        xc_ /= np.linalg.norm(xc_)
+        yc_ = np.cross(zc_, xc_)
+        tool_ = np.column_stack((xc_, yc_, zc_)) @ rel_r_.T
+        pos_ = cam_pos_ - tool_ @ rel_p_
+        q_ = _rotm_to_quat(tool_)
+        if not (np.isfinite(pos_).all() and np.isfinite(q_).all() and np.linalg.norm(q_) > 0.5):
+            continue
+        if motion.can_reach(pos_, q_) and run('slot_scan_pose', lambda: motion.goto(pos_, q_), 20):
+            reached = True
+            log(f'  [홈 스캔] 카메라 {np.round(cam_pos_, 2).tolist()} · 상자 윗면까지 {np.linalg.norm(cam_pos_ - box_top_):.2f} m')
+            break
+    if not reached:
+        log('  [홈 스캔] 스캔 자세 도달 실패')
+        return None
+    step(40)
+    if 'SCAN_ANN' not in globals():
+        globals()['SCAN_RP'] = rep.create.render_product(cam_path, (640, 480))
+        globals()['SCAN_ANN'] = {k: rep.AnnotatorRegistry.get_annotator(k) for k in ('rgb', 'distance_to_image_plane')}
+        for _a in SCAN_ANN.values():
+            _a.attach([SCAN_RP])
+    for _ in range(6):
+        step(1, render=True)
+    depth_ = np.asarray(SCAN_ANN['distance_to_image_plane'].get_data(), np.float32)
+    rgb_ = np.asarray(SCAN_ANN['rgb'].get_data())
+    if depth_.size == 0 or depth_.shape != (480, 640):
+        return None
+    cam_prim_ = UsdGeom.Camera(stage.GetPrimAtPath(cam_path))
+    f_ = 640 * float(cam_prim_.GetFocalLengthAttr().Get()) / float(cam_prim_.GetHorizontalApertureAttr().Get())
+    cp_, cq_ = world_pose(cam_path)
+    vv_, uu_ = np.mgrid[0:480, 0:640]
+    ok_ = np.isfinite(depth_) & (depth_ > 0.30) & (depth_ < 2.5)
+    d_ = depth_[ok_]
+    pc_ = np.stack([(uu_[ok_] - 320.0) / f_ * d_, -(vv_[ok_] - 240.0) / f_ * d_, -d_], 1)
+    pw_ = pc_ @ _quat_to_rotm(cq_).T + np.asarray(cp_)
+    rel_ = pw_ - sp_
+    u_, v_, h_ = rel_ @ ux_, rel_ @ uy_, rel_[:, 2]
+    in_slot_ = (np.abs(u_) <= 0.19) & (np.abs(v_) <= 0.085)
+    rim_ = float(_rh_depth)                                                        # 홈 깊이 = 트레이 상면 높이
+    # 홈 안: 바닥(0.03) 위 모두 / 홈 밖(테두리 위로 걸쳐 선 경우): 트레이 상면(≈ rim)보다 확실히 높은 점만 (상면 자체는 상자가 아님)
+    m_ = (np.abs(u_) <= 0.30) & (np.abs(v_) <= 0.22) & (h_ < 0.45) & (((h_ > 0.03) & in_slot_) | ((h_ > rim_ + 0.025) & ~in_slot_))
+    tag_ = f'slot_scan_{len([k for k in globals() if k.startswith("_SLOTSCAN_")])}'
+    globals()['_SLOTSCAN_' + tag_] = 1
+    Image.fromarray(rgb_[..., :3].astype(np.uint8)).save(OUT / f'{tag_}.png')
+    if int(m_.sum()) < 300:
+        log(f'  [홈 스캔] 홈 안 점이 부족함 (n={int(m_.sum())})')
+        return None
+    u_, v_, h_ = u_[m_], v_[m_], h_[m_]
+
+    def profile(x_, edges_, min_n):
+        cs_, hs_ = [], []
+        for lo_, hi_ in zip(edges_[:-1], edges_[1:]):
+            sel_ = (x_ >= lo_) & (x_ < hi_)
+            if int(sel_.sum()) >= min_n:
+                cs_.append(0.5 * (lo_ + hi_))
+                hs_.append(float(np.percentile(h_[sel_], 97)))
+        return np.array(cs_), np.array(hs_)
+
+    cu_, hu_ = profile(u_, np.linspace(-0.20, 0.20, 11), 15)
+    cv_, hv_ = profile(v_, np.linspace(-0.12, 0.12, 9), 15)
+    s_u, a_u = (np.polyfit(cu_, hu_, 1) if len(cu_) >= 4 else (0.0, float(np.percentile(h_, 97))))
+    s_v = float(np.polyfit(cv_, hv_, 1)[0]) if len(cv_) >= 3 else 0.0
+    tu_, tv_ = math.degrees(math.atan(s_u)), math.degrees(math.atan(s_v))
+    h_top_ = float(np.percentile(h_, 97))
+    info_ = {'u_center': float(np.median(u_)), 'tilt_deg': math.hypot(tu_, tv_), 'tilt_u_deg': tu_, 'tilt_v_deg': tv_, 'slope_u': float(s_u), 'intercept_u': float(a_u),
+             'h_top': h_top_, 'v_center': float(np.median(v_)), 'n': int(m_.sum()), 'image': f'{tag_}.png'}
+    info_['seated'] = bool(info_['tilt_deg'] < 3.0 and abs(h_top_ - 0.25) < 0.02)
+    log(f'  [홈 스캔 {sname}] 기울기 {info_["tilt_deg"]:.1f}° (긴 변 {tu_:+.1f}° · 짧은 변 {tv_:+.1f}°) · 윗면 높이 {h_top_:.3f} m (기준 0.25) · 점 {info_["n"]} → '
+        f'{"정상 안착" if info_["seated"] else "걸림/기울어짐"}')
+    return info_
+
+
+def stow_before_move(item):
+    """이동(운송) 전 자세 정리: 책상 위에 있던 팔을 접은 자세로 모았다가 다음 품목의 '홈 위 준비 자세'로 돌려 둔다.
+    실제 로봇은 팔을 이동 자세로 두고 주행하므로 순간이동(주행 대역) 전에 해야 한다."""
+    qr_ = SLOT_READY_Q.get(item)
+    if qr_ is None:
+        return
+    q_now_ = np.array(motion._positions(motion.arm), float)
+    dj1_ = abs((q_now_[0] - qr_[0] + math.pi) % (2 * math.pi) - math.pi)
+    if dj1_ <= math.radians(60):
+        return
+    log(f'  이동 자세 정리: 팔이 {item} 홈 위가 아님 (J1 차이 {math.degrees(dj1_):.0f}°) → 접은 자세 거쳐 홈 위 준비 자세')
+    motion.gripper(False)
+    if not run('stow_fold', lambda: motion.goto_joints(np.deg2rad([0, -95, 130, 55, 90, 0])), 25):
+        _finish_real('stow_fold_failed')
+    if not run('stow_ready', lambda: motion.goto_joints(qr_), 25):
+        _finish_real('stow_ready_failed')
+
+
+def recover_slot(item, reason):
+    """홈 걸림 복구: (상자는 이미 놓인 상태) 로봇 트레이 스캔 → 기울기 분석 → 낮은 쪽 파지 → 살짝 들었다 놓기 → 재스캔 확인."""
+    global PHASE, REGRASP
+    log(f'── 홈 걸림 복구 시작 ({item} · {reason}) ──')
+    lift0 = args.lift
+    ok_final = False
+    for attempt in range(1, args.recover_tries + 1):
+        info = scan_slot_tilt(slot_name)
+        if info is None:
+            break
+        result.setdefault('recovery', []).append({'attempt': attempt, **{k: v for k, v in info.items() if k != 'image'}})
+        if info['seated']:
+            ok_final = True
+            break
+        # 낮은 쪽 = 윗가장자리 높이가 작은 쪽. 긴 변 방향 기울기가 지배적이면 낮은 끝 쪽으로 파지 위치를 옮긴다.
+        shift = 0.0
+        if abs(info['tilt_u_deg']) >= max(2.0, abs(info['tilt_v_deg'])):
+            shift = -math.copysign(args.regrasp_shift, info['slope_u'])
+        info['shift_u'] = shift
+        info['h_top_at_shift'] = float(info['intercept_u'] + info['slope_u'] * (info['u_center'] + shift))
+        log(f'  재파지 {attempt}/{args.recover_tries}: 낮은 쪽 {"긴 변 " + ("+" if shift > 0 else "-") + "u 끝" if shift else "(짧은 변 기울기 → 중앙)"} · 파지 이동 {shift * 1000:+.0f} mm')
+        REGRASP = info
+        PHASE = 'regrasp'
+        try:
+            exec(_regrasp_code, globals())
+        except (_PhaseDone, _PlacementBad):
+            pass
+        finally:
+            args.lift = lift0
+            PHASE = 'load'
+    else:
+        info = scan_slot_tilt(slot_name)                       # 마지막 시도 뒤 최종 확인 스캔
+        ok_final = bool(info and info['seated'])
+        if info:
+            result.setdefault('recovery', []).append({'attempt': 'final', **{k: v for k, v in info.items() if k != 'image'}})
+    log(f'── 홈 걸림 복구 {"성공" if ok_final else "실패"} ──')
+    return ok_final
+
+
 # ── 대상별 순차 실행 (같은 시뮬 안에서 A → 평행이동 → B) ─────────────────
 TARGETS[:] = args.items.split(',') if args.items else [args.item]
 _seq_path = HERE / 'toolbox_grasp_sequence.py'
-_seq_code = compile('\n' * 667 + _seq_path.read_text(), str(_seq_path), 'exec')
+_seq_text = _seq_path.read_text()
+_seq_code = compile('\n' * 667 + _seq_text, str(_seq_path), 'exec')
+_unload_code = None
+if args.return_to_shelf:
+    _marker = '# ── 5) 판정'
+    _head, _tail = _seq_text.split(_marker, 1)
+    _pre_path = HERE / 'toolbox_unload_prelude.py'
+    _unload_code = compile(_pre_path.read_text() + '\n' + '\n' * _head.count('\n') + _marker + _tail, str(_seq_path), 'exec')
+    _rg_path = HERE / 'toolbox_regrasp_prelude.py'
+    _regrasp_code = compile(_rg_path.read_text() + '\n' + '\n' * _head.count('\n') + _marker + _tail, str(_seq_path), 'exec')
+if args.return_to_shelf:
+    # ── 정리 원칙: 트레이 위 물품을 '실을 수 있는 만큼' 로봇 트레이에 모두 싣고, 한 번에 운송한 뒤 책상 앞에서 차례로 내려놓는다 ──
+    # 1) 적재 반복: 스캔(AI) → 실을 수 있는 품목 중 가장 가까운 것 적재 → (다시 스캔) … 더 실을 게 없을 때까지
+    # 2) 운송 1회: 로봇 + 홈에 실린 모든 상자를 책상 앞으로
+    # 3) 하역: 책상 앞에서 홈의 상자를 하나씩 원위치에 내려놓음 (품목마다 책상 위 위치가 다르므로 책상 앞을 따라 이동)
+    # 진열대 3종(쓰레기)은 탐지·기록만 한다 (파지·다른 홈 적재는 미구현).
+    _finish_real = finish
+
+    def finish(reason=None, _real=_finish_real):                       # 단계의 정상 종료는 '단계 끝'으로만 취급
+        if reason is None:
+            raise _PhaseDone()
+        if PHASE in ('load', 'regrasp') and reason in ('placed_tilted', 'not_seated', 'placed_off_center'):
+            raise _PlacementBad(reason)                                # 홈 걸림/기울어짐 → 스캔 기반 복구로 넘긴다
+        _real(reason)
+
+    PENDING = list(TARGETS)           # 아직 싣지 않은 후보 품목
+    LOADED = []                       # 적재된 순서
+    LOADED_REMAINING = []             # 아직 로봇 트레이 홈에 있는 것
+    SLOT_READY_Q = {}                 # 품목별 '홈 위 준비 자세'(적재 직후 팔 관절) — 하역 시작 때 팔이 멀리 있으면 여기로 복귀
+    PER_ITEM = {}
+    LOAD_IDX = 0
+    _iter = 0
+    while PENDING:
+        PHASE = 'load'
+        args.elbow_up = True
+        result['stages'] = {}
+        result['verdict'] = 'FAIL'
+        result['reason'] = None
+        try:
+            exec(_seq_code, globals())
+        except _NothingToLoad:
+            log('  스캔 결과 더 실을 수 있는 품목 없음 → 적재 종료')
+            break
+        except _PhaseDone:
+            pass
+        except _PlacementBad as bad_:
+            if not recover_slot(args.item, bad_.reason):
+                _finish_real('placed_tilted_after_recovery')
+        LOADED.append(args.item)
+        LOADED_REMAINING.append(args.item)
+        SLOT_READY_Q[args.item] = np.array(motion._positions(motion.arm), float).copy()
+        PENDING.remove(args.item)
+        PER_ITEM[args.item] = {'load': json.loads(json.dumps({k: v for k, v in result.items() if k in ('final', 'stages')}, default=float))}
+        LOAD_IDX += 1
+        log(f'── 적재 완료: {args.item} (실린 것 {LOADED}, 남은 후보 {PENDING}) ──')
+    if not LOADED:
+        _finish_real('scan_target_not_detected')
+    log(f'── 적재 종료 {LOADED} → 한 번에 책상 앞으로 운송 후 하역 ──')
+    for _idx, _it in enumerate(list(LOADED)):
+        if _idx > 0:
+            stow_before_move(_it)                       # 앞 품목을 놓은 팔을 이동 자세로 정리한 뒤 다음 책상 앞으로 이동
+        args.item = _it
+        slot_name = _it
+        item_prim = ITEM_PRIMS[_it]
+        rb_item = resolve_rigid_body_path(item_prim)
+        item_cfg = ITEM_CFGS[_it]
+        result['item'] = _it
+        result['slot'] = slot_name
+        result['stages'] = {}
+        result['verdict'] = 'FAIL'
+        result['reason'] = None
+        PHASE = 'unload'
+        try:
+            exec(_unload_code, globals())
+        except _PhaseDone:
+            pass
+        LOADED_REMAINING.remove(_it)
+        PER_ITEM[_it]['unload'] = json.loads(json.dumps({k: v for k, v in result.items() if k in ('final', 'stages')}, default=float))
+        log(f'── 하역 완료: {_it} ──')
+    finish = _finish_real
+    result['loaded_order'] = LOADED
+    result['per_item'] = PER_ITEM
+    TARGETS[:] = [LOADED[0]]
+    _iter = 0
+    finish(None)
+    sys.exit(0)
+
 for _iter, _it in enumerate(TARGETS):
     args.item = _it
     if not args.slot or _iter:
@@ -698,7 +1095,29 @@ for _iter, _it in enumerate(TARGETS):
     result['item'] = _it
     result['slot'] = slot_name
     result['stages'] = {}
+    result['verdict'] = 'FAIL'          # 앞 대상의 PASS 가 남아 뒤 대상 실패를 PASS 로 표시하지 않게
+    result['reason'] = None
     try:
-        exec(_seq_code, globals())
+        if args.return_to_shelf:
+            PHASE = 'load'
+            args.elbow_up = True
+            _finish_real = finish
+
+            def finish(reason=None, _real=_finish_real):             # load 단계의 정상 종료는 '단계 끝'으로만 취급
+                if reason is None:
+                    raise _PhaseDone()
+                _real(reason)
+
+            try:
+                exec(_seq_code, globals())
+            except _PhaseDone:
+                pass
+            finally:
+                finish = _finish_real
+            PHASE = 'unload'
+            log(f'── {_it}: 로봇 트레이 홈 적재 완료 → 책상 앞으로 운송 후 하역 ──')
+            exec(_unload_code, globals())
+        else:
+            exec(_seq_code, globals())
     except _TargetDone:
         continue
