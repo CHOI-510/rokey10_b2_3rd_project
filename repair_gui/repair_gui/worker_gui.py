@@ -57,7 +57,7 @@ BAY_STATE = {
     BayState.IN_SERVICE: ('만실 · 정비 중', C_WARN), BayState.MOVING: ('입출고 중', C_BLUE),
 }
 POS_LABEL = {'lowered': '내려감', 'raised': '올라감', 'moving': '움직이는 중', 'unknown': '확인 필요'}
-OP_LABEL = {'raise': '올리기', 'lower': '내리기', 'enter': '입고', 'exit': '출고'}
+OP_LABEL = {'raise': '올리기', 'lower': '내리기', 'enter': '입고', 'exit': '출고', 'confirm': '위치 확인'}
 TASK_STATE = {
     TaskState.PREPARING: ('접수', C_MUTED), TaskState.WORKING: ('진행', C_BLUE),
     TaskState.ASSISTING: ('정비 중', C_WARN), TaskState.SUCCESS: ('완료', C_OK),

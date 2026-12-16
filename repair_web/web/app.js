@@ -16,7 +16,7 @@ const TASK_STATE = [
   ['취소', '#5b6b82', '#eef2f7']];
 const PROG = ['접수', '운반', '정비 중', '회수 배정', '회수', '완료'];
 const EQUIP_STATE = [['대기', '#1e8a4c'], ['동작 중', '#1f5fbf'], ['실패', '#c8362f'], ['연결 없음', '#5b6b82']];
-const OP_LABEL = { raise: '올리기', lower: '내리기', enter: '입고', exit: '출고' };
+const OP_LABEL = { raise: '올리기', lower: '내리기', enter: '입고', exit: '출고', confirm: '위치 확인' };
 const BAY_STATE = [['공실', '#5b6b82'], ['만실 · 대기', '#1e8a4c'], ['만실 · 정비 중', '#8a5a00'], ['입출고 중', '#1f5fbf']];
 const POS_LABEL = { lowered: '내려감', raised: '올라감', moving: '움직이는 중', unknown: '확인 필요',
   parking_1: '주차 1', parking_2: '주차 2', lift_1: '정비구역 1', lift_2: '정비구역 2' };

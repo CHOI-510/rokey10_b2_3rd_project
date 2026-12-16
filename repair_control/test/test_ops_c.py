@@ -126,6 +126,15 @@ def test_equipment_vehicle_command_evacuates_robots_before_locking(monkeypatch):
     op, target, zones, where = clients['car_1'].calls[0]
     assert zones == {'lane_lift_1': 'car_1'} and where.startswith('refuge')
     assert wait_until(lambda: r.location == 'bumper_rack_park_1' and not r.yield_req)   # 해제 뒤 원래 자리로
+    # 길에 멈추면: 대피한 로봇도 위치 확인 전에는 돌려보내지 않는다
+    em.items['car_1'].position = 'parking_1'
+    clients['car_1'].send = lambda *x: (False, 'stopped')
+    assert em.command('car_1', 'enter', 'lift_1')[0]
+    assert wait_until(lambda: em.items['car_1'].held)
+    assert r.location.startswith('refuge') and r.yield_req and node.reservations.zone_snapshot()
+    em.items['car_1'].ops['confirm'] = ['parking_1']
+    assert em.command('car_1', 'confirm', 'parking_1')[0]
+    assert wait_until(lambda: r.location == 'bumper_rack_park_1' and not r.yield_req)
 
 
 def test_equipment_vehicle_command_held_back_when_robot_cannot_evacuate():
