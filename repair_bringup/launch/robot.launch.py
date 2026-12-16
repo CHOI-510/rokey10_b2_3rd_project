@@ -35,13 +35,20 @@ def _params_for(ns: str, src: Path, drive_gate=False, collision_map=False, nav_p
     if drive_gate:
         monitor = params['collision_monitor']['ros__parameters']
         monitor['cmd_vel_out_topic'] = 'cmd_vel_monitored'
-        if isolated_escape:
+        if isolated_escape or nav_profile is None:
             stop = monitor.get('Stop', {})
             scan = monitor.get('scan', {})
+            timeout = monitor.get('source_timeout', 0)
+            scan_timeout = scan.get('source_timeout', timeout)
             if ('Stop' not in monitor.get('polygons', []) or stop.get('action_type') != 'stop'
                     or not stop.get('enabled') or 'scan' not in monitor.get('observation_sources', [])
-                    or not scan.get('enabled') or monitor.get('source_timeout', 0) <= 0):
-                raise RuntimeError('Local escape requires the normal LiDAR Stop and its source timeout')
+                    or not scan.get('enabled') or scan.get('type') != 'scan'
+                    or scan.get('topic') != 'scan' or monitor.get('cmd_vel_in_topic') != 'cmd_vel_smoothed'
+                    or monitor.get('enable_stamped_cmd_vel', False)
+                    or not all(math.isfinite(value) and value > 0 for value in (timeout, scan_timeout))):
+                raise RuntimeError('Custom Nav2 parameters and local escape require the normal LiDAR Stop, '
+                                   'source timeout and cmd_vel_smoothed input')
+        if isolated_escape:
             monitor['state_topic'] = 'collision_monitor_state'
     if collision_map:
         costmap = params['global_costmap']['global_costmap']['ros__parameters']

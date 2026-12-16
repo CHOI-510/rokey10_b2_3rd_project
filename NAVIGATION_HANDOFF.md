@@ -53,10 +53,10 @@ ros2 launch repair_bringup up.launch.py layout:=two host:=gpu_a robots:=robot1 \
 | --- | --- |
 | `--scan-refine` | MoveTo의 LiDAR 지도 정합을 켠다. |
 | `--terminal-recovery` | MoveTo의 정차 실패 복구를 켠다. 센서 모드와 `--scan-refine`이 필요하다. 생략 시 MoveTo YAML의 값을 유지하며 기본값은 꺼짐이다. |
-| `--nav2-params-file FILE` | 지정 Nav2 YAML을 사용한다. `--nav-profile`보다 우선한다. 운영 지도, AMCL 시작 위치 및 Drive Gate 토픽 연결은 기존 launch가 적용한다. |
+| `--nav2-params-file FILE` | 지정 Nav2 YAML을 사용한다. `--nav-profile`보다 우선한다. 운영 지도, AMCL 시작 위치 및 Drive Gate 토픽 연결은 launch가 적용한다. 사용자 YAML도 일반 LiDAR Stop, 양수의 센서 타임아웃, 상대 `scan`과 비스탬프 `cmd_vel_smoothed` 연결을 유지해야 한다. |
 | `--move-to-params-file FILE` | 지정 MoveTo ROS 파라미터 YAML을 읽는다. `/robot1/move_to_server` 등 실제 노드명에 맞춰야 한다. 센서 모드, Drive Gate 및 명시한 실행 옵션은 launch 설정이 우선한다. |
 
-`anticipatory`는 V2 기본 Nav2 파일에 10 m 로컬 창, MPPI 64스텝(3.2 s), 인플레이션 0.85 m와 공통 속도·정지 설정을 적용한다. #113 원본 최종 시험은 별도 Nav2 YAML에서 6 m 로컬 창, MPPI 48스텝(2.4 s), 인플레이션 1.0 m를 사용했고 MoveTo의 스캔 보정·복구·격리 회피를 별도로 켰다. `anticipatory` 선택만으로 이 옵션들은 활성화되지 않는다.
+`anticipatory`는 V2 기본 Nav2 파일에 10 m 로컬 창, MPPI 64스텝(3.2 s), 인플레이션 0.85 m와 공통 속도·정지 설정을 적용한다. #113 원본 최종 시험은 별도 Nav2 YAML에서 6 m 로컬 창, MPPI 48스텝(2.4 s), 인플레이션 1.0 m 및 스캔 장애물 최소 거리 0.15 m를 사용했고 MoveTo의 스캔 보정·복구·격리 회피를 별도로 켰다. `anticipatory` 선택만으로 이 옵션들은 활성화되지 않는다.
 
 현장 시험에는 최신 Pocket 장면의 footprint, 수납 외곽, 스캔 참조면 및 충돌 모니터 정지·센서 제한을 검증한 파일을 지정한다. 원본 시험 파일과 실측 외곽은 자동 선택되지 않는다.
 
@@ -68,3 +68,5 @@ ros2 launch repair_bringup up.launch.py layout:=two host:=gpu_a robots:=robot1 \
   --nav2-params-file "${NAV2_PARAMS:?set verified Nav2 YAML}" \
   --move-to-params-file "${MOVE_TO_PARAMS:?set verified MoveTo YAML}"
 ```
+
+[인자 전달 실험](experiments/v2_scan_args/README.md)에서 기본·선택 실행과 LiDAR 소스 타임아웃 가드 3건이 통과했다.

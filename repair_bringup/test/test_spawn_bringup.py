@@ -331,3 +331,70 @@ def test_up_passes_sensor_and_rgbd_to_paired_launches(monkeypatch):
     context.launch_configurations.update(robots='robot1,robot2', isolated_local_escape='true')
     with pytest.raises(RuntimeError, match='robots:=robot1'):
         module.setup(context)
+
+
+@pytest.mark.parametrize('selected', [False, True])
+def test_system_scan_recovery_arguments(monkeypatch, tmp_path, selected):
+    import runpy
+    from types import SimpleNamespace
+
+    nav = ROOT / 'robotics/repair_navigation'
+    nav_yaml = nav / 'params/nav2_sensor_obstacle.yaml'
+    move_yaml = tmp_path / 'move-to.yaml'
+    move_yaml.write_text('/robot1/move_to_server:\n  ros__parameters:\n    scan_boundary_inset_m: 0.02\n')
+    monkeypatch.setitem(sys.modules, 'overlay', SimpleNamespace(verify=lambda _root: None))
+    argv = [str(ROOT / 'tools/system_v2/run.py'), 'system', '--robots', '1']
+    if selected:
+        argv += [
+            '--sensor-config', str(SIM / 'config/robot1_sensor_input_initial.yaml'),
+            '--wheel-kinematics-file', str(nav / 'params/robot1_wheel_kinematics_initial.yaml'),
+            '--scan-refine', '--terminal-recovery', '--nav-profile', 'anticipatory',
+            '--nav2-params-file', str(nav_yaml), '--move-to-params-file', str(move_yaml),
+        ]
+    monkeypatch.setattr(sys, 'argv', argv)
+    wrapper = runpy.run_path(argv[0])
+    sent = []
+    monkeypatch.setattr(wrapper['os'], 'execvp', lambda _binary, args: sent.extend(args))
+    monkeypatch.setenv('ROS_DOMAIN_ID', '136')
+    wrapper['main']()
+    assert sent[:4] == ['ros2', 'launch', 'repair_bringup', 'up.launch.py']
+
+    up = load_launch('up', monkeypatch)
+    monkeypatch.setattr(up, '_launch', lambda pkg, name, args: (pkg, name, args))
+    setup_args = dict(arg.split(':=', 1) for arg in sent[4:])
+    context = feature_context(up, isaac='false', wait_ready='false', **setup_args)
+    robot_args = next(args for _, name, args in
+                      (action for action in up.setup(context) if isinstance(action, tuple))
+                      if name == 'robot.launch.py')
+    assert robot_args['scan_refine'] == str(selected).lower()
+    assert robot_args['terminal_recovery'] == ('true' if selected else '')
+    assert robot_args['nav2_params_file'] == (str(nav_yaml) if selected else '')
+    assert robot_args['move_to_params_file'] == (str(move_yaml) if selected else '')
+
+    robot = load_launch('robot', monkeypatch)
+    monkeypatch.setattr(robot, 'get_package_share_directory', lambda _package: str(nav))
+    monkeypatch.setattr(robot, 'Node', lambda **options: options)
+    monkeypatch.setattr(robot.tempfile, 'tempdir', str(tmp_path))
+    actions = robot._setup(feature_context(robot, **robot_args))
+    move = next(action['parameters'] for action in actions[-1].get_sub_entities()
+                if isinstance(action, dict) and action['executable'] == 'move_to_server')
+    assert move[-1]['drive_gate'] is True
+    assert move[-1]['isolated_local_escape'] is False
+    assert 'isolated_escape_body_bounds' not in move[-1]
+    assert move[-1].get('terminal_recovery') is (True if selected else None)
+    assert move[:-1] == ([str(move_yaml)] if selected else [])
+    params = yaml.safe_load(next(tmp_path.glob('repair_nav2_*.yaml')).read_text())
+    assert params['collision_monitor']['ros__parameters']['cmd_vel_out_topic'] == 'cmd_vel_monitored'
+    mppi = params['controller_server']['ros__parameters']['FollowPath']
+    assert mppi['vx_max'] == (0.8 if selected else 1.4)
+
+
+def test_custom_nav2_parameters_require_live_lidar_stop(monkeypatch, tmp_path):
+    robot = load_launch('robot', monkeypatch)
+    source = ROOT / 'robotics/repair_navigation/params/nav2_sensor_obstacle.yaml'
+    config = yaml.safe_load(source.read_text())
+    config['collision_monitor']['ros__parameters']['scan']['source_timeout'] = 0.0
+    custom = tmp_path / 'nav2.yaml'
+    custom.write_text(yaml.safe_dump(config))
+    with pytest.raises(RuntimeError, match='normal LiDAR Stop'):
+        robot._params_for('robot1', custom, drive_gate=True)
