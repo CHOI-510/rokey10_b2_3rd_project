@@ -89,7 +89,7 @@ flowchart LR
     MV{{"이동 백엔드<br/>reservations / rmf"}}
     DB[("SQLite<br/>repair_database")]
   end
-  RMF["Open-RMF<br/>schedule · dispatcher<br/>fleet adapter"]
+  RMF["선택 확장 · repair_openrmf<br/>Open-RMF schedule · dispatcher<br/>fleet adapter"]
   subgraph EXEC["실행부 (로봇별 namespace)"]
     NAV["/robotN/move_to<br/>Nav2 · EKF"]
     ARM["/robotN/manip_task<br/>/robotN/pick_place"]
@@ -101,7 +101,7 @@ flowchart LR
   GUI & WEB & CLI --> OPS
   OPS --> FSM --> MV
   FSM --> RES
-  MV -->|직접| NAV
+  MV -->|기본 reservations| NAV
   MV -->|RMF 모드| RMF --> NAV
   FSM --> ARM & VIS & COOP
   RES --> EQ
@@ -125,7 +125,7 @@ flowchart LR
     B1["vision: YOLO Detect"]
   end
   subgraph O["관제 노트북"]
-    O1["control: 관제 · DB<br/>관리자 GUI · 웹 서버<br/>(+ Open-RMF)"]
+    O1["control: 관제 · DB<br/>관리자 GUI · 웹 서버<br/>(선택: repair_openrmf)"]
   end
   T["작업자 태블릿<br/>브라우저"]
   A <-->|"유선 LAN · DDS (ROS_DOMAIN_ID 136)"| O
@@ -241,7 +241,7 @@ sequenceDiagram
 | 교통 · 배정 | Open-RMF (traffic schedule · dispatcher · fleet adapter `repair_rmf`) |
 | 인식 | Ultralytics YOLO (Segmentation) · 손목 RGB-D 3D 위치 |
 | 관제 · 화면 | Python 3.12 · PyQt5 관리자 GUI · HTML/JS 작업자 웹 + rosbridge |
-| DB | SQLite (스키마 v10 · 작업 · 로봇 · 재고 · 이벤트 · RMF 요청 원장) |
+| DB | SQLite (스키마 v10 · 작업 · 로봇 · 재고 · 이벤트, RMF 선택 시 요청 원장) |
 | 형상 관리 | GitHub · 이슈 번호 브랜치 · PR 리뷰 · `experiments/` 실행 기록 |
 
 | 장비 (시뮬레이션) | 수량 | 용도 |
@@ -317,6 +317,8 @@ ros2 launch repair_bringup up.launch.py layout:=three host:=gpu_b
 | `sensor_odom` · `lidar_icp` | `false` | 센서 기반 주행 (실험) |
 | `real_mode` | `false` | `true` 면 추정(`provisional`) 좌표 이동 거절 · 정차 위치 실측 확정 뒤 켬 |
 
+기본 시연은 `reservations` + Nav2를 사용합니다. 관제 PC는 `source setup_env.sh b`로 기본 빌드합니다. RMF 연구·데이터 수집은 의존성을 준비하고 `source setup_env.sh b rmf`로 확장을 빌드한 뒤 `up.launch.py`에 `move_backend:=rmf`를 지정합니다. 공통 FSM과 배정·예약·장비 인터락·협동·정지·복구는 두 경로 모두 `repair_control`을 사용합니다.
+
 RMF 세부 단계(`zone_lanes` · `allocator:=rmf_bid` · `cooperative`)는 [RMF 실행](repair_openrmf/RMF_RUNBOOK.md)을 봅니다.
 
 ### 8-3. 운영 화면
@@ -349,8 +351,8 @@ ros2 run repair_database db_report                       # DB 요약
 ```text
 repair_project/
 ├── repair_interfaces/   # msg · srv · action (MoveTo · ManipTask · PickPlace · CooperativeTransport · EquipmentTask …)
-├── repair_common/       # 이름 · 설정(locations · robots · inventory · capabilities · deploy) · RMF 지도 생성 · 지도 배치
-├── repair_control/      # 관제: 접수 · 세션 · 배정 · FSM · 예약 · 구역 잠금 · 대피 · 협동 · 이동 백엔드(reservations | rmf)
+├── repair_common/       # 이름 · 설정(locations · robots · inventory · capabilities · deploy) · 공통 지도 데이터
+├── repair_control/      # 관제: 접수 · 세션 · 배정 · FSM · 예약 · 구역 잠금 · 대피 · 협동 · 기본 이동(reservations) · 백엔드 주입
 ├── repair_openrmf/      # 선택 확장: Open-RMF backend · graph · 원장 · 검증
 ├── repair_database/     # SQLite 저장 · 리포트
 ├── repair_gui/          # 관리자 PyQt GUI (관제 · DB 통계)
@@ -359,7 +361,7 @@ repair_project/
 ├── repair_manipulator/  # PickPlace · ManipTask 번역 서버 · 협동 브리지
 ├── repair_vision/       # Detect 서버 (YOLO)
 ├── repair_equipment/    # 리프트 · 차량 서버 (fake · Isaac bridge)
-├── repair_bringup/      # up.launch (멀티 PC) · PC별 · fake · RMF launch
+├── repair_bringup/      # up.launch (멀티 PC) · PC별 · fake · 선택 백엔드 연결
 ├── isaacpjt/            # Isaac Sim 장면 · 로봇 · 팔 · 협동 · 흡착 실행부
 ├── tools/               # 실험 기록 · 검증 스크립트 · 문서 그림
 ├── experiments/         # 실행 기록 (보고서 · 측정 · 재현)

@@ -1,6 +1,6 @@
 # Open-RMF 이동 (`move_backend:=rmf`) 실행
 
-> 기준: main (2026-12-16 · #93 머지 후). [아키텍처 · RMF 시퀀스](../docs/ARCHITECTURE.md#이동) · [인터페이스 · RMF 토픽](../docs/INTERFACES.md#open-rmf-연동-move_backendrmf)
+> 기준: main `17dd8f8` (#105 병합). [아키텍처 · RMF 시퀀스](../docs/ARCHITECTURE.md#이동) · [인터페이스 · RMF 토픽](../docs/INTERFACES.md#open-rmf-연동-move_backendrmf)
 
 | 단계 | 구현 | 검증 (자세한 근거는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지)) |
 |---|---|---|
@@ -11,7 +11,7 @@
 
 관제 · 작업 흐름 · 목적지 예약은 그대로이고 **주행 요청만** RMF(Easy Full Control)를 거칩니다.
 `robot1` · `robot2` → RMF Schedule 이 교통 조율 → adapter → 기존 `/robotN/move_to` → Nav2.
-기본값은 `reservations` 입니다.
+기본 시연은 `reservations` + Nav2이며 기본 빌드에서 이 패키지는 제외됩니다. 이 문서는 선택 RMF 연구·데이터 수집 경로입니다. 실제 RMF/Isaac 통합 및 ON/OFF 정량 비교는 미검증입니다. [기존 검증 근거](../docs/TESTING.md#pr-105-검증-기록)
 
 ## 준비 (PC B)
 

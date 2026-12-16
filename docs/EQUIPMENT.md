@@ -1,6 +1,6 @@
 # 장비 · 리프트 1 · 2 · 차량
 
-> 기준: main (2026-12-16 · #93 머지 후). [아키텍처 · 장비 시퀀스](ARCHITECTURE.md#장비) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+> 기준: main `17dd8f8` (#105 병합). [아키텍처 · 장비 시퀀스](ARCHITECTURE.md#장비) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
 
 | 장비 | 구현 | 검증 |
 |---|---|---|

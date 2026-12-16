@@ -1,6 +1,6 @@
 # 정비소 시스템 아키텍처
 
-> 기준: main (12/16 · #93 머지 후). 기능별 구현 · 검증 수준은 [로드맵 「지금까지」](ROADMAP.md#지금까지). [인터페이스](INTERFACES.md) · [RMF 실행](../repair_openrmf/RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md)
+> 기준: main `17dd8f8` (#105 병합). 기능별 구현 · 검증 수준은 [로드맵 「지금까지」](ROADMAP.md#지금까지). [인터페이스](INTERFACES.md) · [RMF 실행](../repair_openrmf/RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md)
 
 `repair_bringup`이 PC별 ROS 프로세스를 실행한다. 기본은 PC 마다 `up.launch.py` 한 줄이며, 역할(`sim` · `nav` · `arm` · `vision` · `control`)을 어느 PC 가 맡을지는 [`deploy.yaml`](../repair_common/config/deploy.yaml) 배치(`solo` · `two` · `three` · `three_nav` · `three_split`)로 정한다. 아래 PC A/B/C 는 역할 이름으로 읽으면 된다 (예: `two` 배치는 A 가 비전까지, `three` 는 C 역할을 GPU B 가 맡음). 소스 경로는 `~/3rd_project_ws/src/repair_project`이며 빌드 결과는 `~/3rd_project_ws/{build,install,log}`에 생긴다.
 
@@ -13,13 +13,15 @@
 
 ## 로봇과 품목
 
+기본 가동 목록은 robot1·2·3이며 robot4까지 설정되어 있다. `robots:=`를 지정할 때는 PC 간 동일한 목록을 사용한다.
+
 | 로봇 | 장착 (`robots.yaml` `hardware`) | 맡는 품목 (`locations.yaml` `items.*.requires`) |
 |---|---|---|
 | robot1 · robot2 | `gripper` (투핑거) | 공구 3종(드릴 `driver` · 스패너 `wrench` · 소켓렌치 `socket_wrench`), `part_A` · `waste`, 앞 범퍼(2대 협동), 신규 공구상자 A · B · 전구박스 · 엔진오일통 · 워셔액통 |
 | robot3 · robot4 | `suction` (4컵 흡착) | 신규 재고박스 소 · 대 (`stock_box_s` · `stock_box_l`) |
 
 관제 `Allocator`는 품목의 `requires`와 로봇의 `hardware`가 같은 로봇만 고른다. 지정 로봇이 맞지 않으면 `<로봇> 배정 불가: <품목>에 <장착> 필요`, 맞는 장착의 로봇이 설정에 없으면 `<장착> 로봇 없음: <품목>`으로 거절한다. GUI와 웹의 지정 로봇 목록도 같은 규칙으로 거른다.
-신규 7종은 설정 · 관제 · 화면 · DB 에 연결돼 있고 초기 재고는 0 이다. 실제 비전 매핑, Isaac 품목 · 파지 설정, 흡착 파지는 아직 없어 Isaac 에서는 인식 · 집기 전에 실패한다(fake 서버는 품목을 가리지 않는다).
+신규 7종은 설정 · 관제 · 화면 · DB 에 연결돼 있고 초기 재고는 0 이다. 공구상자 2종과 소매 품목 3종은 #101의 품목별 비전 모델 경로가 있다. 재고박스 소·대는 해당 모델에 포함되지 않는다. Isaac 품목 설정 및 실물리 파지 연동 범위는 [팔](../repair_manipulator/README.md)과 [비전](../repair_vision/README.md)을 참조한다.
 
 ## 구성도
 
@@ -28,7 +30,7 @@ flowchart LR
     subgraph B["PC B"]
         UI["관리자 GUI · CLI · 작업자 웹(rosbridge)"] --> C["repair_control · control_node<br/>Allocator · FSM · reservations · EquipmentManager"]
         C --> DB[("repair_database · SQLite")]
-        C -. "move_backend:=rmf" .-> R["Open-RMF<br/>schedule · repair_rmf adapter · task_state_relay · (dispatcher)"]
+        C -. "선택 백엔드 주입" .-> R["repair_openrmf<br/>Open-RMF<br/>schedule · repair_rmf adapter · task_state_relay · (dispatcher)"]
     end
     subgraph A["PC A"]
         N["repair_navigation · move_to_server + Nav2 (+EKF · AMCL)"]
@@ -57,7 +59,8 @@ flowchart LR
 
 | 패키지 · 실행 파일 | 실행 위치 · launch | 역할 |
 |---|---|---|
-| `repair_control` `control_node` | PC B `pc_b` · `rmf` · `fake_all` | 관제 서비스, 배정, 작업 FSM, 장소 예약 · 구역 잠금, 장비 명령 검사, `/control/status` 발행, RMF 백엔드(선택) |
+| `repair_control` `control_node` | PC B `pc_b` · `fake_all` | 관제 서비스, 배정, 작업 FSM, 장소 예약 · 구역 잠금, 장비 명령 검사, `/control/status` 발행 |
+| `repair_openrmf` `control_node` | PC B `repair_openrmf/rmf.launch.py` | 동일 관제에 RMF 백엔드 주입, RMF 요청 원장 및 위치·정지 진단 |
 | `repair_control` `cli` | 아무 PC | 관제 서비스 호출 · 상태 보기 · smoke |
 | `repair_gui` `worker_gui` | PC B `pc_b` | PyQt 관리자 화면 |
 | `rosbridge_websocket` + 정적 웹 | PC B `web.launch.py` (`web:=true`) | 작업자 태블릿 웹 |
@@ -100,12 +103,12 @@ sequenceDiagram
     C->>N: 반납 장소 (rack · bin)
     C->>P: PLACE rack / bin
     C->>N: 충전소 복귀
-    C-->>U: SUCCESS (실패 · timeout 이면 FAILED, 그 로봇 후속 주행 차단)
+    C-->>U: SUCCESS · 실패나 취소 시 관제는 정지 확인 및 안전 복구 경로 적용
 ```
 
 ## 저장소 경계
 
-관제의 `Inventory`, `TaskManager`, `EventLog`와 FSM이 작업과 운영 정책을 결정한다. `repair_database`는 같은 프로세스의 Python API로 저장·복원·집계를 담당한다(스키마 v10, RMF 요청 원장 포함). GUI와 웹은 ROS 상태·서비스를 이용하고, 브라우저는 rosbridge를 경유한다. 웹은 `web.launch.py`가 공통 YAML로 만든 `config.json`이 없으면 요청을 받지 않는다(`?demo=1` 미리보기만 예외). [저장 구조](DATABASE.md) · [ROS 계약](INTERFACES.md)
+관제의 `Inventory`, `TaskManager`, `EventLog`와 FSM이 작업과 운영 정책을 결정한다. `repair_database`는 같은 프로세스의 Python API로 저장·복원·집계를 담당한다(공통 스키마 v10). RMF 요청 원장과 실행 허가는 선택 확장이 같은 DB에서 초기화한다. GUI와 웹은 ROS 상태·서비스를 이용하고, 브라우저는 rosbridge를 경유한다. 웹은 `web.launch.py`가 공통 YAML로 만든 `config.json`이 없으면 요청을 받지 않는다(`?demo=1` 미리보기만 예외). [저장 구조](DATABASE.md) · [ROS 계약](INTERFACES.md)
 
 ## 이동
 
@@ -116,7 +119,7 @@ sequenceDiagram
 `MoveTo`에는 `mode`(`TRANSIT` · `WAIT` · `FINAL`, 빈 값 = `FINAL`)가 있다. 관제는 지금 mode 를 비워 보내므로 모든 이동이 기존 정밀 정차(`FINAL`)로 끝난다. 다른 모드는 직접 호출 · 시험용이다.
 `sensor_odom:=true`면 Isaac 의 `imu` · `wheel_states`로 바퀴 오도메트리를 만들어 EKF 에 넣는다(기본은 꺼짐 · Ground Truth odom). 보정된 바퀴 기구학 파일을 따로 줘야 한다. [센서 입력 계약](SENSOR_INPUT_CONTRACT.md)
 
-`move_backend:=rmf`(`rmf.launch.py`)를 고르면 관제 예약은 그대로이고 주행 요청만 Open-RMF 를 거친다. 단계별 기능은 아래와 같다([RMF 실행](../repair_openrmf/RMF_RUNBOOK.md)).
+기본은 `reservations` + Nav2다. `move_backend:=rmf`로 `repair_openrmf`를 선택하면 관제 예약은 그대로이고 주행 요청만 Open-RMF 를 거친다. 단계별 기능은 아래와 같다([RMF 실행](../repair_openrmf/RMF_RUNBOOK.md)).
 
 | 단계 | 켜는 법 | 하는 일 |
 |---|---|---|

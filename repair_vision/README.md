@@ -1,13 +1,13 @@
 # repair_vision · 인식
 
-> 기준: main (2026-12-16 · #93 머지 후). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: main `17dd8f8` (#105 병합). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 지환 · `vision` 역할 PC (`two` 배치는 GPU A · `three` 는 GPU B). 모든 로봇이 공용으로 쓰는 `/vision/detect`에 로봇 ID와 품목을 보내면 성공 여부와 `robotN/base_link` 기준 PoseStamped를 반환한다.
 
 ```bash
 ros2 launch repair_bringup pc_c.launch.py use_fake:=true
 ros2 service call /vision/detect repair_interfaces/srv/Detect '{robot_id: robot1, item: part_A}'
-# real 서비스 scaffold
+# 손목 RGB-D 및 모델을 사용하는 실제 서비스
 ros2 launch repair_bringup pc_c.launch.py
 ```
 

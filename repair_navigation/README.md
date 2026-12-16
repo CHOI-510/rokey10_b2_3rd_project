@@ -1,6 +1,6 @@
 # repair_navigation · 주행
 
-> 기준: main (2026-12-16 · #93 머지 후). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: main `17dd8f8` (#105 병합). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 `/robotN/move_to`는 map 기준 x·y(m)와 yaw(rad)를 받는다. 실제 서버는
 Nav2 접근이 성공하면 TF와 필터 odometry를 확인하며 마지막 정차를 보정한다.

@@ -1,6 +1,8 @@
 # SQLite 저장과 리포트
 
-> 기준: main (2026-12-16 · #93 머지 후) · 스키마 v10 (v9 DB 는 켤 때 하위호환 migration). 관리자 GUI 「DB · 통계」 화면이 같은 파일을 읽기 전용으로 연다. [아키텍처](ARCHITECTURE.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+> 기준: main `17dd8f8` (#105 병합) · 스키마 v10 (v9 DB 는 켤 때 하위호환 migration). 관리자 GUI 「DB · 통계」 화면이 같은 파일을 읽기 전용으로 연다. [아키텍처](ARCHITECTURE.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+
+기본 관제는 공통 스키마만 초기화한다. `repair_openrmf/repair_openrmf/request_ledger.py`가 RMF 실행 시 같은 DB의 `rmf_requests`와 `rmf_execution_grants`를 생성하거나 필요한 열을 추가한다. 기존 원장 행과 adapter의 DB 계약은 유지된다.
 
 은정 · PC B. `repair_control`이 `repair_database.db`를 같은 프로세스에서 호출한다. Python 표준 `sqlite3`만 쓰고 별도 ROS 노드나 DB 서버는 없다. 고정값(장소 · 로봇 · 품목 · 장비)은 yaml, 바뀌는 값(재고 · 이력 · 알림 · 대기)만 DB에 둔다.
 

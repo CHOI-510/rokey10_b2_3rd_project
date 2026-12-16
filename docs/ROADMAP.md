@@ -1,6 +1,6 @@
 # 로드맵 · 현재 상태와 남은 일
 
-> 기준: main `79bd1a3` (2026-12-16 · #86 ~ #93 머지 후). [아키텍처](ARCHITECTURE.md) · [RMF 실행](../repair_openrmf/RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+> 기준: main `17dd8f8` (#105 병합). [아키텍처](ARCHITECTURE.md) · [RMF 실행](../repair_openrmf/RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
 
 ## 지금까지
 
@@ -9,16 +9,17 @@
 
 | 기능 | 구현 완료 (PR) | 실제 검증 완료 (근거) | 미검증 · 막힌 곳 |
 |---|---|---|---|
-| RMF L1 · L2: `move_backend:=rmf` 로 이동만 RMF 가 조율 | #55 · adapter pin `c388eb3` | 단위 · Fake 2대 1회(소환 · 동시 이동 · 취소, [기록](../experiments/issue_026_rmf_l1l2/run_20261215_cpu_fake2/report.md)) | Isaac 실주행 · TF 위치 경로 · 비상정지 흐름 · 경합 재계획. `stock` · `waste` 는 rmf 에서 거절 |
+| Open-RMF 독립 패키지 · 기본 reservations + Nav2 | #105 | [PR 당시 기본 빌드 · Fake · 회귀](TESTING.md#pr-105-검증-기록) | 실제 RMF/Isaac 및 ON/OFF 정량 비교 |
+| RMF L1 · L2: `move_backend:=rmf` 로 이동만 RMF 가 조율 | #55 · adapter pin `c388eb3` | 단위 · Fake 2대 1회(소환 · 동시 이동 · 취소, [기록](../experiments/issue_026_rmf_l1l2/run_20261215_cpu_fake2/report.md)) | Isaac 실주행 · TF 위치 경로 · 비상정지 흐름 · 경합 재계획. 허용 목적지는 graph 생성 결과와 profile에 따름 |
 | RMF L3-A: 장비 구역 잠금 → RMF lane closure (`zone_lanes:=true`) | #60 · #70 (차량 경로 리프트별) | Fake 2대, 시나리오별 1회씩 PASS ([잠금 · 대기](../experiments/issue_026_rmf_l3a/run_20261215T035518Z_fake2/report.md) · [리프트별 경로](../experiments/issue_026_rmf_l3a/run_20261215T051615Z_route_fake2/report.md)) | Isaac · 실제 차량 이동 · RMF 재계획으로 구역을 돌아가는 동작 · `lane_ack` 실패 경로 · 반복 |
 | RMF L3-B: Dispatcher 입찰 배정 (`allocator:=rmf_bid`) | #62 · #72 (`rmf_timeout_sec`) | Fake 2대 PASS: 입찰 완주 · 바쁜 로봇 제외 · 취소 10/10, 혼합 장비 조건 4/4 ([최신 기록](../experiments/issue_026_rmf_l3b/run_20261215T063535Z_fake2_a1f649d/report.md) · [혼합 장비](../experiments/issue_026_rmf_l3b/run_20261215T064446Z_hw_a1f649d/report.md)) | 4대 구성 · 흡착 품목 입찰 · 실제 입찰 timeout 폴백 · 관제 재시작 · Isaac |
-| RMF L3-C: 협동 운반 ↔ RMF (`cooperative:=true`) | #61 | 단위 시험만 (커밋 기록 CPU 217 PASS) | Fake · Isaac 전부. 집결 좌표 검증 · `route_zones` 비어 있음 |
-| 신규 품목 7종 (공구상자 A · B, 전구박스, 엔진오일통, 워셔액통, 재고박스 소 · 대) | 설정 #52 · #69, GUI · Web · DB 누락 수정 #75 | 단위 시험 추가(`test_new_items.py` · `test_config.py` · `test_db.py`) | GUI · 웹 화면 · Isaac. **실제 인식 · 파지 경로 없음**: 비전 매핑 없음, Isaac `sim_config.yaml` `items` 에 없음(`unknown_item`), 흡착 파지 미구현. 초기 재고 0 |
+| RMF L3-C: 협동 운반 ↔ RMF (`cooperative:=true`) | #61 | 단위 시험만 (커밋 기록 CPU 217 PASS) | Fake · Isaac 전부. 집결 좌표와 작업장별 `route_zones` 현장 검증 |
+| 신규 품목 7종 (공구상자 A · B, 전구박스, 엔진오일통, 워셔액통, 재고박스 소 · 대) | 설정 #52 · #69, GUI · Web · DB 누락 수정 #75 | 단위 시험 추가(`test_new_items.py` · `test_config.py` · `test_db.py`) | GUI · 웹 화면 · Isaac. 공구상자 2종·소매 3종 모델 매핑은 #101, 재고박스 소·대 모델 미연결. Isaac 품목·파지 통합 미검증, 흡착 파지 미구현. 초기 재고 0 |
 | 이기종 로봇 배정: robot1 · 2 투핑거(`gripper`), robot3 · 4 흡착(`suction`) | #63 · #69 | 단위 · `./test.sh` PASS ([기록](../experiments/capability_alloc/run_20261215T022549213126Z_IsaacSim16_capability_alloc_87e7c3d6/report.md)), L3-B 혼합 장비 Fake | Isaac 에서 흡착 로봇의 관제 작업 (`suction_grasp_not_implemented`) |
 | 흡착 재고박스 운반 시험 스크립트 (관제 · ROS 미경유) | #67 | Isaac 개발 PC 1회씩: 박스 L(트레이 적재) 성공 · S(손에 든 채) 성공 · S(트레이 적재) 실패 ([README](../isaacpjt/repair_shop/suction/README.md)) | 반복 · 위치 변동 · 아래층 박스 · 관제 연결 |
 | 페데스탈 트레이 · 공구상자 에셋 | #52 · #65 · #64 | Isaac 안착 · j1 회전 측정 ([기록](../experiments/hw_pedestal_tray/)) · 장면 USD 검사 ([기록](../experiments/shop_environment_layout/report.md)) | 좁힌 공구상자 USD 자체의 파지 재검증 · 실제 그리퍼 파지 |
 | GUI · Web: 품목별 지정 로봇 목록을 `requires` = `hardware` 로 거름, Web 설정 없으면 요청 차단 | #75 | 단위 시험(설정 · 로봇 매칭) | 실제 GUI · 태블릿 화면 확인 기록 없음 |
-| DB: 스키마 v9 (RMF 원장 표), 옛 `tool_set_a/b` → `toolbox_A/B` 재고 병합 | #55 · #75 | 단위(`test_db.py`) | 실제 운영 DB 파일 이관 기록 없음 |
+| DB: 스키마 v10 및 선택 RMF 원장, 옛 `tool_set_a/b` → `toolbox_A/B` 재고 병합 | #55 · #75 | 단위(`test_db.py`) | 실제 운영 DB 파일 이관 기록 없음 |
 | 센서 기반 주행 (`sensor_odom:=true`, wheel odometry + IMU EKF) | `125c3d9` (#66) | Isaac GUI robot1 왕복 1회: 두 목적지 최대 오차 9.45 cm · 0.19°, 첫 접근은 Scan Refinement 대응점 부족으로 중단 후 재정렬 ([기록](../experiments/robot1_sensor_gui_20261215/README.md)) | 반복 · 다로봇 · 협동 · smoke. 기본값은 꺼짐, 기본 바퀴 기구학 파일은 비어 있음 |
 | MoveTo 모드 `TRANSIT` · `WAIT` · `FINAL` | `219092d` (#66) | 단위(`test_move_to_modes.py`) | 실주행 실행 기록이 저장소에 없음. 관제는 mode 를 비워 보내므로(=`FINAL`) 지금 작업 흐름은 기존 정차와 같다 |
 | 협동 범퍼 운반 (`CooperativeTransport` 브리지 · Isaac 실행기) | #36 · #51 | Isaac 실행기 단독(관제 미경유): 정위치 · 변위 범퍼 운반 · 안착 PASS ([협동 README](../isaacpjt/repair_shop/coop/README.md) 「검증 상태」 · [기록](../experiments/pr36_coop/comparison_report.md)), Fake 관제 smoke T001 SUCCESS ([기록](../experiments/coop_transport/comparison_report.md)) | Isaac 에서 관제 → 브리지 → 실행기 전체 사이클 · 정지 · 격리 경로 |
@@ -42,7 +43,7 @@
 1. **새 지도 정차 확인**: `status: provisional` 좌표 실측 · 공용 범퍼 거치대 · 공구정리대 2 장면 배치
 2. **2대 전체 사이클**: Isaac + Nav2 에서 robot1 · 2 요청 → 하역 → 회수 → 복귀, 협동 범퍼 포함
 3. **RMF 실주행**: L1 · L2 와 L3-A · B · C 를 Isaac 에서 확인. 2대 교차 · 대기 자리 간격 · 정지 확인 ([RMF 실행](../repair_openrmf/RMF_RUNBOOK.md) 「알아둘 동작」)
-4. **신규 품목 · ManipTask 스킬 실행부 연결**: 비전 매핑(또는 고정 위치 인식), Isaac 품목 · 파지 설정, 흡착 파지를 관제 경로에 연결, 시연 재고 입력
+4. **신규 품목 · ManipTask 스킬 실행부 연결**: 남은 품목의 비전 매핑, Isaac 품목 · 파지 설정, 흡착 파지를 관제 경로에 연결, 시연 재고 입력
 5. **흡착 로봇 관제 작업**: 지금은 Isaac 에서 `suction_grasp_not_implemented` 로 응답
 6. **장비 자동 시나리오**: 리프트 · 차량은 아직 수동 조작만
 

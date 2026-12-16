@@ -1,6 +1,6 @@
 # 환경 세팅 · 실행 (처음부터)
 
-> 기준: main (12/16 · #93 머지 후). 실행은 **PC 마다 `up.launch.py` 한 줄**이 기본이다 (3-0). 예전 PC별 launch(3-2 · 3-3)도 그대로 된다.
+> 기준: main `17dd8f8` (#105 병합). 실행은 **PC 마다 `up.launch.py` 한 줄**이 기본이다 (3-0). 예전 PC별 launch(3-2 · 3-3)도 그대로 된다.
 
 한 번만 하면 되는 설치 → 매번 하는 실행 순서.
 
@@ -50,7 +50,7 @@ source ~/3rd_project_ws/src/repair_project/setup_env.sh a   # PC A=a · 관제 P
                                                               # 한 PC 단독이면 뒤에 local (whitelist 끔)
 ```
 
-`setup_env.sh` 가 ROS source · 도메인 · DDS 설정 · `colcon build` · `install/setup.bash` 까지 한다.
+`setup_env.sh` 가 ROS source · 도메인 · DDS 설정 · `colcon build` · `install/setup.bash` 까지 한다. 기본 빌드는 `repair_openrmf`를 제외한다. 관제 PC는 `source setup_env.sh b`를 사용한다. RMF 연구 실행이 필요하면 [RMF 의존성](../repair_openrmf/RMF_RUNBOOK.md#준비-pc-b)을 설치한 뒤 `source setup_env.sh b rmf`로 빌드하고 `up.launch.py`에 `move_backend:=rmf`를 지정한다. 로컬 DDS와 함께 쓰려면 `source setup_env.sh b local rmf`를 사용한다.
 **인터페이스(`repair_interfaces`)가 바뀐 뒤**에는 `cd ~/3rd_project_ws && rm -rf build install log` 후 다시.
 **Isaac 터미널에는 source 하지 않는다** (파이썬 버전 충돌 · `run_isaac.sh` 가 알아서 정리).
 
