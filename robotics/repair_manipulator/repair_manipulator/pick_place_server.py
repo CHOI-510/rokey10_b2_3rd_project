@@ -120,7 +120,13 @@ class PickPlaceServer(Node):
                 if (preset == 'tray' and g.item in ('toolbox_A', 'toolbox_B')
                         and self.get_parameter('toolbox_seed_max_age_s').value > 0):
                     send = self._send_with_drive_held
-                if preset == 'toolbox_batch_return':
+                if preset.startswith('worker_tray_mobile:'):
+                    if (g.item not in ('toolbox_A', 'toolbox_B') or not preset.partition(':')[2].isidentifier()
+                            or self.get_parameter('toolbox_seed_max_age_s').value <= 0):
+                        ok, res.message = False, 'worker_tray_mobile_invalid_request'
+                    else:
+                        ok, res.message = self._send_with_drive_held(gh, f'place {preset}')
+                elif preset == 'toolbox_batch_return':
                     if g.item in ('toolbox_A', 'toolbox_B') and self.get_parameter('toolbox_seed_max_age_s').value > 0:
                         ok, res.message = self._send_with_drive_held(gh, f'toolbox_batch_return {g.item}')
                     else:

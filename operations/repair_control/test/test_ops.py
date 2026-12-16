@@ -287,3 +287,27 @@ def test_toolbox_batch_second_pick_failure_keeps_first_load_and_parks_robot():
     assert node.sessions.open_items(WP) == items
     assert all(node.inventory.items[item]['count'] == before[item] for item in items)
     assert not node.robots['robot2'].log
+
+
+def test_mobile_worker_tray_place_uses_reserved_zone_and_retains_it_on_failure():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from repair_control.scenario_fsm import ScenarioRunner
+
+    robot = SimpleNamespace(id='robot1', location='lift_1_tray', arm_safe=False, place=Mock(return_value=False))
+    node = SimpleNamespace(
+        toolbox_staged=True, worker_tray_approaches={'lift_1_tray': {'zones': ['lane_lift_1']}},
+        mover=SimpleNamespace(name='reservations'), robots={'robot1': robot},
+        reservations=SimpleNamespace(snapshot=lambda: {'lift_1_tray': 'robot1'}),
+        ops=Mock())
+    runner = SimpleNamespace(node=node, task=SimpleNamespace(id='T001'))
+    assert not ScenarioRunner._place(runner, robot, 'toolbox_A', 'tray')
+    node.ops.begin.assert_called_once_with(robot, 'worker_tray_mobile', 'lift_1_tray', 'T001',
+                                           extra_zones=['lane_lift_1'])
+    robot.place.assert_called_once_with('toolbox_A', 'worker_tray_mobile:lift_1_tray')
+    node.ops.end.assert_called_once_with(robot, False, 'T001', retain_zones_on_failure=True)
+
+    robot.place.reset_mock()
+    node.robots['robot2'] = object()
+    assert not ScenarioRunner._place(runner, robot, 'toolbox_A', 'tray')
+    robot.place.assert_not_called()

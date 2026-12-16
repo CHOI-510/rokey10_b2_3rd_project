@@ -25,7 +25,7 @@ from repair_interfaces.srv import (EquipmentCommand, InventoryAdjust, OpsCommand
 from std_srvs.srv import SetBool, Trigger
 
 from repair_common import names
-from repair_common.config_loader import (active_robot_ids, load_capabilities, load_equipment, load_inventory,
+from repair_common.config_loader import (ConfigLoader, active_robot_ids, load_capabilities, load_equipment, load_inventory,
                                          load_locations, load_cooperative_policy, load_robots)
 
 from .allocator import Allocator
@@ -96,6 +96,8 @@ class ControlNode(Node):
         self.real_mode = bool(self.declare_parameter('real_mode', False).value)    # True 면 provisional 장소 이동 거절
         apply_demo = bool(self.declare_parameter('apply_demo_inventory', False).value)
         self.toolbox_batch_cleanup = self.declare_parameter('toolbox_batch_cleanup', False).value
+        self.worker_tray_approaches = ConfigLoader().load(
+            'manipulation/observation_profiles.yaml')['profiles']['workbench_empty_slot'].get('mobile_approaches', {})
         self.toolbox_supply_only = self.declare_parameter('toolbox_supply_only', False).value
         self.toolbox_direct_approach = self.declare_parameter('toolbox_direct_approach', False).value
         self.toolbox_staged = self.declare_parameter('toolbox_staged', False).value or self.toolbox_supply_only

@@ -356,13 +356,33 @@ class ScenarioRunner:
                 robot.holding = s.target if s.kind == 'supply' else ''
             return ok
         if k == 'place':
-            ok = robot.place(s.target, s.arg)
+            ok = self._place(robot, s.target, s.arg)
             robot.holding = '' if ok else robot.holding
             return ok
         if k == 'restock':
             self.node.inventory.put(s.target)
             return True
         raise Aborted(f'알 수 없는 단계 {k}')
+
+    def _place(self, robot, item, preset):
+        node = self.node
+        loc = robot.location
+        profile = getattr(node, 'worker_tray_approaches', {}).get(loc)
+        if not (profile and preset == 'tray' and item in ('toolbox_A', 'toolbox_B')
+                and getattr(node, 'toolbox_staged', False)):
+            return robot.place(item, preset)
+        if (getattr(node.mover, 'name', '') != 'reservations' or len(node.robots) != 1
+                or node.reservations.snapshot().get(loc) != robot.id):
+            robot.last_message = 'worker_tray_mobile_reservation_unavailable'
+            return False
+        zones = profile.get('zones') or []
+        if not zones or not node.ops.begin(robot, 'worker_tray_mobile', loc, self.task.id, extra_zones=zones):
+            robot.last_message = 'worker_tray_mobile_zone_unavailable'
+            return False
+        try:
+            return robot.place(item, f'worker_tray_mobile:{loc}')
+        finally:
+            node.ops.end(robot, robot.arm_safe, self.task.id, retain_zones_on_failure=True)
 
     def _manip(self, robot, s) -> bool:
         """ManipTask 1건: 도착 · 정지 확인 → 제어권(MANIPULATION) → ManipTask → 정지 확인 → 제어권 반환.
