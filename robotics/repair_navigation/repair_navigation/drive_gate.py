@@ -89,6 +89,7 @@ class DriveGate:
         self.timer = node.create_timer(0.05, self.tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
         node.create_service(Trigger, '~/drive_ready', self.ready)
         node.create_service(SetBool, '~/toolbox_drive', self.set_toolbox_drive)
+        node.create_service(Trigger, '~/toolbox_drive_ready', self.toolbox_drive_ready)
 
     def set_toolbox_drive(self, request, response):
         with self.lock:
@@ -99,6 +100,13 @@ class DriveGate:
             self.last_motion_command = None
             self.toolbox_drive = request.data
             response.success = True
+            return response
+
+    def toolbox_drive_ready(self, _request, response):
+        with self.lock:
+            reason = self._check() if self.toolbox_drive else 'toolbox drive is not owned'
+            response.success = not reason and not self.active
+            response.message = reason or ('Drive goal active' if self.active else 'toolbox drive ready')
             return response
 
     def ready(self, _request, response):

@@ -82,6 +82,7 @@ class WorkerTrayBase:
     def _drive(self, outbound):
         from rclpy.qos import qos_profile_sensor_data
         from sensor_msgs.msg import LaserScan
+        from std_srvs.srv import Trigger
 
         task = self.task
         path = robot_base_path(task.rcfg)
@@ -94,14 +95,31 @@ class WorkerTrayBase:
         if item and task._check_toolbox_regrasp() != 'done':
             raise RuntimeError('worker_tray_mobile_load_unverifiable')
         initial_load = self._load(item) if item else None
-        latest = None
+        latest = gate_future = gate_stamp = None
         start = time.monotonic()
+        sent = start
+        gate = self.node.create_client(Trigger, f'/{task.rcfg["name"]}/move_to_server/toolbox_drive_ready')
+
+        def poll_gate():
+            nonlocal gate_future, gate_stamp, sent
+            now = time.monotonic()
+            if gate_future is not None and gate_future.done():
+                if now - sent > 0.35 or not gate_future.result().success:
+                    raise RuntimeError('worker_tray_mobile_drive_gate_unverifiable')
+                gate_stamp = sent
+                gate_future = None
+            if gate_future is None and (gate_stamp is None or now - sent >= 0.1) and gate.service_is_ready():
+                sent = now
+                gate_future = gate.call_async(Trigger.Request())
+            return gate_stamp is not None and now - gate_stamp <= 0.35
 
         def receive(scan):
             nonlocal latest
             latest = scan, time.monotonic()
 
         def verify(pos, rotation):
+            if not poll_gate():
+                raise RuntimeError('worker_tray_mobile_drive_gate_unverifiable')
             if time.monotonic() - start >= self.timeout:
                 raise RuntimeError('worker_tray_mobile_timeout_unverifiable')
             actual_joints = np.asarray(task.m._positions(task.m.arm))
@@ -143,7 +161,7 @@ class WorkerTrayBase:
         subscription = self.node.create_subscription(
             LaserScan, f'/{task.rcfg["name"]}/scan', receive, qos_profile_sensor_data)
         try:
-            while latest is None and time.monotonic() - start < self.timeout:
+            while not (poll_gate() and latest is not None) and time.monotonic() - start < self.timeout:
                 yield
             pos, quat = world_pose(path)
             verify(pos, _quat_to_rotm(quat))
@@ -160,3 +178,4 @@ class WorkerTrayBase:
                 raise RuntimeError('worker_tray_mobile_goal_unverifiable')
         finally:
             self.node.destroy_subscription(subscription)
+            self.node.destroy_client(gate)
