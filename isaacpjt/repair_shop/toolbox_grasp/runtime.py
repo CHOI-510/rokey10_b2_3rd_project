@@ -39,6 +39,74 @@ def observe_top(motion, rcfg, store_xy, table_z_guess, fwd, down_q, run, frames)
 
 
 
+def near_align(motion, args, bar_ctr, psi0, mid_open, td_tcp, td_ik_elbow_up, frames, run):
+    """Execute the original vertical pre-high, pre, and down targets."""
+    P_open = bar_ctr + np.array([0, 0, args.td_up + args.td_dz])           # 열린 패드 중심 (닫히며 td_dz 만큼 내려감)
+    for name, P, to in (('td_pre_high', bar_ctr + np.array([0, 0, 0.24]), 25), ('td_pre', P_open + np.array([0, 0, 0.10]), 15),
+                        ('td_down', P_open, 15)):
+        pos, q = td_tcp(P, psi0, mid_open)
+        if name == 'td_pre_high' and args.elbow_up:
+            sol_up = td_ik_elbow_up(pos, q)
+            log(f'  팔꿈치 위쪽 해: {None if sol_up is None else np.round(np.rad2deg(sol_up), 0).tolist()}')
+            if sol_up is not None:
+                (yield from run('td_pre_high_joint', lambda sol_up=sol_up: motion.goto_joints(sol_up), 30))
+        if not (yield from run(name, lambda pos=pos, q=q: motion.goto(pos, q), to)):
+            finish(f'{name}_failed')
+    yield from frames(60)
+
+
+def grasp_and_lift(motion, args, CF, bar_ctr, psi0, td_tcp, pad_centers_tcp,
+                   item_state, p0_item, frames, run, result):
+    """Clamp, verify lift, and return the closed pad center for tray insertion."""
+    _both = [0]
+
+    def clamp_fn():
+        if args.current_scene:
+            left_force = sum(v for k, v in CF['f'].items() if k.startswith('Lpad:'))
+            right_force = sum(v for k, v in CF['f'].items() if k.startswith('Rpad:'))
+            _both[0] = _both[0] + 1 if left_force > 5.0 and right_force > 5.0 else 0
+            if _both[0] >= 2:
+                current = motion._positions(motion.finger).astype(float).copy()
+                motion._finger_direct(current)
+                motion.grip_hold = float(current[0])
+                motion._gripping = True
+                log(f'양쪽 패드 접촉에서 닫힘 정지: 각도 {math.degrees(current[0]):.2f}° · 접촉력 {left_force:.1f}/{right_force:.1f} N')
+                return 'done'
+        r_ = motion.gripper(True)
+        if args.current_scene and r_ == 'done':
+            log('양쪽 접촉 확인 없이 그리퍼 닫힘 완료 → 파지 실패')
+            return 'fail'
+        return r_
+
+    if not (yield from run('td_clamp', clamp_fn, 10)):
+        finish('clamp_failed')
+    yield from frames(60)
+    if args.td_squeeze > 0:
+        _tgt = np.array(motion.closed, float).copy()
+        _cap = float(min(float(motion.close_threshold), 0.643))
+        _ratio = (_cap + math.radians(args.td_squeeze) - float(motion.opened[0])) / max(1e-6, float(motion.closed[0] - motion.opened[0]))
+        _cmd = np.array(motion.opened, float) + _ratio * (np.array(motion.closed, float) - np.array(motion.opened, float))
+        motion.grip_hold = float(_cap + math.radians(args.td_squeeze))
+        motion._finger_direct(_cmd)
+        log(f'  조임 보강: 손가락 목표 {np.rad2deg(motion.grip_hold):.1f}° (상한 {np.rad2deg(_cap):.1f}° + {args.td_squeeze:.0f}°) · closed={np.round(np.rad2deg(np.array(motion.closed, float)), 1).tolist()}')
+        yield from frames(60)
+    pl2, pr2 = pad_centers_tcp()
+    mid_closed = 0.5 * (pl2 + pr2)
+    motion._gripping = True
+    pos, q = td_tcp(bar_ctr + np.array([0, 0, args.td_up + args.lift]), psi0, mid_closed)
+    if not (yield from run('td_lift', lambda: motion.goto(pos, q), 20)):
+        finish('lift_failed')
+    yield from frames(120)
+    p_l, _, tilt_l = item_state()
+    rise = float(p_l[2] - p0_item[2])
+    result['stages']['lift'] = {'rise_m': rise, 'tilt_deg': tilt_l}
+    log(f'lift: 상승 {rise:.3f} m · 기울기 {tilt_l:.1f}°')
+    if rise < 0.05:
+        finish('hook_lift_failed')
+
+    return mid_closed
+
+
 def sequence(task, store_xy):
     motion, rcfg, stage = task.m, task.rcfg, task.stage
     rprim = RP = rcfg['prim']
@@ -208,65 +276,13 @@ def sequence(task, store_xy):
         if not sols:
             return None
         return min(sols, key=lambda t: float(np.max(np.abs(t[0] - q_now))))[0]
-    P_open = bar_ctr + np.array([0, 0, args.td_up + args.td_dz])           # 열린 패드 중심 (닫히며 td_dz 만큼 내려감)
-    for name, P, to in (('td_pre_high', bar_ctr + np.array([0, 0, 0.24]), 25), ('td_pre', P_open + np.array([0, 0, 0.10]), 15),
-                        ('td_down', P_open, 15)):
-        pos, q = td_tcp(P, psi0, mid_open)
-        if name == 'td_pre_high' and args.elbow_up:
-            sol_up = td_ik_elbow_up(pos, q)
-            log(f'  팔꿈치 위쪽 해: {None if sol_up is None else np.round(np.rad2deg(sol_up), 0).tolist()}')
-            if sol_up is not None:
-                (yield from run('td_pre_high_joint', lambda sol_up=sol_up: motion.goto_joints(sol_up), 30))
-        if not (yield from run(name, lambda pos=pos, q=q: motion.goto(pos, q), to)):
-            finish(f'{name}_failed')
-    yield from frames(60)
+    yield from near_align(motion, args, bar_ctr, psi0, mid_open, td_tcp, td_ik_elbow_up, frames, run)
     if task.op == 'near_align':
         yield 'near_align'
-    _both = [0]
-
-    def clamp_fn():
-        if args.current_scene:
-            left_force = sum(v for k, v in CF['f'].items() if k.startswith('Lpad:'))
-            right_force = sum(v for k, v in CF['f'].items() if k.startswith('Rpad:'))
-            _both[0] = _both[0] + 1 if left_force > 5.0 and right_force > 5.0 else 0
-            if _both[0] >= 2:
-                current = motion._positions(motion.finger).astype(float).copy()
-                motion._finger_direct(current)
-                motion.grip_hold = float(current[0])
-                motion._gripping = True
-                log(f'양쪽 패드 접촉에서 닫힘 정지: 각도 {math.degrees(current[0]):.2f}° · 접촉력 {left_force:.1f}/{right_force:.1f} N')
-                return 'done'
-        r_ = motion.gripper(True)
-        if args.current_scene and r_ == 'done':
-            log('양쪽 접촉 확인 없이 그리퍼 닫힘 완료 → 파지 실패')
-            return 'fail'
-        return r_
-
-    if not (yield from run('td_clamp', clamp_fn, 10)):
-        finish('clamp_failed')
-    yield from frames(60)
-    if args.td_squeeze > 0:
-        _tgt = np.array(motion.closed, float).copy()
-        _cap = float(min(float(motion.close_threshold), 0.643))
-        _ratio = (_cap + math.radians(args.td_squeeze) - float(motion.opened[0])) / max(1e-6, float(motion.closed[0] - motion.opened[0]))
-        _cmd = np.array(motion.opened, float) + _ratio * (np.array(motion.closed, float) - np.array(motion.opened, float))
-        motion.grip_hold = float(_cap + math.radians(args.td_squeeze))
-        motion._finger_direct(_cmd)
-        log(f'  조임 보강: 손가락 목표 {np.rad2deg(motion.grip_hold):.1f}° (상한 {np.rad2deg(_cap):.1f}° + {args.td_squeeze:.0f}°) · closed={np.round(np.rad2deg(np.array(motion.closed, float)), 1).tolist()}')
-        yield from frames(60)
-    pl2, pr2 = pad_centers_tcp()
-    mid_closed = 0.5 * (pl2 + pr2)
-    motion._gripping = True
-    pos, q = td_tcp(bar_ctr + np.array([0, 0, args.td_up + args.lift]), psi0, mid_closed)
-    if not (yield from run('td_lift', lambda: motion.goto(pos, q), 20)):
-        finish('lift_failed')
-    yield from frames(120)
-    p_l, _, tilt_l = item_state()
-    rise = float(p_l[2] - p0_item[2])
-    result['stages']['lift'] = {'rise_m': rise, 'tilt_deg': tilt_l}
-    log(f'lift: 상승 {rise:.3f} m · 기울기 {tilt_l:.1f}°')
-    if rise < 0.05:
-        finish('hook_lift_failed')
+    mid_closed = yield from grasp_and_lift(
+        motion, args, CF, bar_ctr, psi0, td_tcp, pad_centers_tcp, item_state, p0_item,
+        frames, run, result,
+    )
 
     if task.op == 'grasp':
         task.held.update(item=item_prim, item_rb=rb_item, item_id=slot_name,
