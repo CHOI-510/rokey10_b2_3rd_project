@@ -1,0 +1,12 @@
+1797395077.5789859 [INFO] [launch]: All log files can be found below /work/rmf_success/roslogs/2026-12-16-04-24-37-578338-523a0ced9f10-3369
+1797395077.5790751 [INFO] [launch]: Default logging verbosity is set to INFO
+1797395077.6250236 [INFO] [rmf_traffic_schedule-1]: process started with pid [3372]
+1797395077.6251328 [INFO] [fake_move_to_server-2]: process started with pid [3373]
+1797395077.6251814 [INFO] [adapter-3]: process started with pid [3374]
+1797395084.7859926 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+1797395084.7875037 [INFO] [adapter-3]: sending signal 'SIGINT' to process[adapter-3]
+1797395084.7878308 [INFO] [fake_move_to_server-2]: sending signal 'SIGINT' to process[fake_move_to_server-2]
+1797395084.7890818 [INFO] [rmf_traffic_schedule-1]: sending signal 'SIGINT' to process[rmf_traffic_schedule-1]
+1797395084.9151871 [INFO] [rmf_traffic_schedule-1]: process has finished cleanly [pid 3372]
+1797395084.9454880 [INFO] [adapter-3]: process has finished cleanly [pid 3374]
+1797395084.9488013 [INFO] [fake_move_to_server-2]: process has finished cleanly [pid 3373]

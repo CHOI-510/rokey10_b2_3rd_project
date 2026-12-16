@@ -1,0 +1,6 @@
+[INFO] [1797395089.428342586] [rmf_traffic_schedule_node_4ded5769_317a_49ac_9187_d3186670c5d9]: Successfully loaded logfile .rmf_schedule_node.yaml 
+[INFO] [1797395089.429938586] [rmf_traffic_schedule_node_4ded5769_317a_49ac_9187_d3186670c5d9]: Set up heartbeat on /rmf_traffic/heartbeat with liveliness lease duration of 10000 ms and deadline of 10000 ms
+[INFO] [1797395089.434437277] [rmf_traffic_schedule_node_4ded5769_317a_49ac_9187_d3186670c5d9]: Beginning traffic schedule node
+[INFO] [1797395089.763929211] [rmf_traffic_schedule_node_4ded5769_317a_49ac_9187_d3186670c5d9]: Registered new query [1]
+[INFO] [1797395089.884293888] [rmf_traffic_schedule_node_4ded5769_317a_49ac_9187_d3186670c5d9]: Registered participant [0] named [robot1] owned by [repair]
+[INFO] [1797395096.508033028] [rclcpp]: signal_handler(SIGINT/SIGTERM)

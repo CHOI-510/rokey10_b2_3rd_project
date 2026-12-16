@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+bash -c 'source /opt/ros/jazzy/setup.bash && source /home/rokey/verify_control_ws/install/setup.bash && export ROS_DOMAIN_ID=139 ROS_LOCALHOST_ONLY=1 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST RMW_IMPLEMENTATION=rmw_fastrtps_cpp PYTHONNOUSERSITE=1 PYTHONPATH="$PWD/repair_common:$PWD/repair_control:$PWD/repair_control/test:$PWD/repair_database:$PWD/repair_gui:${PYTHONPATH:-}" && python3 -m pytest -vv experiments/independent_cpu_fake/run_20261216T042305810727Z_IsaacSim01_independent_cpu_fake_737ce86f/unit/test_four_robot_independence.py'

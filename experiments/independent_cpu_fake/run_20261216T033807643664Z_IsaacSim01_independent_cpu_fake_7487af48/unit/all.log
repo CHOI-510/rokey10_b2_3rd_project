@@ -1,0 +1,183 @@
+== 단위 테스트 ==
+.....................F.........ss....................................... [ 20%]
+............................FFEEEFFFFEEEEEF............................. [ 41%]
+........................................................................ [ 62%]
+........................................................................ [ 83%]
+.......................................................                  [100%]
+==================================== ERRORS ====================================
+_______ ERROR at setup of test_lift_requires_live_position_and_settling ________
+
+fake_ros = namespace(pub=<test_isaac_links.Pub object at 0x772e6678c080>, cb=None, create_publisher=<function fake_ros.<locals>.<...=<function fake_ros.<locals>.<lambda> at 0x772e5b444360>, send=<function fake_ros.<locals>.<lambda> at 0x772e5b444ae0>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x772e6678c410>
+
+>   ???
+E   ModuleNotFoundError: No module named 'equipment_link'
+
+/home/rokey/verify_control_ws/src/repair_project/repair_control/test/test_isaac_links.py:115: ModuleNotFoundError
+__________ ERROR at setup of test_lift_watchdog_with_no_physics_steps __________
+
+fake_ros = namespace(pub=<test_isaac_links.Pub object at 0x772e66757740>, cb=None, create_publisher=<function fake_ros.<locals>.<...=<function fake_ros.<locals>.<lambda> at 0x772e5b53bec0>, send=<function fake_ros.<locals>.<lambda> at 0x772e5b53b2e0>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x772e667578f0>
+
+>   ???
+E   ModuleNotFoundError: No module named 'equipment_link'
+
+/home/rokey/verify_control_ws/src/repair_project/repair_control/test/test_isaac_links.py:115: ModuleNotFoundError
+_ ERROR at setup of test_lift_stop_uses_actual_position_and_accepts_next_command _
+
+fake_ros = namespace(pub=<test_isaac_links.Pub object at 0x772e5b57bc50>, cb=None, create_publisher=<function fake_ros.<locals>.<...=<function fake_ros.<locals>.<lambda> at 0x772e5b53be20>, send=<function fake_ros.<locals>.<lambda> at 0x772e5b53ac00>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x772e5b57ab40>
+
+>   ???
+E   ModuleNotFoundError: No module named 'equipment_link'
+
+/home/rokey/verify_control_ws/src/repair_project/repair_control/test/test_isaac_links.py:115: ModuleNotFoundError
+__ ERROR at setup of test_wrist_camera_never_moves_arm_without_detect_request __
+
+fake_ros = namespace(pub=<test_isaac_links.Pub object at 0x772e5b5797f0>, cb=None, create_publisher=<function fake_ros.<locals>.<...=<function fake_ros.<locals>.<lambda> at 0x772e5b53b1a0>, send=<function fake_ros.<locals>.<lambda> at 0x772e5b53b240>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x772e5b5a1c70>
+
+>   ???
+E   ModuleNotFoundError: No module named 'wrist_cam_bridge'
+
+/home/rokey/verify_control_ws/src/repair_project/repair_control/test/test_isaac_links.py:225: ModuleNotFoundError
+_ ERROR at setup of test_wrist_camera_observes_only_during_request_then_folds __
+
+fake_ros = namespace(pub=<test_isaac_links.Pub object at 0x772e5b578a40>, cb=None, create_publisher=<function fake_ros.<locals>.<...=<function fake_ros.<locals>.<lambda> at 0x772e5b53bec0>, send=<function fake_ros.<locals>.<lambda> at 0x772e5b4449a0>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x772e5b5a12b0>
+
+>   ???
+E   ModuleNotFoundError: No module named 'wrist_cam_bridge'
+
+/home/rokey/verify_control_ws/src/repair_project/repair_control/test/test_isaac_links.py:225: ModuleNotFoundError
+________ ERROR at setup of test_wrist_camera_yields_to_arm_work[busy0] _________
+
+fake_ros = namespace(pub=<test_isaac_links.Pub object at 0x772e5b5783e0>, cb=None, create_publisher=<function fake_ros.<locals>.<...=<function fake_ros.<locals>.<lambda> at 0x772e5b4447c0>, send=<function fake_ros.<locals>.<lambda> at 0x772e5b445080>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x772e5b579be0>
+
+>   ???
+E   ModuleNotFoundError: No module named 'wrist_cam_bridge'
+
+/home/rokey/verify_control_ws/src/repair_project/repair_control/test/test_isaac_links.py:225: ModuleNotFoundError
+________ ERROR at setup of test_wrist_camera_yields_to_arm_work[busy1] _________
+
+fake_ros = namespace(pub=<test_isaac_links.Pub object at 0x772e5b59f230>, cb=None, create_publisher=<function fake_ros.<locals>.<...=<function fake_ros.<locals>.<lambda> at 0x772e5b444d60>, send=<function fake_ros.<locals>.<lambda> at 0x772e5b445760>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x772e5b57b080>
+
+>   ???
+E   ModuleNotFoundError: No module named 'wrist_cam_bridge'
+
+/home/rokey/verify_control_ws/src/repair_project/repair_control/test/test_isaac_links.py:225: ModuleNotFoundError
+________ ERROR at setup of test_wrist_camera_yields_to_arm_work[busy2] _________
+
+fake_ros = namespace(pub=<test_isaac_links.Pub object at 0x772e5b5a0e90>, cb=None, create_publisher=<function fake_ros.<locals>.<...=<function fake_ros.<locals>.<lambda> at 0x772e5b53b2e0>, send=<function fake_ros.<locals>.<lambda> at 0x772e5b539f80>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x772e5b5a1700>
+
+>   ???
+E   ModuleNotFoundError: No module named 'wrist_cam_bridge'
+
+/home/rokey/verify_control_ws/src/repair_project/repair_control/test/test_isaac_links.py:225: ModuleNotFoundError
+=================================== FAILURES ===================================
+___________________ test_sim_config_ids_match_control_config ___________________
+
+>   ???
+
+/home/rokey/verify_control_ws/src/repair_project/repair_common/test/test_ops_config.py:16: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/rokey/verify_control_ws/src/repair_project/repair_common/test/test_ops_config.py:12: in _y
+    ???
+/usr/lib/python3.12/pathlib.py:1029: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/tmp/independent_ws/repo/isaacpjt/repair_shop/sim_config.yaml')
+mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+E       FileNotFoundError: [Errno 2] No such file or directory: '/tmp/independent_ws/repo/isaacpjt/repair_shop/sim_config.yaml'
+
+/usr/lib/python3.12/pathlib.py:1015: FileNotFoundError
+________________ test_equipment_stop_while_queued_never_starts _________________
+
+fake_ros = namespace(pub=<test_isaac_links.Pub object at 0x772e5b50fe90>, cb=None, create_publisher=<function fake_ros.<locals>.<...=<function fake_ros.<locals>.<lambda> at 0x772e5b539ee0>, send=<function fake_ros.<locals>.<lambda> at 0x772e5b444220>)
+
+>   ???
+E   ModuleNotFoundError: No module named 'equipment_link'
+
+/home/rokey/verify_control_ws/src/repair_project/repair_control/test/test_isaac_links.py:46: ModuleNotFoundError
+______________________ test_equipment_stop_while_running _______________________
+
+fake_ros = namespace(pub=<test_isaac_links.Pub object at 0x772e6654a060>, cb=None, create_publisher=<function fake_ros.<locals>.<...=<function fake_ros.<locals>.<lambda> at 0x772e5b444040>, send=<function fake_ros.<locals>.<lambda> at 0x772e5b444680>)
+
+>   ???
+E   ModuleNotFoundError: No module named 'equipment_link'
+
+/home/rokey/verify_control_ws/src/repair_project/repair_control/test/test_isaac_links.py:71: ModuleNotFoundError
+_______________ test_equipment_duplicate_command_ids_are_ignored _______________
+
+fake_ros = namespace(pub=<test_isaac_links.Pub object at 0x772e5b579820>, cb=None, create_publisher=<function fake_ros.<locals>.<...=<function fake_ros.<locals>.<lambda> at 0x772e5b53b1a0>, send=<function fake_ros.<locals>.<lambda> at 0x772e5b53a7a0>)
+
+>   ???
+E   ModuleNotFoundError: No module named 'equipment_link'
+
+/home/rokey/verify_control_ws/src/repair_project/repair_control/test/test_isaac_links.py:167: ModuleNotFoundError
+___________ test_non_spawning_scene_uses_only_valid_preplaced_robots ___________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x772e5b57bad0>
+capsys = <_pytest.capture.CaptureFixture object at 0x772e5b57bda0>
+
+>   ???
+E   ModuleNotFoundError: No module named 'spawn'
+
+/home/rokey/verify_control_ws/src/repair_project/repair_control/test/test_isaac_links.py:178: ModuleNotFoundError
+___________________ test_home_failure_never_replies_success ____________________
+
+fake_ros = namespace(pub=<test_isaac_links.Pub object at 0x772e5b579df0>, cb=None, create_publisher=<function fake_ros.<locals>.<...=<function fake_ros.<locals>.<lambda> at 0x772e5b444860>, send=<function fake_ros.<locals>.<lambda> at 0x772e5b4442c0>)
+
+>   ???
+E   ModuleNotFoundError: No module named 'arm_link'
+
+/home/rokey/verify_control_ws/src/repair_project/repair_control/test/test_isaac_links.py:197: ModuleNotFoundError
+_________________ test_home_timer_uses_sim_time_with_wall_cap __________________
+
+fake_ros = namespace(pub=<test_isaac_links.Pub object at 0x772e5b57acc0>, cb=None, create_publisher=<function fake_ros.<locals>.<...=<function fake_ros.<locals>.<lambda> at 0x772e5b53a7a0>, send=<function fake_ros.<locals>.<lambda> at 0x772e5b53afc0>)
+
+>   ???
+E   ModuleNotFoundError: No module named 'arm_link'
+
+/home/rokey/verify_control_ws/src/repair_project/repair_control/test/test_isaac_links.py:211: ModuleNotFoundError
+______________ test_arm_step_timeout_uses_sim_time_with_wall_cap _______________
+
+fake_ros = namespace(pub=<test_isaac_links.Pub object at 0x772e5b59e5a0>, cb=None, create_publisher=<function fake_ros.<locals>.<...=<function fake_ros.<locals>.<lambda> at 0x772e5b4456c0>, send=<function fake_ros.<locals>.<lambda> at 0x772e5b445080>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x772e5b59eb40>
+
+>   ???
+E   ModuleNotFoundError: No module named 'arm_link'
+
+/home/rokey/verify_control_ws/src/repair_project/repair_control/test/test_isaac_links.py:277: ModuleNotFoundError
+=========================== short test summary info ============================
+FAILED repair_common/test/test_ops_config.py::test_sim_config_ids_match_control_config
+FAILED repair_control/test/test_isaac_links.py::test_equipment_stop_while_queued_never_starts
+FAILED repair_control/test/test_isaac_links.py::test_equipment_stop_while_running
+FAILED repair_control/test/test_isaac_links.py::test_equipment_duplicate_command_ids_are_ignored
+FAILED repair_control/test/test_isaac_links.py::test_non_spawning_scene_uses_only_valid_preplaced_robots
+FAILED repair_control/test/test_isaac_links.py::test_home_failure_never_replies_success
+FAILED repair_control/test/test_isaac_links.py::test_home_timer_uses_sim_time_with_wall_cap
+FAILED repair_control/test/test_isaac_links.py::test_arm_step_timeout_uses_sim_time_with_wall_cap
+ERROR repair_control/test/test_isaac_links.py::test_lift_requires_live_position_and_settling
+ERROR repair_control/test/test_isaac_links.py::test_lift_watchdog_with_no_physics_steps
+ERROR repair_control/test/test_isaac_links.py::test_lift_stop_uses_actual_position_and_accepts_next_command
+ERROR repair_control/test/test_isaac_links.py::test_wrist_camera_never_moves_arm_without_detect_request
+ERROR repair_control/test/test_isaac_links.py::test_wrist_camera_observes_only_during_request_then_folds
+ERROR repair_control/test/test_isaac_links.py::test_wrist_camera_yields_to_arm_work[busy0]
+ERROR repair_control/test/test_isaac_links.py::test_wrist_camera_yields_to_arm_work[busy1]
+ERROR repair_control/test/test_isaac_links.py::test_wrist_camera_yields_to_arm_work[busy2]
+8 failed, 325 passed, 2 skipped, 8 errors in 38.10s

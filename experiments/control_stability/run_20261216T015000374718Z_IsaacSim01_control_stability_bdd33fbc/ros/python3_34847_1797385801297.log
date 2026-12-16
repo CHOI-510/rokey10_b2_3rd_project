@@ -1,0 +1,7 @@
+[INFO] [1797385801.389900009] [robot1.fake_move_to_server]: [fake] robot1 move_to 준비 · 시작 위치 charge_A
+[INFO] [1797385808.116145969] [robot1.fake_move_to_server]: [fake] MoveTo goal mode='' x=-8.55 y=1.50
+[INFO] [1797385819.986831691] [robot1.fake_move_to_server]: [fake] MoveTo goal mode='' x=2.93 y=5.57
+[INFO] [1797385837.219588657] [robot1.fake_move_to_server]: [fake] MoveTo goal mode='' x=3.06 y=3.40
+[INFO] [1797385849.530783459] [robot1.fake_move_to_server]: [fake] MoveTo goal mode='' x=2.93 y=5.57
+[INFO] [1797385854.755392198] [robot1.fake_move_to_server]: [fake] MoveTo goal mode='' x=16.90 y=6.90
+[INFO] [1797385874.315552398] [robot1.fake_move_to_server]: [fake] MoveTo goal mode='' x=-8.50 y=-6.00

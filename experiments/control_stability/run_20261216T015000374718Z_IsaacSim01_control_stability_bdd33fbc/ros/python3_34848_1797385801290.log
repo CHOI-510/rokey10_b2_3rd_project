@@ -1,0 +1,4 @@
+[INFO] [1797385817.975737186] [robot1.fake_pick_place_server]: [fake] PICK part_A @ robot1/base_link
+[INFO] [1797385835.212294606] [robot1.fake_pick_place_server]: [fake] PLACE part_A → tray
+[INFO] [1797385852.746662025] [robot1.fake_pick_place_server]: [fake] PICK waste @ robot1/base_link
+[INFO] [1797385872.287484885] [robot1.fake_pick_place_server]: [fake] PLACE waste → bin
