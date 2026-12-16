@@ -27,6 +27,7 @@ from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from repair_interfaces.action import PickPlace
 from std_msgs.msg import String
+from std_srvs.srv import SetBool
 
 from repair_common import names
 
@@ -48,6 +49,7 @@ class PickPlaceServer(Node):
         self._waiting = {}                              # id → [Event, 결과 문자열]
         self._busy = False
 
+        self._toolbox_drive = self.create_client(SetBool, 'move_to_server/toolbox_drive', callback_group=cb)
         self._pub = self.create_publisher(String, names.ARM_CMD, 10)
         self.create_subscription(String, names.ARM_RESULT, self._on_result, 10, callback_group=cb)
         self._server = ActionServer(
@@ -96,7 +98,22 @@ class PickPlaceServer(Node):
                             and p.z > 0.35 and math.hypot(p.x, p.y) > 0.10):
                         yaw = 2.0 * math.atan2(q.z, q.w) if (q.z * q.z + q.w * q.w) > 1e-6 else 0.0
                         body = f'pick {g.item} {p.x:.4f} {p.y:.4f} {p.z:.4f} {yaw:.4f}'
-                ok, res.message = self._send(gh, body)
+                if g.preset == 'toolbox_approach':
+                    if not body.startswith('pick_cv ') or seed_max_age <= 0.0:
+                        res.message = 'toolbox_approach_requires_fresh_scan'
+                        gh.abort()
+                        return res
+                    if not self._set_toolbox_drive(True):
+                        res.message = 'toolbox_drive_unconfirmed'
+                        gh.abort()
+                        return res
+                    ok, res.message = self._send(gh, body.replace('pick_cv ', 'toolbox_approach_cv ', 1))
+                    if res.message not in ('timeout', 'stop_unconfirmed') and not res.message.endswith(
+                            ('home_failed', '_unverifiable')):
+                        if not self._set_toolbox_drive(False):
+                            ok, res.message = False, 'toolbox_drive_unconfirmed'
+                else:
+                    ok, res.message = self._send(gh, body)
             elif g.mode == PickPlace.Goal.PLACE:
                 ok, res.message = self._send(gh, f'place {g.preset or "tray"}')
             else:
@@ -113,6 +130,17 @@ class PickPlaceServer(Node):
         else:
             gh.abort()
         return res
+
+    def _set_toolbox_drive(self, enabled):
+        if not self._toolbox_drive.service_is_ready():
+            return False
+        done = threading.Event()
+        future = self._toolbox_drive.call_async(SetBool.Request(data=enabled))
+        future.add_done_callback(lambda _: done.set())
+        if not done.wait(3.0):
+            future.cancel()
+            return False
+        return future.exception() is None and bool(future.result().success)
 
     # ── Isaac 과 주고받기
     def _send(self, gh, body: str):
@@ -137,7 +165,10 @@ class PickPlaceServer(Node):
                 ev.wait(float(self.get_parameter('stop_timeout').value))   # 접고 응답할 때까지
                 break
             if waited > timeout:
+                self._pub.publish(String(data=f'{cid} stop'))
                 self.get_logger().error(f'{cid} {body} 시간 초과 ({timeout:.0f}s) · Isaac 쪽 응답 없음')
+                stop_sent = True
+                ev.wait(float(self.get_parameter('stop_timeout').value))
                 break
         with self._lock:
             _, result = self._waiting.pop(cid)

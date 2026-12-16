@@ -298,9 +298,9 @@ class ToolboxPick(ArmTask):
     def _plan(self):
         return []
 
-    def __init__(self, *args, world, camera, **kwargs):
+    def __init__(self, *args, world, camera, node=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.world, self.camera = world, camera
+        self.world, self.camera, self.node = world, camera, node
         self.stage = _stage()
         self.sim_t = [world.current_time]
         self.deadline = time.monotonic() + 240.0
@@ -308,6 +308,7 @@ class ToolboxPick(ArmTask):
         self._subscription = None
         self._sequence = self._execute()
         self.suspended = False
+        self.approaching = False
 
     def _execute(self):
         item = self.cfg['items'].get(self.arg)
@@ -320,8 +321,84 @@ class ToolboxPick(ArmTask):
         if detected is None or not self.stage.GetPrimAtPath(self.item_path).IsValid():
             finish('item_or_cv_missing')
         self.cv_world = detected[0]
+        if self.op == 'toolbox_approach':
+            self.approaching = True
+            try:
+                yield from self._approach()
+            finally:
+                self.approaching = False
+            # The point stays in world coordinates while the base moves.
+            self.base_p, rotation = world_pose(robot_base_path(self.rcfg))
+            self.base_yaw = yaw_quat(rotation)
         self._subscribe_contacts()
         yield from sequence(self, self.cv_world[:2])
+
+    def _approach(self):
+        from rclpy.qos import qos_profile_sensor_data
+        from sensor_msgs.msg import LaserScan
+        from shop_config import load_common, location
+        from .mecanum_approach import approach_frames, exclusive_actuation
+        from .scan_geometry import approach_goal
+
+        base_path = robot_base_path(self.rcfg)
+        position, rotation = world_pose(base_path)
+        heading = _quat_to_rotm(rotation)
+        yaw = math.atan2(heading[1, 0], heading[0, 0])
+        scan_x, scan_y, scan_yaw = location('toolbox_scan')
+        profile = load_common('manipulation/observation_profiles.yaml')['profiles']['toolbox_front']
+        goal = approach_goal(self.cv_world, scan_yaw, profile['approach_standoff_m'])
+        # Reject stale or misclassified seeds outside the surveyed table approach.
+        if (math.hypot(position[0] - scan_x, position[1] - scan_y) > 0.35
+                or abs(math.remainder(yaw - scan_yaw, math.tau)) > 0.20
+                or abs(goal[0] - scan_x) > 1.85
+                or not 1.0 <= scan_y - goal[1] <= 2.55):
+            finish('toolbox_approach_outside_scan_envelope')
+        expected_xy = self.cfg['unified_env']['toolbox_table_items'][self.arg]['xy']
+        if np.linalg.norm(self.cv_world[:2] - expected_xy) > 0.40:
+            finish('toolbox_scan_outside_pick_slot')
+        footprint = np.asarray(load_common('safety/navigation.yaml')['footprint_m'])
+        laser = world_pose(f'{self.rcfg["prim"]}/chassis_link/RtxLidar')
+        if laser is None:
+            finish('toolbox_laser_missing')
+        laser_xy = (heading.T @ (laser[0] - position))[:2]
+        sample = None
+
+        def scan_received(message):
+            nonlocal sample
+            sample = (message, time.monotonic())
+
+        def check_scan(current, chassis_rotation):
+            if sample is None or time.monotonic() - sample[1] > 0.75:
+                finish('toolbox_scan_stale')
+            message = sample[0]
+            ranges = np.asarray(message.ranges)
+            angles = message.angle_min + np.arange(ranges.size) * message.angle_increment
+            usable = np.isfinite(ranges) & (ranges >= message.range_min) & (ranges <= message.range_max)
+            if message.header.frame_id != 'laser' or not np.any(usable):
+                finish('toolbox_scan_invalid')
+            xy = laser_xy + ranges[usable, None] * np.column_stack((np.cos(angles[usable]), np.sin(angles[usable])))
+            remaining = chassis_rotation.T @ np.array([goal[0] - current[0], goal[1] - current[1], 0.0])
+            advance = np.clip(remaining[:2], -0.10, 0.10)
+            lower = footprint.min(axis=0) + np.minimum(advance, 0)
+            upper = footprint.max(axis=0) + np.maximum(advance, 0)
+            if np.any(np.all((xy > lower) & (xy < upper), axis=1)):
+                finish('toolbox_approach_obstacle')
+
+        subscription = self.node.create_subscription(
+            LaserScan, f'/{self.rcfg["name"]}/scan', scan_received, qos_profile_sensor_data)
+        try:
+            scan_deadline = time.monotonic() + 3.0
+            while sample is None and time.monotonic() < scan_deadline:
+                yield
+            with exclusive_actuation(self.stage, self.rcfg['graph']):
+                yield
+                arrived, distance, yaw_error = yield from approach_frames(
+                    self.m, base_path, goal, lambda: self.sim_t[0], check_scan=check_scan)
+        finally:
+            self.node.destroy_subscription(subscription)
+        if not arrived:
+            finish('toolbox_approach_timeout_unverifiable')
+        log(f'near approach complete: error={distance:.3f} m yaw={yaw_error:.3f} rad')
 
     def _subscribe_contacts(self):
         from omni.physx import get_physx_simulation_interface

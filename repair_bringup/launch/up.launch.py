@@ -92,6 +92,7 @@ def setup(context):
                   'cooperative_transport': arg('cooperative_transport'), 'real_mode': arg('real_mode')}
         out.append(_launch('repair_bringup', 'pc_b.launch.py',
                            {**common, 'robots': ','.join(robots), 'web_port': arg('web_port'),
+                            'toolbox_direct_approach': arg('toolbox_direct_approach'),
                             'toolbox_supply_only': arg('toolbox_supply_only'),
                             'toolbox_staged': str(arg('tray_profile') == 'pocket').lower(),
                             'capabilities_profile': 'fake' if fake else 'real',
@@ -149,6 +150,7 @@ def generate_launch_description():
         d('db_path', default_value=os.path.expanduser('~/.ros/repair.db')),
         d('apply_demo_inventory', default_value='false'),
         d('runtime_preflight', default_value='true'),
+        d('toolbox_direct_approach', default_value='false'),
         d('toolbox_supply_only', default_value='false'),
         d('weights', default_value=''),
         d('toolbox_weights', default_value=''),

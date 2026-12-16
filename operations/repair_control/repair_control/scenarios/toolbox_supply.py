@@ -1,9 +1,11 @@
 """Surveyed scan followed by a reserved approach for toolbox supply."""
 import math
 
-from repair_interfaces.msg import RobotState
 from repair_common.config_loader import ConfigLoader
 
+from repair_interfaces.msg import RobotState
+
+from ..reservations import go
 from ..toolbox_pose import wait_for_pose
 
 
@@ -22,14 +24,32 @@ def scan_and_pick(runner, robot, item, approach, check_estop):
     if scan is None:
         runner.log.warn('TOOLBOX_SCAN: current map → base_link TF unavailable', robot_id=robot.id)
         return False
-    scan_x, scan_y, scan_yaw = scan
     robot.arm_safe = False
     pose = runner.node.detector.detect(robot.id, item, timeout=70.0)
     if pose is None:
         runner.log.warn('TOOLBOX_DETECT: result or arm stow unconfirmed', robot_id=robot.id)
         return False
-    robot.arm_safe = True  # Toolbox Detect succeeds only after the matching stow acknowledgment.
+    robot.arm_safe = True
     check()
+
+    if not getattr(runner.node, 'toolbox_direct_approach', False):
+        return _nav2_pick(runner, robot, item, approach, scan, pose, check, lookup)
+
+    def approach_and_pick(location):
+        check()
+        if location != approach or robot.location != 'toolbox_scan':
+            return False
+        ok = robot.pick(item, pose, toolbox_approach=True)
+        if ok:
+            robot.location = location
+        return ok
+
+    # Retain the scan reservation until both direct drive and the stowed pick are confirmed.
+    return go(runner.node, robot, approach, check, drive=approach_and_pick)
+
+
+def _nav2_pick(runner, robot, item, approach, scan, pose, check, lookup):
+    scan_x, scan_y, scan_yaw = scan
     # PR #106 standoff goal. Navigation stays on the configured, reservable pickup place.
     point = pose.pose.position
     c, sn = math.cos(scan_yaw), math.sin(scan_yaw)

@@ -11,7 +11,7 @@ from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
 from sensor_msgs.msg import Imu, JointState
 from std_msgs.msg import String
-from std_srvs.srv import Empty, Trigger
+from std_srvs.srv import Empty, SetBool, Trigger
 from tf2_ros import TransformException
 
 
@@ -68,6 +68,7 @@ class DriveGate:
         self.reset_failure = None
         self.odom_not_before = 0
         self.active = False
+        self.toolbox_drive = False
         self.fault = None
         self.last_reason = None
         self.last_motion_command = None
@@ -81,10 +82,22 @@ class DriveGate:
         # A stalled simulation clock must not stall the watchdog.
         self.timer = node.create_timer(0.05, self.tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
         node.create_service(Trigger, '~/drive_ready', self.ready)
+        node.create_service(SetBool, '~/toolbox_drive', self.set_toolbox_drive)
+
+    def set_toolbox_drive(self, request, response):
+        with self.lock:
+            if request.data and (self.active or self.toolbox_drive or self._check()):
+                response.message = 'drive unavailable'
+                return response
+            self.publisher.publish(Twist())
+            self.last_motion_command = None
+            self.toolbox_drive = request.data
+            response.success = True
+            return response
 
     def ready(self, _request, response):
         with self.lock:
-            reason = self.fault or self._reason()
+            reason = ('toolbox approach owns drive' if self.toolbox_drive else self.fault or self._reason())
             if not reason and not self.sensor:
                 try:
                     transform = self.buffer.lookup_transform('map', 'base_link', Time())
@@ -270,7 +283,7 @@ class DriveGate:
 
     def begin(self):
         with self.lock:
-            if self._check():
+            if self.toolbox_drive or self._check():
                 return False
             self.active = True
             return True
@@ -293,7 +306,7 @@ class DriveGate:
 
     def command(self, msg):
         with self.lock:
-            if self._check() or (self.sensor and not self.active):
+            if self.toolbox_drive or self._check() or (self.sensor and not self.active):
                 return
             motion = (*vector(msg.linear), *vector(msg.angular))
             if not all(map(math.isfinite, motion)):

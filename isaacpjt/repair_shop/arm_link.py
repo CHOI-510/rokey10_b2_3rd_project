@@ -55,7 +55,8 @@ class ArmLink:
             self._stops.add(parts[0])
             print(f'[arm_link] ← {parts[0]} stop')
             return
-        if len(parts) >= 2 and parts[1] == 'pick_cv':
+        if len(parts) >= 2 and parts[1] in ('pick_cv', 'toolbox_approach_cv'):
+            op = 'toolbox_approach' if parts[1] == 'toolbox_approach_cv' else 'pick'
             # main observed_pick: "<id> pick_cv <item> <sec> <nsec> x y z qx qy qz qw" (base_link, 검증 끝난 관측)
             # → #43 실행부의 CV 파지점(cv_pose)으로 넘긴다
             if len(parts) != 12:
@@ -67,13 +68,13 @@ class ArmLink:
                 print(f'[arm_link] pick_cv 숫자 오류 무시: "{msg.data}"')
                 return
             yaw = float(np.arctan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz)))
-            parts = [parts[0], 'pick', parts[2], repr(x), repr(y), repr(z), repr(yaw)]
-        if len(parts) < 3 or parts[1] not in ('pick', 'place'):
+            parts = [parts[0], op, parts[2], repr(x), repr(y), repr(z), repr(yaw)]
+        if len(parts) < 3 or parts[1] not in ('pick', 'place', 'toolbox_approach'):
             print(f'[arm_link] 형식 오류 무시: "{msg.data}"')
             return
         cid, op, arg = parts[0], parts[1], parts[2]
         cv_pose = None
-        if op == 'pick' and len(parts) >= 6:
+        if op in ('pick', 'toolbox_approach') and len(parts) >= 6:
             try:
                 cx, cy, cz = float(parts[3]), float(parts[4]), float(parts[5])
                 cyaw = float(parts[6]) if len(parts) >= 7 else None
@@ -218,6 +219,8 @@ def top_z(path):
     """prim 경계상자 윗면 z (트레이 · 책상 표면 높이). 모양 없는 빈 Xform(표시용)이면 None."""
     from pxr import Usd, UsdGeom
     prim = _stage().GetPrimAtPath(path)
+    if not prim:
+        return None
     cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_])
     rng = cache.ComputeWorldBound(prim).ComputeAlignedRange()
     return None if rng.IsEmpty() else rng.GetMax()[2]
@@ -299,7 +302,6 @@ def robot_base_path(rcfg, stage=None):
 TOOLBOX_ITEMS = ('toolbox_A', 'toolbox_B')
 TOOLBOX_BODY_DEPTH = 0.05  # Top face to the closed pad center, meters.
 
-TOOL_TABLE_Z = 0.80   # 공구 정리대(/World/ToolTable) 상판 · 작업자 작업대(Tray1/2)는 place_targets.tray z − 0.02 (0.45 m)
 
 
 # 0.80m 공구함 상판 모서리 회피용 고공 경유 자세 및 후방 베이스 트레이 선회 경유 자세 (task-876 실물리 검증 통과 값)
@@ -786,8 +788,10 @@ class ArmTask:
     def _surface_below(self, z):
         """물체(z) 바로 아래 작업면: 공구 정리대 0.80 m 또는 작업자 작업대(place_targets.tray z − 0.02 = 0.45 m)."""
         tray = float(((self.cfg.get('place_targets') or {}).get('tray') or {}).get('offset', [0, 0, 0.47])[2]) - 0.02
-        below = [s for s in (TOOL_TABLE_Z, tray) if s <= z + 0.01]
-        return max(below) if below else min(TOOL_TABLE_Z, tray)
+        table = top_z('/World/ToolTable/Top')
+        surfaces = (table, tray) if table is not None else (tray,)
+        below = [s for s in surfaces if s <= z + 0.01]
+        return max(below) if below else min(surfaces)
 
     # pick
     def _goto_item(self, dz):

@@ -179,13 +179,20 @@ class SkillExecutor:
                 if self.rcfg.get('hardware') == 'suction' and op in ('pick', 'place'):
                     self.link.reply(cid, False, 'suction_grasp_not_implemented')
                     return
-                self.task = create_task(self, cid, op, arg, cv_pose)
+                try:
+                    self.task = create_task(self, cid, op, arg, cv_pose)
+                except ValueError as exc:
+                    if op != 'toolbox_approach':
+                        raise
+                    self.link.reply(cid, False, str(exc))
             return
         if self.local_cancel or self.link.stop_requested(self.task.cid):     # 관제 취소 · 비상정지 → 지금 동작 버리고 접은 뒤 응답
             reason = 'stopped'
             if hasattr(self.task, 'close'):
+                driving = getattr(self.task, 'approaching', False)
                 self.task.close()
-                reason = 'toolbox_stop_unverifiable'
+                if not driving:
+                    reason = 'toolbox_stop_unverifiable'
             self.local_cancel = False
             self.pending = (self.task.cid, False, reason)
             self.task = None

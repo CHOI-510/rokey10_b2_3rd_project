@@ -1,4 +1,5 @@
-"""PR #106 direct Mecanum approach for the isolated standalone simulator."""
+"""PR #106 direct Mecanum approach for standalone and reserved simulator operations."""
+from contextlib import contextmanager
 import math
 
 import numpy as np
@@ -7,7 +8,7 @@ from arm_link import _quat_to_rotm, world_pose
 from coop.leader_follower_ctrl import MecanumFormationDriver, RIDGEBACK_WHEEL_NAMES
 
 
-def approach_frames(motion, base_path, goal, sim_time):
+def approach_frames(motion, base_path, goal, sim_time, *, check_scan=None):
     """Yield one physics frame at a time and return arrival and residual errors.
 
     The caller must own the wheels exclusively and confirm the arm is stowed.
@@ -24,6 +25,8 @@ def approach_frames(motion, base_path, goal, sim_time):
         while sim_time() - start < 90:
             bp, bq = world_pose(base_path)
             rot = _quat_to_rotm(bq)
+            if check_scan is not None:
+                check_scan(bp, rot)
             heading = math.atan2(rot[1, 0], rot[0, 0])
             rates, arrived, dist, dyaw = driver.compute(np.asarray(bp[:2]), heading)
             motion.robot.set_dof_velocity_targets(rates, dof_indices=wheels)
@@ -36,3 +39,24 @@ def approach_frames(motion, base_path, goal, sim_time):
         for _ in range(120):
             yield
     return arrived, dist, dyaw
+
+
+@contextmanager
+def exclusive_actuation(stage, graph_path):
+    """Suspend the authored wheel writer while keeping scan, odometry and TF live."""
+    import omni.graph.core as og
+
+    path = f'{graph_path}/Actuation.inputs:execIn'
+    destination = stage.GetAttributeAtPath(path)
+    source_paths = destination.GetConnections() if destination else []
+    if len(source_paths) != 1:
+        raise RuntimeError('toolbox_actuation_connection_unverifiable')
+    source = og.Controller.attribute(str(source_paths[0]))
+    target = og.Controller.attribute(path)
+    if not source.is_valid() or not target.is_valid():
+        raise RuntimeError('toolbox_actuation_connection_unverifiable')
+    og.Controller.disconnect(source, target, update_usd=False, undoable=False)
+    try:
+        yield
+    finally:
+        og.Controller.connect(source, target, update_usd=False, undoable=False)

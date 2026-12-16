@@ -46,6 +46,7 @@ def main():
     system.add_argument('--host', choices=('gpu_a', 'gpu_b', 'ops', 'control'))
     system.add_argument('--layout', choices=('solo', 'two', 'three', 'three_nav', 'three_split'))
     system.add_argument('--fake', action='store_true')
+    system.add_argument('--toolbox-direct-approach', action='store_true')
     system.add_argument('--toolbox-supply-only', action='store_true')
     vision = commands.add_parser('vision')
     vision.add_argument('--role', required=True, choices=('manipulation', 'navigation', 'surveillance'))
@@ -119,6 +120,10 @@ def main():
             argv += ['sensor_odom:=true', f'wheel_kinematics_file:={args.wheel_kinematics_file.resolve()}']
         if args.lidar_icp:
             argv += ['lidar_icp:=true']
+        if args.toolbox_direct_approach:
+            if args.fake or args.tray_profile == 'stable':
+                parser.error('--toolbox-direct-approach requires the real Pocket simulation')
+            argv += ['toolbox_direct_approach:=true']
         if args.toolbox_supply_only:
             argv += ['toolbox_supply_only:=true']
         if args.fake:

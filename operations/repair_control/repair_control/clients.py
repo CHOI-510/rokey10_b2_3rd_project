@@ -141,11 +141,13 @@ class RobotHandle:
             self.location = location
         return ok
 
-    def pick(self, item: str, pose, timeout: float = 270.0) -> bool:
+    def pick(self, item: str, pose, timeout: float = 270.0, *, toolbox_approach=False) -> bool:
         goal = PickPlace.Goal()
         goal.mode = PickPlace.Goal.PICK
         goal.item = item
         goal.pose = pose
+        if toolbox_approach:
+            goal.preset = "toolbox_approach"
         self.state = RobotState.PICKING
         return self._arm(goal, timeout)
 
@@ -187,7 +189,7 @@ class RobotHandle:
     def arm_uncertain(cls, message: str) -> bool:
         """실패 이유로 보아 팔 · 물체 상태를 알 수 없는지 (Isaac 의 timeout_<단계> · <...>_unverifiable 포함)."""
         return (message in cls.UNSAFE_ARM or message.startswith('timeout_')
-                or message.endswith('_unverifiable'))
+                or message.endswith(('_unverifiable', '_unconfirmed')))
 
     def _arm(self, goal, timeout) -> bool:
         ok = self._run(self._pp, self._pp_name, goal, timeout)
