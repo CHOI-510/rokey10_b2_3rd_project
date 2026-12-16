@@ -1,0 +1,21 @@
+# PR 마다 단위 시험과 장면 · 에셋 · 좌표 · 지도 검사를 돌린다 (ROS · Isaac 없이)
+name: check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install pytest pyyaml numpy pillow usd-core
+      - name: 단위 시험
+        run: ./test.sh
+      - name: 장면 · 에셋 · 좌표 · 지도
+        run: python3 tools/layout/check_shop.py

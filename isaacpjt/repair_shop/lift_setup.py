@@ -17,10 +17,11 @@ import os
 
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
 
+from shop_config import asset_path
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-ASSET = os.path.normpath(os.path.join(HERE, '..', '..', 'repair_equipment', 'asset'))
-LIFT_USD = os.path.join(ASSET, 'car-lift.usdc')
-CAR_USD = os.path.join(ASSET, 'Sonata_Maintenance_V5.usda')
+LIFT_USD = str(asset_path('car_lift'))
+CAR_USD = str(asset_path('car'))
 DEMO_USD = os.path.normpath(os.path.join(HERE, '..', '..', 'repair_equipment', 'repair_world_12.11.usd'))
 TRAVEL = 0.45                      # 리프트 최대 상승 (m) · 원본 값
 GROUND_CLEARANCE = 0.008            # 차체가 바닥에 내려앉기 전 시작 여유 (m)

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """공구상자 A/B USD 를 '몸통 위에서 수직 파지' 용으로 변환한다 (폭 축소 + 손잡이 제거).
 
-원본(assets/toolbox/Toolbox_{A,B}_Gripper.usda, 0.32 x 0.145 x 0.25 m)은 건드리지 않고 --out 에 새 파일을 쓴다.
+원본 = 손잡이 있는 0.32 x 0.145 x 0.25 m 버전. 저장소에는 변환된 것만 있다 (assets.yaml toolbox_A · toolbox_B).
  - 몸통·패널·리브·라벨 등 모든 메시의 y 좌표를 width/0.145 배 (x·z 불변, 길이 0.32 · 높이 0.25 유지)
  - HandlePost_*, GripBar 프림 삭제 (그리퍼 손바닥이 손잡이 바와 겹침)
  - grasp:* 커스텀 속성은 손잡이 기준이므로 제거, grasp:bodyWidth 추가
 
-사용: python.sh make_narrow_toolbox.py --src assets/toolbox --out assets/toolbox [--width 0.110]
+사용: python.sh make_narrow_toolbox.py --src <원본 폴더> --out <결과 폴더> [--width 0.110]
 """
 import argparse
 from pathlib import Path
@@ -23,6 +23,8 @@ HANDLE = ('HandlePost_0', 'HandlePost_2', 'GripBar')
 def convert(src: Path, dst: Path, width: float):
     stage = Usd.Stage.Open(str(src))
     root = stage.GetDefaultPrim()
+    if root.GetAttribute('grasp:bodyWidth'):
+        raise SystemExit(f'{src}: 이미 폭을 줄인 파일 (두 번 줄이면 안 된다)')
     f = width / ORIG_W
     for name in HANDLE:
         if root.GetChild(name):
@@ -50,8 +52,8 @@ def convert(src: Path, dst: Path, width: float):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
-    ap.add_argument('--src', default='assets/toolbox')
-    ap.add_argument('--out', default='assets/toolbox')
+    ap.add_argument('--src', required=True)
+    ap.add_argument('--out', required=True)
     ap.add_argument('--width', type=float, default=0.110)
     a = ap.parse_args()
     for k in 'AB':

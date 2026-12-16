@@ -77,7 +77,7 @@ def test_graph_allows_coop_stages(tmp_path):
                       root / 'repair_navigation/params/nav2_params.yaml', tmp_path)
     assert set(STAGES) <= set(report['live_allowlist'])
     stage = load_locations()['locations']['coop_stage_leader']
-    assert (stage['x'], stage['y']) == (-8.04, 6.3)             # 실행기 BUMPER_STAGE_LEADER 와 같아야 한다
+    assert (stage['x'], stage['y']) == (-8.49, 3.3)             # 거치대와의 관계는 repair_common/test/test_assets.py
 
 
 # ── reservations: 협동 구역 잠금 → lane closure 알림

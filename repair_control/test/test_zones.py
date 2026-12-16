@@ -42,7 +42,7 @@ def make(robots, hold=()):
 
 
 def test_robot_at_tray_blocks_vehicle_enter_with_its_name():
-    m, c, _ = make([Robot('robot1', 'charge_A'), Robot('robot2', 'lift_1_tray', (2.8, 5.6))])
+    m, c, _ = make([Robot('robot1', 'charge_A'), Robot('robot2', 'lift_1_tray', (2.8, 2.6))])
     ok, msg = m.command('car_1', 'enter', 'lift_1')
     assert not ok and 'robot2' in msg and '입고' in msg and '옮긴' in msg
     assert 'robot1' not in msg
@@ -51,7 +51,7 @@ def test_robot_at_tray_blocks_vehicle_enter_with_its_name():
 
 
 def test_robot_inside_rect_or_heading_there_blocks():
-    m, _, node = make([Robot('robot1', 'lift_1_wait', (2.0, 5.0))])   # 장소는 밖인데 몸은 동선 안 (지나가는 중)
+    m, _, node = make([Robot('robot1', 'lift_1_wait', (2.0, 2.5))])   # 장소는 밖인데 몸은 동선 안 (지나가는 중)
     assert not m.command('car_1', 'enter', 'lift_1')[0]
     m2, _, node2 = make([Robot('robot1', 'charge_A')])
     node2.reservations.try_acquire('bumper_rack_park_1', 'robot1')  # 진입로 안 자리로 가는 중 (예약)

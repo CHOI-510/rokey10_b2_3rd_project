@@ -36,6 +36,13 @@ OUT_DIR = Path('/tmp/jihwan_int')
 ALLOW_CONCURRENT = False
 
 
+def receiving_xy(workplace):
+    """수령 거치대 좌표 (sim_config.yaml 에서 읽는다)."""
+    import yaml
+    cfg = yaml.safe_load((REPO / 'isaacpjt/repair_shop/sim_config.yaml').read_text(encoding='utf-8'))
+    return tuple(cfg['unified_env']['bumper_transport']['receiving_stands'][f'{workplace}_tray']['xy'])
+
+
 def check_gpu_not_busy_by_teammate():
     """상엽님 등 다른 작업자의 Isaac Sim / Kit 프로세스 또는 가용 VRAM을 확인한다."""
     if ALLOW_CONCURRENT:
@@ -652,7 +659,7 @@ def run_coop_bumper(workplace: str = 'lift_1'):
 
         snap_end = json.loads(telem.read_text(encoding='utf-8'))
         bumper_end = snap_end['items']['coop_bumper']
-        target_xy = (4.30, 5.60) if workplace == 'lift_1' else (15.30, 5.60)
+        target_xy = receiving_xy(workplace)
         xy_err = math.hypot(bumper_end[0] - target_xy[0], bumper_end[1] - target_xy[1])
         assert xy_err < 0.45, f'수령 거치대 안착 XY 오차 과다: end={bumper_end}, target={target_xy}, err={xy_err:.3f}m'
         assert 0.22 <= bumper_end[2] <= 0.65, f'수령 거치대 안착 Z 이상(낙하 여부 확인): {bumper_end}'
@@ -834,7 +841,7 @@ def run_full_cycle_fast(workplace: str = 'lift_1'):
 
         snap_end = json.loads(telem.read_text(encoding='utf-8'))
         bumper_end = snap_end['items']['coop_bumper']
-        target_xy = (4.30, 5.60) if workplace == 'lift_1' else (15.30, 5.60)
+        target_xy = receiving_xy(workplace)
         xy_err = math.hypot(bumper_end[0] - target_xy[0], bumper_end[1] - target_xy[1])
         report = {
             'scenario': f'full_cycle_fast_{workplace}',

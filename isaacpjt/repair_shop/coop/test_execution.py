@@ -235,8 +235,8 @@ sys.exit(demo.main())
         self.assertTrue((repo_assets / 'Sonata_Maintenance_V5.usda').is_file())
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(Path(demo._default_assets_dir()), repo_assets)
-        with patch.dict(os.environ, {'COBOT3_SEG13_ASSET': str(self.root)}, clear=True):
-            self.assertEqual(Path(demo._default_assets_dir()), self.root)
+        with patch.dict(os.environ, {'COBOT3_SEG13_ASSET': str(self.root)}, clear=True):   # 다른 폴더의 범퍼를 쓰지 않는다
+            self.assertEqual(Path(demo._default_assets_dir()), repo_assets)
 
     def test_seg_bridge_default_weights_resolution(self):
         import seg_bridge

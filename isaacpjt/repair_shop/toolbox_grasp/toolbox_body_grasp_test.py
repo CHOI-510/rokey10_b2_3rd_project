@@ -114,6 +114,7 @@ from PIL import Image  # noqa: E402
 from pxr import Gf, Usd, UsdGeom, UsdPhysics, UsdShade  # noqa: E402
 
 from spawn import load_config, spawn_world  # noqa: E402
+from shop_config import asset_path  # noqa: E402
 
 OUT = Path(args.out)
 OUT.mkdir(parents=True, exist_ok=True)
@@ -322,7 +323,7 @@ if args.occupied:
     fx_s = m_s.TransformDir(Gf.Vec3d(1, 0, 0))
     occ_prim = f'/World/items/tray_{args.occupied}'
     pr_ = UsdGeom.Xform.Define(stage, occ_prim).GetPrim()
-    pr_.GetReferences().AddReference(str(SHOP / 'assets' / 'toolbox' / f'Toolbox_{args.occupied[-1]}_Gripper.usda'))
+    pr_.GetReferences().AddReference(str(asset_path(f'toolbox_{args.occupied[-1]}')))
     xf_ = UsdGeom.Xformable(pr_)
     t_ = m_s.ExtractTranslation()
     xf_.AddTranslateOp().Set(Gf.Vec3d(t_[0], t_[1], t_[2] + 0.01))

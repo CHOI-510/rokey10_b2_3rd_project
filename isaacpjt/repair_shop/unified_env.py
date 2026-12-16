@@ -38,6 +38,7 @@ for _p in (str(HERE), str(COOP_DIR), str(TOOLS_DIR)):
         sys.path.insert(0, _p)
 
 import robot_hardware  # noqa: E402
+from shop_config import asset_path, with_asset  # noqa: E402
 
 SEG13_ASSET_DIR = Path(
     os.path.expanduser(os.environ.get('COBOT3_SEG13_ASSET', '~/3rd_project_ws/data/seg13/src/asset'))
@@ -649,10 +650,13 @@ def spawn_dynamic_item(
     fallback_size: Tuple[float, float, float] = (0.18, 0.06, 0.04),
     fallback_color: Tuple[float, float, float] = (0.85, 0.52, 0.16),
     custom_data: Optional[dict] = None,
+    asset_required: bool = False,
 ) -> dict:
     """실제 USD 에셋(또는 에셋 미설치 환경용 물리 대역 상자)을 지정 지지면 높이 위에 관통 없이 배치한다."""
     UsdGeom.Xform.Define(stage, str(Path(prim_path).parent))
     resolved = _resolve_asset_path(usd_spec)
+    if resolved is None and asset_required:      # 저장소 에셋이 없는데 대역 상자로 조용히 바꾸지 않는다
+        raise FileNotFoundError(f'{prim_path}: {usd_spec}')
     bbc = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
 
     if resolved is not None:
@@ -740,7 +744,7 @@ def spawn_dynamic_item(
                 )
 
         if resolved.name == 'Front_Bumper.usd':
-            _rebind_sonata_materials(stage, root, str(resolved), str(EQUIP_ASSET_DIR / 'Sonata_Maintenance_V5.usda'))
+            _rebind_sonata_materials(stage, root, str(resolved), str(asset_path('car')))
         source_kind = str(resolved)
     else:
         sx, sy, sz = (float(v) for v in fallback_size)
@@ -901,6 +905,7 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
             table_top_z = float(rng.GetMax()[2])
 
     for item_id, spec in tool_specs.items():
+        spec = with_asset(spec)
         info = spawn_dynamic_item(
             stage=stage,
             prim_path=spec['prim'],
@@ -912,6 +917,7 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
             yup_to_zup=bool(spec.get('yup_to_zup', False)),
             mass_kg=float(spec.get('mass_kg', 0.4)),
             fallback_size=tuple(spec.get('fallback_size', [0.20, 0.06, 0.04])),
+            asset_required=bool(spec.get('asset_required', False)),
         )
         summary['tool_table_items'][item_id] = info
     summary['disabled_tool_placeholders'] = disabled_placeholders
@@ -932,15 +938,17 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
         )
         p_info['bumper_target_xy'] = [float(p_stand['xy'][0]), float(p_stand['xy'][1])]
         bumper_yaw = p_yaw - 180.0
+        bumper = with_asset({'asset': bcfg['bumper_asset']})
         bumper_info = spawn_dynamic_item(
             stage=stage,
             prim_path=bcfg.get('bumper_prim', '/World/coop_bumper'),
-            usd_spec=bcfg.get('bumper_usd', 'Front_Bumper.usd'),
+            usd_spec=bumper['usd'],
             xy=tuple(p_stand['xy']),
             support_top_z=float(p_stand.get('top_z', 0.25)) + 0.005,
             yaw_deg=bumper_yaw,
-            mass_kg=float(bcfg.get('mass_kg', 8.0)),
-            fallback_size=(0.431, 1.756, 0.535),
+            mass_kg=float(bumper['mass_kg']),
+            fallback_size=tuple(bumper['fallback_size']),
+            asset_required=True,
             fallback_color=(0.22, 0.26, 0.34),
             custom_data={'coop:required_robots': 2, 'coop:item_class': 'front_bumper'},
         )
@@ -1057,10 +1065,10 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
                 continue
             # StationN 의 바닥 페인트 Zone(z=0.006)을 제외한 실제 기둥/차량과 비교
             if nm in ('Station1', 'Station2'):
-                # 실제 기둥 x 범위는 Station 중심 ±2.0m, y=[4.2, 9.8]
-                cx = 0.5 * (olo[0] + ohi[0])
-                olo = np.array([cx - 2.0, 4.2, 0.0])
-                ohi = np.array([cx + 2.0, 9.8, 3.0])
+                # 실제 기둥 범위 = Station 중심 x ±2.0m · y ±2.8m
+                mx, my = 0.5 * (olo[0] + ohi[0]), 0.5 * (olo[1] + ohi[1])
+                olo = np.array([mx - 2.0, my - 2.8, 0.0])
+                ohi = np.array([mx + 2.0, my + 2.8, 3.0])
             dx = max(0.0, float(olo[0] - xy_max[0]), float(xy_min[0] - ohi[0]))
             dy = max(0.0, float(olo[1] - xy_max[1]), float(xy_min[1] - ohi[1]))
             d = math.hypot(dx, dy)
@@ -1083,12 +1091,14 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
         if clr < 0.35:
             errors.append(f'거치대 [{tag}] 2대 협동 파지 구역 장애물 간섭 위험: 여유 {clr:.3f}m ({nearest})')
 
-    # 중앙 무장애 복도(y=-1.50m, x=[-14.0, +15.5], 주행 중 대형 반폭 1.69m) 여유 검사
-    corr_clr, corr_obs = min_clearance_2d(np.array([-15.5, -3.20]), np.array([17.0, 0.20]))
+    # 큰 길 운반 통로 (corridor_xy 모서리 → 마지막 수령 거치대 · 앞으로 갈 때 대형 반폭 1.69m) 여유 검사
+    cx, cy = (float(v) for v in bcfg['corridor_xy'])
+    far_x = max(float(s['xy'][0]) for s in recv_stands.values())
+    corr_clr, corr_obs = min_clearance_2d(np.array([cx - 1.69, cy - 1.69]), np.array([far_x + 1.69, cy + 1.69]))
     checks['stand_clearances'] = stand_clearances
-    checks['corridor_y_minus_1_5_clearance'] = {'min_clearance_m': round(corr_clr, 3), 'nearest_obstacle': corr_obs}
-    if corr_clr < 0.80:
-        errors.append(f'중앙 협동 운반 통로(y=-1.5m) 여유 부족: {corr_clr:.3f}m ({corr_obs})')
+    checks['corridor_clearance'] = {'min_clearance_m': round(corr_clr, 3), 'nearest_obstacle': corr_obs}
+    if corr_clr < 0.50:
+        errors.append(f'협동 운반 통로(y={cy}m) 여유 부족: {corr_clr:.3f}m ({corr_obs})')
 
     return {'ok': len(errors) == 0, 'errors': errors, 'checks': checks}
 

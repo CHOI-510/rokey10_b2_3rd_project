@@ -29,6 +29,8 @@ import traceback
 import rclpy
 from std_msgs.msg import String
 
+from shop_config import asset_path
+
 EQUIP_CMD = 'equip_cmd'          # repair_common/names.py 와 같은 값 (Isaac 은 import 못 해서 복사)
 EQUIP_RESULT = 'equip_result'
 
@@ -224,7 +226,7 @@ class VehicleMotion:
     def __init__(self, cfg):
         self.config = dict(cfg)
         self.prim_path = cfg['prim']
-        self.asset_path = os.path.normpath(os.path.join(os.path.dirname(__file__), cfg['asset']))
+        self.asset_path = str(asset_path(cfg['asset']))
         self.route_root = cfg['route_root']
         self.route_cfg = cfg['lifts']
         self.wheelbase = float(cfg.get('wheelbase_m', 2.84))

@@ -35,12 +35,8 @@ _REPO_ASSETS_DIR = REPO_ROOT / 'repair_equipment' / 'asset'
 
 
 def _default_assets_dir() -> str:
-    env_dir = os.environ.get('COBOT3_SEG13_ASSET')
-    if env_dir:
-        return os.path.expanduser(env_dir)
-    if (_REPO_ASSETS_DIR / 'Front_Bumper.usd').is_file():
-        return str(_REPO_ASSETS_DIR)
-    return os.path.expanduser('~/3rd_project_ws/data/seg13/src/asset')
+    """저장소 에셋 폴더 (환경변수로 다른 범퍼 파일이 섞이지 않게 · 바꾸려면 --assets 로 직접 준다)."""
+    return str(_REPO_ASSETS_DIR)
 
 
 ap = argparse.ArgumentParser(allow_abbrev=False, description='Dual-robot cooperative bumper approach, Seg, grasp, transport, and place')
