@@ -4,7 +4,8 @@ from pathlib import Path
 
 import carb
 from omni.physx import get_physx_scene_query_interface
-from pxr import Gf
+import omni.usd
+from pxr import Gf, Usd, UsdGeom
 
 from arm_link import world_pose
 
@@ -23,6 +24,16 @@ def export(robots, directory):
         raise RuntimeError("PhysX laser prim is missing")
     height = float(sensor[0][2])
     orientation = carb.Float4(0.0, 0.0, 0.0, 1.0)
+    # 바닥 크기는 장면에서 읽는다 (정비소 크기가 바뀌어도 이 파일을 고치지 않게)
+    boxes = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
+    stage = omni.usd.get_context().get_stage()
+    floor, apron = (boxes.ComputeWorldBound(stage.GetPrimAtPath(p)).ComputeAlignedRange()
+                    for p in ('/World/Floor', '/World/ExteriorApron'))
+
+    def within(box, x, y, grow=0.0):
+        lo, hi = box.GetMin(), box.GetMax()
+        return lo[0] - grow <= x <= hi[0] + grow and lo[1] - grow <= y <= hi[1] + grow
+
     occupied = False
 
     def on_hit(hit):
@@ -43,8 +54,8 @@ def export(robots, directory):
         for col in range(WIDTH):
             x = ORIGIN[0] + (col + 0.5) * RESOLUTION
             # Unknown outside the authored shop floor and vehicle apron.
-            inside = -10 <= x <= 20 and -9 <= y <= 10 or 20 < x <= 28 and -7 <= y <= 1
-            near_floor = -10.3 <= x <= 20.3 and -9.3 <= y <= 10.3 or 20 < x <= 28 and -7 <= y <= 1
+            inside = within(floor, x, y) or within(apron, x, y)
+            near_floor = within(floor, x, y, 0.3) or within(apron, x, y)
             if not near_floor:
                 laser.append(205)
                 safety.append(0)

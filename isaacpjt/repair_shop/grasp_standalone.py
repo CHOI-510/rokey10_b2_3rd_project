@@ -51,10 +51,11 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from shop_config import asset_path  # noqa: E402
 REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
 
 DEFAULT_USD = os.path.join(HERE, 'assets', 'environment_setting_robot1_nav_05_gripper_gain.usd')
-DEFAULT_ITEM_USD = os.path.join(REPO, 'repair_equipment', 'asset', 'spanner_Wrench.usda')
+DEFAULT_ITEM_USD = str(asset_path('wrench'))
 GAIN_JOINT = '/World/robot1/joints/gripper_finger_joint'
 EXPECTED_GAIN = {'drive:angular:physics:stiffness': 37.51957, 'drive:angular:physics:damping': 0.00125,
                  'drive:angular:physics:maxForce': 1000.0}

@@ -26,6 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RS = os.path.abspath(os.path.join(HERE, '..'))
 REPO = os.path.abspath(os.path.join(RS, '..', '..'))
 sys.path.insert(0, RS)
+from shop_config import asset_path  # noqa: E402
 
 # 경로는 환경변수로 바꿀 수 있다 (팀원 PC): COBOT3_SEG13_ASSET · COBOT3_FRONT_ARM_USD
 SEG13 = os.path.expanduser(os.environ.get('COBOT3_SEG13_ASSET', '~/3rd_project_ws/data/seg13/src/asset'))
@@ -42,7 +43,7 @@ SPANNER_POSTS = {'a': ((-0.130, 0.035), (0.040, 0.060)), 'b': ((0.140, 0.002), (
 
 # 품목: 파일 · 목표 최대 길이(gen_seg13 과 같은 스케일 · None = 원본) · Y-up 여부 · 질량 kg(없으면 가정값) · 받침
 ITEMS = {
-    'spanner': {'usd': os.path.join(REPO, 'repair_equipment', 'asset', 'spanner_Wrench.usda'), 'target': None,
+    'spanner': {'usd': str(asset_path('wrench')), 'target': None,
                 'yup': False, 'mass': None, 'support': 'spanner_posts'},
     'socket_wrench': {'usd': os.path.join(SEG13, 'socket_wrench.usda'), 'target': 0.16, 'yup': True, 'mass': 0.25,
                       'support': 'ends'},

@@ -14,6 +14,7 @@ import argparse
 import sys
 from contextlib import ExitStack
 from importlib.util import find_spec
+from pathlib import Path
 from uuid import uuid4
 
 import yaml
@@ -104,6 +105,7 @@ from isaacsim import SimulationApp  # noqa: E402
 
 simulation_app = SimulationApp({
     'headless': args.headless,
+    'enable_cameras': True,
     'enable_motion_bvh': True,
     'extra_args': kit_args,
 })
@@ -278,6 +280,18 @@ def main(resources):
             sys.stderr.flush()
             raise
         return
+
+    if not args.no_render:
+        try:
+            from cctv_setup import install_cctv
+
+            cctv_config = Path(__file__).resolve().parents[2] / 'repair_common' / 'config' / 'cctv.yaml'
+            with cctv_config.open(encoding='utf-8') as stream:
+                cctv = install_cctv(yaml.safe_load(stream) or {})
+            resources.callback(cctv.close)
+            simulation_app.update()
+        except Exception as exc:
+            print(f'[cctv] 활성화 실패 (로봇 시뮬레이션은 계속): {exc}', flush=True)
 
     arms = []
     arms_by_name = {}

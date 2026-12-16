@@ -12,7 +12,7 @@ MoveTo 의 `mode` 는 `TRANSIT`(Nav2 도착으로 끝), `WAIT`(Nav2 도착 후 �
 
 ```bash
 ros2 launch repair_bringup robot.launch.py ns:=robot1 fake_nav:=false fake_manip:=true
-ros2 action send_goal /robot1/move_to repair_interfaces/action/MoveTo '{x: -8.5, y: -6.0, yaw: 1.570796}'   # charge_A
+ros2 action send_goal /robot1/move_to repair_interfaces/action/MoveTo '{x: -8.5, y: -8.0, yaw: 1.570796}'   # charge_A
 ```
 
 Isaac은 `odom`과 레이저 정적 TF를 발행한다. EKF는

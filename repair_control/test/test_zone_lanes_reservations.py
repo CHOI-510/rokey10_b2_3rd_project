@@ -68,7 +68,7 @@ def test_on_held_transit_blocks_lock_and_new_moves():
 
 def test_on_robot_inside_zone_still_refused():
     res, _ = make()
-    ok, why = res.lock_zones(['lane_lift_1'], 'car_1', [Robot('robot1', (2.93, 5.57), 'lift_1_tray')])
+    ok, why = res.lock_zones(['lane_lift_1'], 'car_1', [Robot('robot1', (2.93, 2.57), 'lift_1_tray')])
     assert not ok and 'lift_1_tray' in why                       # 기존 _robot_in 검사 유지
 
 

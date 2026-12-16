@@ -15,6 +15,8 @@ _MODEL = {}
 
 
 def _get(weights, device):
+    weights = os.path.realpath(os.path.expanduser(str(weights)))
+    device = str(device)
     k = (weights, device)
     if k not in _MODEL:
         _MODEL[k] = YOLO(weights)
