@@ -144,6 +144,12 @@ def spawn_world(cfg):
             if graph_path:
                 graph = stage.GetPrimAtPath(graph_path)
                 if graph:
+                    if cfg.get('standalone_toolbox_drive'):
+                        laser_tf = stage.GetPrimAtPath(f'{graph_path}/LaserTF')
+                        frame = laser_tf.GetAttribute('inputs:childFrameId').Get() if laser_tf else None
+                        if not frame:
+                            raise ValueError('Standalone tooling requires the authored LaserTF frame')
+                        active[0]['standalone_laser_frame'] = frame
                     graph.SetActive(False)
     if (cfg.get('unified_env') or {}).get('enabled', False):
         from unified_env import setup_unified_scene

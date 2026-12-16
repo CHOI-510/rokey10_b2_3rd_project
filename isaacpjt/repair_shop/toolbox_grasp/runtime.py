@@ -1,5 +1,6 @@
 """Frame-driven extraction of PR #106's top-down body grasp and tray insertion."""
 
+from contextlib import nullcontext
 import math
 import time
 from types import SimpleNamespace
@@ -390,7 +391,9 @@ class ToolboxPick(ArmTask):
             scan_deadline = time.monotonic() + 3.0
             while sample is None and time.monotonic() < scan_deadline:
                 yield
-            with exclusive_actuation(self.stage, self.rcfg['graph']):
+            graph = self.stage.GetPrimAtPath(self.rcfg['graph'])
+            isolated = self.rcfg.get('standalone_laser_frame') and graph and not graph.IsActive()
+            with (nullcontext() if isolated else exclusive_actuation(self.stage, self.rcfg['graph'])):
                 yield
                 arrived, distance, yaw_error = yield from approach_frames(
                     self.m, base_path, goal, lambda: self.sim_t[0], check_scan=check_scan)

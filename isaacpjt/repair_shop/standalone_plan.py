@@ -9,7 +9,7 @@ import time
 import yaml
 
 OPERATIONS = frozenset({
-    'front_scan', 'grasp', 'tray_load', 'tray_retrieve', 'workbench_place',
+    'front_scan', 'toolbox_approach', 'grasp', 'tray_load', 'tray_retrieve', 'workbench_place',
     'home', 'stow', 'recovery', 'front_recognize', 'precision_observe', 'precision_recognize', 'near_align', 'workbench_retrieve',
 })
 
@@ -36,10 +36,13 @@ def read_plan(path, config, *, live=False):
             if not live or stage.get('item') not in config['items']:
                 raise ValueError('front_recognize requires --live and a registered item')
             observed.add(stage['item'])
-        if skill in ('grasp', 'precision_observe', 'precision_recognize', 'near_align', 'workbench_retrieve'):
+        if skill in ('toolbox_approach', 'grasp', 'precision_observe', 'precision_recognize', 'near_align', 'workbench_retrieve'):
             item = stage.get('item')
             if item not in config['items']:
                 raise ValueError(f'unknown item: {item}')
+            if skill == 'toolbox_approach' and (item not in ('toolbox_A', 'toolbox_B')
+                                                or data['start_at'] != 'toolbox_scan'):
+                raise ValueError('toolbox_approach requires a toolbox and start_at: toolbox_scan')
             pose = stage.get('pose_base')
             if live and pose is not None:
                 raise ValueError('Live mode cannot use recorded pose_base')

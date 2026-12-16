@@ -29,9 +29,10 @@ class PhysicsLidar:
         self.chassis = f'{self.root}/chassis_link'
         self.sensor = f'{self.chassis}/RtxLidar'
         laser_tf = stage.GetPrimAtPath(f'{robot["graph"]}/LaserTF')
-        if not stage.GetPrimAtPath(self.sensor) or not laser_tf:
-            raise ValueError(f'{robot["name"]}: PhysX scan requires the lidar mount and LaserTF node')
-        self.frame = laser_tf.GetAttribute('inputs:childFrameId').Get()
+        self.frame = (laser_tf.GetAttribute('inputs:childFrameId').Get() if laser_tf
+                      else robot.get('standalone_laser_frame'))
+        if not stage.GetPrimAtPath(self.sensor) or not self.frame:
+            raise ValueError(f'{robot["name"]}: PhysX scan requires the lidar mount and LaserTF frame')
         self.publisher = node.create_publisher(LaserScan, f'/{robot["name"]}/scan', qos_profile_sensor_data)
         self.query = get_physx_scene_query_interface()
         self.noise_sigma = noise_sigma

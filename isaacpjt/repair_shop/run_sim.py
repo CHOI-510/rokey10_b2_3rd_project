@@ -102,6 +102,7 @@ if args.skill_plan:
         parser.error(f'--skill-plan: {exc}')
     # spawn_world disables the standalone robot's drive graph, including LaserTF.
     navigation_robots = set()
+    cfg['standalone_toolbox_drive'] = any(stage['skill'] == 'toolbox_approach' for stage in plan['stages'])
     standalone = StandalonePlan(plan['stages'], exchange=args.live_exchange)
     cfg['worker_walk']['enabled'] = False
     cfg['unified_env']['bumper_transport']['enabled'] = False
@@ -303,7 +304,7 @@ def main(resources):
         from physics_lidar import PhysicsLidar
         stage = omni.usd.get_context().get_stage()
         for arm in arms:
-            if arm.rcfg['name'] not in navigation_robots:
+            if arm.rcfg['name'] not in navigation_robots and not cfg.get('standalone_toolbox_drive'):
                 continue
             try:
                 lidars.append(PhysicsLidar(arm.link.node, stage, arm.rcfg,

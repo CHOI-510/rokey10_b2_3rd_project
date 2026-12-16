@@ -47,6 +47,7 @@ def main():
     system.add_argument('--layout', choices=('solo', 'two', 'three', 'three_nav', 'three_split'))
     system.add_argument('--fake', action='store_true')
     system.add_argument('--toolbox-direct-approach', action='store_true')
+    system.add_argument('--cooperative-transport', action='store_true')
     system.add_argument('--toolbox-supply-only', action='store_true')
     vision = commands.add_parser('vision')
     vision.add_argument('--role', required=True, choices=('manipulation', 'navigation', 'surveillance'))
@@ -124,6 +125,8 @@ def main():
             if args.fake or args.tray_profile == 'stable':
                 parser.error('--toolbox-direct-approach requires the real Pocket simulation')
             argv += ['toolbox_direct_approach:=true']
+        if args.cooperative_transport:
+            argv += ['cooperative_transport:=true']
         if args.toolbox_supply_only:
             argv += ['toolbox_supply_only:=true']
         if args.fake:
