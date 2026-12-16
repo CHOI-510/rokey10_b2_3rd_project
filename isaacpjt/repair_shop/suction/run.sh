@@ -7,6 +7,16 @@ mkdir -p "$OUT"
 env -u PYTHONPATH -u AMENT_PREFIX_PATH -u ROS_DISTRO -u CMAKE_PREFIX_PATH "$ISAAC/python.sh" "$HERE/suction_box_carry_test.py" --out "$OUT" "$@" \
   > "$OUT/stdout.log" 2> "$OUT/stderr.log"
 code=$?
+# Kit can exit during shutdown before Python returns its result code.
+if [[ "$code" == 0 ]]; then
+  if [[ ! "$OUT/result.json" -nt "$OUT/stdout.log" ]]; then
+    echo "Missing result for this run: $OUT/result.json" >&2
+    code=1
+  else
+    python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1]))["ok"] is True else 1)' "$OUT/result.json"
+    code=$?
+  fi
+fi
 grep -E "^\[carry\]|Traceback|Error" "$OUT/stdout.log" "$OUT/stderr.log" | grep -v -i warning | tail -60
 echo "exit=$code"
 exit $code
