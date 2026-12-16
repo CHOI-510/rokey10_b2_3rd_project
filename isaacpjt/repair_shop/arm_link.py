@@ -293,7 +293,7 @@ def robot_base_path(rcfg):
     return rcfg['base_prim']
 
 
-TOOL_TABLE_Z = 0.80   # 공구 정리대(/World/ToolTable) 상판 · 작업자 작업대(Tray1/2)는 place_targets.tray z − 0.02 (0.45 m)
+TOOL_TABLE_Z = 0.45   # 공구 정리대(/World/ToolTable) 상판 (환경 USD 에서 0.80 → 0.45 m 로 보정) · 작업자 작업대(Tray1/2)는 place_targets.tray z − 0.02 (0.45 m)
 
 
 # 0.80m 공구함 상판 모서리 회피용 고공 경유 자세 및 후방 베이스 트레이 선회 경유 자세 (task-876 실물리 검증 통과 값)
