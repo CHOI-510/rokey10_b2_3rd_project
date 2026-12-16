@@ -23,6 +23,8 @@ const POS_LABEL = { lowered: '내려감', raised: '올라감', moving: '움직�
 
 let cfg = null, ros = null, status = null;
 const ui = { workplace: null, items: {}, summonRobot: null };
+const cctvSubs = [];
+let cctvFocusCanvas = null;
 const seenAssist = new Set();
 const $ = (id) => document.getElementById(id);
 const hms = (d) => [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
@@ -88,6 +90,7 @@ async function main() {
     cfg = DEMO_CFG;
   }
   buildForms();
+  buildCctv();
   const tick = () => { $('clock').textContent = hms(new Date()).slice(0, 5); };
   tick(); setInterval(tick, 1000);
   if (DEMO) { demoLoop(); return; }
@@ -105,12 +108,111 @@ function configMissing(err) {
 function connect() {
   const url = `ws://${location.hostname || 'localhost'}:${cfg.ws_port || 9090}`;
   ros = new ROSLIB.Ros({ url });
-  ros.on('connection', () => setConn(true));
-  ros.on('close', () => { setConn(false); setTimeout(connect, 2000); });
+  ros.on('connection', () => { setConn(true); if ($('cctvView').classList.contains('show')) subscribeCctv(); });
+  ros.on('close', () => { setConn(false); unsubscribeCctv(); setTimeout(connect, 2000); });
   ros.on('error', () => setConn(false));
   new ROSLIB.Topic({ ros, name: '/control/status', messageType: 'repair_interfaces/msg/SystemStatus', throttle_rate: 300 })
     .subscribe((m) => { status = m; render(); });
 }
+
+function buildCctv() {
+  const defaults = [
+    ['CCTV_01', '좌측 상단 · 재고창고 / 범퍼', '/cctv/cctv_01/image_raw'],
+    ['CCTV_02', '좌측 하단 · 충전소 / 정비구역 1', '/cctv/cctv_02/image_raw'],
+    ['CCTV_03', '우측 하단 · 판매선반 / 공구정리대 / 정비구역 2', '/cctv/cctv_03/image_raw'],
+    ['CCTV_04', '우측 상단 · 폐기물저장소', '/cctv/cctv_04/image_raw'],
+  ];
+  const cameras = cfg.cctv?.cameras || defaults.map(([id, label, topic]) => ({ id, label, topic }));
+  $('cctvGrid').innerHTML = cameras.map((camera) => `
+    <div class="cctvTile" data-cctv="${esc(camera.id)}" title="클릭하여 확대">
+      <canvas aria-label="${esc(camera.label)}"></canvas>
+      <span class="label">${esc(camera.label)}</span><span class="state">영상 대기</span>
+    </div>`).join('');
+  $('cctvToggle').onclick = () => {
+    const open = !$('cctvView').classList.contains('show');
+    $('cctvView').classList.toggle('show', open);
+    $('cctvToggle').setAttribute('aria-expanded', String(open));
+    if (open && ros?.isConnected) subscribeCctv(); else unsubscribeCctv();
+  };
+  $('cctvClose').onclick = () => {
+    $('cctvView').classList.remove('show');
+    $('cctvToggle').setAttribute('aria-expanded', 'false');
+    unsubscribeCctv();
+  };
+  $('cctvGrid').onclick = (event) => {
+    const tile = event.target.closest('.cctvTile');
+    if (!tile) return;
+    const src = tile.querySelector('canvas');
+    const enlarged = document.createElement('canvas');
+    enlarged.width = src.width || 640; enlarged.height = src.height || 360;
+    if (src.width && src.height) enlarged.getContext('2d').drawImage(src, 0, 0);
+    cctvFocusCanvas = enlarged;
+    $('cctvFocus').replaceChildren(enlarged);
+    $('cctvFocus').classList.add('show');
+  };
+  $('cctvFocus').onclick = () => { $('cctvFocus').classList.remove('show'); cctvFocusCanvas = null; };
+  setInterval(() => {
+    document.querySelectorAll('.cctvTile').forEach((tile) => {
+      const last = Number(tile.dataset.lastFrame || 0), state = tile.querySelector('.state');
+      state.textContent = last && Date.now() - last < 1500 ? '● 실시간' : (last ? '신호 끊김' : '영상 대기');
+      state.style.color = last && Date.now() - last < 1500 ? '#72e2a0' : '#ffd36b';
+    });
+  }, 500);
+}
+
+function unsubscribeCctv() {
+  while (cctvSubs.length) {
+    const [topic, callback] = cctvSubs.pop();
+    try { topic.unsubscribe(callback); } catch (_) { /* reconnect cleanup */ }
+  }
+}
+
+function subscribeCctv() {
+  unsubscribeCctv();
+  const cameras = cfg.cctv?.cameras || [];
+  document.querySelectorAll('.cctvTile').forEach((tile, i) => {
+    const topicName = cameras[i]?.topic || `/cctv/cctv_0${i + 1}/image_raw`;
+    const topic = new ROSLIB.Topic({ ros, name: topicName, messageType: 'sensor_msgs/msg/Image',
+      throttle_rate: 100, queue_size: 1 });
+    const callback = (message) => drawCctvFrame(tile, message);
+    topic.subscribe(callback);
+    cctvSubs.push([topic, callback]);
+  });
+}
+
+function drawCctvFrame(tile, message) {
+  const canvas = tile.querySelector('canvas');
+  const width = Number(message.width), height = Number(message.height);
+  if (!width || !height || width > 1920 || height > 1080) return;
+  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+  let source;
+  try {
+    if (typeof message.data === 'string') {
+      const binary = atob(message.data);
+      source = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) source[i] = binary.charCodeAt(i);
+    } else source = Uint8Array.from(message.data || []);
+  } catch (_) { return; }
+  const encoding = String(message.encoding || '').toLowerCase();
+  const channels = encoding === 'rgba8' ? 4 : 3;
+  const step = Number(message.step) || width * channels;
+  if (source.length < step * height) return;
+  const image = canvas.getContext('2d').createImageData(width, height);
+  const bgr = encoding === 'bgr8';
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const si = y * step + x * channels, di = (y * width + x) * 4;
+      image.data[di] = source[si + (bgr ? 2 : 0)];
+      image.data[di + 1] = source[si + 1];
+      image.data[di + 2] = source[si + (bgr ? 0 : 2)];
+      image.data[di + 3] = channels === 4 ? source[si + 3] : 255;
+    }
+  }
+  canvas.getContext('2d').putImageData(image, 0, 0);
+  if (cctvFocusCanvas) cctvFocusCanvas.getContext('2d').drawImage(canvas, 0, 0, cctvFocusCanvas.width, cctvFocusCanvas.height);
+  tile.dataset.lastFrame = String(Date.now());
+}
+
 function setConn(ok) {
   $('conn').className = 'chip ' + (ok ? 'ok' : 'bad');
   $('conn').innerHTML = ok ? '<b>●</b> 관제 연결됨' : '<b>●</b> 연결 끊김 · 재시도 중';

@@ -1,0 +1,35 @@
+# Fixed corner CCTV cameras (Isaac world coordinates, meters).
+# Change position_xyz to move a mount; target_xyz steers it automatically.
+resolution: [640, 360]
+fps: 10
+encoding: rgb8
+cameras:
+  - id: CCTV_01
+    label: 좌측 상단 · 재고창고 / 범퍼
+    position_xyz: [-8.7, 5.7, 3.8]
+    target_xyz: [-5.109, 1.889, 0.1]
+    rotation_euler_deg: null
+    hfov_deg: 105
+    topic: /cctv/cctv_01/image_raw
+  - id: CCTV_02
+    label: 좌측 하단 · 충전소 / 정비구역 1
+    position_xyz: [-8.7, -7.7, 3.8]
+    target_xyz: [-4.511, -4.558, 0.1]
+    rotation_euler_deg: null
+    hfov_deg: 105
+    topic: /cctv/cctv_02/image_raw
+  - id: CCTV_03
+    label: 우측 하단 · 판매선반 / 공구정리대 / 정비구역 2
+    position_xyz: [16.6, -7.7, 3.8]
+    target_xyz: [12.673, -4.235, 0.1]
+    rotation_euler_deg: null
+    hfov_deg: 105
+    topic: /cctv/cctv_03/image_raw
+  - id: CCTV_04
+    label: 우측 상단 · 폐기물저장소
+    position_xyz: [16.6, 5.7, 3.8]
+    # Raise the view slightly toward the approach aisle; keep the bin in the upper frame.
+    target_xyz: [16.5, 4.0, 0.1]
+    rotation_euler_deg: null
+    hfov_deg: 115
+    topic: /cctv/cctv_04/image_raw

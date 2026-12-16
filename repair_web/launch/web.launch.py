@@ -21,7 +21,7 @@ from launch_ros.actions import Node
 
 from repair_common import names
 from repair_common import map_layout
-from repair_common.config_loader import load_equipment, load_locations, load_robots
+from repair_common.config_loader import load_cctv, load_equipment, load_locations, load_robots
 
 TOPICS = [names.SYSTEM_STATUS]
 SERVICES = [names.WORK_REQUEST, names.WORK_DONE, names.TASK_CANCEL, names.SUMMON,
@@ -49,10 +49,12 @@ def _setup(context):
     cfg = {'locations': load_locations(), 'robots': load_robots()['robots'], 'ws_port': int(ws_port),
            'equipment': load_equipment().get('equipment') or {},
            'routes': load_equipment().get('routes') or {},
+           'cctv': load_cctv(),
            'map': map_layout.build()}            # 지도: RMF lane · 구역 · 닫힌 lane 계산용 (repair_common/map_layout.py)
     with open(os.path.join(out, 'config.json'), 'w', encoding='utf-8') as f:
         json.dump(cfg, f, ensure_ascii=False)
 
+    topic_globs = TOPICS + [str(camera['topic']) for camera in cfg['cctv'].get('cameras', [])]
     actions = []
     for port, what in ((int(http_port), 'http_port'), (int(ws_port), 'ws_port')):
         if not _port_free(port):
@@ -62,7 +64,7 @@ def _setup(context):
     return actions + [
         Node(package='rosbridge_server', executable='rosbridge_websocket', output='screen',
              parameters=[{'port': int(ws_port),
-                          'topics_glob': str(TOPICS),
+                          'topics_glob': str(topic_globs),
                           'services_glob': str(SERVICES),
                           'params_glob': '[]'}]),
         ExecuteProcess(cmd=['python3', '-m', 'http.server', http_port, '--bind', '0.0.0.0', '--directory', out],
