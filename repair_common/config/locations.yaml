@@ -8,44 +8,45 @@
 locations:
   # 좌표 = #97 줄인 정비소(위쪽 벽 y 7 m) 기준 · 장면 = #100 (12/16) · 장면과 맞는지는 tools/layout/check_shop.py 가 검사 · status: provisional = 추정 (실측 확정 시 값만 교체 · real_mode 이동 거절)
   # 부품창고 (LargeWarehouse 선반 · 흡착 재고박스)
-  stock:                     {x: -8.55, y: -0.5, yaw: 3.142, wait: stock_wait, status: provisional}
-  stock_wait:                {x: -8.55, y: -2.0, yaw: 3.142, status: provisional}
+  stock:                     {x: -7.143436, y: -1.535714, yaw: 3.141592653589793, wait: stock_wait, status: provisional}
+  stock_wait:                {x: -7.143436, y: -3.312741312741311, yaw: 3.142, status: provisional}
   # 범퍼 보관대 · 2대 협동 집결 = sim_config pickup_stand 에서 좌우 1.24 m · 뒤로 2.2 m
-  coop_stage_leader:         {x: -8.49, y: 0.9, yaw: 1.571}
-  coop_stage_follower:       {x: -6.01, y: 0.9, yaw: 1.571}
+  coop_stage_leader:         {x: -8.403474903474903, y: 5.0, yaw: 1.571}
+  coop_stage_follower:       {x: -5.909999999999998, y: 5.0, yaw: 1.571}
   # 공구정리대 1 · 2 (각 공구상자 A2 · B2 · 비전 파지) · 1 은 기존 이름 tool_rack 유지
   # PR #106 scan_waypoint.yaml 임시 관측점. 접근 정차점과 별도이며 실주행 미검증.
   toolbox_scan:              {x: 5.683466, y: -4.80, yaw: -1.5707963267948966, status: provisional}
-  tool_rack:                 {x: 5.7, y: -6.85, yaw: -1.571, status: provisional}
-  tool_rack_2:               {x: 7.14, y: -6.85, yaw: -1.571, status: provisional}
+  tool_rack:                 {x: 4.799999999999998, y: -5.6000000000000005, yaw: -1.571, status: provisional}
+  tool_rack_2:               {x: 6.7500000000000036, y: -5.6000000000000005, yaw: -1.571, status: provisional}
   # 판매대 (PartsRack · 전구박스 · 엔진오일 · 워셔액)
-  retail_shelf:              {x: 12.0, y: -7.35, yaw: -1.571, wait: retail_shelf_wait}
-  retail_shelf_wait:         {x: 13.6, y: -7.35, yaw: -1.571, status: provisional}
-  retail_shelf_search_start: {x: 10.75, y: -7.35, yaw: -1.571, status: provisional}
+  retail_shelf:              {x: 12.0, y: -6.200000000000001, yaw: -1.571, wait: retail_shelf_wait}
+  retail_shelf_wait:         {x: 13.900000000000004, y: -6.2, yaw: -1.571, status: provisional}
+  retail_shelf_search_start: {x: 11.0, y: -6.2, yaw: -1.571, status: provisional}
   # 정비구역 1 · 리프트-작업대-로봇 · 대기는 조금 아래
-  lift_1_tray:               {x: 2.93, y: 2.57, yaw: 3.142, wait: lift_1_wait}
-  lift_1_wait:               {x: 4.3, y: 1.2, yaw: 1.571, status: provisional}
-  lift_1_bonnet:             {x: -2.2, y: -0.7, yaw: 1.571, status: provisional}
-  lift_1_pour:               {x: -0.4, y: -0.7, yaw: 1.571, status: provisional}
+  lift_1_tray:               {x: 1.538610038610038, y: 1.5152510000000001, yaw: 1.571454, wait: lift_1_wait}
+  lift_1_wait:               {x: 1.538610038610038, y: 0.04826300000000003, yaw: 1.571454, status: provisional}
+  lift_1_bonnet:             {x: -2.0328185328185313, y: -0.516988, yaw: 1.5707963267948966, status: provisional}
+  lift_1_pour:               {x: -0.147104, y: -0.516988, yaw: 1.571, status: provisional}
   # 정비구역 2
-  lift_2_tray:               {x: 13.93, y: 2.64, yaw: 3.142, wait: lift_2_wait}
-  lift_2_wait:               {x: 15.3, y: 1.2, yaw: 1.571, status: provisional}
-  lift_2_bonnet:             {x: 9.4, y: -0.7, yaw: 1.571, status: provisional}
-  lift_2_pour:               {x: 11.0, y: -0.7, yaw: 1.571, status: provisional}
+  lift_2_tray:               {x: 12.587258999999998, y: 1.5274130000000004, yaw: 1.570796, wait: lift_2_wait}
+  lift_2_wait:               {x: 12.687259, y: 0.048263, yaw: 1.571, status: provisional}
+  lift_2_bonnet:             {x: 9.115830115830114, y: -0.516988, yaw: 1.571, status: provisional}
+  lift_2_pour:               {x: 11.335907335907336, y: -0.516988, yaw: 1.571, status: provisional}
   # 공용 범퍼 거치대 (정비구역 1 · 2 사이 · 보관대와 같은 2대 배치)
-  bumper_rack_park_1:        {x: 3.06, y: 0.4, yaw: 1.571, status: provisional}
-  bumper_rack_park_2:        {x: 5.54, y: 0.4, yaw: 1.571, status: provisional}
+  bumper_rack_park_1:        {x: 3.06, y: 1.515251, yaw: 1.571, status: provisional}
+  bumper_rack_park_2:        {x: 5.54, y: 1.515251, yaw: 1.571, status: provisional}
   # 쓰레기통 (ScrapStorage)
-  waste:                     {x: 16.9, y: 3.9, yaw: 1.571, wait: waste_wait, status: provisional}
-  waste_wait:                {x: 16.9, y: 2.0, yaw: 1.571, status: provisional}
+  waste:                     {x: 16.886100386100388, y: 4.174903, yaw: 1.571, wait: waste_wait, status: provisional}
+  waste_wait:                {x: 16.8861, y: 1.803088803088805, yaw: 1.571, status: provisional}
   # 충전소 · 아래쪽 벽(y -9)에서 1.0 m · 로봇 간격 2.6 m · sim_config robots.spawn 과 같은 값
-  charge_A:                  {x: -8.5, y: -8.0, yaw: 1.571}
-  charge_B:                  {x: -5.9, y: -8.0, yaw: 1.571}
-  charge_C:                  {x: -3.3, y: -8.0, yaw: 1.571}
-  charge_D:                  {x: -0.7, y: -8.0, yaw: 1.571}
+  charge_A:                  {x: -8.5, y: -8.4, yaw: 1.571}
+  charge_B:                  {x: -6.000000000000002, y: -8.4, yaw: 1.571}
+  charge_C:                  {x: -3.5, y: -8.4, yaw: 1.571}
+  charge_D:                  {x: -1.0, y: -8.4, yaw: 1.571}
   # 차량 · 협동 경로 잠금 시 자동 대피
-  refuge_west:               {x: -5.3, y: 2.0, yaw: 0.0, status: provisional}
-  refuge_east:               {x: 7.0, y: 1.0, yaw: 0.0, status: provisional}
+  refuge_west:               {x: -5.3, y: 0.49999999999999994, yaw: 0.0, status: provisional}
+  refuge_east:               {x: 5.600000000000005, y: 0.5, yaw: 0.0, status: provisional}
+  stock2:                    {x: -7.143436, y: 1.997876, yaw: 3.141592653589793, status: provisional}
 
 # 작업장 → 부품을 두는 트레이 · 정비 중 로봇이 기다리는 대기 칸 (park)
 workplaces:
