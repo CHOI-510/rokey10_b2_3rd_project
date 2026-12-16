@@ -141,6 +141,7 @@ class _RobotTFChannel:
 
     def __init__(self, node: Node, robot_id: str, cb_group):
         self.robot_id = robot_id
+        self.capture_lock = threading.Lock()
         self.buffer = tf2_ros.Buffer(cache_time=Duration(seconds=60.0))
         self._sub_tf = node.create_subscription(
             TFMessage, names.ns(robot_id, 'tf'), self._on_tf, TF_QOS, callback_group=cb_group,
@@ -245,6 +246,15 @@ class DetectServer(Node):
             return pub
 
     def _capture_snapshot(self, robot_id: str, timeout_sec: float, toolbox=False):
+        lock = self._get_tf_channel(robot_id).capture_lock
+        if not lock.acquire(blocking=False):
+            raise ValueError(f'{robot_id}: capture busy')
+        try:
+            return self._capture_for_robot(robot_id, timeout_sec, toolbox)
+        finally:
+            lock.release()
+
+    def _capture_for_robot(self, robot_id: str, timeout_sec: float, toolbox: bool):
         """요청 시점에 /<robot_id>/wrist_cam/{rgb,depth,camera_info} 1세트를 수신하고 즉시 구독 해제."""
         request_ns = self.get_clock().now().nanoseconds
         if request_ns <= 0:

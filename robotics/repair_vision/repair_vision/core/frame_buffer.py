@@ -12,6 +12,9 @@ class CaptureGate:
         stamp_ns = stamp.sec * 10**9 + stamp.nanosec
         if self.snapshot is not None or stamp_ns <= self.request_ns:
             return
-        self.frames[stream] = (stamp_ns, message)
-        if len(self.frames) == 3 and len({time for time, _ in self.frames.values()}) == 1:
-            self.snapshot = tuple(self.frames[key][1] for key in ('rgb', 'depth', 'info'))
+        frame = message.header.frame_id
+        if not frame:
+            return
+        self.frames[stream] = (stamp_ns, frame, message)
+        if len(self.frames) == 3 and len({(t, f) for t, f, _ in self.frames.values()}) == 1:
+            self.snapshot = tuple(self.frames[key][2] for key in ('rgb', 'depth', 'info'))
