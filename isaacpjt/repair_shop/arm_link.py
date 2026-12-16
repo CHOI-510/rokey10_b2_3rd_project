@@ -20,6 +20,8 @@ import time
 
 import numpy as np
 
+from shop_config import asset_path
+
 try:                         # ROS 없이 arm_motion 만 쓰는 standalone(grasp_standalone.py)에서는 없어도 된다
     import rclpy
     from std_msgs.msg import String
@@ -552,7 +554,7 @@ class ArmTask:
             # main #41: 로봇별 공구 인스턴스(prim_by_robot)가 있으면 그 로봇 것을 집는다
             item_prim = (item.get('prim_by_robot') or {}).get(self.rcfg.get('name'), item['prim'])
             self.item_path = item_prim
-            self.item_usd = item.get('usd', '')
+            self.item_usd = str(asset_path(item['asset'])) if 'asset' in item else item.get('usd', '')
             pick_prim = (item.get('pick_prim_by_robot') or {}).get(self.rcfg.get('name'))
             self.pick_path = pick_prim or item.get('pick_prim') or ('' if 'pick_offset' in item else item_prim)
             self.pick_offset = item.get('pick_offset')               # 로봇 기준 [앞, 왼쪽, 높이]

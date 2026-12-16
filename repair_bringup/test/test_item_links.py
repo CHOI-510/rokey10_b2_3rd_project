@@ -16,6 +16,7 @@ def test_new_item_ids_connect_inventory_vision_and_isaac_assets():
     locations = _yaml('repair_common/config/locations.yaml')['items']
     sim = _yaml('isaacpjt/repair_shop/sim_config.yaml')
     isaac_items = sim['items']
+    from repair_common.assets import asset_path
     from repair_vision.model_catalog import ITEM_TO_MODEL
 
     assert set(ITEM_IDS) <= inventory.keys()
@@ -32,8 +33,8 @@ def test_new_item_ids_connect_inventory_vision_and_isaac_assets():
         if item == 'bulb_box':
             assert isaac_items[item]['blocked_reason'] == 'missing_item_usd'
             continue
-        usd = (ROOT / 'isaacpjt/repair_shop' / isaac_items[item]['usd']).resolve()
-        assert usd.is_file(), f'{item}: Isaac USD missing at {usd}'
+        assert isaac_items[item]['asset'] == item
+        assert asset_path(item).is_file()
 
     assert sim['unified_env']['tool_table_set'] == 'toolbox'
     assert set(ITEM_IDS[:2]) <= sim['unified_env']['toolbox_table_items'].keys()

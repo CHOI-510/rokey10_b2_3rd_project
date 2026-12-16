@@ -64,8 +64,21 @@ def test_isaac_code_uses_names_not_paths():
         bad += [f'{p.relative_to(ROOT)}:{n}' for n, line in enumerate(p.read_text(encoding='utf-8').splitlines(), 1)
                 if literal.search(line.split('#')[0])]
     assert not bad, f'shop_config.asset_path(이름) 을 쓴다: {bad}'
+    sim_text = (SHOP / 'sim_config.yaml').read_text(encoding='utf-8')
+    raw = [line.strip() for line in sim_text.splitlines() if re.match(r'\s*(?:bumper_)?usd:', line)]
+    assert not raw, f'sim_config.yaml 은 usd 경로 대신 asset 이름을 쓴다: {raw}'
     used = re.findall(r'^\s*(?:bumper_)?asset: *([\w.]+)', (SHOP / 'sim_config.yaml').read_text(encoding='utf-8'), re.M)
     assert used and all(u in CAT['assets'] for u in used)
+
+
+def test_supply_toolboxes_stand_in_front_of_the_rack():
+    """집을 물품은 로봇이 서는 자리 앞에 있어야 한다 (옆으로 팔 길이 안)."""
+    sim, loc = _sim(), _yaml('repair_common/config/locations.yaml')['locations']['tool_rack']
+    assert sim['unified_env']['tool_table_set'] == 'toolbox'
+    for name in ('toolbox_A', 'toolbox_B'):
+        spec = sim['unified_env']['toolbox_table_items'][name]
+        assert spec['prim'] == sim['items'][name]['prim'] and spec['asset'] == sim['items'][name]['asset'] == name
+        assert abs(spec['xy'][0] - loc['x']) < 0.6, name
 
 
 def test_spawn_matches_chargers():
