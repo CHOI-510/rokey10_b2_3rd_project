@@ -114,6 +114,18 @@ ros2 launch repair_bringup rmf.launch.py zone_lanes:=true cooperative:=true     
 - 협동 중 두 로봇의 Nav2 이동은 RMF schedule 에 보이지 않는다. 다른 로봇과의 분리는 구역 잠금(lane closure)과 Nav2 · Collision Monitor 가 맡는다.
 - 협동 후 위치를 장소와 맞추지 못하면 그 로봇을 위치 모름으로 두고 새 RMF 이동을 보류한다. 로봇을 확인하고 관제 · RMF 를 다시 시작한다.
 
+## 협동 작업 중 관제가 꺼졌을 때
+
+범퍼 작업이 끝나지 않은 기록이 있으면 관제는 `협동 작업 정지 상태 복구 필요` 를 내고 시작하지 않는다. DB 를 지우지 말고 관제를 끈 상태에서:
+
+```bash
+ros2 run repair_control coop_recover                                        # 남은 작업과 확인 목록 (변경 없음)
+ros2 run repair_control coop_recover --confirm --by 이름                     # 현장 확인 후 닫기 · 이력 보존
+ros2 run repair_control coop_recover --confirm --by 이름 --bumper-at-rack    # 범퍼가 보관대에 그대로면 재고 +1
+```
+
+`db_path` 를 바꿔 실행했다면 `--db <경로>` 를 붙인다. 관제는 로봇이 충전소에 있다고 보고 시작하므로, 먼저 두 로봇을 충전소로 옮기거나 Isaac 을 다시 시작한다.
+
 ## C단계 · 작업별 협동 · ASSIST · 자동 대피
 
 - `rmf_policy.yaml` `cooperative.tasks` 에 작업(`BUMPER_SUPPLY` `BUMPER_DISPOSE` `ASSIST`)별 `stages`(leader/follower 집결 waypoint)와 `route_zones`(작업장별 구역)를 둔다. `allow` 에 있는 작업만 RMF 모드에서 접수한다. `gather(pair, check, task_type)` 이 작업별 stage 로 두 대를 동시에 보낸다. `tasks` 가 없으면 기존 협동 설정 그대로다.

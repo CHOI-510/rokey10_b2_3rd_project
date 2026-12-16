@@ -32,7 +32,6 @@ from .allocator import Allocator, run_bid
 from .battery_model import BatteryModel
 from .capabilities import Capabilities
 from .clients import DetectClient, RobotHandle
-from .cooperative_transport import CooperativeRunner
 from .equipment import EquipmentClient, EquipmentManager
 from repair_database.db import default_path, open_db
 from .evacuation import Evacuation
@@ -80,7 +79,8 @@ class ControlNode(Node):
         pending = self.db.unfinished_for_item(names.FRONT_BUMPER)
         if pending:
             self.db.close()
-            raise RuntimeError(f'협동 작업 정지 상태 복구 필요: {", ".join(pending)} · 관제 재시작 차단')
+            raise RuntimeError(f'협동 작업 정지 상태 복구 필요: {", ".join(pending)} · 관제 재시작 차단 · '
+                               f'로봇과 범퍼를 확인한 뒤 ros2 run repair_control coop_recover --db {self.db.path}')
         cooperative = self.declare_parameter('cooperative_transport', False).value
         self.cooperative_client = None
         if cooperative and not db_warning and self.db.path != ':memory:':
@@ -172,61 +172,42 @@ class ControlNode(Node):
     def on_work_request(self, req, res):
         items = [r.item for r in req.items for _ in range(max(1, r.count))]
         workplace = req.workplace or self.tasks.default_workplace
-        cooperative = items == [names.FRONT_BUMPER]
-        # L3-B: 로봇 1대 · 지정 없음 · 협동 아님이면 RMF Dispatcher 입찰 (allocator:=rmf_bid)
-        bid = bool(getattr(self.mover, 'bid', None)) and not cooperative and len(items) == 1 and not any(req.robot_ids)
+        if items == [names.FRONT_BUMPER]:      # 협동은 GUI · 웹(/ops/command)과 같은 접수 · 구역 · 대피 정책
+            res.accepted, res.task_id, _, res.message = self.ops.bumper_request(workplace, list(req.robot_ids))
+            if not res.accepted:
+                self.events.warn(f'작업 거절: {res.message}')
+            return res
+        # L3-B: 로봇 1대 · 지정 없음이면 RMF Dispatcher 입찰 (allocator:=rmf_bid)
+        bid = bool(getattr(self.mover, 'bid', None)) and len(items) == 1 and not any(req.robot_ids)
         with self.lock:
             off = [r for r in req.robot_ids if r and r not in self.robots]
             err = f'가동 중이 아닌 로봇 지정: {off}' if off else self._validate(items, workplace)
-            candidates = self.robots
-            if cooperative:
-                candidates = {rid: r for rid, r in candidates.items() if r.arm_safe}
-                if not err and len(req.robot_ids) > 2:
-                    err = '협동 작업은 Leader와 Follower 두 대만 지정 가능'
-            assignment_items = items * 2 if cooperative else items
             requirements = []
             if not err:
-                requirements = [self.locs['items'][item].get('requires') for item in assignment_items]
-                for item, rid, requirement in zip(assignment_items, req.robot_ids, requirements):
+                requirements = [self.locs['items'][item].get('requires') for item in items]
+                for item, rid, requirement in zip(items, req.robot_ids, requirements):
                     if rid and not self.allocator.matches(self.robots[rid], requirement):
                         err = f'{rid} 배정 불가: {item}에 {requirement} 필요'
                         break
             # 조건에 맞는 유휴 로봇이 없으면 입찰하지 않고 own (own 도 못 정하면 아래에서 거절)
             bid = bid and not err and bool(self.mover.eligible(requirements[0]))
             robots = None if err else [] if bid else self.allocator.pick(
-                candidates, len(assignment_items), req.robot_ids, requirements)
+                self.robots, len(items), req.robot_ids, requirements)
             if not err and robots is None:
-                err = ('협동 작업에 배정 가능한 로봇 두 대 필요' if cooperative else
-                       '배정 가능한 로봇 없음 (대기 중 · 배터리 기준 확인)')
+                err = '배정 가능한 로봇 없음 (대기 중 · 배터리 기준 확인)'
             if err:
                 res.accepted, res.message = False, err
                 self.events.warn(f'작업 거절: {err}')
                 return res
             task = self.tasks.create(items, workplace, robots)
-            if cooperative:
-                pickup = self.locs['items'][names.FRONT_BUMPER]['pick_from']
-                receiving = self.tasks.tray(task)
-                # L3-C(rmf 협동)는 RMF 집결 · 정지 확인 뒤에 잠근다 (CooperativeRunner)
-                if (not getattr(self.mover, 'cooperative', None) and
-                        not self.reservations.acquire_transport(task.id, pickup, receiving, robots, self.robots.values())):
-                    self.tasks.discard(task.id)
-                    res.message = '협동 픽업·수령 구역 또는 복귀 장소 사용 중'
-                    return res
             try:                                     # 작업 등록 + 재고 차감 = 한 트랜잭션 (반쪽 기록 없음)
                 self.inventory.take_all(items, persist=lambda c: self.db.task_created(task, task.seq, stock=c))
             except Exception:
                 self.tasks.discard(task.id)
-                if cooperative:
-                    self.reservations.release_transport(task.id, robots)
                 raise                                # @safe 가 '관제 내부 오류' 로 거절 응답
             for r in robots:
                 r.task_id = task.id
-            if cooperative:
-                for r in robots:
-                    r.state = RobotState.MOVING
-                CooperativeRunner(self, task, robots, pickup, receiving).start()
-                pairs = f'{names.FRONT_BUMPER} → Leader={robots[0].id}, Follower={robots[1].id}'
-            elif bid:
+            if bid:
                 task.state, task.step = TaskState.ALLOCATING, 'RMF 입찰 중'
                 threading.Thread(target=run_bid, daemon=True, args=(
                     self, task, lambda rs: ScenarioRunner(self, task, rs).start(),
@@ -242,17 +223,8 @@ class ControlNode(Node):
     def _validate(self, items, workplace, allow_session=False):
         if not items:
             return '품목 없음'
-        if names.FRONT_BUMPER in items:
-            if self.estop:
-                return '비상정지 중 · 협동 작업 요청 불가'
-            if items != [names.FRONT_BUMPER]:
-                return 'front_bumper 한 개 단독 요청만 협동 작업 지원'
-            if names.FRONT_BUMPER not in self.inventory.items:
-                return '협동 범퍼 재고 설정 없음'
-            if self.mover.name != 'reservations' and not getattr(self.mover, 'cooperative', None):
-                return '협동 작업에는 reservations 이동 백엔드가 필요'      # rmf 는 L3-C(cooperative:=true)일 때만
-            if self.cooperative_client is None or not self.cooperative_client.server_is_ready():
-                return '협동 실행기 사용 불가'
+        if names.FRONT_BUMPER in items:                # 한 개 단독 요청은 ops.bumper_request 가 받는다
+            return 'front_bumper 한 개 단독 요청만 협동 작업 지원'
         known = self.locs['items']
         for i in items:
             if i in known:
@@ -268,15 +240,9 @@ class ControlNode(Node):
                 return f'{label} 로봇 없음: {i}'
         if workplace not in self.locs['workplaces']:
             return f'없는 작업장: {workplace}'
-        if items == [names.FRONT_BUMPER]:
-            places = self.locs['locations']
-            pickup = known[names.FRONT_BUMPER]['pick_from']
-            receiving = self.locs['workplaces'][workplace]['tray']
-            if pickup not in places or receiving not in places or pickup == receiving:
-                return '협동 픽업·수령 장소 설정 확인'
         mover = getattr(self, 'mover', None)
-        # RMF: 갈 수 없는 장소가 있는 작업은 접수하지 않는다 (협동은 RMF 가 집결 지점까지만 · 나머지는 실행기)
-        if hasattr(mover, 'can_go') and items != [names.FRONT_BUMPER]:
+        # RMF: 갈 수 없는 장소가 있는 작업은 접수하지 않는다
+        if hasattr(mover, 'can_go'):
             work = self.locs['workplaces'][workplace]
             destinations = {work['tray'], *work.get('park', ())}
             for item in items:
