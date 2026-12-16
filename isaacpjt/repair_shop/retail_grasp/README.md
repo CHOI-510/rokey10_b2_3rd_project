@@ -1,0 +1,102 @@
+# 진열서랍 품목(워셔액 · 엔진오일 · 전구박스) 파지 → 작업자 트레이 — 단독 시험
+
+진열대(`/World/PartsRack`) 정면 웨이포인트에서 카메라로 스캔 → 요청 품목 검출 → **Nav2 없이** 메카넘 주행으로 그 품목과 같은 축까지 접근 →
+손으로 파지 → 로봇 트레이 `spare` 홈에 적재 → **트레이 안 품목을 CV 로 다시 잡아** 작업자 트레이(`/World/Tray1|2`)에 올려둔다.
+
+> 상태: **단독 시험 단계** (관제/통합은 하지 않음). 대상은 **1·2·3층(index 0·1·2)의 워셔액 · 엔진오일**. 4층(index 3)은 인식하지 않는다(에셋은 그대로).
+> 전구박스는 그리퍼 개구보다 커서 안전 거부된다 (크기 축소 요청 예정).
+
+## Isaac Sim 에서 시험
+
+```bash
+cd <repo>
+ISAAC=~/Documents/Codex/2026-12-12/new-chat-2/isaacsim \
+isaacpjt/repair_shop/retail_grasp/run.sh --out /tmp/retail_oil --item engine_oil --level 1 --no-close-scan
+# --level 은 층 index(0=1층, 1=2층, 2=3층). 빼면 앞줄이 비어 있는 품목 중 신뢰도 최고를 자동 선택.
+# 화면으로 보려면 --gui. 파지까지만 보려면 --no-place. 스캔만 보려면 --scan-only.
+```
+
+주요 옵션: `--item {engine_oil,washer_fluid,bulb_box}` · `--level` · `--scan-waypoint X Y YAW` · `--scan-pose TILT CAMH FWD` · `--standoff` · `--no-place` · `--scan-only` · `--vision-weights`.
+가중치 기본값 `~/Downloads/shop_sets_weights_v2/retail_3cls_seg_v2_best.pt` (git 에 없음, 커밋 금지). 결과: `--out` 의 `hook_log.txt` · `result.json` · RGB/깊이 · 검출.
+판정은 로그의 `RESULT: PASS/FAIL` 줄 (종료 코드는 항상 0 — 아래 한계).
+순수 계산 단위시험: `python -m unittest test_retail_plan` (이 폴더에서, 15건).
+
+## 인식 · 선택 규칙
+
+- 층: `retail_config.yaml` `rack.levels: [0,1,2]` 만 인식. 4층(index 3)은 z 범위 필터로 제외 (에셋 삭제는 환경 세팅 담당과 협의 후).
+- 뒷줄 규칙: 같은 층 · 같은 열에서 **로봇 쪽(앞줄)에 다른 품목이 있으면 뒷줄 품목은 고르지 않는다**. 앞줄이 비어 있으면 뒷줄을 잡는다 (`blocked_by_front`, `choose_detection`).
+- 스캔 자세: 카메라를 수평(`tilt_deg 0`)으로 두고 높이 1.05 m · 전방 0.30 m. 1~3층이 화면 가운데에 오고 바닥은 거의 안 보인다 (모서리 4개 모두 640×480 안).
+- 접근 거리: 층별 `approach.standoff_by_level` (1·2층 1.0 m, 3층 0.9 m). 차체 앞면 ↔ 진열대 앞 가장자리 여유 약 0.46 m / 0.36 m (이전 0.26 m 는 너무 가까웠음).
+
+## 스캔 웨이포인트 교체 (Nav2 담당 확정 후)
+
+`retail_config.yaml` 의 `scan_waypoint` (x, y, yaw, status) 한 곳만 바꾸면 된다. 시험에서는 `--scan-waypoint X Y YAW` 로 덮어쓴다.
+현재 값 `(12.3, -5.9, -π/2)` 는 **임시**. 검증은 코드가 한다 — 사용 층 모서리가 화면 밖이면 `rack_not_fully_visible_from_scan_waypoint` 로 실패한다.
+
+## 통합 담당자용
+
+- `retail_runtime.RetailPick(ToolboxPick)` — 공구상자와 같은 패턴. 비전 노드가 품목 `cv_pose = (x, y, z윗면, yaw)` (차체 기준)를 주면 `RetailPick(cid, 'pick', 'retail', motion, rcfg, cfg, held, cv_pose=..., world=..., camera=None)` 로 만든다. 끝나면 `held = {item, item_rb, item_id, in_base_tray=True, approach='top'}`.
+- `retail_place.RetailTrayPlace(RetailPick)` — spare 홈의 품목을 **CV 로 다시 잡아** 작업자 트레이에 놓는다. `arm_link.py` 는 수정하지 않았다.
+  - 관측 계약: 과제가 `obs_request` 를 세우면 드라이버(시험 코드 / 향후 ROS 비전 노드)가 깊이로 `retail_plan.fit_tray_item` 을 돌려 `obs_result = {center_xy, yaw_long, top_z}` 를 채운다.
+  - **PR #114 적용 지점**: `slot_provider(tray_box) -> (x, y)` 훅. 기본은 `retail_config.yaml` 의 `worker_tray.slot_offsets_left_m` 로 정한 고정 슬롯. #114 병합 후 그 트레이 스캔 · 빈 슬롯 선택 함수를 이 훅에 연결하면 된다.
+- 비전: `retail_inference.py` (ultralytics 별도 파이썬), 클래스 `bulb_box · engine_oil · washer_fluid`.
+- 설정: `retail_config.yaml`. 자산 크기는 `repair_common/config/assets.yaml` 에서 읽는다 (여기에 중복 정의하지 않음).
+- 파일: `retail_plan.py`(순수 계산) · `retail_scan.py`(스캔/투영) · `retail_collision.py`(팔 메시 ↔ 진열대 구조물 간격) · `retail_runtime.py`(파지) · `retail_place.py`(트레이 재파지 · 작업자 트레이) · `retail_pick_test.py`(단독 시험).
+
+## 동작 설계 (요약)
+
+1. 스캔 → 검출 → 마스크 깊이점으로 윗면 직사각형 맞춤 (GT 중심 오차 수 mm, yaw ≈1°).
+2. 선택 품목과 **같은 x 축**으로 메카넘 접근 (공구상자와 같은 `approach_goal`).
+3. 판 사이 틈 0.58 m 라 수직 위파지가 불가능 → 손을 로봇 쪽으로 기울이는(0–81°) 후보를 만들고, 후보마다 IK 연속해(Lula 시드 + 무작위 시드)를 풀어
+   **팔 링크 충돌 메시 ↔ 위/아래 판 · 옆판 · 뒷판** 간격(`retail_collision.py`)을 재서 여유를 만족하는 것만 쓴다. 3층은 팔이 닿는 한계라 접근 거리를 짧게, 간격 여유를 크게 둔다 (`level_overrides`).
+4. 검증된 관절해 재생 → 양쪽 패드 접촉 후 조임 → 곧게 올림 → 로봇 쪽으로 수평으로 빼냄 → 진열대 밖에서 수직으로 낮춤 → UR 베이스 둘레 연속 궤도 운반 → spare 홈에 놓기 → 위로 후퇴 → 홈 복귀.
+   운반 경로는 여러 시작 자세에서 풀어 **아래 단 품목과 간격이 있고 홈 복귀 관절 이동이 작은** 가지를 고른다 (국소 IK 가지가 시작 자세에 민감).
+5. 트레이 재파지: 카메라를 홈 위로 → 깊이로 품목 윗면 직사각형 맞춤 → 수직 위파지 → 작업자 트레이 위로 운반 → 내려놓기 → 트레이 위 안착 검증 → 홈 복귀.
+6. 접촉 감시: 팔 링크 ↔ 진열대 · 다른 품목 접촉이 한 번이라도 있으면 즉시 실패. 관절 누적 이동 ≤ 200°.
+
+## 검증 결과 · 한계
+
+기록은 `experiments/retail_display_grasp_v2/` (v2: 2품목 × 3층 전체 흐름) 와 `experiments/retail_display_grasp/` (초기 파지·트레이 시험) 참고. 최종 일괄 시험 요약은 아래.
+
+### 최종 배치 (`v4`, 2026-12-17 05:24–05:41 KST)
+
+`run.sh --item <품목> --level <index> --no-close-scan` 6조합 각 1회. 판정은 로그의 `[retail_test] RESULT:` 줄 기준 (종료 코드는 FAIL 도 0).
+
+| 품목 | 층(index) | run 해시 | 판정 | 결과 / 실패 지점 | wall |
+|---|---|---|---|---|---|
+| engine_oil | 1 (2층) | `d82d6225` | PASS | 작업자 트레이 Tray1 안착 (품목 z 0.450 m) | 120 s |
+| engine_oil | 2 (3층) | `4b0b1696` | FAIL | `collision: ur_forearm_link ↔ EngineOil_L2_C4_Rear/Body (단계 carry_up)` | 271 s |
+| engine_oil | 0 (1층) | `99f55d72` | PASS | Tray1 안착 | 125 s |
+| washer_fluid | 1 (2층) | `89e155b1` | PASS | Tray1 안착 | 138 s |
+| washer_fluid | 2 (3층) | `fd8fd840` | PASS | Tray1 안착 | 223 s |
+| washer_fluid | 0 (1층) | `09f89dc4` | PASS | Tray1 안착 | 131 s |
+
+- 최종 v4 코드 **5/6 PASS**. 실패 1건은 3층 engine_oil — 운반 시작(`carry_up`)에서 팔뚝이 쥔 병에 닿았다. 운반 경로 후보 14개(실측·계획·섭동 12) 모두 아래 단 간격 0–8 mm · 홈 복귀 이동 최대 277° 로 여유가 없었다.
+- PASS 5건은 파지·트레이 재파지·작업자 트레이 안착까지 충돌 0건, 작업자 트레이 윗면 0.450 m 와 품목 z 0.450 m 일치.
+
+### 반복 시험 (v2 도구, 코드·설정을 고쳐 가며 3배치)
+
+| 배치 | 시각 (KST) | 변경점 | PASS/6 | 실패 |
+|---|---|---|---|---|
+| 1차 | 02:36–02:48 | 단일 시작 자세 운반 경로 | 5/6 | washer_fluid 3층 `collision ... ↔ End_2 (단계 pre_via0)` |
+| 2차 | 03:10–03:23 | 홈 복귀 한도·경로 보정 | 5/6 | washer_fluid 3층 `pre_via0` 동일 |
+| 3차 (v4) | 05:24–05:41 | 운반 경로 후보 14개 중 홈 복귀 이동 최소 선택 | 5/6 | engine_oil 3층 `carry_up` (팔뚝 ↔ 쥔 병) |
+
+- 1·2층(index 0·1) 네 조합은 세 배치 모두 PASS (12/12).
+- 3층(index 2)은 배치마다 실패 품목이 바뀌었다(워셔액 2회 → 엔진오일 1회). 배치 간 코드·설정이 달라 동일 조건 반복은 아니며, 3층 간헐 실패는 아직 남아 있다.
+- 초기 시험 `experiments/retail_display_grasp/`: engine_oil 파지→spare 홈 PASS, 기존 `ArmTask place tray` 대행은 `place_settle_failed`, bulb_box 는 `item_wider_than_gripper_opening` 안전 거부, washer_fluid 3층은 `ceiling_or_reach_infeasible` (각 1회, 설계 확인용).
+
+한계 (정직하게):
+
+- 3층(index 2)은 로봇 어깨 높이(0.73 m)에서 팔이 닿는 한계라 접근 자세 후보가 거의 없다(기울기 63° 한 가지). 최종 v4 배치에서 washer_fluid 3층은 통과했지만 engine_oil 3층은 운반 시작에서 팔뚝이 쥔 병에 닿아 실패했다. 아래 단 간격 0–8 mm 로 여유가 거의 없어 운반 경로 후보를 더 넓히거나 3층 접근 자세를 바꿔야 한다.
+- 전구박스는 한 변 140 mm > 열린 폭 119 mm → `item_wider_than_gripper_opening` 로 안전 거부. 에셋 축소 후 재시험 필요.
+- 근접 스캔(`close_scan`)은 꺼둠(`--no-close-scan`), 원거리 맞춤만 사용.
+- Nav2 대신 작업자 트레이 앞 위치로의 이동은 시험에서 순간이동(teleport)으로 대체했다 (물리 주행 아님).
+- 한 번에 한 품목만 시험했다. 여러 품목을 하나씩 올릴 때의 슬롯 선택(`worker_tray_index` · `slot_offsets_left_m`)은 NOT TESTED.
+- 시험 스크립트 종료 코드는 FAIL 이어도 0 이라 `record_run` 의 status 는 믿을 수 없다. 판정은 `RESULT:` 줄로.
+- 기존 `ArmTask('place','tray')` 는 키 큰 병(0.226–0.258 m)을 상정하지 않아 쓰지 않고, 트레이 재파지 · 하역을 `retail_place.py` 로 따로 만들었다.
+- 실제 주행 · 실제 카메라 노이즈 · ROS 연동 NOT TESTED.
+
+## 측정 환경
+
+Isaac Sim 5.1 headless, RTX 4060 Ti 8 GB, 물리 시뮬(모의 아님), 한 번 실행에 약 2–4 분.
