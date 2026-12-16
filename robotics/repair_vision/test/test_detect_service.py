@@ -1,7 +1,9 @@
 """Detect service contract, model failure handling, and RGB-D/TF projection without Isaac."""
+from math import sqrt
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from repair_interfaces.srv import Detect
 from sensor_msgs.msg import CameraInfo, Image
 from repair_vision.detect_server import DetectServer
@@ -22,11 +24,13 @@ class _Logger:
 
 
 class _TF:
-    def lookup(self, *_args, **_kwargs):
+    def lookup(self, target, source, *, timeout_sec, stamp):
+        assert (target, source) == ('base_link', 'camera_optical')
+        assert stamp.sec == 10
         transform = SimpleNamespace(
             transform=SimpleNamespace(
                 translation=SimpleNamespace(x=1.0, y=2.0, z=0.4),
-                rotation=SimpleNamespace(x=0.0, y=0.0, z=0.0, w=1.0),
+                rotation=SimpleNamespace(x=0.0, y=sqrt(0.5), z=0.0, w=sqrt(0.5)),
             ),
         )
         return transform
@@ -61,7 +65,7 @@ class _ServerHarness:
     def _get_tf_channel(self, _robot_id):
         return _TF()
 
-    def _capture_snapshot(self, *_args):
+    def _capture_snapshot(self, *_args, toolbox=False):
         self.capture_calls += 1
         height = width = 20
         rgb = np.zeros((height, width, 3), dtype=np.uint8)
@@ -70,6 +74,8 @@ class _ServerHarness:
         depth_msg = Image(height=height, width=width, encoding='32FC1', step=width * 4, data=depth.tobytes())
         info = CameraInfo()
         info.header.frame_id = 'camera_optical'
+        info.header.stamp.sec = 10
+        rgb_msg.header = depth_msg.header = info.header
         info.k = [10.0, 0.0, 9.5, 0.0, 10.0, 9.5, 0.0, 0.0, 1.0]
         return rgb_msg, depth_msg, info
 
@@ -102,9 +108,9 @@ def test_detect_rgbd_tf_projection_returns_base_link_pose():
 
     assert response.success
     assert response.pose.header.frame_id == 'robot1/base_link'
-    assert response.pose.pose.position.x == 1.05
-    assert response.pose.pose.position.y == 2.05
-    assert response.pose.pose.position.z == 1.4
+    pos = response.pose.pose.position
+    assert (pos.x, pos.y, pos.z) == pytest.approx((2.055, 2.05, 0.35))
+    assert response.pose.header.stamp.sec == 10
     assert server.depth_fallback_calls == 0
 
 

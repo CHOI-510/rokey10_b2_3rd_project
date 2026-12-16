@@ -9,8 +9,8 @@ import sys
 import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
-for package in ('repair_control', 'repair_common', 'repair_database'):
+REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
+for package in ('operations/repair_control', 'repair_common', 'operations/repair_database'):
     p = os.path.join(REPO, package)
     if p not in sys.path:
         sys.path.insert(0, p)

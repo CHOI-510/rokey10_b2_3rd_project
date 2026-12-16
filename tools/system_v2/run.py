@@ -19,7 +19,7 @@ def robot_list(count, parser):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, epilog='Additional commands: check, build (handled by run.sh)')
     commands = parser.add_subparsers(dest='command', required=True)
     for command in ('sim', 'navigation', 'system'):
         sub = commands.add_parser(command)
@@ -30,6 +30,7 @@ def main():
     system.add_argument('--host', choices=('gpu_a', 'gpu_b', 'ops', 'control'))
     system.add_argument('--layout', choices=('solo', 'two', 'three', 'three_nav', 'three_split'))
     system.add_argument('--fake', action='store_true')
+    system.add_argument('--toolbox-supply-only', action='store_true')
     vision = commands.add_parser('vision')
     vision.add_argument('--role', required=True, choices=('manipulation', 'navigation', 'surveillance'))
     scenario = commands.add_parser('scenario')
@@ -59,6 +60,8 @@ def main():
         layout = args.layout or ('two' if args.host else 'solo')
         host = 'ops' if args.host == 'control' else args.host or 'gpu_a'
         argv = launch + ['up.launch.py', f'layout:={layout}', f'host:={host}', f'robots:={robots}']
+        if args.toolbox_supply_only:
+            argv += ['toolbox_supply_only:=true']
         if args.fake:
             argv += ['use_fake:=true', 'isaac:=false', 'gui:=false', 'web:=false']
     elif args.command == 'vision':
@@ -72,14 +75,25 @@ def main():
             parser.error(f'{args.item}: invalid for {args.scenario}')
         argv = ['ros2', 'run', 'repair_control', 'cli', 'request', args.item]
     else:
-        if args.skill != 'toolbox.front_scan':
-            parser.exit(2, f'{args.skill}: independent execution is unavailable. Use the configured supply scenario.\n')
-        item = args.item or 'toolbox_A'
-        if item not in ('toolbox_A', 'toolbox_B'):
-            parser.error('toolbox.front_scan requires toolbox_A or toolbox_B')
+        if args.skill == 'retail.oil_grasp':
+            if args.item and args.item != 'engine_oil':
+                parser.error('retail.oil_grasp requires engine_oil')
+            item = 'engine_oil'
+        elif args.skill in ('toolbox.front_scan', 'toolbox.grasp'):
+            item = args.item or 'toolbox_A'
+            if item not in ('toolbox_A', 'toolbox_B'):
+                parser.error(f'{args.skill} requires toolbox_A or toolbox_B')
+        else:
+            parser.exit(2, f'{args.skill}: independent execution is unavailable.\n')
+        robots_cfg = ROOT / 'repair_common/config/robots.yaml'
+        if args.robot not in yaml.safe_load(robots_cfg.read_text(encoding='utf-8'))['robots']:
+            parser.error(f'unknown robot: {args.robot}')
         from request_capture import run_capture
-        return run_capture(args.robot, item)
-    os.execvp(argv[0], argv)
+        return run_capture(args.robot, item, pick=args.skill != 'toolbox.front_scan')
+    try:
+        os.execvp(argv[0], argv)
+    except OSError as exc:
+        parser.exit(1, f"{argv[0]}: {exc.strerror}\n")
 
 
 if __name__ == '__main__':

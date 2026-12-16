@@ -10,6 +10,7 @@
 use_fake:=true 면 Isaac 없이 게이트도 건너뛴다. 배치 · 역할 설명은 repair_common/config/deploy.yaml.
 """
 import os
+import shlex
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
@@ -68,7 +69,14 @@ def setup(context):
             script = _repo_root() / 'isaacpjt/repair_shop/run_isaac.sh'
             if not script.exists():
                 raise RuntimeError(f'run_isaac.sh 없음: {script} (REPAIR_REPO=<repo> 로 지정)')
-            out.append(ExecuteProcess(cmd=['bash', str(script), *arg('isaac_args').split()],
+            isaac_args = shlex.split(arg('isaac_args'))
+            if any(x.split('=')[0] in ('--robots', '--sensor-odom') for x in isaac_args):
+                raise RuntimeError('Use robots:= and sensor_odom:= in up.launch.py')
+            if robots:
+                isaac_args += ['--robots', ','.join(robots)]
+            if on('sensor_odom'):
+                isaac_args += ['--sensor-odom']
+            out.append(ExecuteProcess(cmd=['bash', str(script), *isaac_args],
                                       name='isaac', output='screen'))
         out.append(_launch('repair_equipment', 'fake_equipment.launch.py',
                            {'real': '' if fake else 'lift_1,lift_2,car_1,car_2'}))

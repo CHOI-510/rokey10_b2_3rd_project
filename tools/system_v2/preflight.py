@@ -1,6 +1,7 @@
 """Validate source configuration and optionally inspect USD composition."""
 import argparse
 import ast
+import hashlib
 from pathlib import Path
 import os
 import subprocess
@@ -89,7 +90,12 @@ def main():
                 print(f'UNVERIFIED external asset {name}')
             elif data.get('file'):
                 try:
-                    assets.resolve(name)
+                    path = assets.resolve(name)
+                    expected = data.get("sha256")
+                    with path.open("rb") as stream:
+                        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+                    if actual != expected:
+                        errors.append(f"{name}: asset hash differs from catalog")
                 except (ValueError, FileNotFoundError) as exc:
                     errors.append(str(exc))
     domain = os.getenv('ROS_DOMAIN_ID', '136')
