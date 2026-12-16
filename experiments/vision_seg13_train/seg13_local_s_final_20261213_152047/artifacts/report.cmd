@@ -1,0 +1,1 @@
+/home/dbwlghks321/3rd_project_ws/envs/seg13/bin/python /home/dbwlghks321/ws_cobot3_pjt/repair_vision/synthetic/train_seg13_colab.py --stage report --root /home/dbwlghks321/3rd_project_ws/data/seg13/local_root --data-dir /home/dbwlghks321/3rd_project_ws/data/seg13/ds_10k --local-runs /home/dbwlghks321/3rd_project_ws/data/seg13/local_runs --tag local --batch 8 --workers 8
