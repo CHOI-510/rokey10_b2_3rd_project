@@ -157,4 +157,3 @@ class WorkerTrayPlace(ArmTask):
         if slot is not None:
             pos[0], pos[1] = slot.x_m, slot.y_m
         return pos
-
