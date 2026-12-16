@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-from arm_link import ArmTask, _TABLE_CLEAR_Q, _live_world_aabb, _quat_to_rotm, _rotm_to_quat, world_pose
+from arm_link import ArmTask, _TABLE_CLEAR_Q, _live_world_aabb, _quat_to_rotm, _rotm_to_quat, q_mul, world_pose
 from shop_config import load_common
 
 
@@ -142,10 +142,19 @@ class WorkerTrayPlace(ArmTask):
         if slot is None:
             self.reason = 'worker_tray_no_free_space'
             return 'fail'
-        self._scan_slot = slot
-        # 들고 가는 물품 바닥이 트레이 위에 있을 수 있는 가장 높은 물품(_TRAY_MAX_OBSTACLE_H)보다 높게 이동한 뒤 수직으로 내린다
         obstacle_h = float(self.profile['obstacle_max_h_m'])
         self._scan_clear_dz = max(float(self.arm['approach_height']), obstacle_h + 0.06)
+        place_quat = self._nearest_sym_quat(q_mul(self.base_yaw, np.array([0., 1., 0., 0.])))
+        target = np.array([slot.x_m, slot.y_m, nominal[2] + self.target['above']
+                           + self.held['toolbox_tcp_above_base']])
+        # A geometric vacancy alone is insufficient. Verify both production poses
+        # before retrieving the box; leave the payload seated on failure.
+        if not all(self.m.can_reach(target + np.array([0., 0., dz]), place_quat)
+                   for dz in (0.0, self._scan_clear_dz)):
+            self.reason = 'worker_tray_no_reachable_slot'
+            return 'fail'
+        self._place_quat = place_quat
+        self._scan_slot = slot
         print(f'[arm_link] [{self.rcfg.get("name")}] 접근 높이 +{self._scan_clear_dz:.2f} m (트레이 위 최고 물품 높이 {obstacle_h:.2f} m 기준)', flush=True)
         return 'done'
 
