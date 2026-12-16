@@ -6,8 +6,17 @@ export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-136}"
 export FASTRTPS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE-$repo/fastdds_whitelist.xml}"
 case "${1:-}" in
   build) shift; exec "$repo/setup.sh" "$@" ;;
-  check) shift; exec python3 tools/system_v2/preflight.py "$@" ;;
-  sim|standalone|--help|-h|'') ;;
+  check)
+    shift
+    if [ "${1:-}" = "--runtime" ]; then
+      shift
+      source /opt/ros/jazzy/setup.bash
+      source "${REPAIR_BUILD_DIR:-$repo/.v2-build}/install/local_setup.bash"
+      exec python3 tools/system_v2/runtime_check.py "$@"
+    fi
+    exec python3 tools/system_v2/preflight.py "$@"
+    ;;
+  sim|--help|-h|'') ;;
   *)
     source /opt/ros/jazzy/setup.bash
     overlay="${REPAIR_BUILD_DIR:-$repo/.v2-build}/install"

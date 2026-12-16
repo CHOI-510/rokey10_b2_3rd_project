@@ -25,6 +25,8 @@ class StatusMonitor:
         self._stats, self._stats_at = {}, 0.0
 
     def _on_pose(self, robot, msg):
+        if runtime := getattr(robot, 'runtime_preflight', None):
+            runtime.pose(msg)
         p = msg.pose.pose
         robot.x, robot.y = p.position.x, p.position.y
         robot.yaw = yaw_from_quat(p.orientation)

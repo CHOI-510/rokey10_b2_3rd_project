@@ -1,0 +1,106 @@
+"""Live readiness for reservations control, evaluated independently for each robot."""
+
+import json
+import math
+import time
+
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import LaserScan
+from std_msgs.msg import String
+from std_srvs.srv import Trigger
+
+from repair_common import names
+from repair_common.config_loader import ConfigLoader
+
+
+class RuntimePreflight:
+    def __init__(self, node, robot, cb):
+        config = ConfigLoader().load('safety/runtime_preflight.yaml')
+        self.node, self.robot = node, robot
+        self.timeout = config['freshness_wall_s']
+        self.max_variance = config['max_pose_xy_variance_m2']
+        self.samples = {}
+        self.drive = None
+        self.pending = None
+        self.sent = 0.0
+        self.drive_client = node.create_client(
+            Trigger, names.ns(robot.id, 'move_to_server/drive_ready'), callback_group=cb)
+        self.pub = node.create_publisher(String, names.ns(robot.id, 'runtime_preflight'), 10)
+        node.create_subscription(String, names.ns(robot.id, 'arm_readiness'), self._arm, 10, callback_group=cb)
+        node.create_subscription(LaserScan, names.ns(robot.id, 'scan'), self._scan,
+                                 qos_profile_sensor_data, callback_group=cb)
+        node.create_timer(config['poll_period_wall_s'], self._poll, callback_group=cb)
+
+    def _sample(self, name, stamp, valid):
+        if not math.isfinite(stamp) or stamp <= 0:
+            return
+        now = time.monotonic()
+        previous = self.samples.get(name)
+        if previous and stamp <= previous[0]:
+            if stamp < previous[0]:
+                self.samples[name] = (stamp, now, False)
+            return
+        self.samples[name] = (stamp, now, bool(valid))
+
+    @staticmethod
+    def _stamp(header):
+        return header.stamp.sec + header.stamp.nanosec / 1e9
+
+    def pose(self, msg):
+        covariance = msg.pose.covariance
+        p, q = msg.pose.pose.position, msg.pose.pose.orientation
+        self._sample('localization', self._stamp(msg.header),
+                     msg.header.frame_id == 'map'
+                     and all(math.isfinite(v) for v in (p.x, p.y, q.x, q.y, q.z, q.w))
+                     and abs(q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w - 1) < .01
+                     and all(0 <= covariance[i] <= self.max_variance for i in (0, 7)))
+
+    def _scan(self, msg):
+        self._sample('scan', self._stamp(msg.header),
+                     bool(msg.header.frame_id) and any(math.isfinite(r) and msg.range_min <= r <= msg.range_max
+                                                      for r in msg.ranges))
+
+    def _arm(self, msg):
+        try:
+            data = json.loads(msg.data)
+            valid = (data['robot'] == self.robot.id and data['model'] == 'ur10e_mobile'
+                     and data['hardware'] == self.robot.hardware
+                     and len(data['joints_rad']) == 6 and all(map(math.isfinite, data['joints_rad']))
+                     and (data['hardware'] == 'suction' or math.isfinite(data['finger_rad']))
+                     and data['stowed'] is True and data['busy'] is False and data['load'] == 'empty')
+            self._sample('arm', data['sim_time'], valid)
+        except (ValueError, KeyError, TypeError):
+            self.samples.pop('arm', None)
+
+    def reasons(self):
+        now = time.monotonic()
+        missing = []
+        for key in ('localization', 'scan', 'arm'):
+            current = self.samples.get(key)
+            if not current or not current[2] or now - current[1] > self.timeout:
+                missing.append(key)
+        if not self.drive or not self.drive[0] or now - self.drive[1] > self.timeout:
+            missing.append('drive_ready')
+        if not self.robot.online() or not self.node.detector.cli.service_is_ready():
+            missing.append('interfaces')
+        if self.node.estop or not self.robot.arm_safe or self.robot.control_override or self.robot.holding:
+            missing.append('control_or_load')
+        return missing
+
+    def _poll(self):
+        now = time.monotonic()
+        if self.pending is not None:
+            if self.pending.done() or now - self.sent > self.timeout:
+                try:
+                    response = self.pending.result() if self.pending.done() else None
+                except Exception:
+                    response = None
+                self.drive = (bool(response and response.success), self.sent)
+                self.pending = None
+        if self.pending is None and self.drive_client.service_is_ready():
+            self.sent = now
+            self.pending = self.drive_client.call_async(Trigger.Request())
+        reasons = self.reasons()
+        self.pub.publish(String(data=json.dumps({
+            'robot': self.robot.id, 'state': 'BLOCKED' if reasons else 'READY', 'reasons': reasons,
+        })))

@@ -68,6 +68,7 @@ class RobotHandle:
         self._cancel_pending = False      # goal 수락 전에 들어온 취소 · 비상정지 (핸들 받는 즉시 전달)
         self._sending = False             # _run 진행 중일 때만 취소를 기억 (쉬는 로봇의 다음 이동을 막지 않게)
         self.guard = None                 # 시나리오가 넣는 '지금 멈춰야 하나' 확인 (작업 취소 · 비상정지)
+        self.runtime_preflight = None
         self.arm_safe = True              # 마지막 팔 동작 뒤 팔이 접혀 있다고 확인됐는지 (아니면 주행 금지)
         self.last_message = ''
         self._pre_estop = None
@@ -85,7 +86,8 @@ class RobotHandle:
 
     def available(self) -> bool:
         return (self.task_id == '' and self.state in (RobotState.CHARGING, RobotState.WAITING)
-                and not self.yield_req and self.online())
+                and not self.yield_req and self.online()
+                and (getattr(self, 'runtime_preflight', None) is None or not self.runtime_preflight.reasons()))
 
     def to_msg(self) -> RobotState:
         m = RobotState()

@@ -117,6 +117,12 @@ class ControlNode(Node):
         self.robots = {rid: RobotHandle(self, rid, rc, self.locs, self.cb)
                        for rid, rc in robots_cfg['robots'].items() if not active or rid in active}
         self.detector = DetectClient(self, self.cb)
+        enable_runtime = self.declare_parameter('runtime_preflight', False).value
+        if enable_runtime and self.capabilities.profile != 'fake' and move_backend == 'reservations':
+            from .runtime_preflight import RuntimePreflight
+
+            for robot in self.robots.values():
+                robot.runtime_preflight = RuntimePreflight(self, robot, self.cb)
         self.tasks = TaskManager(self.locs, start_seq=self.db.next_task_seq())
         self.allocator = Allocator(robots_cfg['battery']['assign_min'])
         self.battery = BatteryModel(robots_cfg['battery'])
@@ -343,6 +349,9 @@ class ControlNode(Node):
                 return False, '비상정지 중 · 해제 후 다시 소환'
             if not r.online():
                 return False, f'{r.id} 주행 · 팔 서버 없음 (PC A 에서 안 띄움)'
+            runtime = getattr(r, 'runtime_preflight', None)
+            if runtime is not None and (reasons := runtime.reasons()):
+                return False, 'Runtime Preflight: ' + ', '.join(reasons)
             if not (r.available() or (r.task_id == '' and r.state == RobotState.FAILED)):
                 return False, f'{r.id} 작업 중 · 소환 불가'
             block = self.ops.summon_block(r)

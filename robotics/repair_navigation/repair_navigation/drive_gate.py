@@ -85,6 +85,14 @@ class DriveGate:
     def ready(self, _request, response):
         with self.lock:
             reason = self.fault or self._reason()
+            if not reason and not self.sensor:
+                try:
+                    transform = self.buffer.lookup_transform('map', 'base_link', Time())
+                    now, _ = self._clock()
+                    if not self._fresh(stamp_ns(transform.header.stamp), now):
+                        reason = 'map <- base_link TF stale'
+                except TransformException:
+                    reason = 'localization TF unavailable'
             response.success = not reason and not self.active
             response.message = reason or ('Drive goal active' if self.active else 'Drive Gate ready')
             return response

@@ -31,6 +31,7 @@ def main():
     standalone.add_argument('--tray-profile', choices=('stable', 'pocket'), default='pocket')
     standalone.add_argument('--domain', type=int, required=True)
     standalone.add_argument('--headless', action='store_true')
+    standalone.add_argument('--live', action='store_true')
     commands.choices['sim'].add_argument('--tray-profile', choices=('stable', 'pocket'))
     commands.choices['navigation'].add_argument('--nav-profile', choices=('baseline', 'anticipatory'), default='baseline')
     system = commands.choices['system']
@@ -51,6 +52,13 @@ def main():
     skill.add_argument('--item')
     args = parser.parse_args()
 
+    if args.command == 'system' or (args.command == 'standalone' and args.live):
+        from overlay import verify
+
+        try:
+            verify(ROOT)
+        except (LookupError, RuntimeError) as exc:
+            parser.exit(2, f'Overlay error: {exc}\n')
     if hasattr(args, 'domain'):
         if not 0 <= args.domain <= 232:
             parser.error('ROS domain must be 0–232')
@@ -62,6 +70,9 @@ def main():
                 '--tray-profile', args.tray_profile, '--skill-plan', str(args.plan.resolve())]
         if args.headless:
             argv += ['--headless']
+        if args.live:
+            from live_detection import run
+            return run(argv, args.plan.resolve(), ROOT)
     elif args.command == 'sim':
         argv = [str(ROOT / 'isaacpjt/repair_shop/run_isaac.sh'), '--wrist-camera']
         if robots:

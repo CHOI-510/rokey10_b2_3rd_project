@@ -11,6 +11,7 @@
 0.5차: 장면(env_usd) 하나 = 우현 맵 장면 + 상엽 팔 동작. 팔은 /<ns>/arm_cmd 를 받으면 ArmTask 로 실행.
 """
 import argparse
+import json
 import sys
 from contextlib import ExitStack
 from importlib.util import find_spec
@@ -28,6 +29,7 @@ parser.add_argument('--wrist-camera', action='store_true', help='Publish RGB-D f
 parser.add_argument('--scene-usd', help='Use a separate, preconfigured scene USD')
 parser.add_argument('--environment', choices=('legacy', 'unified'), default='legacy',
                     help='Opt into the trial payload and tray layout')
+parser.add_argument('--live-exchange', help=argparse.SUPPRESS)
 parser.add_argument('--skill-plan', help='Standalone stage YAML; requires one robot and rendering')
 parser.add_argument('--tray-profile', choices=('stable', 'pocket'))
 parser.add_argument('--robots', help='Comma-separated robot names from sim_config.yaml')
@@ -81,6 +83,8 @@ if args.navigation_robots is not None:
     if not names or len(names) != len(navigation_robots) or navigation_robots - spawned:
         parser.error('--navigation-robots must be a nonempty, unique subset of spawned robots')
 standalone = None
+if args.live_exchange and not args.skill_plan:
+    parser.error('--live-exchange requires --skill-plan')
 if args.skill_plan:
     from shop_config import location
     from standalone_plan import StandalonePlan, read_plan
@@ -90,11 +94,11 @@ if args.skill_plan:
     if not cfg['spawn_from_config'] or cfg.get('build_graphs') or args.scene_usd:
         parser.error('--skill-plan requires the registered runtime scene and configured spawn')
     try:
-        plan = read_plan(args.skill_plan, cfg)
+        plan = read_plan(args.skill_plan, cfg, live=bool(args.live_exchange))
         cfg['standalone_spawn'] = location(plan['start_at'])
     except (OSError, KeyError, ValueError, TypeError, yaml.YAMLError) as exc:
         parser.error(f'--skill-plan: {exc}')
-    standalone = StandalonePlan(plan['stages'])
+    standalone = StandalonePlan(plan['stages'], exchange=args.live_exchange)
     cfg['worker_walk']['enabled'] = False
     cfg['unified_env']['bumper_transport']['enabled'] = False
 
@@ -216,14 +220,20 @@ def main(resources):
     for context in robot_contexts(world, cfg):
         robot = context.robot_config
         arm = SkillExecutor(context, local_only=standalone is not None)
-        resources.callback(arm.link.close)
+        resources.callback(arm.close)
         arms.append(arm)
         arms_by_name[robot['name']] = arm
-        wcam = (WristCamBridge(arm.link.node, robot, cfg, local_only=True) if standalone
+        wcam = (WristCamBridge(arm.link.node, robot, cfg, local_only=not bool(args.live_exchange)) if standalone
                 else WristCamBridge(arm.link.node, robot, cfg))
         if not args.no_render:
             arm.toolbox_camera = wcam
         resources.callback(wcam.close)
+
+    clock_pub = None
+    if args.live_exchange:
+        from rosgraph_msgs.msg import Clock
+
+        clock_pub = arms[0].link.node.create_publisher(Clock, '/clock', 10)
 
     coop_runner = None
     if ((cfg.get('unified_env') or {}).get('bumper_transport') or {}).get('enabled', False):
@@ -236,6 +246,7 @@ def main(resources):
 
     mode_publishers = []
     gt_pose_publishers = []
+    arm_health = []
     drive_session = uuid4().hex
     active_mode = 'sensor' if args.sensor_odom else 'ground_truth'
     for arm in arms:
@@ -245,6 +256,8 @@ def main(resources):
         mode_publishers.append((publisher, String(data=f'{mode}:{drive_session}')))
         gt_pub = arm.link.node.create_publisher(PoseStamped, f'/{name}/sim_gt_pose', 10)
         gt_pose_publishers.append((arm, gt_pub))
+        if standalone is None:
+            arm_health.append((arm, arm.link.node.create_publisher(String, f'/{name}/arm_readiness', 10)))
 
     lidars = []
     if args.physics_lidar:
@@ -329,7 +342,6 @@ def main(resources):
         if args.sim_telemetry_file and wall >= next_telemetry:
             next_telemetry = wall + 0.5
             try:
-                import json
                 from arm_link import robot_base_path
                 snap = {'sim_time': float(world.current_time), 'robots': {}, 'items': {}}
                 for a in arms:
@@ -363,8 +375,16 @@ def main(resources):
         if wall >= next_heartbeat:
             for publisher, message in mode_publishers:
                 publisher.publish(message)
+            if world.is_playing():
+                for arm, publisher in arm_health:
+                    publisher.publish(String(data=json.dumps(arm.readiness())))
             next_heartbeat = wall + 0.2
         if world.is_playing():
+            if clock_pub:
+                clock = Clock()
+                stamp = int(world.current_time * 1e9)
+                clock.clock.sec, clock.clock.nanosec = divmod(stamp, 10**9)
+                clock_pub.publish(clock)
             if coop_runner is not None:
                 coop_runner.step()
             for a in arms:

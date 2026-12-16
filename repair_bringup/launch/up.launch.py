@@ -97,6 +97,8 @@ def setup(context):
             out.append(_launch('repair_bringup', 'pc_b.launch.py',
                                {**common, 'robots': ','.join(robots), 'web_port': arg('web_port'),
                                 'toolbox_supply_only': arg('toolbox_supply_only'),
+                                'capabilities_profile': 'fake' if fake else 'real',
+                                'runtime_preflight': arg('runtime_preflight'),
                                 'apply_demo_inventory': arg('apply_demo_inventory')}))
 
     # ── 2단계: Isaac 이 돌기 시작한 뒤 (주행 · 팔 · 비전)
@@ -149,6 +151,7 @@ def generate_launch_description():
         d('web_port', default_value='8080'),
         d('db_path', default_value=os.path.expanduser('~/.ros/repair.db')),
         d('apply_demo_inventory', default_value='false'),
+        d('runtime_preflight', default_value='true'),
         d('toolbox_supply_only', default_value='false'),
         d('weights', default_value=''),
         d('toolbox_weights', default_value=''),

@@ -1,6 +1,7 @@
 """Replay physical skill stages in the production simulator without ROS application nodes."""
 
 from collections import deque
+import json
 import math
 from pathlib import Path
 import time
@@ -9,26 +10,35 @@ import yaml
 
 OPERATIONS = frozenset({
     'front_scan', 'grasp', 'tray_load', 'tray_retrieve', 'workbench_place',
-    'home', 'stow', 'recovery',
+    'home', 'stow', 'recovery', 'front_recognize', 'precision_observe', 'precision_recognize', 'near_align', 'workbench_retrieve',
 })
 
 
-def read_plan(path, config):
+def read_plan(path, config, *, live=False):
     data = yaml.safe_load(Path(path).read_text(encoding='utf-8'))
     if not isinstance(data, dict) or set(data) != {'start_at', 'stages'} or not data['stages']:
         raise ValueError('plan requires start_at and at least one stage')
+    observed = set()
     for stage in data['stages']:
         if not isinstance(stage, dict) or set(stage) - {'skill', 'item', 'preset', 'pose_base'}:
             raise ValueError('unknown standalone stage field')
         skill = stage.get('skill')
         if skill not in OPERATIONS:
             raise ValueError(f'unknown standalone skill: {skill}')
-        if skill == 'grasp':
+        if skill == 'front_recognize':
+            if not live or stage.get('item') not in config['items']:
+                raise ValueError('front_recognize requires --live and a registered item')
+            observed.add(stage['item'])
+        if skill in ('grasp', 'precision_observe', 'precision_recognize', 'near_align', 'workbench_retrieve'):
             item = stage.get('item')
             if item not in config['items']:
                 raise ValueError(f'unknown item: {item}')
             pose = stage.get('pose_base')
-            if (not isinstance(pose, list) or len(pose) != 4
+            if live and pose is not None:
+                raise ValueError('Live mode cannot use recorded pose_base')
+            if live and item not in observed:
+                raise ValueError('Live motion requires a preceding front_recognize for this item')
+            if not live and (not isinstance(pose, list) or len(pose) != 4
                     or not all(type(x) in (int, float) and math.isfinite(x) for x in pose)):
                 raise ValueError('grasp requires recorded pose_base [x, y, z, yaw] in m, rad')
         if skill == 'workbench_place' and stage.get('preset') not in config['place_targets']:
@@ -37,9 +47,13 @@ def read_plan(path, config):
 
 
 class StandalonePlan:
-    def __init__(self, stages):
+    def __init__(self, stages, exchange=None):
         self.remaining = deque(enumerate(stages, 1))
         self.current = None
+        self.exchange = Path(exchange) if exchange else None
+        self.poses = {}
+        self.request_id = None
+        self.request_item = None
         self.deadline = time.monotonic() + 600.0
 
     def step(self, arm):
@@ -48,7 +62,17 @@ class StandalonePlan:
             raise RuntimeError('standalone plan timed out')
         if self.current:
             name = self.current
-            if name == 'front_scan':
+            if name == 'front_recognize':
+                path = self.exchange / 'result.json'
+                if not path.is_file():
+                    return False
+                reply = json.loads(path.read_text())
+                path.unlink()
+                ok = reply.get('id') == self.request_id and 'pose_base' in reply
+                reason = reply.get('error', 'live_pose' if ok else 'result mismatch')
+                if ok:
+                    self.poses[self.request_item] = reply['pose_base']
+            elif name == 'front_scan':
                 camera = arm.toolbox_camera
                 if camera.last_scan_result is None:
                     return False
@@ -71,9 +95,15 @@ class StandalonePlan:
         index, stage = self.remaining.popleft()
         self.current = stage['skill']
         cid = f'local-{index}'
-        if self.current == 'front_scan':
+        if self.current == 'front_recognize':
+            self.request_id, self.request_item = cid, stage['item']
+            temporary = self.exchange / 'request.tmp'
+            temporary.write_text(json.dumps({'id': cid, 'item': self.request_item}))
+            temporary.replace(self.exchange / 'request.json')
+        elif self.current == 'front_scan':
             arm.toolbox_camera.request_local_scan(cid)
         else:
             argument = stage.get('item') or stage.get('preset', '')
-            arm.start((cid, self.current, argument, stage.get('pose_base')))
+            operation = 'grasp' if self.current == 'workbench_retrieve' else self.current
+            arm.start((cid, operation, argument, stage.get('pose_base') or self.poses.get(argument)))
         return False

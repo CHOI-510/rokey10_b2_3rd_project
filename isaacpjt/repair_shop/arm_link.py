@@ -884,19 +884,25 @@ class ArmTask:
         """PR #40 일반화 역방향 하역: 베이스 트레이 안 물체가 주행 중 어떤 위치·각도로 놓여 있든 실시간 PCA로 재정렬 파지한다."""
         tray_quat = q_mul(self.base_yaw, np.array([0.0, 1.0, 0.0, 0.0], dtype=float))
         if self.held.get('item_id') in TOOLBOX_ITEMS:
-            saved = self.held.get('toolbox_tray_pose')
-            if saved is None:
+            saved = self.held.get('toolbox_slot_pose')
+            slot_prim = self.rcfg.get('base_tray_slots', {}).get(self.held['item_id'])
+            slot = world_pose(slot_prim) if slot_prim else None
+            if saved is None or slot is None:
                 self.reason = 'toolbox_tray_pose_unverifiable'
                 return 'fail'
+            slot_pos, slot_q = slot
             if not getattr(self, '_toolbox_tray_checked', False):
                 mc = _mesh_center_and_z_bounds_world(self.held['item'])
-                expected = self.base_p + q_rot(self.base_yaw, self.held['toolbox_settled_center'])
-                if mc is None or np.linalg.norm(mc[0] - expected) > 0.015:
+                body = world_pose(self.held['item_rb'])
+                expected = slot_pos + q_rot(slot_q, self.held['toolbox_slot_center'])
+                expected_q = q_mul(slot_q, self.held['toolbox_slot_orientation'])
+                if (mc is None or body is None or np.linalg.norm(mc[0] - expected) > 0.015
+                        or abs(float(np.dot(body[1], expected_q))) < np.cos(np.deg2rad(2.5))):
                     self.reason = 'toolbox_tray_drift_unverifiable'
                     return 'fail'
                 self._toolbox_tray_checked = True
-            pos = self.base_p + q_rot(self.base_yaw, saved[0])
-            return self.m.goto(pos + np.array([0., 0., dz]), q_mul(self.base_yaw, saved[1]))
+            pos = slot_pos + q_rot(slot_q, saved[0])
+            return self.m.goto(pos + np.array([0., 0., dz]), q_mul(slot_q, saved[1]))
         if not hasattr(self, '_tray_item_pos') or self._tray_item_pos is None:
             tray_prim = self.rcfg.get('base_tray_prim', '')
             plate_prim = f'{tray_prim}/plate' if tray_prim else ''

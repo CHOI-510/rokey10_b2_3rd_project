@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 from arm_link import (_mesh_center_and_z_bounds_world, _quat_to_rotm, q_inv, q_mul, q_rot,
-                      resolve_rigid_body_path, robot_base_path, world_pose, yaw_quat)
+                      resolve_rigid_body_path, world_pose)
 from .errors import finish, log
 
 
@@ -213,15 +213,17 @@ def insert(task, args, bar_ctr, mid_closed, psi0, td_tcp, item_state, frames, ru
     yield from frames(240)
     if not released_ok:
         finish('retreat_failed')
-    pf, _, tilt = item_state()
-    live_slot = np.array(world_pose(slots[slot_name])[0])
+    pf, object_q, tilt = item_state()
+    seated_slot = world_pose(slots[slot_name])
+    if seated_slot is None:
+        finish('dedicated_slot_missing')
+    live_slot, slot_q = seated_slot
+    slot_inv = q_inv(slot_q)
     if np.linalg.norm(pf[:2] - live_slot[:2]) > 0.03 or tilt > 5.0 or abs(pf[2] - live_slot[2]) > 0.015:
         finish('not_seated')
     mc = _mesh_center_and_z_bounds_world(item_prim)
     if mc is None:
         finish('settled_mesh_missing')
-    base_p, base_q = world_pose(robot_base_path(rcfg))
-    base_inv = q_inv(yaw_quat(base_q))
     # Reuse the verified closed-pad geometry for the existing workbench regrasp.
     grip_depth = float(bar_ctr[2] + args.td_up - z_table)
     pick_pos, pick_q = td_tcp(np.array([pf[0], pf[1], pf[2] + grip_depth]),
@@ -229,5 +231,6 @@ def insert(task, args, bar_ctr, mid_closed, psi0, td_tcp, item_state, frames, ru
     task.held.update(item=item_prim, item_rb=rb_item, item_id=slot_name,
                      in_base_tray=True, approach='top',
                      toolbox_tcp_above_base=float(pick_pos[2] - pf[2]),
-                     toolbox_tray_pose=(q_rot(base_inv, pick_pos - base_p), q_mul(base_inv, pick_q)),
-                     toolbox_settled_center=q_rot(base_inv, mc[0] - base_p))
+                     toolbox_slot_pose=(q_rot(slot_inv, pick_pos - live_slot), q_mul(slot_inv, pick_q)),
+                     toolbox_slot_center=q_rot(slot_inv, mc[0] - live_slot),
+                     toolbox_slot_orientation=q_mul(slot_inv, object_q))

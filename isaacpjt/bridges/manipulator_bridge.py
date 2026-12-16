@@ -1,4 +1,5 @@
 """Per-robot Isaac execution and ownership of manipulation commands."""
+import math
 import time
 
 from arm_link import ArmLink, HomeTimer, home_result, q_mul, q_rot, set_world_pose, world_pose
@@ -9,6 +10,7 @@ except ImportError:
 
 from .skill_registry import create_task
 from .observation import Observation
+from shop_config import robot_model
 
 
 class SkillExecutor:
@@ -43,8 +45,30 @@ class SkillExecutor:
     def _start_home(self):
         if hasattr(self.motion, 'reset_interpolation'):
             self.motion.reset_interpolation()
+        self.stow_ack = False
         self.homing = True
         self.home_timer = None                # Play 후 첫 프레임부터 셈
+
+    def readiness(self):
+        snapshot = {
+            'robot': self.rcfg['name'], 'model': 'ur10e_mobile',
+            'hardware': self.rcfg.get('hardware'), 'sim_time': self.world.current_time,
+            'joints_rad': [], 'finger_rad': None, 'stowed': False,
+            'busy': bool(self.homing or self.task or self.pending or self.coop_locked or self.observation.active),
+            'load': ('tray' if self.held.get('in_base_tray') else 'gripper') if self.held.get('item') else 'empty',
+        }
+        if self.motion.robot is not None:
+            try:
+                q = [float(v) for v in self.motion._positions(self.motion.arm)]
+                finger = self.motion._positions(self.motion.finger) if snapshot['hardware'] != 'suction' else None
+                snapshot['joints_rad'] = q
+                snapshot['finger_rad'] = float(finger[0]) if finger is not None else None
+                home = robot_model()['home_deg']
+                snapshot['stowed'] = (self.stow_ack and len(q) == len(home)
+                                      and all(abs(math.degrees(a) - b) <= 4.2 for a, b in zip(q, home)))
+            except (AttributeError, IndexError, TypeError, ValueError, RuntimeError):
+                snapshot['stowed'] = False
+        return snapshot
 
     def _follow(self):
         if not (self.attach and self.held.get('item') and 'offset' in self.held):
@@ -65,14 +89,30 @@ class SkillExecutor:
         cid, op, argument, pose = request
         if self.homing or self.pending is not None or self.task is not None or self.coop_locked:
             raise RuntimeError('arm is busy')
+        if op == 'recovery' and self.held.get('item'):
+            raise RuntimeError('recovery requires load reconciliation before stow')
         self.local_cid = cid
         self.local_result = None
         self.local_cancel = False
-        if op in ('home', 'stow', 'recovery'):
+        if self.suspended_task is not None:
+            suspended = self.suspended_task
+            permitted = {'precision_observe': ('precision_recognize', 'near_align', 'grasp'),
+                         'precision_recognize': ('near_align', 'grasp'), 'near_align': ('grasp',)}
+            if op not in permitted[suspended.stage_name] or argument != suspended.arg:
+                raise RuntimeError('cannot interrupt a suspended toolbox stage')
+            self.task = suspended.resume(cid, op)
+            self.suspended_task = None
+        elif op in ('home', 'stow', 'recovery'):
             self.pending = (cid, True, '')
             self._start_home()
         else:
             self.task = create_task(self, cid, op, argument, pose)
+
+    def close(self):
+        for task in (self.task, self.suspended_task, self.held.get('suspended_toolbox')):
+            if task is not None and hasattr(task, 'close'):
+                task.close()
+        self.link.close()
 
     def cancel(self):
         self.local_cancel = True
@@ -113,6 +153,7 @@ class SkillExecutor:
             # 접힌 것까지 확인돼야 ok · stopped. 못 접었으면 주행하면 안 되므로 home_failed · stop_home_failed
             if r == 'done' and self.rcfg['name'] == 'robot3':
                 print('[run_sim] robot3 팔 접기 완료 (home=done)', flush=True)
+            self.stow_ack = r == 'done'
             self.pending = home_result(self.pending, r)
             self.homing = False
             if self.toolbox_camera is not None:
@@ -154,9 +195,11 @@ class SkillExecutor:
             print(f'[run_sim] {self.rcfg["name"]} {self.task.cid} 동작 종료 ok={self.task.ok} '
                   f'reason={self.task.reason!r} → 접기 시작', flush=True)
             self.pending = (self.task.cid, self.task.ok, self.task.reason)
+            if getattr(self.task, 'suspended', False) and self.task.stage_name != 'grasp':
+                self.suspended_task = self.task
             local = self.task.cid == self.local_cid
             self.task = None
-            if local and self.held.get('item') and not self.held.get('in_base_tray'):
+            if local and (self.suspended_task or (self.held.get('item') and not self.held.get('in_base_tray'))):
                 # A staged grasp stays at its physically verified lift pose.
                 self._reply(*self.pending)
                 self.pending = None
