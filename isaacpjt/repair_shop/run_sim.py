@@ -152,6 +152,7 @@ class RobotArm:
         self.attach = cfg.get('grasp_mode', 'attach') == 'attach'
         self.held = {}
         self.task = None
+        self.toolbox_camera = None
         self.pending = None
         self.coop_locked = False
         self._start_home()
@@ -220,10 +221,19 @@ class RobotArm:
                 if self.rcfg.get('hardware') == 'suction' and op in ('pick', 'place'):
                     self.link.reply(cid, False, 'suction_grasp_not_implemented')
                     return
-                self.task = ArmTask(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held, cv_pose=cv_pose)
+                if op == 'pick' and arg in ('toolbox_A', 'toolbox_B'):
+                    from toolbox_grasp.runtime import ToolboxPick
+                    self.task = ToolboxPick(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held,
+                                            cv_pose=cv_pose, world=self.world, camera=self.toolbox_camera)
+                else:
+                    self.task = ArmTask(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held, cv_pose=cv_pose)
             return
         if self.link.stop_requested(self.task.cid):     # 관제 취소 · 비상정지 → 지금 동작 버리고 접은 뒤 응답
-            self.pending = (self.task.cid, False, 'stopped')
+            reason = 'stopped'
+            if hasattr(self.task, 'close'):
+                self.task.close()
+                reason = 'toolbox_stop_unverifiable'
+            self.pending = (self.task.cid, False, reason)
             self.task = None
             self._start_home()
             return
@@ -303,6 +313,8 @@ def main(resources):
         arms.append(arm)
         arms_by_name[robot['name']] = arm
         wcam = WristCamBridge(arm.link.node, robot, cfg)
+        if not args.no_render:
+            arm.toolbox_camera = wcam
         resources.callback(wcam.close)
         wrist_cams.append((arm, wcam))
 
