@@ -781,7 +781,7 @@ def spawn_dynamic_item(
 
 
 def _selected_tool_table_items(ucfg: dict) -> dict:
-    table_set = ucfg.get('tool_table_set', 'tools')
+    table_set = ucfg.get('tool_table_set', 'toolbox')
     if table_set == 'tools':
         return ucfg.get('tool_table_items') or {}
     if table_set == 'toolbox':

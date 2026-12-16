@@ -6,6 +6,11 @@ from arm_link import ArmTask
 def create_task(executor, cid, operation, item, pose, *, held=None, occupied_slot=None):
     if held is None:
         held = executor.held
+    if operation == 'pick' and not executor.local_only:
+        from shop_config import load_common
+
+        if load_common('locations.yaml')['items'].get(item, {}).get('legacy'):
+            raise ValueError('retired_item')
     args = (cid, operation, item, executor.motion, executor.rcfg, executor.cfg, held)
     if executor.rcfg.get('hardware') == 'suction':
         if operation in ('pick', 'place'):
