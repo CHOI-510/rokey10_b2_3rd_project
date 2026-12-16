@@ -11,6 +11,7 @@ from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalRespons
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 from repair_common import names
 from repair_interfaces.action import MoveTo
 from tf2_ros import TransformException
@@ -52,6 +53,22 @@ class MoveToServer(Node):
             from .encounter_move import EncounterMove
 
             self._encounter = EncounterMove(self, self.nav, group, wait_for_result)
+
+        self._local_escape = None
+        if self.declare_parameter('isolated_local_escape', False).value:
+            if not sensor or self._encounter is not None or self.get_namespace() != '/robot1':
+                raise ValueError('Isolated local escape requires robot1 sensor drive')
+            from .local_escape import LocalEscape, require_protected_body
+
+            body = self.declare_parameter(
+                'isolated_escape_body_bounds', Parameter.Type.DOUBLE_ARRAY).value
+            require_protected_body(body)
+            self._gate.enable_escape_channel()
+            self._local_escape = LocalEscape(
+                self, self._alignment, self._gate, self.nav, wait_for_result,
+                authorize=lambda _sweep: True,  # The standalone trial owns its whole scene.
+                callback_group=group,
+            )
 
         self._recovery = None
 
@@ -140,6 +157,8 @@ class MoveToServer(Node):
 
             if self._encounter is not None:
                 self._encounter.approach(goal_handle, goal)
+            elif self._local_escape is not None:
+                self._local_escape.approach(goal_handle, goal, check)
             else:
                 submission = self.nav.send_goal_async(goal)
                 nav_goal = wait_for_result(submission, goal_handle, 5.0, check)
@@ -230,6 +249,8 @@ class MoveToServer(Node):
         finally:
             if self._encounter is not None:
                 submission, self._encounter.pending = self._encounter.pending, None
+            elif self._local_escape is not None and self._local_escape.pending is not None:
+                submission, self._local_escape.pending = self._local_escape.pending, None
             try:
                 if self._gate:
                     self._gate.stop()

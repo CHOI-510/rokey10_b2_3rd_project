@@ -314,3 +314,116 @@ def test_pre_reset_ekf_output_is_not_accepted_after_ack(rig):
 def test_ground_truth_gate_never_calls_ekf_reset(rig):
     gate, _, _, _ = rig(False)
     assert gate.reset_client is None
+
+
+def test_escape_gate_requires_matching_fresh_monitored_command(rig):
+    gate, clock, feed, _ = rig()
+    gate.receive_mode(String(data='sensor:escape'))
+    feed()
+    assert gate.begin()
+    gate.enable_escape_channel()
+    gate.hold_for_escape()
+
+    retreat = Twist()
+    retreat.linear.x = -.1
+    gate.publisher.reset_mock()
+    gate.command(retreat)
+    gate._escape_command(retreat)
+    gate.publisher.publish.assert_not_called()
+
+    gate.allow_escape_command(retreat)
+    lateral = Twist()
+    lateral.linear.y = .1
+    gate._escape_command(lateral)
+    gate.publisher.publish.assert_not_called()
+    gate._escape_command(retreat)
+    gate.publisher.publish.assert_called_once_with(retreat)
+
+    clock.wall += .14
+    gate.tick()
+    gate.publisher.publish.assert_called_with(Twist())
+    gate.publisher.reset_mock()
+    gate._escape_command(retreat)
+    gate.publisher.publish.assert_not_called()
+
+    gate.finish_escape()
+    gate.publisher.reset_mock()
+    gate._escape_command(retreat)
+    gate.publisher.publish.assert_not_called()
+    gate.command(retreat)
+    gate.publisher.publish.assert_called_once_with(retreat)
+
+
+def test_escape_stop_revokes_lease_and_keeps_toolbox_out(rig):
+    gate, _, feed, _ = rig()
+    gate.receive_mode(String(data='sensor:escape'))
+    feed()
+    assert gate.begin()
+    gate.hold_for_escape()
+    retreat = Twist()
+    retreat.linear.x = -.1
+    gate.allow_escape_command(retreat)
+    gate._escape_command(Twist())
+    gate.publisher.reset_mock()
+    gate._escape_command(retreat)
+    gate.publisher.publish.assert_not_called()
+    assert not gate.set_toolbox_drive(
+        SimpleNamespace(data=True), SimpleNamespace(success=False)).success
+
+    gate.allow_escape_command(retreat)
+    gate.stop()
+    assert gate.escape_lease is None
+    with pytest.raises(RuntimeError, match='cannot authorize'):
+        gate.allow_escape_command(retreat)
+
+
+def test_escape_handoff_waits_for_old_goal_and_replacement_acceptance(monkeypatch):
+    from action_msgs.msg import GoalStatus
+    from builtin_interfaces.msg import Time
+    from nav2_msgs.action import NavigateToPose
+
+    from repair_navigation import local_escape
+
+    monkeypatch.setattr(local_escape.rclpy, 'ok', lambda: True)
+    monkeypatch.setattr(local_escape, 'ActionClient', Mock())
+    escape = local_escape.LocalEscape(Mock(), Mock(), Mock(), Mock(),
+                                      Mock(), Mock(), Mock())
+    escape.node.count_publishers.return_value = 1
+    escape.node.get_clock().now().to_msg.return_value = Time(sec=1)
+    escape.publisher.get_subscription_count.return_value = 1
+    old, new = Mock(), Mock()
+    old_result, new_result = old.get_result_async(), new.get_result_async()
+    old_result.done.return_value = False
+    new_result.done.side_effect = [False, True, True]
+    new_result.result.return_value.status = GoalStatus.STATUS_SUCCEEDED
+    old_submission, new_submission = Mock(), Mock()
+    escape.nav.send_goal_async.side_effect = [old_submission, new_submission]
+    escape._blocked = Mock(return_value=True)
+
+    def wait(future, *_):
+        if future is old_submission:
+            return old
+        escape.gate.hold_for_escape.assert_called_once()
+        escape.gate.finish_escape.assert_not_called()
+        old.cancel_goal_async.assert_called_once()
+        if future is old_result:
+            return SimpleNamespace(status=GoalStatus.STATUS_CANCELED)
+        assert future is new_submission
+        escape._resume.assert_called_once()
+        escape._blocked.return_value = False
+        return new
+
+    escape.wait_result.side_effect = wait
+    escape._resume = Mock(return_value=1.)
+    escape.approach(SimpleNamespace(is_cancel_requested=False), NavigateToPose.Goal(), Mock())
+    escape.gate.finish_escape.assert_called_once()
+    assert escape.pending is None
+
+
+@pytest.mark.parametrize('bounds', [None, [], [-.5, -.4, .80, .4], [-.5, -.4, float('nan'), .4]])
+def test_escape_rejects_unverified_or_protruding_body(bounds):
+    from repair_navigation.local_escape import require_protected_body
+
+    with pytest.raises(ValueError, match='entire stowed robot'):
+        require_protected_body(bounds)
+    require_protected_body([-.52, -.42, .52, .42])

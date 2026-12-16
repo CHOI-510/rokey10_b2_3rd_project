@@ -68,6 +68,8 @@ class DriveGate:
         self.reset_failure = None
         self.odom_not_before = 0
         self.active = False
+        self.escape_held = False
+        self.escape_lease = None
         self.toolbox_drive = False
         self.fault = None
         self.last_reason = None
@@ -263,6 +265,7 @@ class DriveGate:
 
     def _trip(self, reason):
         self.last_motion_command = None
+        self.escape_lease = None
         if self.active and self.fault is None:
             self.fault = reason
         self.publisher.publish(Twist())
@@ -302,19 +305,65 @@ class DriveGate:
             self.active = False
             self.fault = None
             self.last_motion_command = None
+            self.escape_held = False
+            self.escape_lease = None
             self.publisher.publish(Twist())
 
     def command(self, msg):
         with self.lock:
-            if self.toolbox_drive or self._check() or (self.sensor and not self.active):
+            if self.escape_held:
                 return
-            motion = (*vector(msg.linear), *vector(msg.angular))
-            if not all(map(math.isfinite, motion)):
-                self._trip('invalid velocity command')
+            self._forward(msg)
+
+    def enable_escape_channel(self):
+        self.node.create_subscription(Twist, 'cmd_vel_escape_monitored', self._escape_command, 1)
+
+    def hold_for_escape(self):
+        with self.lock:
+            self.escape_held = True
+            self.escape_lease = None
+            self.last_motion_command = None
+            self.publisher.publish(Twist())
+
+    def allow_escape_command(self, msg):
+        with self.lock:
+            if not self.escape_held or not self.active or self.toolbox_drive or self._check():
+                raise RuntimeError('Drive Gate cannot authorize local escape')
+            self.escape_lease = (time.monotonic() + .13, msg)
+
+    def finish_escape(self):
+        with self.lock:
+            self.escape_lease = None
+            self.escape_held = False
+            self.last_motion_command = None
+            self.publisher.publish(Twist())
+
+    def _escape_command(self, msg):
+        with self.lock:
+            if not self.escape_held:
                 return
-            self.last_motion_command = time.monotonic() if any(motion) else None
-            self.publisher.publish(msg)
+            lease = self.escape_lease
+            if msg == Twist():
+                self.escape_lease = None
+                self._forward(msg)
+            elif lease is not None and time.monotonic() < lease[0] and msg == lease[1]:
+                self._forward(msg)
+
+    def _forward(self, msg):
+        if self.toolbox_drive or self._check() or (self.sensor and not self.active):
+            return
+        motion = (*vector(msg.linear), *vector(msg.angular))
+        if not all(map(math.isfinite, motion)):
+            self._trip('invalid velocity command')
+            return
+        self.last_motion_command = time.monotonic() if any(motion) else None
+        self.publisher.publish(msg)
 
     def tick(self):
         with self.lock:
+            if (self.escape_held and self.escape_lease is not None
+                    and time.monotonic() >= self.escape_lease[0]):
+                self.escape_lease = None
+                self.last_motion_command = None
+                self.publisher.publish(Twist())
             self._check()
