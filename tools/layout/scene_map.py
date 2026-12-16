@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""장면 USD 의 충돌체를 5 cm 격자로 투영한 지도를 Isaac 없이 만든다 (pip install usd-core numpy pillow pyyaml).
+"""장면 USD 의 충돌체를 5 cm 격자로 투영한 지도를 Isaac 없이 만든다 (pip install usd-core numpy scipy pillow pyyaml opencv-python-headless).
 
   python3 tools/layout/scene_map.py --compare                 # 지금 지도 파일과 장면이 맞는지
   python3 tools/layout/scene_map.py --write <폴더>             # shop · shop_collision pgm/yaml 저장

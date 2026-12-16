@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """장면 · 에셋 목록 · 좌표 · 지도가 서로 맞는지 Isaac 없이 검사한다. 장면이나 좌표를 바꾼 PR 은 올리기 전에 실행한다.
 
-  pip install usd-core numpy pillow pyyaml
+  pip install usd-core numpy scipy pillow pyyaml opencv-python-headless
   python3 tools/layout/check_shop.py            # 어긋나면 종료 코드 1
 
 1. 에셋: 파일 한 벌 · 목록의 크기와 실제 크기 · 장면이 목록의 파일을 쓰는지

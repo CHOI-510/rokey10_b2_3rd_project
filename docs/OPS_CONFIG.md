@@ -71,7 +71,7 @@ ros2 launch repair_bringup pc_b.launch.py apply_demo_inventory:=true   # 이번 
 - **PR 을 올리기 전에** 최신 main 을 합치고 아래 두 개를 실행한다. PR 마다 자동으로도 돈다.
 
 ```bash
-pip install usd-core numpy pillow pyyaml
+pip install usd-core numpy scipy pillow pyyaml opencv-python-headless
 ./test.sh
 python3 tools/layout/check_shop.py      # 에셋 · 장면 · 좌표 · 지도 · 범퍼 운반 경로 비교 (약 1분, Isaac 필요 없음)
 ```
