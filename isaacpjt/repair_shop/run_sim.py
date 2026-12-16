@@ -189,7 +189,7 @@ def main(resources):
                                  **sensor_configs[robot['name']])
             resources.callback(sensor.close)
             sensors.append(sensor)
-    suction_paths = []
+    suction_paths = {}
     if (cfg.get('unified_env') or {}).get('enabled', False):
         from isaacsim.core.utils.stage import get_current_stage
         from pxr import Usd
@@ -199,16 +199,18 @@ def main(resources):
         with Usd.EditContext(stage, stage.GetSessionLayer()):
             for robot in cfg['robots']:
                 if robot.get('hardware') == 'suction':
-                    suction_paths.append(install_surface_gripper(stage, robot['prim']))
+                    suction_paths[robot['name']] = install_surface_gripper(stage, robot['prim'])
     world.reset()
+    suction_views = {}
     if suction_paths:
         from isaacsim.robot.surface_gripper import GripperView
 
-        grippers = GripperView(paths=suction_paths)
-        count = len(suction_paths)
-        grippers.set_surface_gripper_properties(
-            max_grip_distance=[0.012] * count, coaxial_force_limit=[900.0] * count,
-            shear_force_limit=[450.0] * count, retry_interval=[0.5] * count)
+        for robot_name, path in suction_paths.items():
+            view = GripperView(paths=path)
+            view.set_surface_gripper_properties(
+                max_grip_distance=[0.012], coaxial_force_limit=[900.0],
+                shear_force_limit=[450.0], retry_interval=[0.5])
+            suction_views[robot_name] = view
         print(f'[run_sim] SurfaceGripper: {suction_paths}', flush=True)
     if fixture := cfg.get('standalone_fixture'):
         from arm_link import resolve_rigid_body_path, set_world_pose
@@ -259,6 +261,7 @@ def main(resources):
     for context in robot_contexts(world, cfg):
         robot = context.robot_config
         arm = SkillExecutor(context, local_only=standalone is not None)
+        arm.surface_gripper = suction_views.get(robot['name'])
         resources.callback(arm.close)
         arms.append(arm)
         arms_by_name[robot['name']] = arm

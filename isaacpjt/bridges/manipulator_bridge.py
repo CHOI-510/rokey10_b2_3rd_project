@@ -34,6 +34,7 @@ class SkillExecutor:
         self.held = {}
         self.task = None
         self.toolbox_camera = None
+        self.surface_gripper = None
         self.observation = Observation()
         self.local_result = None
         self.local_cid = None
@@ -68,6 +69,16 @@ class SkillExecutor:
                 snapshot['stowed'] = (self.stow_ack and len(q) == len(home)
                                       and all(abs(math.degrees(a) - b) <= 4.2 for a, b in zip(q, home)))
             except (AttributeError, IndexError, TypeError, ValueError, RuntimeError):
+                snapshot['stowed'] = False
+        if snapshot['hardware'] == 'suction':
+            from suction.grip_state import is_released, read_attachment
+
+            try:
+                released = self.surface_gripper is not None and is_released(*read_attachment(self.surface_gripper))
+            except (RuntimeError, IndexError, TypeError, AttributeError):
+                released = False
+            if not released:
+                snapshot['load'] = 'unconfirmed'
                 snapshot['stowed'] = False
         return snapshot
 

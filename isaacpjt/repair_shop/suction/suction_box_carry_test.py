@@ -72,6 +72,9 @@ CORRIDOR_Y = 2.93                 # 선반 앞 -> Tray1 앞 주행 통로 (Stati
 DROP_X, DROP_Y = 2.9, 5.6         # Tray1 앞 정차 (서쪽을 봄)
 
 
+from suction.grip_state import is_attached, is_released, read_attachment
+
+
 def log(msg):
     print(f'[carry] {msg}', flush=True)
 
@@ -380,12 +383,12 @@ class Seq:
         elif k == 'grip':
             if self.t - self.st['t0'] < dt * 1.5:
                 gv.apply_gripper_action([1.0 if s['close'] else -1.0])
-            status = str(gv.get_surface_gripper_status()[0])
+            status, objects = read_attachment(gv)
             el = self.t - self.st['t0']
-            if s['close'] and status in ('2', 'Closed') and el > 0.3:
+            if s['close'] and is_attached(status, objects, BOX) and el > 0.3:
                 fin = True
-                self.ev('흡착 완료', status=status, objs=gv.get_gripped_objects()[0])
-            elif not s['close'] and status in ('0', 'Open') and el > 0.3:
+                self.ev('흡착 완료', status=status, objs=objects)
+            elif not s['close'] and is_released(status, objects) and el > 0.3:
                 fin = True
                 self.ev('해제 완료', status=status)
             elif el > s.get('timeout', 3.0):
