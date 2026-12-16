@@ -4,6 +4,7 @@ import json
 import math
 import time
 
+from rclpy.clock import Clock, ClockType
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import String
@@ -33,7 +34,8 @@ class RuntimePreflight:
         node.create_subscription(String, names.ns(robot.id, 'arm_readiness'), self._arm, 10, callback_group=cb)
         node.create_subscription(LaserScan, names.ns(robot.id, 'scan'), self._scan,
                                  qos_profile_sensor_data, callback_group=cb)
-        node.create_timer(config['poll_period_wall_s'], self._poll, callback_group=cb)
+        node.create_timer(config['poll_period_wall_s'], self._poll, callback_group=cb,
+                          clock=Clock(clock_type=ClockType.STEADY_TIME))
 
     def _sample(self, name, stamp, valid):
         if not math.isfinite(stamp) or stamp <= 0:
@@ -137,4 +139,6 @@ class RuntimePreflight:
         reasons = self.reasons()
         self.pub.publish(String(data=json.dumps({
             'robot': self.robot.id, 'state': 'BLOCKED' if reasons else 'READY', 'reasons': reasons,
+            'samples': {key: {'stamp_s': sample[0], 'wall_age_s': round(now - sample[1], 3),
+                              'valid': sample[2]} for key, sample in self.samples.copy().items()},
         })))

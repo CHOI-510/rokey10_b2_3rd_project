@@ -16,6 +16,7 @@ def main():
     parser.add_argument('--timeout', type=float, default=5.0)
     parser.add_argument('--wait-ready', action='store_true',
                         help='Wait for all requested robots to become READY within the timeout')
+    parser.add_argument('--diagnostics', action='store_true', help='Show source stamps and wall ages')
     args = parser.parse_args()
     config = load_robots()
     ids = args.robots.split(',') if args.robots else config['active']
@@ -37,6 +38,8 @@ def main():
                 for robot in ids]
         for result in rows:
             print(result['robot'], result['state'], ', '.join(result['reasons']))
+            if args.diagnostics:
+                print(json.dumps(result.get('samples', {}), sort_keys=True))
         return 0 if all(result['state'] == 'READY' for result in rows) else 2
     finally:
         node.destroy_node()
