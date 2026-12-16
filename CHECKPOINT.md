@@ -181,3 +181,9 @@ export REPAIR_RETAIL_WEIGHTS=/absolute/path/to/retail_3cls_seg_v2_best.pt
 ```
 
 집 PC 확인에서는 유선 프로파일과 `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`을 사용했다. 승인 모델 미확보로 #121 추론·PickPlace와 #111·#114·흡착 후속 물리 시험은 이번 범위에서 보류했다. CPU 집중 Run `run_20261216T233723593183Z_jeong_v2-pocket-intake_ae575965`에서 관제·DB 25개, 원본 retail 계산 15개, 흡착 상태 2개 PASS. 기존 272·73개, 스폰·지도 검사 재실행 없음.
+
+### 도메인 141 센서 주행 결과
+
+중복 서버 정리 후 `run_20261216T233942204137Z_jeong_v2-nav-current_d7a2a4bf`에서 robot1 `charge_A → lift_1_wait`를 실제 Isaac Headless로 실행했다. 관제 Summon 수락, Nav2 `Goal succeeded`, 관제 `lift_1_wait / WAITING` 확인. 최종 AMCL (4.3574, 1.2132) m, 명목 (4.30, 1.20) m와의 평면 차이 약 **5.9 cm**, 시작점 대비 직선 변위 **15.82 m**. 표본 318개, ROS 상태 도착 약 81.15 s wall. 실제 GT 오차와 yaw 오차는 이 측정에 포함되지 않았다. 설정은 DDS SUBNET, CCTV 비활성 단독 진단, 기존 센서·휠 보정과 안전 freshness였다.
+
+`9959268`의 최종 속도 퍼블리셔 중복 차단은 CPU 집중 4개 검사에서 확인했다. 위 이동은 정리된 단일 서버에서 수행했다. `91ac303`은 retail replay 재파지 전 작업자 트레이 확인, `7b1437c`는 Pocket 기본 launch 및 운영 품목만 재고에 포함하는 회귀 조건을 반영했다. 관련 2개 검사 통과. 현장 후속은 승인 모델 설정 뒤 #121 실제 감지의 윗면 pose 계약, Nav2 도킹, 작업대 빈자리 확인이다. #111 홈 걸림 및 다중 관측, #114·흡착 승인 프로파일 작성과 GPU 검증은 남아 있다.
