@@ -801,7 +801,7 @@ class ArmTask:
         return q_mul(q_yaw, ref_quat)
 
     def _surface_below(self, z):
-        """물체(z) 바로 아래 작업면: 공구 정리대 0.80 m 또는 작업자 작업대(place_targets.tray z − 0.02 = 0.45 m)."""
+        """물체(z) 바로 아래 작업면: 공구 정리대의 USD 상판 또는 작업자 작업대(place_targets.tray z − 0.02 = 0.45 m)."""
         tray = float(((self.cfg.get('place_targets') or {}).get('tray') or {}).get('offset', [0, 0, 0.47])[2]) - 0.02
         table = top_z('/World/ToolTable/Top')
         surfaces = (table, tray) if table is not None else (tray,)

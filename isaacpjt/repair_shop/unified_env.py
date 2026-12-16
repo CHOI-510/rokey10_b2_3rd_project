@@ -789,6 +789,16 @@ def _selected_tool_table_items(ucfg: dict) -> dict:
     raise ValueError(f'unified_env.tool_table_set={table_set!r}: tools 또는 toolbox 필요')
 
 
+def tool_table_surface_z(stage):
+    top = stage.GetPrimAtPath('/World/ToolTable/Top')
+    if top and top.IsActive():
+        cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
+        bounds = cache.ComputeWorldBound(top).ComputeAlignedRange()
+        if not bounds.IsEmpty():
+            return float(bounds.GetMax()[2])
+    return None
+
+
 def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
     """통일된 로봇 하드웨어 + 긴 공구 테이블 물체 + 범퍼 픽업/수령 거치대를 한 번에 조립한다."""
     ucfg = cfg.get('unified_env') or {}
@@ -899,13 +909,7 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
     if removed_prims:
         print(f'[unified_env] 장애물 prim 비활성화: {removed_prims}', flush=True)
 
-    table_top_z = None
-    top_prim = stage.GetPrimAtPath('/World/ToolTable/Top')
-    if top_prim and top_prim.IsValid():
-        bbc = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
-        rng = bbc.ComputeWorldBound(top_prim).ComputeAlignedRange()
-        if not rng.IsEmpty():
-            table_top_z = float(rng.GetMax()[2])
+    table_top_z = tool_table_surface_z(stage)
 
     if tool_specs and table_top_z is None:
         raise ValueError("Missing tool table surface: /World/ToolTable/Top")
@@ -1041,6 +1045,9 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
 
     # 2) 긴 공구함 테이블(/World/ToolTable) 선택 세트 지지 검사
     tt_lo, tt_hi = static_obstacles['ToolTable']
+    table_top_z = tool_table_surface_z(stage)
+    if tool_specs and table_top_z is None:
+        errors.append('공구 정리대 상판 누락: /World/ToolTable/Top')
     for dummy in ('Tool0', 'Tool1', 'Tool2'):
         dp = stage.GetPrimAtPath(f'/World/ToolTable/{dummy}')
         if dp and dp.IsValid() and dp.IsActive():
@@ -1054,8 +1061,8 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
         lo, hi = np.array(rng.GetMin(), float), np.array(rng.GetMax(), float)
         if not (lo[0] >= tt_lo[0] + 0.05 and hi[0] <= tt_hi[0] - 0.05 and lo[1] >= tt_lo[1] + 0.03 and hi[1] <= tt_hi[1] - 0.03):
             errors.append(f'공구함 물체 {item_id} 상판 이탈 위험: item={lo[:2]}..{hi[:2]}, table={tt_lo[:2]}..{tt_hi[:2]}')
-        if not (0.79 <= lo[2] <= 0.85):
-            errors.append(f'공구함 물체 {item_id} 바닥 높이 비정상: z_min={lo[2]:.3f}')
+        if table_top_z is not None and not (-0.01 <= lo[2] - table_top_z <= 0.05):
+            errors.append(f'공구함 물체 {item_id} 바닥 높이 비정상: z_min={lo[2]:.3f}, 상판={table_top_z:.3f}')
     checks['tool_table_items_verified'] = list(tool_specs)
 
     # 3) 범퍼 픽업/수령 거치대(리프트 개수=2개 일치) 및 2대 협동 대형 정차·통로 여유 검사
