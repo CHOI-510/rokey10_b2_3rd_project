@@ -8,6 +8,7 @@ import time
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 from .db_query import DbReader
+from .ui_scale import css, px
 
 PALETTE = ['#2563b8', '#1f8a4c', '#c2382f', '#b7791f', '#6d4bc2', '#0e8a9a', '#8a5a00', '#6b7a8c']
 STATE_COLOR = {'SUCCESS': '#1f8a4c', 'FAILED': '#c2382f', 'CANCELED': '#6b7a8c', 'WORKING': '#2563b8',
@@ -21,20 +22,20 @@ class _Chart(QtWidgets.QFrame):
         super().__init__()
         self.setObjectName('card')
         self.title = title
-        self.setMinimumHeight(210)
+        self.setMinimumHeight(px(210))
 
     def _frame(self, p):
         p.setRenderHint(QtGui.QPainter.Antialiasing)
         f = QtGui.QFont(self.font())
         f.setBold(True)
-        f.setPixelSize(13)
+        f.setPixelSize(px(13))
         p.setFont(f)
         p.setPen(QtGui.QColor('#1d2633'))
-        p.drawText(14, 24, self.title)
+        p.drawText(14, px(24), self.title)
         f.setBold(False)
-        f.setPixelSize(11)
+        f.setPixelSize(px(11))
         p.setFont(f)
-        return QtCore.QRectF(14, 36, self.width() - 28, self.height() - 48)
+        return QtCore.QRectF(14, px(36), self.width() - 28, self.height() - px(48))
 
     @staticmethod
     def _empty(p, r):
@@ -73,22 +74,22 @@ class DonutChart(_Chart):
         p.setBrush(QtGui.QColor('white'))
         p.drawEllipse(hole)
         f = p.font()
-        f.setPixelSize(16)
+        f.setPixelSize(px(16))
         f.setBold(True)
         p.setFont(f)
         p.setPen(QtGui.QColor('#1d2633'))
         p.drawText(hole, QtCore.Qt.AlignCenter, self.center or str(total))
-        f.setPixelSize(11)
+        f.setPixelSize(px(11))
         f.setBold(False)
         p.setFont(f)
-        x, y = box.right() + 18, r.top() + 8
+        x, y = box.right() + px(18), r.top() + px(8)
         for label, v, c in self.data:
             p.setBrush(QtGui.QColor(c))
             p.setPen(QtCore.Qt.NoPen)
-            p.drawRoundedRect(QtCore.QRectF(x, y - 9, 10, 10), 2, 2)
+            p.drawRoundedRect(QtCore.QRectF(x, y - px(9), px(10), px(10)), 2, 2)
             p.setPen(QtGui.QColor('#3a4656'))
-            p.drawText(QtCore.QPointF(x + 16, y), f'{label}  {v}  ({100 * v / total:.0f}%)')
-            y += 19
+            p.drawText(QtCore.QPointF(x + px(16), y), f'{label}  {v}  ({100 * v / total:.0f}%)')
+            y += px(19)
 
 
 class BarChart(_Chart):
@@ -100,7 +101,7 @@ class BarChart(_Chart):
 
     def set_data(self, data):
         self.data = data
-        self.setMinimumHeight(max(210, 52 + 24 * len(data)))
+        self.setMinimumHeight(max(px(210), px(52) + px(24) * len(data)))
         self.update()
 
     def paintEvent(self, _):
@@ -110,9 +111,9 @@ class BarChart(_Chart):
             self._empty(p, r)
             return
         top = max([v for _, v, *_ in self.data] + [m for *_, m in self.data if m] + [1e-9])
-        lw = min(130, r.width() * 0.32)
-        bw = r.width() - lw - 60
-        row = min(24, r.height() / len(self.data))
+        lw = min(px(130), r.width() * 0.32)
+        bw = r.width() - lw - px(60)
+        row = min(px(24), r.height() / len(self.data))
         for i, (label, v, text, color, mark) in enumerate(self.data):
             y = r.top() + i * row
             p.setPen(QtGui.QColor('#3a4656'))
@@ -128,7 +129,7 @@ class BarChart(_Chart):
                 p.setPen(QtGui.QPen(QtGui.QColor('#c2382f'), 1.5, QtCore.Qt.DashLine))
                 p.drawLine(QtCore.QPointF(mx, y + 2), QtCore.QPointF(mx, y + row - 2))
             p.setPen(QtGui.QColor('#1d2633'))
-            p.drawText(QtCore.QRectF(r.left() + lw + bw + 6, y, 54, row), QtCore.Qt.AlignVCenter, text)
+            p.drawText(QtCore.QRectF(r.left() + lw + bw + 6, y, px(54), row), QtCore.Qt.AlignVCenter, text)
 
 
 class Kpi(QtWidgets.QFrame):
@@ -138,7 +139,7 @@ class Kpi(QtWidgets.QFrame):
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(14, 10, 14, 10)
         self.v = QtWidgets.QLabel('-')
-        self.v.setStyleSheet('font-size:24px;font-weight:800;')
+        self.v.setStyleSheet(css('font-size:24px;font-weight:800;'))
         t = QtWidgets.QLabel(title)
         t.setObjectName('sub')
         lay.addWidget(self.v)
@@ -146,7 +147,7 @@ class Kpi(QtWidgets.QFrame):
 
     def set(self, text, color='#1d2633'):
         self.v.setText(text)
-        self.v.setStyleSheet(f'font-size:24px;font-weight:800;color:{color};')
+        self.v.setStyleSheet(css(f'font-size:24px;font-weight:800;color:{color};'))
 
 
 class DbDashboard(QtWidgets.QWidget):
@@ -210,7 +211,7 @@ class DbDashboard(QtWidgets.QWidget):
         bar = QtWidgets.QHBoxLayout()
         bar.addWidget(QtWidgets.QLabel('<b>테이블</b>'))
         self.table_box = QtWidgets.QComboBox()
-        self.table_box.setMinimumWidth(220)
+        self.table_box.setMinimumWidth(px(220))
         self.table_box.currentIndexChanged.connect(lambda _: self._load_table())
         self.filter = QtWidgets.QLineEdit()
         self.filter.setPlaceholderText('행 필터 (아무 칸이나 포함)')
@@ -228,7 +229,7 @@ class DbDashboard(QtWidgets.QWidget):
         self.grid.setAlternatingRowColors(True)
         self.grid.setStyleSheet('alternate-background-color:#f8fafc;')
         self.grid.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
-        self.grid.verticalHeader().setDefaultSectionSize(26)
+        self.grid.verticalHeader().setDefaultSectionSize(px(28))
         self.grid.setSortingEnabled(True)
         bl.addWidget(self.grid, 1)
         split.addWidget(bottom)

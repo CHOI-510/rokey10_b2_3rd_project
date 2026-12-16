@@ -17,4 +17,6 @@ ros2 run repair_gui worker_gui
 ros2 launch repair_bringup fake_all.launch.py equipment:=true   # 장비 버튼까지
 ```
 
+글자 · 버튼 크기는 화면 해상도에 맞춰 자동으로 정해지고(1920×1080 에서 본문 18 px) 창은 최대화로 열린다. 더 키우려면 `REPAIR_GUI_SCALE=1.05 ros2 run repair_gui worker_gui` 처럼 배율을 준다. 크기 기준은 `ui_scale.py` 한 곳에 있다.
+
 fake와 real은 같은 관제 상태 메시지를 사용한다. 완료 기준은 요청 수락, 상태·이벤트 갱신, 완료·취소 확인이다. GUI 표시와 조작은 [통합 절차](../docs/MERGE.md)에서 수동 검증한다.
