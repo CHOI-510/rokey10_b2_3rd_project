@@ -71,6 +71,10 @@ class DriveGate:
         self.fault = None
         self.last_reason = None
         self.last_motion_command = None
+        self.vision_slowdown = None
+        if node.declare_parameter('vision_slowdown', False).value:
+            from .vision_slowdown import VisionSlowdown
+            self.vision_slowdown = VisionSlowdown(node, buffer)
         self.publisher = node.create_publisher(Twist, 'cmd_vel', 1)
         node.create_subscription(Twist, 'cmd_vel_monitored', self.command, 1)
         node.create_subscription(String, 'drive_mode', self.receive_mode, 1)
@@ -333,7 +337,7 @@ class DriveGate:
             self._trip('invalid velocity command')
             return
         self.last_motion_command = time.monotonic() if any(motion) else None
-        self.publisher.publish(msg)
+        self.publisher.publish(self.vision_slowdown.apply(msg) if self.vision_slowdown else msg)
 
     def tick(self):
         with self.lock:

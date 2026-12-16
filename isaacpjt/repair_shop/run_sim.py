@@ -23,6 +23,7 @@ from spawn import load_config, select_robots
 
 parser = argparse.ArgumentParser(description='Run the Isaac repair shop scene')
 parser.add_argument('--nav-camera', action='store_true', help='Publish front D455 RGB for each active robot')
+parser.add_argument('--nav-camera-depth', action='store_true', help='Add aligned depth, calibration and optical TF to --nav-camera')
 parser.add_argument('--headless', action='store_true', help='Run without opening the Isaac GUI')
 parser.add_argument('--wrist-camera', action='store_true', help='Publish RGB-D from a preconfigured wrist D455')
 parser.add_argument('--scene-usd', help='Use a separate, preconfigured scene USD')
@@ -347,14 +348,15 @@ def main(resources):
             runner = EquipmentRunner(eid, ec)
             resources.callback(runner.link.close)
             equipment.append(runner)
-    if args.nav_camera:
+    if args.nav_camera or args.nav_camera_depth:
         if args.no_render:
             print('[run_sim] --nav-camera requires rendering', flush=True)
         else:
             try:
                 from nav_camera import enable_rgb
 
-                enable_rgb(cfg['robots'], load_config())
+                depth_nodes = {arm.rcfg['name']: arm.link.node for arm in arms} if args.nav_camera_depth else None
+                enable_rgb(cfg['robots'], load_config(), depth_nodes=depth_nodes)
             except Exception as exc:
                 print(f'[run_sim] Front camera setup failed: {exc}', flush=True)
 
