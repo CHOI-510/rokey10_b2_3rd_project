@@ -238,8 +238,8 @@ def wrist(fake_ros, monkeypatch):
     w.publish_capture = lambda t, **_: captures.append(t)
     arm = object.__new__(bridge.SkillExecutor)
     vars(arm).update(task=None, pending=None, coop_locked=False, homing=False, attach=False,
-                     observation=Observation(), held={}, toolbox_camera=w, toolbox_load_uncertain=False,
-                     world=types.SimpleNamespace(current_time=1.0),
+                     observation=Observation(), held={}, toolbox_camera=w, world=types.SimpleNamespace(current_time=1.0),
+                     toolbox_load_uncertain=False, toolbox_slots={}, toolbox_batch=None, cfg={'items': {}},
                      link=types.SimpleNamespace(take=lambda: None, spin=lambda: None, stop_requested=lambda _: False),
                      local_cancel=False, rcfg={'name': 'robot1'}, homes=[])
     arm._start_home = lambda: arm.homes.append(True)
@@ -325,3 +325,17 @@ def test_arm_step_timeout_uses_sim_time_with_wall_cap(fake_ros, monkeypatch):
     assert not at(t, 140.0, 1070.0)
     assert not at(t, 170.0, 1140.0)
     assert at(t, 175.0, 1141.0) and t.reason == 'timeout_b'
+
+
+def test_suction_pick_place_dispatch_uses_calibrated_executor(fake_ros, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    monkeypatch.syspath_prepend(os.path.join(REPO, 'isaacpjt'))
+    from bridges.skill_registry import create_task
+    task_factory = Mock()
+    monkeypatch.setitem(sys.modules, 'arm_skills.suction_transfer', SimpleNamespace(SuctionTransfer=task_factory))
+    executor = SimpleNamespace(rcfg={'name': 'robot3', 'hardware': 'suction'}, held={}, motion=Mock(), cfg={})
+    create_task(executor, 'request-1', 'pick', 'stock_box_l', 'fresh-pose')
+    task_factory.assert_called_once_with('request-1', 'pick', 'stock_box_l', executor.motion, executor.rcfg,
+                                        executor.cfg, executor.held, executor=executor, cv_pose='fresh-pose')

@@ -386,6 +386,7 @@ class DetectServer(Node):
             legacy_weights=weights,
             toolbox_weights=self.get_parameter('toolbox_weights').value or os.environ.get(MODEL_GROUPS['toolbox_AB']['env'], ''),
             retail_weights=self.get_parameter('retail_weights').value or os.environ.get(MODEL_GROUPS['retail_3cls']['env'], ''),
+            stock_weights=os.environ.get(MODEL_GROUPS.get('stock_boxes', {}).get('env', ''), ''),
         )
         if target is None:
             supported = sorted(set(ITEM_TO_MODEL) | set(ITEM_TO_SEG13))

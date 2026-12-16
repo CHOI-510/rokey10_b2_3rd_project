@@ -6,6 +6,10 @@ groups:
   retail_3cls:
     env: REPAIR_RETAIL_WEIGHTS
     classes: {bulb_box: bulb_box, engine_oil: engine_oil, washer_fluid: washer_fluid}
+  stock_boxes:
+    env: REPAIR_STOCK_BOX_WEIGHTS
+    # Supply approved label mappings for stock_box_l/stock_box_s with the calibrated workflow.
+    classes: {}
   seg13:
     env: SEG13_WEIGHTS
     classes:

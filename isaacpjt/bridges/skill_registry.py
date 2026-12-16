@@ -4,12 +4,16 @@ from arm_link import ArmTask
 
 
 def create_task(executor, cid, operation, item, pose, *, held=None, occupied_slot=None):
-    if (executor.rcfg.get('hardware') == 'suction'
-            and operation in ('pick', 'place', 'grasp', 'tray_load', 'tray_retrieve', 'workbench_place')):
-        raise ValueError('suction_grasp_not_implemented')
     if held is None:
         held = executor.held
     args = (cid, operation, item, executor.motion, executor.rcfg, executor.cfg, held)
+    if executor.rcfg.get('hardware') == 'suction':
+        if operation in ('pick', 'place'):
+            from arm_skills.suction_transfer import SuctionTransfer
+
+            return SuctionTransfer(*args, executor=executor, cv_pose=pose)
+        if operation in ('grasp', 'tray_load', 'tray_retrieve', 'workbench_place'):
+            raise ValueError('suction_operation_requires_pick_place')
     if operation == 'tray_load' and (suspended := executor.held.pop('suspended_toolbox', None)):
         return suspended.resume(cid, operation)
     if operation == 'toolbox_approach':
