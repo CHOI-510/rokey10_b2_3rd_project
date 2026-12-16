@@ -6,4 +6,4 @@ build="${REPAIR_BUILD_DIR:-$repo/.v2-build}"
 mkdir -p "$build"
 cd "$build"
 exec colcon --log-base log build --base-paths "$repo" --build-base build --install-base install \
-  --symlink-install --packages-ignore repair_openrmf "$@"
+  --symlink-install "$@"

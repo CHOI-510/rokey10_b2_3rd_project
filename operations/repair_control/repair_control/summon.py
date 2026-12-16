@@ -1,7 +1,4 @@
-"""소환 실행: 기존 SummonRunner 에 DB 이동 시간 기록과 RMF 의 비상정지 규칙을 더한다.
-
-task_steps 에 task_id 'SUMMON' 으로 남으므로 reservations ↔ rmf 의 이동 시간을 같은 표에서 비교한다.
-"""
+"""Run a summon and record its travel time."""
 import time
 
 from repair_interfaces.msg import RobotState
@@ -17,15 +14,15 @@ class TimedSummonRunner(SummonRunner):
     def _run(self):
         r, started = self.robot, time.time()
         if getattr(self.node.mover, 'manages_summon', False):
-            self._run_rmf()
+            self._run_external()
         else:
             super()._run()
         if self.node.db is not None:
             self.node.db.step('SUMMON', r.id, f'{self.node.mover.name} 소환 {self.location}',
                               r.location == self.location, started, time.time())
 
-    def _run_rmf(self):
-        """비상정지로 취소한 RMF 소환은 해제 뒤 다시 보내지 않는다 (작업자가 다시 요청)."""
+    def _run_external(self):
+        """비상정지로 취소한 외부 이동 소환은 해제 뒤 다시 보내지 않는다 (작업자가 다시 요청)."""
         r = self.robot
 
         def check():

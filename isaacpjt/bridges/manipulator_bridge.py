@@ -37,6 +37,7 @@ class SkillExecutor:
         self.observation = Observation()
         self.local_result = None
         self.local_cid = None
+        self.suspended_task = None
         self.local_cancel = False
         self.pending = None
         self.coop_locked = False

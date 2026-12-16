@@ -78,17 +78,20 @@ class ScenarioRunner:
         slots = iter([p for p in (tm.parks(t) if stay else []) if owners.get(p) in (None, *mine)])
         session_robots = []
         jobs, stayers, rest = [], [], []         # stayers: (로봇, 회수 품목) · rest: 새로 배정할 회수 품목
-        manip = [not supply_only and self._manip_item(i) for i in t.items]
+        staged = (getattr(self.node, 'toolbox_staged', supply_only)
+                  and getattr(self.node.mover, 'name', '') == 'reservations'
+                  and getattr(getattr(self.node, 'capabilities', None), 'profile', '') == 'real')
+        toolbox_items = {'toolbox_A', 'toolbox_B'} if staged else set()
+        manip = [item not in toolbox_items and not supply_only and self._manip_item(item) for item in t.items]
         for (r, item), use_manip in zip(zip(self.robots, t.items), manip):
-            ret = None if use_manip or supply_only else tm.return_item_of(item)      # ManipTask 공급은 정리가 별도 명령 → 회수 단계 없음
-            park = next(slots, None) if (stay and (ret or use_manip)) else None   # 대기 칸이 모자라면 그 로봇은 복귀
-            plan = tm.plan_deliver_manip(t, item, r, park) if use_manip else tm.plan_deliver(t, item, r, park)
-            if (supply_only and getattr(self.node.mover, 'name', '') == 'reservations'
-                    and getattr(getattr(self.node, 'capabilities', None), 'profile', '') == 'real'):
-                approach = plan[0].target
-                plan[0].target = 'toolbox_scan'
-                plan[1].kind = 'toolbox_scan_pick'
-                plan[1].arg = approach
+            ret = None if use_manip or supply_only else tm.return_item_of(item)
+            park = next(slots, None) if stay and (ret or use_manip) else None
+            if item in toolbox_items:
+                plan = tm.plan_toolbox_delivery(t, item, r, park)
+            elif use_manip:
+                plan = tm.plan_deliver_manip(t, item, r, park)
+            else:
+                plan = tm.plan_deliver(t, item, r, park)
             jobs.append((r, item, plan, True, park is not None))
             if park:
                 stayers.append((r, ret))

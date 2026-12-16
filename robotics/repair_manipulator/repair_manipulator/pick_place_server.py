@@ -39,6 +39,7 @@ class PickPlaceServer(Node):
         self.declare_parameter('timeout', 240.0)       # 팔 동작 하나 최대 시간 (s · 관제 pick/place 270 s 보다 짧게)
         self.declare_parameter('stop_timeout', 95.0)   # 취소 후 Isaac 이 접고 응답할 때까지 (Isaac 접기 wall 상한 90 s 보다 길게)
         self.declare_parameter('observed_pick', False)
+        self.declare_parameter('toolbox_seed_max_age_s', 0.0)
         self.declare_parameter('max_pick_observation_age_s', 2.0)
         cb = ReentrantCallbackGroup()
         self._ids = itertools.count(1)
@@ -71,12 +72,13 @@ class PickPlaceServer(Node):
         try:
             if g.mode == PickPlace.Goal.PICK:
                 body = f'pick {g.item}'
-                if self.get_parameter('observed_pick').value:
+                seed_max_age = self.get_parameter('toolbox_seed_max_age_s').value if g.item in ('toolbox_A', 'toolbox_B') else 0.0
+                if self.get_parameter('observed_pick').value or seed_max_age > 0:
                     try:
                         body = observed_pick_command(
                             g.item, g.pose, self.get_namespace().strip('/'),
                             self.get_clock().now().nanoseconds,
-                            self.get_parameter('max_pick_observation_age_s').value,
+                            seed_max_age or self.get_parameter('max_pick_observation_age_s').value,
                         )
                     except ValueError as exc:
                         res.message = str(exc)

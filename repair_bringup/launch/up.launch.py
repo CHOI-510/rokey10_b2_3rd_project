@@ -3,7 +3,6 @@
   ros2 launch repair_bringup up.launch.py                          # 기본 배치(two) · host 는 IP 로 자동
   ros2 launch repair_bringup up.launch.py layout:=three host:=gpu_b # 비전 전용 GPU 노트북
   ros2 launch repair_bringup up.launch.py layout:=solo use_fake:=true isaac:=false   # 노트북 한 대 fake
-  ros2 launch repair_bringup up.launch.py layout:=two host:=ops move_backend:=rmf    # 관제 + RMF
 
 순서: sim 역할이면 Isaac(run_isaac.sh)을 같이 띄운다 → wait_ready 가 /clock · 이 PC 로봇의 scan 을 확인 →
 그때 Nav2 · 팔 서버 · 비전을 켠다 (다른 PC 의 Isaac 을 기다리는 것도 같은 게이트). 관제는 바로 뜬다.
@@ -90,16 +89,13 @@ def setup(context):
     if 'control' in roles:
         common = {'gui': arg('gui'), 'web': arg('web'), 'db_path': arg('db_path'),
                   'cooperative_transport': arg('cooperative_transport'), 'real_mode': arg('real_mode')}
-        if arg('move_backend') == 'rmf':
-            out.append(_launch('repair_openrmf', 'rmf.launch.py',
-                               {**common, 'robots': ','.join(robots), 'profile': 'fake' if fake else 'live', 'cooperative': arg('cooperative_transport')}))
-        else:
-            out.append(_launch('repair_bringup', 'pc_b.launch.py',
-                               {**common, 'robots': ','.join(robots), 'web_port': arg('web_port'),
-                                'toolbox_supply_only': arg('toolbox_supply_only'),
-                                'capabilities_profile': 'fake' if fake else 'real',
-                                'runtime_preflight': arg('runtime_preflight'),
-                                'apply_demo_inventory': arg('apply_demo_inventory')}))
+        out.append(_launch('repair_bringup', 'pc_b.launch.py',
+                           {**common, 'robots': ','.join(robots), 'web_port': arg('web_port'),
+                            'toolbox_supply_only': arg('toolbox_supply_only'),
+                            'toolbox_staged': str(arg('tray_profile') == 'pocket').lower(),
+                            'capabilities_profile': 'fake' if fake else 'real',
+                            'runtime_preflight': arg('runtime_preflight'),
+                            'apply_demo_inventory': arg('apply_demo_inventory')}))
 
     # ── 2단계: Isaac 이 돌기 시작한 뒤 (주행 · 팔 · 비전)
     later = []
@@ -108,6 +104,7 @@ def setup(context):
         for rid in mine:
             la = {'ns': rid, 'nav': str(nav).lower(), 'manip': str(arm).lower(), 'use_fake': arg('use_fake')}
             la.update({k: arg(k) for k in PASS_NAV})
+            la['toolbox_seed'] = str(arg('tray_profile') == 'pocket').lower()
             later.append(_launch('repair_bringup', 'robot.launch.py', la))
     if 'vision' in roles:
         later.append(_launch('repair_bringup', 'pc_c.launch.py',
@@ -143,7 +140,6 @@ def generate_launch_description():
         d('isaac_args', default_value='', description='run_isaac.sh 에 넘길 인자 (예: --headless)'),
         d('wait_ready', default_value='true', description='/clock · scan 확인 뒤 주행 · 팔 · 비전 시작'),
         d('ready_timeout', default_value='600', description='Isaac 로딩 기다리는 최대 초'),
-        d('move_backend', default_value='reservations', choices=['reservations', 'rmf']),
         d('real_mode', default_value='false', description='true 면 provisional(추정) 좌표 이동 거절 · 실측 확정 뒤 켬'),
         d('cooperative_transport', default_value='false'),
         d('gui', default_value='true'),

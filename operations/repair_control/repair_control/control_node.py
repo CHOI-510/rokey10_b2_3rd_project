@@ -67,13 +67,13 @@ class ControlNode(Node):
         self.cb = ReentrantCallbackGroup()
         self.lock = threading.RLock()
         self.estop = False
-        self.estop_generation = 0           # RMF 소환은 비상정지 전 요청을 다시 보내지 않는다
+        self.estop_generation = 0
 
         self._db_error_told = False
         self.db, db_warning = open_db(self.declare_parameter('db_path', default_path()).value,
                                       on_error=self._on_db_error)
         self.events = EventLog(self.get_logger(), self.db, keep=150)
-        self.db_warning = db_warning        # DB 를 새로 만들었으면 RMF 이동 거절
+        self.db_warning = db_warning
         if db_warning:
             self.events.error(db_warning)
         pending = self.db.unfinished_for_item(names.FRONT_BUMPER)
@@ -96,6 +96,7 @@ class ControlNode(Node):
         self.real_mode = bool(self.declare_parameter('real_mode', False).value)    # True 면 provisional 장소 이동 거절
         apply_demo = bool(self.declare_parameter('apply_demo_inventory', False).value)
         self.toolbox_supply_only = self.declare_parameter('toolbox_supply_only', False).value
+        self.toolbox_staged = self.declare_parameter('toolbox_staged', False).value or self.toolbox_supply_only
         self.pick_retry_sec = float(self.declare_parameter('pick_retry_sec', 2.0).value)
 
         self.locs = load_locations()
@@ -144,7 +145,7 @@ class ControlNode(Node):
             self, load_equipment(), lambda eid: EquipmentClient(self, eid, self.cb),
             bays={wp: c['lift'] for wp, c in self.locs['workplaces'].items() if c.get('lift')})
         self.monitor = StatusMonitor(self, self.cb)
-        if self.toolbox_supply_only and self.capabilities.profile == 'real' and move_backend == 'reservations':
+        if self.toolbox_staged and self.capabilities.profile == 'real' and move_backend == 'reservations':
             from .toolbox_pose import ToolboxPose
             self.toolbox_pose = ToolboxPose(self, self.cb)
 
@@ -191,7 +192,6 @@ class ControlNode(Node):
             if not res.accepted:
                 self.events.warn(f'작업 거절: {res.message}')
             return res
-        # L3-B: 로봇 1대 · 지정 없음이면 RMF Dispatcher 입찰 (allocator:=rmf_bid)
         bid = bool(getattr(self.mover, 'bid', None)) and len(items) == 1 and not any(req.robot_ids)
         with self.lock:
             off = [r for r in req.robot_ids if r and r not in self.robots]
@@ -222,11 +222,11 @@ class ControlNode(Node):
             for r in robots:
                 r.task_id = task.id
             if bid:
-                task.state, task.step = TaskState.ALLOCATING, 'RMF 입찰 중'
+                task.state, task.step = TaskState.ALLOCATING, '외부 배정 중'
                 threading.Thread(target=self.mover.run_bid, daemon=True, args=(
                     self, task, lambda rs: ScenarioRunner(self, task, rs).start(),
                     lambda note: ScenarioRunner(self, task, [])._finish(TaskState.CANCELED, note))).start()
-                pairs = f'{items[0]} → RMF 입찰'
+                pairs = f'{items[0]} → 외부 배정'
             else:
                 ScenarioRunner(self, task, robots).start()
                 pairs = ', '.join(f'{i}→{r.id}' for i, r in zip(items, robots))
@@ -255,7 +255,6 @@ class ControlNode(Node):
         if workplace not in self.locs['workplaces']:
             return f'없는 작업장: {workplace}'
         mover = getattr(self, 'mover', None)
-        # RMF: 갈 수 없는 장소가 있는 작업은 접수하지 않는다
         if hasattr(mover, 'can_go'):
             work = self.locs['workplaces'][workplace]
             destinations = {work['tray'], *work.get('park', ())}
@@ -268,7 +267,7 @@ class ControlNode(Node):
                     destinations.add(known[spec['return_item']]['return_to'])
             blocked = sorted(loc for loc in destinations if not mover.can_go(loc))
             if blocked:
-                return f'RMF graph 미승인 작업 장소: {", ".join(blocked)}'
+                return f'미승인 작업 장소: {", ".join(blocked)}'
         if self.real_mode and i_blocked(self, items, workplace):
             return i_blocked(self, items, workplace)
         busy = self.tasks.active_in(workplace)
@@ -343,7 +342,7 @@ class ControlNode(Node):
             return False, f'임시(provisional) 좌표는 real_mode 에서 이동 불가: {location}'
         mover = getattr(self, 'mover', None)
         if hasattr(mover, 'can_go') and not mover.can_go(location):
-            return False, 'RMF graph에서 승인되지 않은 목적지'
+            return False, '이동 백엔드에서 승인되지 않은 목적지'
         with self.lock:
             if getattr(mover, 'external_traffic', False) and self.estop:
                 return False, '비상정지 중 · 해제 후 다시 소환'

@@ -37,7 +37,7 @@ class CooperativeRunner:
         self.phase = 0
         self.hold_reason = ''
         self.pickup, self.receiving = pickup, receiving
-        # L3-C (move_backend:=rmf · cooperative:=true): RMF 집결 · 위치 재동기화를 맡을 backend · 아니면 None
+        # 별도 단계 제어가 있는 백엔드는 집결과 위치 재동기화를 담당한다.
         self.rmf = node.mover if getattr(node.mover, 'cooperative', None) else None
 
     def start(self):

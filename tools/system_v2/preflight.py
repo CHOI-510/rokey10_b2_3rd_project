@@ -54,7 +54,7 @@ def main():
     files = tracked()
     packages = {}
     for path in files:
-        if 'experiments' in path.relative_to(ROOT).parts:
+        if path.relative_to(ROOT).parts[0] in ('experiments', 'extensions'):
             continue
         try:
             if path.suffix == '.py':

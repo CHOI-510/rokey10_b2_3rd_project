@@ -126,6 +126,18 @@ class TaskManager:
             Step('park', park) if park else Step('home', robot.home),
         ]
 
+    def plan_toolbox_delivery(self, task, item, robot, park=None):
+        """Keep the surveyed scan and reserved approach distinct from arm alignment."""
+        config = self.locs['items'][item]
+        approach = self._from(task, config['pick_from'])
+        return [
+            Step('move', 'toolbox_scan'),
+            Step('toolbox_scan_pick', item, approach),
+            Step('move', self.tray(task)),
+            Step('place', item, config['place_preset']),
+            Step('park', park) if park else Step('home', robot.home),
+        ]
+
     def plan_deliver_manip(self, task: Task, item: str, robot, park: str = None) -> list:
         """ManipTask 공급: 공급처 skill → 트레이 적재(table_place) → 작업장 대기 칸. (정리는 별도 명령)"""
         c = self.locs['items'][item]

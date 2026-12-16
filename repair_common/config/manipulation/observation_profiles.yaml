@@ -9,6 +9,7 @@ profiles:
     aim: optical_forward_ik
     settle_sim_s: 0.10
     approach_standoff_m: 0.80
+    seed_max_age_sim_s: 300.0
   toolbox_top:
     model: toolbox_AB
     scan: single_depth
