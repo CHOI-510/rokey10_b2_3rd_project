@@ -227,6 +227,7 @@ def wrist(fake_ros, monkeypatch):
     clock = types.SimpleNamespace(now=10.0)
     monkeypatch.setattr(W, 'time', types.SimpleNamespace(monotonic=lambda: clock.now))
     w = object.__new__(W.WristCamBridge)
+    w.scan_id = None  # Match the idle state normally set by the ROS constructor.
     w._observe_until, w._observing, w._obs_via_done = 0.0, False, False
     w._ensure_replicator = lambda: True
     w._publish_tf_only = lambda t: None
