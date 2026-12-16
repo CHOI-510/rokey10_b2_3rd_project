@@ -38,12 +38,24 @@ if args.current_scene:
         image_path = OUT / 'front_rgb.png'
         Image.fromarray(front_rgb[..., :3].astype(np.uint8)).save(image_path)
     if args.waypoint_scan:
-        from scan_geometry import project_mask_center, choose_target, approach_goal
+        from toolbox_grasp.front_recognition import project_detections, select_approach
         if _iter == 0:   # 스캔·추론은 첫 대상에서만
             front_depth = np.asarray(ann_front_depth.get_data(), np.float32)
             if front_depth.shape != front_rgb.shape[:2]:
                 finish('scan_depth_invalid')
             np.save(OUT / 'front_depth.npy', front_depth)
+            camera_prim = UsdGeom.Camera(stage.GetPrimAtPath(cam_path))
+            focal = 640 * float(camera_prim.GetFocalLengthAttr().Get()) / float(camera_prim.GetHorizontalApertureAttr().Get())
+            cp, cq = world_pose(cam_path)
+            camera = {
+                'intrinsics': [focal, focal, 320., 240.],
+                'rotation': _quat_to_rotm(cq).tolist(), 'position': np.asarray(cp).tolist(),
+                'robot_xy': base_xy.tolist(), 'forward': fwd.tolist(), 'yaw': yaw_r,
+                'standoff': float(wp['approach_standoff_m']), 'min_depth_pixels': int(wp['min_depth_pixels']),
+            }
+            (OUT / 'front_camera.json').write_text(json.dumps(camera, indent=2))
+            if args.capture_front:
+                finish()
             scan_dir = OUT / 'scan_detections'
             clean_env = os.environ.copy()
             for key in ('PYTHONPATH', 'PYTHONHOME', 'LD_LIBRARY_PATH', 'LD_PRELOAD', 'PYTHONNOUSERSITE'):
@@ -52,30 +64,21 @@ if args.current_scene:
                 subprocess.run([args.vision_python, str(HERE / 'scan_inference.py'), '--image', str(image_path),
                                 '--weights', args.vision_weights, '--output', str(scan_dir)],
                                capture_output=True, text=True, timeout=60, check=True, env=clean_env)
-                records = json.loads((scan_dir / 'detections.json').read_text())
             except (OSError, subprocess.SubprocessError, ValueError) as exc:
                 log(f'웨이포인트 추론 오류: {exc}; stderr={getattr(exc, "stderr", "")}')
                 finish('scan_inference_error')
-            camera_prim = UsdGeom.Camera(stage.GetPrimAtPath(cam_path))
-            focal = 640 * float(camera_prim.GetFocalLengthAttr().Get()) / float(camera_prim.GetHorizontalApertureAttr().Get())
-            cp, cq = world_pose(cam_path)
-            detected = []
-            for record in records:
-                try:
-                    xyz = project_mask_center(np.load(scan_dir / record['mask']), front_depth, focal, focal, 320., 240.,
-                                              _quat_to_rotm(cq), cp, int(wp['min_depth_pixels']))
-                    detected.append({**record, 'world': xyz.tolist()})
-                except ValueError as exc:
-                    log(f'깊이 유효하지 않은 검출 제외: {record} {exc}')
+            detected = project_detections(
+                scan_dir, front_depth, camera, int(wp['min_depth_pixels']),
+                lambda record, error: log(f'깊이 유효하지 않은 검출 제외: {record} {error}'),
+            )
             log(f'웨이포인트 개별 검출: {detected}')
             (OUT / 'scan_world.json').write_text(json.dumps(detected, indent=2))
         try:
-            selected = choose_target(detected, args.item, base_xy)
+            selected, store_xy, goal = select_approach(
+                detected, args.item, base_xy, fwd, yaw_r, float(wp['approach_standoff_m']),
+            )
         except ValueError:
             finish('scan_target_not_detected')
-        # 정면 깊이는 상자 앞면이다. 110 mm 몸통의 중심을 향해 절반 보정한다.
-        store_xy = np.asarray(selected['world'][:2]) + fwd * 0.055
-        goal = approach_goal(store_xy, yaw_r, float(wp['approach_standoff_m']))
         log(f'선택={selected} · 목표 상자 중심={store_xy.tolist()} · 임시 접근 목표={goal}')
         if not run('drive_home', lambda: motion.goto_joints(home), 20):
             finish('drive_home_failed')
@@ -163,6 +166,7 @@ if args.body_grasp:
     c_bar, u_bar = np.asarray(cv['bar_center_xy']), np.asarray(cv['bar_axis_xy'])
     z_table, z_shell, z_top = cv['z_table'], cv['z_shell_top'], cv['z_bar_top']
     z_hook, bar_len, bar_wid_top = cv['z_hook'], cv['bar_len'], cv['bar_width_top']
+    bar_wid = cv['bar_width']
 else:
     near = np.linalg.norm(pts[:, :2] - store_xy, axis=1) < 0.40
     P = pts[near]

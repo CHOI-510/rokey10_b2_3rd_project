@@ -38,6 +38,7 @@ ap.add_argument('--gui', action='store_true')
 ap.add_argument('--items', default=None, help='A+B 연속 시험: 예 toolbox_A,toolbox_B (waypoint-scan 전용)')
 ap.add_argument('--current-scene', action='store_true', help='현재 GPU 장면의 실제 공구상자와 책상 배치 사용')
 ap.add_argument('--waypoint-scan', action='store_true', help='임시 웨이포인트 스캔과 바퀴 주행을 포함한 시험')
+ap.add_argument('--capture-front', action='store_true', help='정면 RGB-D와 카메라 변환만 저장')
 ap.add_argument('--approach-goal', type=float, nargs=3, metavar=('X', 'Y', 'YAW'),
                 help='정면 인식이 계산한 world 접근 목표만 단독 실행 (--current-scene --waypoint-scan 필요)')
 ap.add_argument('--attempt-pick', action='store_true', help='정면 검출 이후 기존 상공 파지 시험도 시도')
@@ -108,8 +109,11 @@ ap.add_argument('--probe-pad', action='store_true', help='클램프 후 바 위�
 ap.add_argument('--res', type=int, nargs=2, default=[640, 480])
 ap.add_argument('--timeout', type=float, default=240.0, help='전체 시뮬 시간 상한 (s)')
 args, kit_args = ap.parse_known_args()
-if args.approach_goal is not None and (not args.current_scene or not args.waypoint_scan or args.items):
-    ap.error('--approach-goal requires --current-scene --waypoint-scan and a single item')
+if (args.capture_front or args.approach_goal is not None) and (
+        not args.current_scene or not args.waypoint_scan or args.items):
+    ap.error('independent front/approach stage requires --current-scene --waypoint-scan and a single item')
+if args.capture_front and args.approach_goal is not None:
+    ap.error('select one independent stage')
 if args.current_scene:
     args.contact_log = True
 if args.body_grasp:
