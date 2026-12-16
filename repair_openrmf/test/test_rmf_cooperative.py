@@ -1,3 +1,4 @@
+from repair_openrmf.config import load_policy
 """L3-C: 협동 운반 ↔ RMF (RMF 집결 → 정지 확인 → 구역 잠금 · lane 닫힘 → 실행기 → 위치 재동기화) · ROS 없이."""
 import sys
 import threading
@@ -8,7 +9,7 @@ import pytest
 from fakes import FakeNode
 
 from repair_common.config_loader import _load as load_config, load_locations, location_xyyaw
-from repair_control import rmf_backend
+from repair_openrmf import rmf_backend
 from repair_control.reservations import Reservations
 
 ZONES = load_locations()['zones']
@@ -46,7 +47,7 @@ def backend(io=None, allowed=None):
 def test_policy_stages_and_route_zones():
     _, b = backend()
     assert b.cooperative is None                                   # 기본 꺼짐
-    b.enable_cooperative(load_config('rmf_policy.yaml'))
+    b.enable_cooperative(load_policy())
     assert {k: b.cooperative[k] for k in ('stages', 'route_zones')} == {'stages': STAGES, 'route_zones': []}
     assert set(b.cooperative['tasks']) == {'BUMPER_SUPPLY', 'BUMPER_DISPOSE', 'ASSIST'}    # 작업별 stage (ASSIST 포함)
     assert 'ASSIST' in b.cooperative['allow']
@@ -71,7 +72,7 @@ def test_policy_errors_leave_cooperative_off(cfg, allowed):
 
 def test_graph_allows_coop_stages(tmp_path):
     from pathlib import Path
-    from repair_common.rmf_graph import generate
+    from repair_openrmf.rmf_graph import generate
     root = Path(__file__).resolve().parents[2]
     report = generate(root / 'repair_common/config', root / 'repair_navigation/maps/shop_collision.yaml',
                       root / 'repair_navigation/params/nav2_params.yaml', tmp_path)

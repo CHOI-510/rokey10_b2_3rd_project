@@ -1,6 +1,6 @@
 # 정비소 시스템 아키텍처
 
-> 기준: main (12/16 · #93 머지 후). 기능별 구현 · 검증 수준은 [로드맵 「지금까지」](ROADMAP.md#지금까지). [인터페이스](INTERFACES.md) · [RMF 실행](RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md)
+> 기준: main (12/16 · #93 머지 후). 기능별 구현 · 검증 수준은 [로드맵 「지금까지」](ROADMAP.md#지금까지). [인터페이스](INTERFACES.md) · [RMF 실행](../repair_openrmf/RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md)
 
 `repair_bringup`이 PC별 ROS 프로세스를 실행한다. 기본은 PC 마다 `up.launch.py` 한 줄이며, 역할(`sim` · `nav` · `arm` · `vision` · `control`)을 어느 PC 가 맡을지는 [`deploy.yaml`](../repair_common/config/deploy.yaml) 배치(`solo` · `two` · `three` · `three_nav` · `three_split`)로 정한다. 아래 PC A/B/C 는 역할 이름으로 읽으면 된다 (예: `two` 배치는 A 가 비전까지, `three` 는 C 역할을 GPU B 가 맡음). 소스 경로는 `~/3rd_project_ws/src/repair_project`이며 빌드 결과는 `~/3rd_project_ws/{build,install,log}`에 생긴다.
 
@@ -109,14 +109,14 @@ sequenceDiagram
 
 ## 이동
 
-장소 · 도로망은 #85 새 지도 기준이다: 로봇 정차 지점만 `locations.yaml` 에 두고(27곳), RMF 도로망(`rmf_topology.yaml`)은 가운데 큰 길(차량 길 위)에 우측통행 일방 2차선 + 차선 변경 사다리 + 목적지 양방향 진입로 + 충전소 빗 구조다. `rmf_graph` 가 `shop_collision` 지도에서 외접원 0.688 m 여유와 충전소 왕복 도달을 검사한다. 그림: [README 지도](../README.md#map) · 다시 그리기 `tools/docs/render_shop_map.py`.
+장소 · 도로망은 #85 새 지도 기준이다: 로봇 정차 지점만 `locations.yaml` 에 두고(27곳), RMF 도로망(`rmf_topology.yaml`)은 가운데 큰 길(차량 길 위)에 우측통행 일방 2차선 + 차선 변경 사다리 + 목적지 양방향 진입로 + 충전소 빗 구조다. `rmf_graph` 가 `shop_collision` 지도에서 외접원 0.688 m 여유와 충전소 왕복 도달을 검사한다. 그림: [README 지도](../README.md#map) · 다시 그리기 `repair_openrmf/tools/render_shop_map.py`.
 
 기본 경로는 `reservations` 백엔드와 로봇별 `MoveTo`다. 관제가 목적지를 예약하고 차 있으면 그 장소의 `wait` 지점에서 기다리게 한다.
 
 `MoveTo`에는 `mode`(`TRANSIT` · `WAIT` · `FINAL`, 빈 값 = `FINAL`)가 있다. 관제는 지금 mode 를 비워 보내므로 모든 이동이 기존 정밀 정차(`FINAL`)로 끝난다. 다른 모드는 직접 호출 · 시험용이다.
 `sensor_odom:=true`면 Isaac 의 `imu` · `wheel_states`로 바퀴 오도메트리를 만들어 EKF 에 넣는다(기본은 꺼짐 · Ground Truth odom). 보정된 바퀴 기구학 파일을 따로 줘야 한다. [센서 입력 계약](SENSOR_INPUT_CONTRACT.md)
 
-`move_backend:=rmf`(`rmf.launch.py`)를 고르면 관제 예약은 그대로이고 주행 요청만 Open-RMF 를 거친다. 단계별 기능은 아래와 같다([RMF 실행](RMF_RUNBOOK.md)).
+`move_backend:=rmf`(`rmf.launch.py`)를 고르면 관제 예약은 그대로이고 주행 요청만 Open-RMF 를 거친다. 단계별 기능은 아래와 같다([RMF 실행](../repair_openrmf/RMF_RUNBOOK.md)).
 
 | 단계 | 켜는 법 | 하는 일 |
 |---|---|---|

@@ -1,6 +1,6 @@
 # 로드맵 · 현재 상태와 남은 일
 
-> 기준: main `79bd1a3` (2026-12-16 · #86 ~ #93 머지 후). [아키텍처](ARCHITECTURE.md) · [RMF 실행](RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+> 기준: main `79bd1a3` (2026-12-16 · #86 ~ #93 머지 후). [아키텍처](ARCHITECTURE.md) · [RMF 실행](../repair_openrmf/RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
 
 ## 지금까지
 
@@ -41,7 +41,7 @@
 0. **멀티 PC 기동 확인**: `up.launch.py` `solo` fake → `two` (GPU A + 관제) → `three` (비전 분리)
 1. **새 지도 정차 확인**: `status: provisional` 좌표 실측 · 공용 범퍼 거치대 · 공구정리대 2 장면 배치
 2. **2대 전체 사이클**: Isaac + Nav2 에서 robot1 · 2 요청 → 하역 → 회수 → 복귀, 협동 범퍼 포함
-3. **RMF 실주행**: L1 · L2 와 L3-A · B · C 를 Isaac 에서 확인. 2대 교차 · 대기 자리 간격 · 정지 확인 ([RMF 실행](RMF_RUNBOOK.md) 「알아둘 동작」)
+3. **RMF 실주행**: L1 · L2 와 L3-A · B · C 를 Isaac 에서 확인. 2대 교차 · 대기 자리 간격 · 정지 확인 ([RMF 실행](../repair_openrmf/RMF_RUNBOOK.md) 「알아둘 동작」)
 4. **신규 품목 · ManipTask 스킬 실행부 연결**: 비전 매핑(또는 고정 위치 인식), Isaac 품목 · 파지 설정, 흡착 파지를 관제 경로에 연결, 시연 재고 입력
 5. **흡착 로봇 관제 작업**: 지금은 Isaac 에서 `suction_grasp_not_implemented` 로 응답
 6. **장비 자동 시나리오**: 리프트 · 차량은 아직 수동 조작만
@@ -104,7 +104,7 @@ repair pick_place_server: PickPlace 액션 → MoveIt (접근 · 파지 · 상�
 
 ## 관제 · Open-RMF
 
-#55(L1 · L2)로 nav graph · fleet adapter 연결(`rmf.launch.py`) · 요청 원장 · RMF 인터락이, #60 · #70(L3-A)로 장비 구역 → lane closure 가, #62(L3-B)로 Dispatcher 입찰 배정이, #61(L3-C)로 협동 운반 집결이 들어왔다. 각 단계의 검증 수준은 위 「지금까지」 표, 실행 · 제한은 [RMF 실행](RMF_RUNBOOK.md).
+#55(L1 · L2)로 nav graph · fleet adapter 연결(`rmf.launch.py`) · 요청 원장 · RMF 인터락이, #60 · #70(L3-A)로 장비 구역 → lane closure 가, #62(L3-B)로 Dispatcher 입찰 배정이, #61(L3-C)로 협동 운반 집결이 들어왔다. 각 단계의 검증 수준은 위 「지금까지」 표, 실행 · 제한은 [RMF 실행](../repair_openrmf/RMF_RUNBOOK.md).
 남은 것: Isaac 실주행 검증, `stock` · `waste` 목적지(지도 여유 부족), RMF lift · RMF Web (○).
 
 ## 장비

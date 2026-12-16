@@ -213,7 +213,7 @@ sequenceDiagram
 <a id="map"></a>
 ## 5. 🗺️ 지도 · 장소 · 교통망
 
-맨 위 그림은 `python3 tools/docs/render_shop_map.py` 로 저장소 설정에서 그대로 그린 것입니다.
+맨 위 그림은 `python3 repair_openrmf/tools/render_shop_map.py` 로 저장소 설정에서 그대로 그린 것입니다.
 
 | 구역 | 로봇 정차 지점 (`locations.yaml`) |
 |---|---|
@@ -277,7 +277,7 @@ source setup_env.sh a                          # colcon build + ROS_DOMAIN_ID 13
 ```
 
 - Isaac Sim 5.1 은 `~/isaacsim` (다르면 `ISAAC_DIR`). Isaac 터미널에는 시스템 ROS 를 source 하지 않습니다 (`run_isaac.sh` 가 환경을 정리).
-- Open-RMF fleet adapter 는 별도 저장소 `repair_rmf` (`repair.repos` · pin 은 `repair_common/config/rmf_policy.yaml`).
+- Open-RMF fleet adapter 는 별도 저장소 `repair_rmf` (`repair.repos` · pin 은 `repair_openrmf/config/rmf_policy.yaml`).
 - 장면 · 에셋 USD 는 Git, YOLO 가중치(`.pt`)는 팀 드라이브에서 받습니다.
 - 인터페이스(`repair_interfaces`)가 바뀌면 모든 PC 에서 `rm -rf build install log` 후 다시 빌드합니다.
 
@@ -316,7 +316,7 @@ ros2 launch repair_bringup up.launch.py layout:=three host:=gpu_b
 | `sensor_odom` · `lidar_icp` | `false` | 센서 기반 주행 (실험) |
 | `real_mode` | `false` | `true` 면 추정(`provisional`) 좌표 이동 거절 · 정차 위치 실측 확정 뒤 켬 |
 
-RMF 세부 단계(`zone_lanes` · `allocator:=rmf_bid` · `cooperative`)는 [RMF 실행](docs/RMF_RUNBOOK.md)을 봅니다.
+RMF 세부 단계(`zone_lanes` · `allocator:=rmf_bid` · `cooperative`)는 [RMF 실행](repair_openrmf/RMF_RUNBOOK.md)을 봅니다.
 
 ### 8-3. 운영 화면
 
@@ -350,6 +350,7 @@ repair_project/
 ├── repair_interfaces/   # msg · srv · action (MoveTo · ManipTask · PickPlace · CooperativeTransport · EquipmentTask …)
 ├── repair_common/       # 이름 · 설정(locations · robots · inventory · capabilities · deploy) · RMF 지도 생성 · 지도 배치
 ├── repair_control/      # 관제: 접수 · 세션 · 배정 · FSM · 예약 · 구역 잠금 · 대피 · 협동 · 이동 백엔드(reservations | rmf)
+├── repair_openrmf/      # 선택 확장: Open-RMF backend · graph · 원장 · 검증
 ├── repair_database/     # SQLite 저장 · 리포트
 ├── repair_gui/          # 관리자 PyQt GUI (관제 · DB 통계)
 ├── repair_web/          # 작업자 웹 (rosbridge)
@@ -419,7 +420,7 @@ repair_project/
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | 노드 · 데이터 흐름 · 설계 결정 |
 | [INTERFACES](docs/INTERFACES.md) | 메시지 · 서비스 · 액션 계약 |
 | [OPS_CONFIG](docs/OPS_CONFIG.md) | 운영 설정 (장소 · 품목 · 재고 · capabilities) |
-| [RMF_RUNBOOK](docs/RMF_RUNBOOK.md) | Open-RMF 단계별 실행 |
+| [RMF_RUNBOOK](repair_openrmf/RMF_RUNBOOK.md) | Open-RMF 단계별 실행 |
 | [EQUIPMENT](docs/EQUIPMENT.md) | 리프트 · 차량 · 동선 잠금 |
 | [DATABASE](docs/DATABASE.md) | DB 스키마 · 리포트 |
 | [TESTING](docs/TESTING.md) · [experiments](experiments/README.md) | 시험과 실행 기록 |

@@ -6,11 +6,11 @@ from fakes import FakeNode
 from test_rmf_backend import Io
 
 from repair_common.config_loader import load_locations
-from repair_control import rmf_backend
+from repair_openrmf import rmf_backend
 from repair_control.move_backend import make_backend
 from repair_control.reservations import Reservations
 from repair_database.db import SCHEMA_VERSION, RepairDB
-from repair_database.request_ledger import RequestLedger
+from repair_openrmf.request_ledger import RequestLedger
 
 
 @pytest.fixture(autouse=True)
@@ -229,6 +229,7 @@ def test_crash_during_recovery_recovers_again(tmp_path):
 
 def test_v3_ledger_file_gains_the_task_id_column(tmp_path):
     db = RepairDB(str(tmp_path / 'r.db'))
+    RequestLedger(db)
     db._exec('ALTER TABLE rmf_requests DROP COLUMN task_id')
     db._exec('PRAGMA user_version=3')
     db.close()
@@ -313,6 +314,7 @@ def test_a03_v7_grants_upgrade_without_resetting_consumption(tmp_path):
         """)
     db = RepairDB(path)
     assert db.schema_version == SCHEMA_VERSION
+    RequestLedger(db)
     assert db._all('SELECT * FROM rmf_execution_grants') == [
         {'wire_request_id': 'old', 'x': -15.5, 'y': -7.7, 'consumed_at': 123.0, 'bounds_json': None}]
     db.close()

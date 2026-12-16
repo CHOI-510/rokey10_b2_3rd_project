@@ -5,7 +5,7 @@
       /repair_rmf/task_states 로 RMF 작업 상태 발행.
 성공 = RMF 작업 completed + move_to 실행 중 goal 없음 + 최신 pose 가 목적지.
 취소 · 비상정지 · 시간 초과 = RMF cancel + move_to 전체 cancel → 정지가 확인될 때까지 예약 유지.
-요청은 보내기 전에 원장(repair_database.request_ledger)에 남긴다. 관제를 다시 켰을 때 닫히지 않은 요청이 있으면
+요청은 보내기 전에 원장(repair_openrmf.request_ledger)에 남긴다. 관제를 다시 켰을 때 닫히지 않은 요청이 있으면
 그 로봇은 transit · 목적지 예약을 다시 잡고, 취소를 보낸 뒤 종결 · 정지 확인 전에는 새 요청을 보내지 않는다.
 원장 밖에서 같은 id 를 다시 publish 하면 RMF 가 또 실행한다. DDS 발행은 막을 수 없어, 끝난 booking 이 다시 시작되면
 감지해 취소하고 정지 확인까지 모든 RMF 이동 · 동선 구역 잠금을 보류한다 (사후 차단).
@@ -22,13 +22,15 @@ import uuid
 from threading import Lock
 
 from repair_common import names
-from repair_common.config_loader import _load as load_config, location_xyyaw
-from repair_database.request_ledger import RequestLedger
+from repair_common.config_loader import location_xyyaw
+from .config import load_policy
+from repair_openrmf.request_ledger import RequestLedger
 from repair_interfaces.msg import RobotState
 
 from . import tf_pose
-from .allocator import Allocator
-from .reservations import go as reservation_go
+from .bidding import run_bid
+from repair_control.allocator import Allocator
+from repair_control.reservations import go as reservation_go
 
 TERMINAL = ('completed', 'failed', 'canceled', 'killed')
 ARRIVE_TOL_M = 0.2
@@ -262,6 +264,10 @@ class _RmfEvents:
 
 class RmfBackend:
     name = 'rmf'
+    requires_explicit_robots = True
+    manages_summon = True
+    external_traffic = True
+    run_bid = staticmethod(run_bid)
     bid = None                         # L3-B: {'timeout': s, 'eligible': [...]} · 꺼짐(allocator:=own)이면 None
     cooperative = None                 # L3-C: {'stages': (leader, follower), 'route_zones': [...]} · 꺼짐이면 None
 
@@ -333,7 +339,7 @@ class RmfBackend:
             node.events.error(f'move_backend:=rmf 사용 불가: {error}')
         if cooperative and self.io is not None:
             try:
-                self.enable_cooperative(load_config('rmf_policy.yaml'))
+                self.enable_cooperative(load_policy())
             except Exception as error:     # 설정 오류 → 협동 요청만 거절 (기존 _validate), 나머지 RMF 이동은 그대로
                 node.events.error(f'L3-C 협동 운반 사용 불가: {error}')
 

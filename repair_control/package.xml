@@ -15,7 +15,6 @@
   <exec_depend>rosgraph_msgs</exec_depend>
   <exec_depend>tf2_msgs</exec_depend>
   <exec_depend>tf2_ros_py</exec_depend>
-  <!-- move_backend:=rmf 만 rmf_task_msgs 를 쓴다 (없으면 RMF 이동만 거절) -->
   <exec_depend>repair_interfaces</exec_depend>
   <exec_depend>repair_common</exec_depend>
   <exec_depend>repair_database</exec_depend>

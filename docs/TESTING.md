@@ -58,7 +58,7 @@ ros2 run repair_control db_report --db /tmp/repair_fake.db
 - [ ] 장비: `fake_all.launch.py equipment:=true` 에서 GUI · 웹 버튼으로 리프트 올리기 · 내리기 · 정지, 차량 입고 → 출고. 규칙 거절(올라간 리프트로 입고 · 작업 중 출고 등)이 메시지로 뜨는지. **동선 잠금**: 로봇을 `lift_1_tray` 로 소환한 뒤 차량 리프트 1 입고 → 거절 팝업(로봇 이름) · 로봇 충전소 복귀 후 다시 → 이동 중 상단 노란 경고 띠 · 정비구역 「입출고 중」→ 끝나면 「만실」. 웹 화면만은 `?demo=1`. `cli status` 의 [장비] · `db_report` 의 [장비].
 - [ ] DB: 관제를 작업 도중 Ctrl+C로 끄고 다시 켜면 그 작업이 「관제 재시작으로 중단」으로 닫히고 경고 알림이 뜨는지. 관제가 켜진 채로 `db_report`가 바로 나오는지. 예전 `~/.ros/repair.db`로 켜도 오류 없이 이어지는지(스키마 v9로 자동 갱신, 옛 `tool_set_a/b` 재고는 `toolbox_A/B`로 이관).
 - [ ] 신규 품목: 재고 보충 뒤 GUI · 웹에서 공구상자 · 소모품은 robot1 · robot2 만, 재고박스 소 · 대는 robot3 · robot4 만 지정 목록에 나오고, 맞지 않는 로봇을 CLI 로 지정하면 「배정 불가」로 거절되는지. Isaac 실제 경로는 비전 매핑 · Isaac 품목 설정 · 흡착 파지가 들어온 뒤 확인한다.
-- [ ] RMF: 단계별 확인 절차와 기록 위치는 [RMF 실행](RMF_RUNBOOK.md).
+- [ ] RMF: 단계별 확인 절차와 기록 위치는 [RMF 실행](../repair_openrmf/RMF_RUNBOOK.md).
 - [ ] 장비 Isaac: `real:=lift_1,lift_2` 로 Isaac 리프트가 실제로 오르내리는지 (상엽).
 
 [PC별 통합 절차](MERGE.md) · [장비 검증 명령](EQUIPMENT.md)

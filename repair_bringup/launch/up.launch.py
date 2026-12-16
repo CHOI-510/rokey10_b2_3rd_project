@@ -79,8 +79,8 @@ def setup(context):
         common = {'gui': arg('gui'), 'web': arg('web'), 'db_path': arg('db_path'),
                   'cooperative_transport': arg('cooperative_transport'), 'real_mode': arg('real_mode')}
         if arg('move_backend') == 'rmf':
-            out.append(_launch('repair_bringup', 'rmf.launch.py',
-                               {**common, 'robots': ','.join(robots), 'profile': 'fake' if fake else 'live'}))
+            out.append(_launch('repair_openrmf', 'rmf.launch.py',
+                               {**common, 'robots': ','.join(robots), 'profile': 'fake' if fake else 'live', 'cooperative': arg('cooperative_transport')}))
         else:
             out.append(_launch('repair_bringup', 'pc_b.launch.py',
                                {**common, 'robots': ','.join(robots), 'web_port': arg('web_port'),

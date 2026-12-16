@@ -12,6 +12,7 @@
 ROS 는 백그라운드 스레드에서 spin, 화면은 QTimer 로 300 ms 마다 최신 상태를 그린다.
 작업자용 태블릿 화면은 repair_web (웹 + rosbridge).
 """
+import json
 import signal
 import sys
 import threading
@@ -483,7 +484,8 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
     def _status_tabs(self):
         tabs = QtWidgets.QTabWidget()
         # 지도 (RMF lane · 닫힌 lane · 구역 잠금 · 대피 자리 · 로봇)
-        self.shop_map = ShopMap(robot_color=lambda r: ROBOT_STATE.get(r.state, ('', C_MUTED))[1])
+        map_json = self.node.declare_parameter('map_json', '').value
+        self.shop_map = ShopMap(layout=json.loads(map_json) if map_json else None, robot_color=lambda r: ROBOT_STATE.get(r.state, ('', C_MUTED))[1])
         tabs.addTab(self.shop_map, '지도')
         # 작업
         w = QtWidgets.QWidget()

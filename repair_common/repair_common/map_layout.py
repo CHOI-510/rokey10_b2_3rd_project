@@ -51,7 +51,7 @@ def build(locs=None, topology=None) -> dict:
           zones: {이름: {label, rect}},
           zone_edges: {구역: [edge index]}, bounds: [xmin, ymin, xmax, ymax]}"""
     locs = locs if locs is not None else load_config('locations.yaml')
-    topology = topology if topology is not None else load_config('rmf_topology.yaml')
+    topology = topology or {}
     places = locs.get('locations') or {}
     waits = {p.get('wait') for p in places.values() if p.get('wait')}
     parks = {p for w in (locs.get('workplaces') or {}).values() for p in (w.get('park') or [])}

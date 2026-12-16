@@ -1,6 +1,6 @@
 # ROS 2 인터페이스
 
-> 기준: main (2026-12-16 · #93 머지 후). [아키텍처](ARCHITECTURE.md) · [RMF 실행](RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+> 기준: main (2026-12-16 · #93 머지 후). [아키텍처](ARCHITECTURE.md) · [RMF 실행](../repair_openrmf/RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
 
 정의는 [repair_interfaces](../repair_interfaces/README.md), ROS 이름은 `repair_common/repair_common/names.py`에서 관리한다. `robotN`은 `robots.yaml`에 있는 `robot1`~`robot4`다.
 
@@ -54,7 +54,7 @@ rosbridge 화이트리스트에 `/ops/command` 추가 (작업자 웹).
 
 ## Open-RMF 연동 (`move_backend:=rmf`)
 
-`rmf.launch.py` 로 켤 때만 쓰인다. 관제 쪽은 `repair_control/rmf_backend.py`, 반대편은 별도 저장소 `repair_rmf`(adapter · task_state_relay)다. 단계와 실행법은 [RMF 실행](RMF_RUNBOOK.md).
+`rmf.launch.py` 로 켤 때만 쓰인다. 관제 쪽은 `repair_openrmf/repair_openrmf/rmf_backend.py`, 반대편은 별도 저장소 `repair_rmf`(adapter · task_state_relay)다. 단계와 실행법은 [RMF 실행](../repair_openrmf/RMF_RUNBOOK.md).
 
 | 이름 | 타입 | 발행 → 구독 / 내용 | 단계 |
 |---|---|---|---|

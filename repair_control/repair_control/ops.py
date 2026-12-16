@@ -12,7 +12,6 @@ from repair_interfaces.msg import QueueEntry, RobotState, SessionState, TaskStat
 
 from repair_common import names
 
-from .allocator import run_bid
 from .assist import KINDS, AssistRunner
 from .scenario_fsm import Aborted, Cancelled, ScenarioRunner, wait_estop_clear
 from .task_manager import Step
@@ -132,7 +131,7 @@ class Ops:
     # ── 제어권 (실제 베이스 명령 상호 배제 + 실행부 ACK)
     def stop_confirmed(self, robot) -> bool:
         mover = self.node.mover
-        probe = getattr(mover, '_still', None) if getattr(mover, 'name', '') == 'rmf' else None
+        probe = getattr(mover, '_still', None) if getattr(mover, 'external_traffic', False) else None
         if robot.control_override or robot.state == RobotState.ESTOP:      # 이미 팔 제어권 · 정지 상태
             return False
         return probe(robot.id) is not None if probe else True
@@ -153,7 +152,7 @@ class Ops:
                 return False
             ev.info(f'{res.label(SHELF_ZONE)} 잠금', robot_id=robot.id, task_id=task_id, category='zone')
             mover = self.node.mover
-            if getattr(mover, 'name', '') == 'rmf' and res.zone_lanes and not mover.wait_lanes_closed():
+            if getattr(mover, 'external_traffic', False) and res.zone_lanes and not mover.wait_lanes_closed():
                 res.unlock_zones(f'{robot.id}:manip')
                 return False
         robot.control_override = 'MANIPULATION'
@@ -172,7 +171,7 @@ class Ops:
         robot.control_override = ''
         ev.info('제어권 NAVIGATION 반환', robot_id=robot.id, task_id=task_id, category='control')
         mover = self.node.mover
-        if getattr(mover, 'name', '') == 'rmf' and hasattr(mover, 'resync_external'):
+        if getattr(mover, 'external_traffic', False) and hasattr(mover, 'resync_external'):
             place = mover.resync_external(robot)
             if place:
                 robot.location = place
@@ -227,7 +226,7 @@ class Ops:
 
     def _start_bid(self, task, start, loc=None):
         n = self.node
-        threading.Thread(target=run_bid, daemon=True, args=(
+        threading.Thread(target=n.mover.run_bid, daemon=True, args=(
             n, task, start, lambda note: ScenarioRunner(n, task, [])._finish(TaskState.CANCELED, note), loc)).start()
 
     # ── 대기열
@@ -404,7 +403,7 @@ class Ops:
         if client is None or not client.server_is_ready():
             return False, '', 'REJECTED', '협동 실행기 사용 불가'
         rmf = getattr(n.mover, 'cooperative', None)
-        if getattr(n.mover, 'name', '') == 'rmf' and (not rmf or kind not in rmf.get('allow', ['BUMPER_SUPPLY'])):
+        if getattr(n.mover, 'external_traffic', False) and (not rmf or kind not in rmf.get('allow', ['BUMPER_SUPPLY'])):
             return False, '', 'UNSUPPORTED', f'RMF 협동 허용 작업 아님: {kind}'
         from .cooperative_transport import CooperativeRunner     # rclpy · action_msgs 가 필요해 지연 import
         item = names.FRONT_BUMPER

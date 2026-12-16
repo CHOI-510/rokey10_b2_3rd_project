@@ -1,5 +1,5 @@
 """TF 위치 freshness: 마지막 TF 를 최신으로 위장하지 않는다."""
-from repair_control.tf_pose import TfPose
+from repair_openrmf.tf_pose import TfPose
 
 
 class Wall:

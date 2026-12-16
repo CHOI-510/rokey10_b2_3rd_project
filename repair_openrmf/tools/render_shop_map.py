@@ -67,7 +67,7 @@ def main():
             plt.rcParams['font.family'] = fm.FontProperties(fname=f).get_name()
     cfg = ROOT / 'repair_common/config'
     locs = yaml.safe_load((cfg / 'locations.yaml').read_text())['locations']
-    topo = yaml.safe_load((cfg / 'rmf_topology.yaml').read_text())
+    topo = yaml.safe_load((ROOT / 'repair_openrmf/config/rmf_topology.yaml').read_text())
     meta = yaml.safe_load((ROOT / 'repair_navigation/maps/shop_collision.yaml').read_text())
     img = np.array(Image.open(ROOT / 'repair_navigation/maps' / meta['image']).convert('L'))
     res, (ox, oy) = meta['resolution'], meta['origin'][:2]
