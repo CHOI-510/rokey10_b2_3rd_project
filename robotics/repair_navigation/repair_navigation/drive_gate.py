@@ -250,6 +250,8 @@ class DriveGate:
             return f'Isaac drive_mode={actual}, ROS expects {self.expected_mode}'
         elif wall - self.mode[1] > (1.0 if self.sensor else 3.0):
             return 'Isaac drive_mode heartbeat expired'
+        if self.node.count_publishers('cmd_vel') > 1:
+            return 'multiple final cmd_vel publishers detected'
         if not self.sensor:
             return None
         if now <= 0 or wall - self.clock_advanced > self.timeout:

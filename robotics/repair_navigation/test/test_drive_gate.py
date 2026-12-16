@@ -139,6 +139,14 @@ def test_relay_owns_one_final_publisher(rig):
         call.args[1] for call in gate.node.create_subscription.call_args_list}
 
 
+def test_duplicate_final_publisher_blocks_motion(rig):
+    gate, _, _, _ = rig(sensor=False)
+    gate.receive_mode(String(data='ground_truth:test'))
+    gate.node.count_publishers.side_effect = lambda name: 2 if name == 'cmd_vel' else 1
+    assert not gate.begin()
+    assert gate.publisher.publish.call_args.args[0].linear.x == 0.0
+
+
 def test_multiple_mode_publishers_stop_the_relay(rig):
     gate, _, _, _ = rig(False)
     gate.receive_mode(String(data='ground_truth:first'))
