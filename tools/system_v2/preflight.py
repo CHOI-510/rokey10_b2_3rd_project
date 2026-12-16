@@ -71,7 +71,8 @@ def main():
             errors.append(f'{name}: ament resource index marker is absent')
 
     config = ConfigLoader(ROOT / 'repair_common/config')
-    robots = RobotRegistry(config).entries
+    robot_registry = RobotRegistry(config)
+    robots = robot_registry.entries
     locations = LocationRegistry(config).entries
     inventory = ItemRegistry(config).entries
     assets = AssetRegistry(ROOT / 'repair_common/config/assets.yaml')
@@ -82,8 +83,7 @@ def main():
     for name, item in inventory.items():
         if item['location'] not in locations:
             errors.append(f'{name}: unknown stock location {item["location"]}')
-    if set(robots) != {r['name'] for r in sim['robots']}:
-        errors.append('ROS and Isaac robot IDs differ')
+    sim['robots'] = robot_registry.simulation_instances()
     for group in ('assets', 'scene_assets'):
         for name, data in assets.catalog[group].items():
             if data.get('external'):

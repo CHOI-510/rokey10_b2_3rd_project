@@ -29,6 +29,11 @@ _config = importlib.util.module_from_spec(_config_spec)
 _config_spec.loader.exec_module(_config)
 
 
+def load_robot_instances():
+    loader = _config.ConfigLoader(COMMON / 'config')
+    return _config.RobotRegistry(loader).simulation_instances()
+
+
 def load_locations() -> dict:
     return _config.LocationRegistry(_config.ConfigLoader(COMMON / 'config')).entries
 

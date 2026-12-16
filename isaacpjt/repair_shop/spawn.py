@@ -15,8 +15,12 @@ sys.path.insert(0, str(Path(HERE).parent))
 
 
 def load_config():
+    from shop_config import load_robot_instances
+
     with open(os.path.join(HERE, 'sim_config.yaml'), encoding='utf-8') as f:
-        return yaml.safe_load(f)
+        cfg = yaml.safe_load(f)
+    cfg['robots'] = load_robot_instances()
+    return cfg
 
 
 def select_robots(cfg, selection):

@@ -45,8 +45,8 @@ fresh = {}
 runs = []
 locations = yaml.safe_load(Path('repair_common/config/locations.yaml').read_text())['locations']
 robots = yaml.safe_load(Path('repair_common/config/robots.yaml').read_text())['robots']
-scene = yaml.safe_load(Path('isaacpjt/repair_shop/sim_config.yaml').read_text())
-spawn = tuple(next(robot['spawn'] for robot in scene['robots'] if robot['name']=='robot1'))
+locations = yaml.safe_load(Path('repair_common/config/locations.yaml').read_text())['locations']
+spawn = tuple(locations[robots['robot1']['home']][axis] for axis in ('x', 'y', 'yaw'))
 legs = []
 scan = None
 scans = []

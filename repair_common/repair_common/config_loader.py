@@ -35,7 +35,21 @@ class ConfigLoader:
 
 class RobotRegistry:
     def __init__(self, loader):
+        self.loader = loader
         self.entries = loader.load('robots.yaml')['robots']
+
+
+    def simulation_instances(self):
+        loader = self.loader
+        bindings = loader.load('robots/robot_instances.yaml')['instances']
+        locations = LocationRegistry(loader).entries
+        if set(bindings) != set(self.entries):
+            raise ValueError('Isaac instance bindings and ROS robot IDs differ')
+        return [
+            dict(bindings[name], name=name, hardware=robot['hardware'],
+                 spawn=[locations[robot['home']][axis] for axis in ('x', 'y', 'yaw')])
+            for name, robot in self.entries.items()
+        ]
 
 
 class ItemRegistry:

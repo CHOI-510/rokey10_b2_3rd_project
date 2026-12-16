@@ -31,17 +31,6 @@ customer:
   forward_yaw_offset_deg: 90
   scale: 0.92
 
-robots:                             # spawn = locations.yaml charge_A~D 와 같은 값 (테스트가 비교)
-  - name: robot1
-    prim: /World/robot1
-    graph: /World/Robot1ROS2
-    spawn: [-8.5, -8.0, 1.570796]
-    tcp_prim: /World/robot1/gripper_center
-    hardware: gripper               # gripper = 2F-140 투핑거 (공구상자 담당) · suction = 4컵 흡착 (박스 담당)
-  - {name: robot2, clone_from: robot1, spawn: [-5.9, -8.0, 1.570796], hardware: gripper}
-  - {name: robot3, clone_from: robot1, spawn: [-3.3, -8.0, 1.570796], hardware: suction}
-  - {name: robot4, clone_from: robot1, spawn: [-0.7, -8.0, 1.570796], hardware: suction}
-
 # ── 통일 하드웨어 & 소품 · 거치대 환경 (unified_env.py) ───────────────────
 unified_env:
   enabled: true

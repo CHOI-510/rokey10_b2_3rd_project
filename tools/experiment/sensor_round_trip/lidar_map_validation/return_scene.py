@@ -4,7 +4,6 @@ from pathlib import Path
 import sys
 
 from pxr import Gf, Sdf, Usd, UsdGeom
-import yaml
 
 
 def main():
@@ -15,7 +14,9 @@ def main():
     from shop_config import scene_path
     from unified_env import ensure_front_arm_usd
 
-    cfg = yaml.safe_load((sim / "sim_config.yaml").read_text())
+    from spawn import load_config
+
+    cfg = load_config()
     start = yaml.safe_load((run / "return-config/locations.yaml").read_text())["locations"]["lift_1_wait"]
     source = ensure_front_arm_usd(
         str(scene_path(cfg)), versioned=True, arm_forward=cfg["unified_env"]["arm_forward_m"]
