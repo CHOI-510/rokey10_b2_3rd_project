@@ -15,6 +15,17 @@ from repair_control.reservations import Reservations
 from repair_control.task_manager import TaskManager
 
 
+def historical_inventory():
+    cfg = load_inventory()
+    cfg['inventory'].update({
+        'part_A': {'location': 'stock', 'count': 5, 'min': 2},
+        'driver': {'location': 'tool_rack', 'count': 2, 'min': 1},
+        'wrench': {'location': 'tool_rack', 'count': 2, 'min': 1},
+        'socket_wrench': {'location': 'tool_rack', 'count': 2, 'min': 1},
+    })
+    return cfg
+
+
 class FakeRobot:
     """RobotHandle 과 같은 모양.
     fail 에 ('move', 장소) · ('pick', 품목) 을 넣으면 그 단계가 실패한다. move_time 으로 이동을 느리게.
@@ -116,7 +127,7 @@ class FakeNode:
         self.tasks = TaskManager(self.locs, start_seq=db.next_task_seq() if db else 1)
         self.allocator = Allocator(rc['battery']['assign_min'])
         self.db = db
-        inv_cfg = db.load_inventory(load_inventory()) if db else load_inventory()
+        inv_cfg = db.load_inventory(historical_inventory()) if db else historical_inventory()
         self.inventory = Inventory(inv_cfg, on_change=db.save_inventory if db else None)
         self.reservations = Reservations()
         for r in self.robots.values():

@@ -5,6 +5,7 @@ groups:
     classes: {toolbox_A: toolbox_A, toolbox_B: toolbox_B}
   retail_3cls:
     env: REPAIR_RETAIL_WEIGHTS
+    checkpoint: retail_3cls_seg_v2_best.pt
     classes: {bulb_box: bulb_box, engine_oil: engine_oil, washer_fluid: washer_fluid}
   stock_boxes:
     env: REPAIR_STOCK_BOX_WEIGHTS

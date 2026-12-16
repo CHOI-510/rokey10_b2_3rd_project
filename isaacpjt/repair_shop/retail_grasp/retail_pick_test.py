@@ -28,7 +28,12 @@ ap.add_argument('--out', required=True)
 ap.add_argument('--item', default='engine_oil', choices=['bulb_box', 'engine_oil', 'washer_fluid'])
 ap.add_argument('--gui', action='store_true')
 ap.add_argument('--vision-python', default=str(Path.home() / '3rd_project_ws/envs/seg13/bin/python'))
-ap.add_argument('--vision-weights', default=str(Path.home() / 'Downloads/shop_sets_weights_v2/retail_3cls_seg_v2_best.pt'))
+sys.path.insert(0, str(HERE.parent))
+from shop_config import load_common
+
+retail_model = load_common('vision/models.yaml')['groups']['retail_3cls']
+ap.add_argument('--vision-weights', default=os.getenv(retail_model['env']) or str(
+    Path.home() / 'Downloads/shop_sets_weights_v2' / retail_model['checkpoint']))
 ap.add_argument('--config', default=str(HERE / 'retail_config.yaml'))
 ap.add_argument('--scan-waypoint', type=float, nargs=3, metavar=('X', 'Y', 'YAW'), default=None, help='retail_config.yaml scan_waypoint 일회성 덮어쓰기')
 ap.add_argument('--standoff', type=float, default=None)

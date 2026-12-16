@@ -248,6 +248,8 @@ def sequence(task):
     lv = levels[info['level']]
     if info['level'] not in cfg_r['rack']['levels']:
         finish('level_out_of_reach')
+    if task.op == 'retail_pick' and item_id == 'engine_oil' and info['level'] == 2:
+        finish('retail_engine_oil_level3_collision_blocked')
     g = dict(g, **(g.get('level_overrides', {}) or {}).get(info['level'], {}))          # 높은 층은 접근 거리를 줄여야 팔이 닿는다
     cfg_r = dict(cfg_r, grasp=g)
     L, W, H = rp.item_dims(item_id)

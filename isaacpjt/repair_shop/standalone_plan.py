@@ -9,7 +9,7 @@ import time
 import yaml
 
 OPERATIONS = frozenset({
-    'front_scan', 'toolbox_approach', 'grasp', 'tray_load', 'tray_retrieve', 'workbench_place', 'workbench_deposit',
+    'retail_pick', 'retail_place', 'front_scan', 'toolbox_approach', 'grasp', 'tray_load', 'tray_retrieve', 'workbench_place', 'workbench_deposit',
     'home', 'stow', 'recovery', 'front_recognize', 'workbench_recognize', 'workbench_pick', 'precision_observe', 'precision_recognize', 'near_align', 'workbench_retrieve',
 })
 
@@ -38,7 +38,11 @@ def read_plan(path, config, *, live=False):
             if skill == 'workbench_recognize' and stage['item'] not in ('toolbox_A', 'toolbox_B'):
                 raise ValueError('workbench_recognize requires a toolbox')
             observed.add(stage['item'])
-        if skill in ('toolbox_approach', 'workbench_pick', 'grasp', 'precision_observe', 'precision_recognize', 'near_align', 'workbench_retrieve'):
+        if skill in ('retail_pick', 'retail_place') and (live or data.get('fixture')):
+            raise ValueError('retail replay requires the authored scene and a measured top pose')
+        if skill == 'retail_pick' and stage.get('item') not in ('engine_oil', 'washer_fluid'):
+            raise ValueError('retail replay supports engine oil and washer fluid')
+        if skill in ('retail_pick', 'toolbox_approach', 'workbench_pick', 'grasp', 'precision_observe', 'precision_recognize', 'near_align', 'workbench_retrieve'):
             item = stage.get('item')
             if item not in config['items']:
                 raise ValueError(f'unknown item: {item}')
@@ -53,7 +57,7 @@ def read_plan(path, config, *, live=False):
             if not live and (not isinstance(pose, list) or len(pose) != 4
                     or not all(type(x) in (int, float) and math.isfinite(x) for x in pose)):
                 raise ValueError('grasp requires recorded pose_base [x, y, z, yaw] in m, rad')
-        if skill in ('workbench_place', 'workbench_deposit') and stage.get('preset') not in config['place_targets']:
+        if skill in ('retail_place', 'workbench_place', 'workbench_deposit') and stage.get('preset') not in config['place_targets']:
             raise ValueError('workbench_place requires a registered preset')
     return data
 

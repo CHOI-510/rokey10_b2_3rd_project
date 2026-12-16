@@ -38,6 +38,43 @@ class RetailTrayPlace(RetailPick):
         yield from place_sequence(self)
 
 
+class RetailReplayPlace(RetailTrayPlace):
+    """Drive the original depth fit from the common render-product scanner."""
+
+    scanner = None
+
+    def step(self, sim_now):
+        super().step(sim_now)
+        if self.done or not self.obs_request or self.obs_result is not None:
+            return
+        from worker_tray_scan import TrayScanner
+        from retail_scan import depth_world_points
+
+        if self.scanner is None:
+            self.scanner = TrayScanner(self.cam_path, world_pose)
+        image = self.scanner.poll()
+        if image is None:
+            if self.scanner.error:
+                self.obs_result = {}
+            return
+        depth = image['depth']
+        points = depth_world_points(
+            depth, image['fx'], image['fy'], depth.shape[1] / 2, depth.shape[0] / 2,
+            image['camera_rotation'], image['camera_position'])
+        req = self.obs_request
+        try:
+            self.obs_result = rp.fit_tray_item(
+                points, req['surface_z'], req['region_center_xy'], req['region_half_xy'])
+        except ValueError:
+            self.obs_result = {}
+
+    def close(self):
+        if self.scanner is not None:
+            self.scanner.close()
+            self.scanner = None
+        super().close()
+
+
 def place_sequence(task):
     cfg_r = task.cfg_retail
     g = cfg_r['grasp']

@@ -219,7 +219,9 @@ def test_existing_db_gets_new_items_without_touching_old_counts(tmp_path):
     yaml_cfg = load_inventory()
     with closing(RepairDB(path)) as db:
         inv = db.load_inventory(yaml_cfg)['inventory']
-    assert inv['part_A']['count'] == 3                        # 기존 수량 유지
+        archived = db._all("SELECT count FROM inventory WHERE item='part_A'")
+    assert 'part_A' not in inv
+    assert archived[0]['count'] == 3                         # 기존 DB 값 보존
     for item in _NEW_ITEMS:
         assert inv[item]['count'] == yaml_cfg['inventory'][item]['count']
         assert inv[item]['location'] == yaml_cfg['inventory'][item]['location']

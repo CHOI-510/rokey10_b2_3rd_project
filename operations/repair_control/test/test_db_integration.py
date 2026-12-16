@@ -48,7 +48,8 @@ def test_cycle_is_recorded_with_steps_and_stats():
 
     st = n.db.stats()
     assert st['total'] == 1 and st['success'] == 1 and st['success_rate'] == 1.0
-    assert n.db.load_inventory(load_inventory())['inventory']['part_A']['count'] == 4
+    from fakes import historical_inventory
+    assert n.db.load_inventory(historical_inventory())['inventory']['part_A']['count'] == 4
 
 
 def test_failure_recorded_and_counted():

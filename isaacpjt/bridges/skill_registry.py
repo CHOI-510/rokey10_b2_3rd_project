@@ -14,6 +14,23 @@ def create_task(executor, cid, operation, item, pose, *, held=None, occupied_slo
             return SuctionTransfer(*args, executor=executor, cv_pose=pose)
         if operation in ('grasp', 'tray_load', 'tray_retrieve', 'workbench_place'):
             raise ValueError('suction_operation_requires_pick_place')
+    retail_items = ('engine_oil', 'washer_fluid', 'bulb_box')
+    if operation in ('pick', 'grasp', 'retail_pick') and item in retail_items:
+        if item == 'bulb_box':
+            raise ValueError('item_wider_than_gripper_opening')
+        if operation != 'retail_pick' or not executor.local_only:
+            raise ValueError('retail_pick_requires_surveyed_dock_and_top_observation')
+        if pose is None or not executor.readiness()['stowed']:
+            raise ValueError('retail_pick_requires_stow_and_recorded_top_pose')
+        from retail_grasp.retail_runtime import RetailPick
+        return RetailPick(*args, cv_pose=pose, world=executor.world, camera=None)
+    if held.get('item_id') in retail_items and operation in ('retail_place', 'place'):
+        if operation != 'retail_place' or not executor.local_only or not executor.toolbox_camera:
+            raise ValueError('retail_place_requires_verified_receiving_path_and_observation')
+        from retail_grasp.retail_place import RetailReplayPlace
+
+        return RetailReplayPlace(*args, world=executor.world, camera=None,
+                                 cam_path=executor.toolbox_camera.cam_prim)
     if operation == 'tray_load' and (suspended := executor.held.pop('suspended_toolbox', None)):
         return suspended.resume(cid, operation)
     if operation == 'toolbox_approach':
