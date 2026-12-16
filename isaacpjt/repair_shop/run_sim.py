@@ -236,6 +236,8 @@ class RobotArm:
             return
         if self.link.stop_requested(self.task.cid):     # 관제 취소 · 비상정지 → 지금 동작 버리고 접은 뒤 응답
             reason = 'stopped'
+            if hasattr(self.task, 'stop_base'):        # 베이스 이동 중 취소돼도 바퀴를 멈춘다 (ArmTask · 작업자 트레이 전진 배치)
+                self.task.stop_base()
             if hasattr(self.task, 'close'):
                 self.task.close()
                 reason = 'toolbox_stop_unverifiable'

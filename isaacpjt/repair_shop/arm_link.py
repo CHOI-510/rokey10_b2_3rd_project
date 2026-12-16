@@ -810,11 +810,16 @@ class ArmTask:
         self.m.robot.set_dof_velocity_targets(np.asarray(wheels, float).reshape(1, 4), dof_indices=st['idx'])
         return 'done' if arrived else 'running'
 
-    def _stop_wheels(self):
+    def stop_base(self):
+        """베이스 바퀴 정지 · 스캔 렌더 프로덕트 정리. 도착 · 실패 · 시간 초과 · 관제 취소(run_sim 이 호출) 어느 경우에도 쓴다."""
         st = self._wheel_state
         if st is not None and st.get('goal') is not None:
             self.m.robot.set_dof_velocity_targets(np.zeros((1, 4)), dof_indices=st['idx'])
             st['goal'] = None
+        scanner = getattr(self, '_tray_scanner', None)
+        if scanner is not None:
+            scanner.close()
+            self._tray_scanner = None
 
     def _drive_to(self, forward_m):
         """베이스를 작업 시작 위치 기준 forward_m 만큼 앞으로 (0 이면 원위치). 필요 없으면 즉시 done."""
@@ -938,7 +943,7 @@ class ArmTask:
             self.done, self.ok = True, False
             self.reason = f'timeout_{name}'
         if name in ('approach_drive', 'retreat_drive') and (r != 'running' or self.done):
-            self._stop_wheels()              # 도착 · 실패 · 시간 초과 어느 쪽이든 바퀴를 멈춘다
+            self.stop_base()                 # 도착 · 실패 · 시간 초과 어느 쪽이든 바퀴를 멈춘다
 
     def _compute_generalized_top_grasp(self, prim_path: str, ref_quat: np.ndarray, min_surf_z: float = None):
         """PR #35/PR #40 일반화 상단 파지 계획기: 물체 위치·회전(0~360°)이 바뀌어도 실시간 3D 점군 PCA 주축과
