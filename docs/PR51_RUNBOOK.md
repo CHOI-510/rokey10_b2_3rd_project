@@ -19,12 +19,12 @@ export COBOT3_SEG13_ASSET="$HOME/rokey_cobot3_assets/asset"
 |---|---|
 | `drill.usda` | `sim_config.yaml`의 driver, SEG13 에셋 루트 |
 | `socket_wrench.usda` | socket_wrench, SEG13 에셋 루트 |
-| `spanner_Wrench.usda` | 설정에서 `../../repair_equipment/asset/spanner_Wrench.usda` 지정 |
-| `Front_Bumper.usd` | 범퍼, SEG13 에셋 루트 |
+| `spanner_Wrench.usda` | wrench, 저장소 `repair_equipment/asset` (`assets.yaml`) |
+| `Front_Bumper.usd` | 범퍼, 저장소 `repair_equipment/asset` (`assets.yaml`) |
 | `Sonata_Maintenance_V5.usda` | 장비 에셋 디렉터리, 리프트 및 재질 참조 |
 | `assets/environment_setting_robot1_nav_05.usd` | 기본 장면, Isaac repair_shop 기준 |
 
-[경로 탐색 코드](../isaacpjt/repair_shop/unified_env.py)는 상대 참조를 Isaac 모듈 디렉터리, 장비 에셋 디렉터리, SEG13 디렉터리, `~/Downloads/asset` 순으로 찾는다. 참조 에셋의 하위 리소스도 원래 구조를 유지한다. 원본 누락 시 드릴 등에 물리 proxy box가 생성될 수 있다. 이 경우 YOLO 미검출 및 형상 차이에 따른 물리 파지 실패가 가능하다. 가중치 `best.pt`는 별도 팀 공유본이며 시험에 사용한 에셋 및 가중치 해시는 미제공이다.
+에셋 경로는 [assets.yaml](../repair_common/config/assets.yaml) 이름으로 정한다. 저장소 에셋이 없으면 바로 실패하고, SEG13 에셋(drill · socket_wrench)만 위 폴더에서 찾는다. 참조 에셋의 하위 리소스도 원래 구조를 유지한다. 원본 누락 시 드릴 등에 물리 proxy box가 생성될 수 있다. 이 경우 YOLO 미검출 및 형상 차이에 따른 물리 파지 실패가 가능하다. 가중치 `best.pt`는 별도 팀 공유본이며 시험에 사용한 에셋 및 가중치 해시는 미제공이다.
 
 비전용 Python 3.12 환경에서 보고된 버전은 numpy 1.26.4, scipy 1.11.4, opencv-python 4.11.0.86, setuptools 79.0.1, torch 2.15.0+cu132, ultralytics 8.4.238이다. 해당 환경에서 Jazzy `rclpy`와 `cv_bridge`를 불러올 수 있어야 한다. torch 빌드는 팀 환경에 맞는 배포처에서 확보한다. 모델은 Segmentation이며 클래스는 spanner, socket_wrench, drill, bulb, front_bumper, rear_bumper, rear_left_tire, rear_left_rim, hood, front_left_door, engine_cover, right_engine_rail, radiator_core다. 관제 `driver`는 YOLO `drill`에 대응한다.
 
