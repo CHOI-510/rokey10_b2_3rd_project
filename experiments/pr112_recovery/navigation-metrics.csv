@@ -1,0 +1,4 @@
+run,series,robot,timebase,terminal_sample_count,position_error_m,yaw_error_rad,linear_speed_mps,yaw_speed_radps
+run_20261216T100221230028Z_jeong_pr112-phase-b-tmpfs_0f7da4ad,ground_truth_1,robot1,simulation,1,0.033,0.008,0.007,0.004
+run_20261216T100221230028Z_jeong_pr112-phase-b-tmpfs_0f7da4ad,ground_truth_2,robot1,simulation,1,0.040,0.021,0.001,0.002
+run_20261216T101003818143Z_jeong_pr112-sensor_14285b82,sensor,robot1,simulation,1,0.014,-0.003,0.004,0.001

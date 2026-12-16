@@ -24,8 +24,8 @@
 ```bash
 SHOP=isaacpjt/repair_shop
 CAP=/tmp/toolbox-front
-VISION="$HOME/3rd_project_ws/envs/seg13/bin/python"
-WEIGHTS="$HOME/Downloads/toolbox_AB_seg_best.pt"
+VISION="${REPAIR_TOOLBOX_VISION_PYTHON:?Set the Python executable with ultralytics}"
+WEIGHTS="${REPAIR_TOOLBOX_WEIGHTS:?Set the toolbox A/B segmentation weights}"
 "$SHOP/toolbox_grasp/run.sh" --out "$CAP" --item toolbox_A \
   --current-scene --waypoint-scan --capture-front
 "$VISION" "$SHOP/toolbox_grasp/scan_inference.py" \
