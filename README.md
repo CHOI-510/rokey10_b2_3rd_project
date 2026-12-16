@@ -273,10 +273,11 @@ sudo apt install ros-jazzy-nav2-bringup ros-jazzy-robot-localization
 mkdir -p ~/3rd_project_ws/src && cd ~/3rd_project_ws/src
 git clone https://github.com/CHOI-510/rokey10_b2_3rd_project.git repair_project
 cd repair_project && ./test.sh                 # 빌드 전에도 되는 단위 테스트
-source setup_env.sh a                          # colcon build + ROS_DOMAIN_ID 136 + DDS whitelist (혼자면 뒤에 local)
+source setup_env.sh a                          # 기본 빌드(repair_openrmf 제외) + ROS 도메인 136 (혼자면 local 추가)
 ```
 
 - Isaac Sim 5.1 은 `~/isaacsim` (다르면 `ISAAC_DIR`). Isaac 터미널에는 시스템 ROS 를 source 하지 않습니다 (`run_isaac.sh` 가 환경을 정리).
+- Open-RMF를 사용할 PC는 의존성을 준비한 후 `source setup_env.sh b rmf`로 확장을 포함해 빌드합니다. 로컬 DDS 설정은 `source setup_env.sh b local rmf`를 사용합니다. [Open-RMF 실행 절차](repair_openrmf/RMF_RUNBOOK.md)
 - Open-RMF fleet adapter 는 별도 저장소 `repair_rmf` (`repair.repos` · pin 은 `repair_openrmf/config/rmf_policy.yaml`).
 - 장면 · 에셋 USD 는 Git, YOLO 가중치(`.pt`)는 팀 드라이브에서 받습니다.
 - 인터페이스(`repair_interfaces`)가 바뀌면 모든 PC 에서 `rm -rf build install log` 후 다시 빌드합니다.
