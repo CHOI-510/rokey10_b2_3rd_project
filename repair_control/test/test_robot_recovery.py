@@ -69,3 +69,15 @@ def test_recovery_does_not_clear_state_if_existing_summon_refuses():
     accepted, message = recover_robot(node, robot.id, robot.home, True)
     assert not accepted and message == 'RMF 거절'
     assert robot.state == RobotState.FAILED
+
+
+def test_rmf_contract_checks_graph_then_delegates_to_existing_move_path():
+    """Desktop fleet adapter is external: mock its graph gate; Recovery must call only Summon."""
+    node, robot = rig()
+    node.mover = type('MockRmfContract', (), {
+        'name': 'rmf', 'can_go': lambda self, location: location == robot.home,
+    })()
+    assert not recover_robot(node, robot.id, 'not_in_fleet_graph', True)[0]
+    assert not node.summon_calls
+    assert recover_robot(node, robot.id, robot.home, True)[0]
+    assert node.summon_calls == [(robot.id, robot.home)]

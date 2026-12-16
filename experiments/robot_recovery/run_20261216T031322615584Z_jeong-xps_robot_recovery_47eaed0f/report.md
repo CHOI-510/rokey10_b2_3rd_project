@@ -24,9 +24,9 @@ python3 -m pytest -q repair_control/test/test_robot_recovery.py
 
 ## 판정 근거
 
-- 복구 단위 CPU/Fake | PASS · 5/5 (작업자 확인 누락, 비FAILED/작업 중/격리/보유/오프라인, 비상정지·잘못된 장소 거절, 기존 소환 위임, 소환 거절 상태 유지)
+- 복구 단위 CPU/Fake | PASS · 최종 6/6 (작업자 확인 누락, 비FAILED/작업 중/격리/보유/오프라인, 비상정지·잘못된 장소 거절, 기존 소환 위임, 소환 거절 상태 유지, RMF graph mock 허용 경계)
 - ROS 도메인 | 이 단위 시험은 ROS 그래프를 사용하지 않음. 별도 Fake 통합 smoke는 [Recovery Fake smoke run](../run_20261216T031106478159Z_jeong-xps_robot_recovery_fake_smoke_d145/report.md) 참조.
-- 후속 최종 CPU 전체 회귀 | [348건 PASS](../run_20261216T031951319382Z_jeong-xps_robot_recovery_555b1811/report.md), 2026-12-16T03:19:51Z–03:20:43Z
+- 후속 최종 CPU 전체 회귀 | [349건 PASS](../run_20261216T032552271423Z_jeong-xps_robot_recovery_3420fdb0/report.md)
 - 물리 검증 | NOT TESTED · CPU/Fake only. Isaac·실로봇의 물리 상태 확인과 adapter 기반 이동은 이 실행의 범위 밖.
 - 실행 시 source snapshot 및 diff | [config](config/) · [config.diff](config.diff)
 
