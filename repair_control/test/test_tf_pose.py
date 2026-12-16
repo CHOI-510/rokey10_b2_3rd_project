@@ -36,6 +36,20 @@ def test_old_stamp_against_sim_time_is_stale():
     assert s.stale_reason() == 'tf_stale'
 
 
+def test_reported_tf_staleness_keeps_sim_and_wall_ages_separate_and_recovers():
+    s, wall = fresh()
+    wall.t += 0.772
+    s.on_clock(10.467)  # age=0.567 sim s, wall_since_tf=0.772 s
+    assert s.stale_reason() == 'tf_stale'
+    diagnostic = s.diagnostics()
+    assert diagnostic['sim_age_sec'] == 0.567
+    assert diagnostic['wall_since_tf_sec'] == 0.772
+
+    s.update(10.467, 1.1, 2.0, 0.0)
+    assert s.get() == (1.1, 2.0, 0.0)
+    assert s.diagnostics()['reason'] == ''
+
+
 def test_rereading_the_same_transform_does_not_refresh():
     s, wall = fresh()
     wall.t += 2.0

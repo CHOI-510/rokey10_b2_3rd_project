@@ -40,7 +40,7 @@ ros2 launch repair_bringup rmf.launch.py                      # 실주행: TF �
 | `db_path` | `~/.ros/repair.db` | 관제와 adapter 가 같은 파일을 씁니다 |
 | `gui` · `web` · `control` | true · false · true | `control:=false` 면 RMF 만 |
 | `robots` | `robot1,robot2` | RMF fleet 로봇. PC A 의 `robots:=` 와 같게. 충전소가 서로 달라야 함 (`robot1,robot2,robot3,robot4` 가능) |
-| `move_mode` | `false` | `true` 면 adapter 가 MoveTo.mode 를 채운다 (경유 TRANSIT · 최종 FINAL, WAIT 없음). 꺼지면 빈 mode |
+| `move_mode` | `true` | 고정 adapter pin이 MoveTo.mode를 채운다 (경유 TRANSIT · 최종 FINAL). `false`는 호환성 진단용이며 빈 mode는 주행단에서 FINAL로 처리 |
 | `zone_lanes` | `false` | L3-A. 차량이 동선 구역을 잠그면 그 구역의 RMF lane 을 닫는다 (아래) |
 | `rmf_timeout_sec` | `600` | 관제가 RMF 도착을 기다리는 한도(초 · wall clock). 3대 이상은 교통 대기·우회로 300 s 가 부족해 600 으로 올림. 걸리면 이동이 취소됨. (`rmf_backend` 기본 300 은 그대로 → `pc_b.launch.py` 단독 경로 무영향) |
 | `allocator` | `own` | `rmf_bid` 면 L3-B. `rmf_task_dispatcher` 를 함께 띄운다 (아래) |
@@ -49,6 +49,15 @@ ros2 launch repair_bringup rmf.launch.py                      # 실주행: TF �
 
 `reservations` 로 돌아가려면 위 launch 를 끄고 `pc_b.launch.py robots:=robot1,robot2` 를 실행합니다.
 전환 전에는 로봇이 정지해 있어야 합니다.
+
+### RMF waypoint → MoveTo 계약
+
+- `rmf_policy.yaml`의 adapter revision `c388eb398faa7c73dae57dc5ccd96a979b3b572d`가 `move_mode_enabled`와 `MoveTo.mode`를 지원해야 한다. 이 launch는 기본으로 켠다.
+- 각 RMF itinerary waypoint는 adapter의 MoveTo goal 하나로 전달된다. adapter는 예약 목적지를 원장과 대조해 중간 지점 `TRANSIT`, 최종 지점 `FINAL`을 채운다. `MoveTo`의 빈 mode는 `FINAL`이다.
+- `TRANSIT`은 주행단의 최종 정렬/미세 보정 단계를 건너뛰지만 Nav2 `NavigateToPose` 액션의 각 waypoint를 하나로 합치지 않는다. Nav2가 waypoint마다 도착·정지할 수 있으므로 완전한 연속 주행이나 회전 제거는 보장하지 않는다. itinerary 전체를 Nav2 경로로 실행하려면 adapter와 MoveTo 간 경로 단위 인터페이스가 추가로 필요하며 현재 pin에는 포함되지 않는다.
+- RMF graph vertex 좌표, `locations.yaml` 목적지, Nav2 map goal은 모두 같은 `map` frame의 x/y/yaw를 사용한다. graph의 lane 생성은 `shop_collision.yaml` 점유 격자에 대한 clearance 검사다. 별도 좌표 변환은 없다.
+- 현재 속도 설정은 RMF fleet linear 0.8 m/s, Nav2 MPPI `vx_max` 1.4 m/s다. 이는 허용 상한 비교일 뿐 실주행 속도 측정값이 아니며 이번 CPU/Fake 검증에서 실제 속도·RTF는 N/A다. 측정 전 제한값은 변경하지 않는다.
+- 전방 카메라는 `base_link` 전방 장착을 전제로 한다. RMF waypoint yaw를 MoveTo/Nav2 목표 yaw로 전달하지만 실제 카메라 광축과 주행 방향 일치는 Isaac 검증 전까지 NOT TESTED다.
 
 ## 시연 · 비교
 
@@ -70,6 +79,7 @@ sqlite3 ~/.ros/repair.db "SELECT step, ok, ROUND(ended_at-started_at,1) AS sec F
 - RMF 이동 중이거나 정지 미확인이면 장비의 동선 구역 잠금을 거절하고, 구역이 잠겨 있으면 새 이동을 보류합니다.
 - 비상정지로 끊긴 소환은 다시 보내지 않습니다. 해제 후 다시 소환합니다.
 - 응답 유실 · 정지 미확인이면 예약을 유지하고 그 로봇과 다른 로봇의 새 이동을 막습니다. 로봇이 멈춘 것을 확인하고 RMF · 관제를 다시 시작합니다.
+- 정지 확인은 RMF terminal 상태, MoveTo action 비활성, 새 TF와 odometry 표본의 정지 속도·위치 일관성을 모두 요구한다. cancel 서비스 응답은 추적용이지 정지 증거가 아니다. TF age는 `/clock`과 TF header의 sim time으로, 수신 정체는 monotonic wall time으로 각각 판정하며 로그에도 두 값을 분리해 남긴다. 미확정이면 transit·목적지 예약과 장비 인터락을 유지한다.
 - 인접 정차 지점 간격이 1.2 ~ 1.6 m 인 곳(판매대 · 정비구역 2 보닛/붓기/대기)은 RMF vicinity 두 배보다 좁아, 두 대가 함께 서면 RMF 가 대기시킬 수 있습니다(미검증).
 
 ## L3-A · 장비 구역 잠금 → RMF lane closure (`zone_lanes:=true`)

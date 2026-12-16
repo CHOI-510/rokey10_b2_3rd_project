@@ -210,6 +210,19 @@ class RmfIo:
         p = self._poses.get(rid)
         return p[:3] if p and time.monotonic() - p[3] <= POSE_FRESH_SEC else None
 
+    def pose_diagnostic(self, rid):
+        """Describe why an RMF pose is unavailable without changing its safety gate."""
+        state = self._tf.get(rid)
+        if state is not None:
+            d = state.diagnostics()
+            return (f"{d['reason'] or 'fresh'} sim_age={d['sim_age_sec']}s "
+                    f"wall_since_tf={d['wall_since_tf_sec']}s "
+                    f"wall_since_clock={d['wall_since_clock_sec']}s "
+                    f"odom_age={d['odom_sim_age_sec']}s wall_since_odom={d['wall_since_odom_sec']}s")
+        p = self._poses.get(rid)
+        age = None if p is None else round(time.monotonic() - p[3], 3)
+        return f"amcl_pose={'missing' if p is None else 'stale'} wall_age={age}s"
+
     def moving(self, rid) -> bool:
         """odom 속도 근거 (TF 위치 소스만). amcl(Fake) 은 pose 변화로만 판정."""
         return rid in self._tf and self._tf[rid].moving()
@@ -776,7 +789,9 @@ class RmfBackend:
             return self._refuse(robot, 'RMF task API 또는 상태 중계 없음')
         pose = io.pose(rid)
         if pose is None:
-            return self._refuse(robot, '최신 위치 없음')
+            diagnostic = getattr(io, 'pose_diagnostic', lambda _rid: 'stale or missing')
+            detail = diagnostic(rid)
+            return self._refuse(robot, f'최신 위치 없음 · {detail}')
         if io.action_active(rid):
             return self._refuse(robot, 'move_to 가 이미 실행 중')
         if not io.standard_traffic_ready():
@@ -871,7 +886,9 @@ class RmfBackend:
                 self._request_stop(rid, task_id)
                 if not self._confirm_stop(robot, task_id):
                     self._unconfirmed[rid] = task_id
-                    self.ev.error('정지 미확인 · 예약과 장비 인터락 유지', robot_id=rid)
+                    detail = getattr(self.io, 'pose_diagnostic', lambda _rid: '')(rid)
+                    suffix = f' · 위치 근거 {detail}' if detail else ''
+                    self.ev.error(f'정지 미확인 · 예약과 장비 인터락 유지{suffix}', robot_id=rid)
             elif not done and rid not in self._unconfirmed:
                 self._unconfirmed[rid] = Pending(request) if request else None
             if rid in self._unconfirmed:

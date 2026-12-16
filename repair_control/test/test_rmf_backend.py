@@ -95,6 +95,17 @@ def test_success_releases_previous_place_after_arrival():
     assert not node.reservations.transit and len(io.requests()) == 1
 
 
+def test_stale_pose_refusal_includes_clock_domain_diagnostics():
+    node, robot, io = setup()
+    io.pose = lambda _rid: None
+    io.pose_diagnostic = lambda _rid: 'tf_stale sim_age=0.567s wall_since_tf=0.772s'
+
+    assert not node.mover.go(robot, 'stock')
+    assert not io.requests()
+    assert any('tf_stale sim_age=0.567s wall_since_tf=0.772s' in line
+               for line in node.events.lines)
+
+
 def test_no_request_while_destination_is_locked_by_equipment():
     node, robot, io = setup()
     ok, why = node.reservations.lock_zones(['lane_lift_1'], 'car_1', [])
@@ -197,6 +208,35 @@ def test_unconfirmed_stop_keeps_reservations_and_blocks_next_move():
     io.outcome = 'completed'
     io.states = {'t1': 'failed'}
     assert node.mover.go(robot, 'tool_rack') and not node.reservations.transit
+
+
+def test_lost_cancel_ack_and_stale_tf_keep_booking_until_fresh_stationary_pose():
+    node, robot, io = setup(outcome='failed')
+    original_pose = io.pose
+    original_status = io.status
+    cancel_requests = []
+    io.cancel_motion = lambda rid: cancel_requests.append(rid)  # 응답 유실 재현
+
+    def status_then_tf_stales(task_id):
+        status = original_status(task_id)
+        io.pose = lambda _rid: None                           # 요청 발행 후 TF stale
+        return status
+
+    io.status = status_then_tf_stales
+
+    assert not node.mover.go(robot, 'stock')
+    assert cancel_requests == ['robot1']
+    assert node.reservations.transit == {'robot1'}
+    assert node.reservations.snapshot() == {'charge_A': 'robot1', 'stock': 'robot1'}
+    assert node.mover.go(robot, 'tool_rack') is False
+    assert len(io.requests()) == 1
+
+    io.pose = original_pose                                  # TF fresh + stationary samples
+    io.status = original_status
+    io.outcome = 'completed'
+    assert node.mover.go(robot, 'tool_rack')
+    assert not node.reservations.transit
+    assert node.reservations.snapshot() == {'tool_rack': 'robot1'}
 
 
 def test_cancel_stops_and_raises():

@@ -87,6 +87,28 @@ class TfPose:
                 return 'odom_stale'
         return ''
 
+    def diagnostics(self) -> dict:
+        """Return each clock domain separately; diagnostics never relax freshness."""
+        now = self.wall()
+
+        def elapsed(value):
+            return None if not math.isfinite(value) else round(now - value, 3)
+
+        sim_age = None if self.clock is None or self.stamp is None else round(self.clock - self.stamp, 3)
+        odom_age = None if self.clock is None or self.odom_stamp is None else round(self.clock - self.odom_stamp, 3)
+        return {
+            'reason': self.stale_reason(),
+            'tf_stamp_sec': self.stamp,
+            'sim_now_sec': self.clock,
+            'sim_age_sec': sim_age,
+            'wall_since_clock_sec': elapsed(self.clock_wall),
+            'wall_since_tf_sec': elapsed(self.advanced),
+            'odom_stamp_sec': self.odom_stamp,
+            'odom_sim_age_sec': odom_age,
+            'wall_since_odom_sec': elapsed(self.odom_advanced),
+            'speed_m_s_rad_s': self.speed,
+        }
+
     def get(self):
         """최신 (x, y, yaw) · 아니면 None."""
         return None if self.stale_reason() else self.pose
