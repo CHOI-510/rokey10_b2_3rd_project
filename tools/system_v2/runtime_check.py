@@ -14,6 +14,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--robots', help='Comma-separated IDs; defaults to Common active list')
     parser.add_argument('--timeout', type=float, default=5.0)
+    parser.add_argument('--wait-ready', action='store_true',
+                        help='Wait for all requested robots to become READY within the timeout')
     args = parser.parse_args()
     config = load_robots()
     ids = args.robots.split(',') if args.robots else config['active']
@@ -27,8 +29,10 @@ def main():
             node.create_subscription(String, f'/{robot}/runtime_preflight',
                                      lambda msg, rid=robot: states.update({rid: json.loads(msg.data)}), 10)
         deadline = time.monotonic() + args.timeout
-        while len(states) < len(set(ids)) and time.monotonic() < deadline:
-            rclpy.spin_once(node, timeout_sec=0.1)
+        while time.monotonic() < deadline:
+            if all(rid in states and (not args.wait_ready or states[rid]['state'] == 'READY') for rid in ids):
+                break
+            rclpy.spin_once(node, timeout_sec=min(0.1, max(0.0, deadline - time.monotonic())))
         rows = [states.get(robot, {'robot': robot, 'state': 'UNKNOWN', 'reasons': ['no live diagnostics']})
                 for robot in ids]
         for result in rows:
