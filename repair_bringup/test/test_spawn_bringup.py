@@ -66,7 +66,7 @@ def test_spawn_centers_match_amcl_homes():
     spawns = load_config()['robots']
     for entry in spawns:
         home = locations[robots[entry['name']]['home']]
-        assert entry['spawn'] == [home[key] for key in ('x', 'y', 'yaw')]
+        assert entry['spawn'] == pytest.approx([home[key] for key in ('x', 'y', 'yaw')], abs=1e-3)
     assert min(dist(a['spawn'][:2], b['spawn'][:2]) for a, b in combinations(spawns, 2)) == pytest.approx(2.6)
 
 

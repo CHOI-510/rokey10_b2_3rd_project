@@ -995,8 +995,15 @@ class CoopTaskRunner:
         top = float(ctx['pickup_st'].get('top_z', 0.25))
         # 거치대·바닥 제외, 범퍼가 있을 수 있는 높이(거치대 위 0.85m 이하)만, 카메라 0.4m 이내(자기 그리퍼) 제외
         pw = pw[(pw[:, 2] > top + 0.03) & (pw[:, 2] < top + 0.85) & (zc[:len(pw)] > 0.4)]
+        # 보관대에 범퍼가 여러 줄로 있다 → 집을 거치대(맨 앞) 둘레의 점만 쓴다. 뒷줄을 잡았으면 거치대 설정값으로 진행
+        st_xy = np.asarray(ctx['pickup_st']['xy'], float)
+        st_yaw = math.radians(float(ctx['pickup_st'].get('station_yaw_deg', 90.0)))
+        rel = pw[:, :2] - st_xy
+        ahead = rel @ np.array([math.cos(st_yaw), math.sin(st_yaw)])
+        side = rel @ np.array([math.sin(st_yaw), -math.cos(st_yaw)])
+        pw = pw[(np.abs(ahead) < 0.55) & (np.abs(side) < 1.2)]
         if len(pw) < 200:
-            return self._survey_fallback(ctx, info, f'3D 점 부족 ({len(pw)})')
+            return self._survey_fallback(ctx, info, f'맨 앞 거치대 둘레 3D 점 부족 ({len(pw)})')
         xy = pw[:, :2]
         c = xy.mean(axis=0)
         ev, evec = np.linalg.eigh(np.cov((xy - c).T))

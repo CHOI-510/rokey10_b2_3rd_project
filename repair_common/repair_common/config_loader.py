@@ -42,6 +42,11 @@ def load_equipment() -> dict:
     return _load('equipment.yaml')
 
 
+def load_cctv() -> dict:
+    """Isaac CCTV camera placement and image topic configuration."""
+    return _load('cctv.yaml')
+
+
 def location_xyyaw(locs: dict, name: str):
     d = locs['locations'][name]
     return float(d['x']), float(d['y']), float(d['yaw'])
