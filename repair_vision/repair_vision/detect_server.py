@@ -40,7 +40,16 @@ ITEM_TO_SEG13 = {
     'bulb': 'bulb',
     'front_bumper': 'front_bumper',
     'rear_bumper': 'rear_bumper',
+    'toolbox_A': 'toolbox_A',
+    'toolbox_B': 'toolbox_B',
+    'bulb_box': 'bulb_box',
+    'engine_oil': 'engine_oil',
+    'washer_fluid': 'washer_fluid',
 }
+
+TOOLBOX_ITEMS = {'toolbox_A', 'toolbox_B'}
+RETAIL_ITEMS = {'bulb_box', 'engine_oil', 'washer_fluid'}
+MODEL_DIR = os.path.expanduser('~/3rd_project_ws/data/models')
 
 DEFAULT_WEIGHTS = os.environ.get(
     'SEG13_WEIGHTS',
@@ -198,6 +207,8 @@ class DetectServer(Node):
         super().__init__('detect_server')
         self.cb = ReentrantCallbackGroup()
         self.declare_parameter('weights', DEFAULT_WEIGHTS)
+        self.declare_parameter('toolbox_weights', os.path.join(MODEL_DIR, 'toolbox_AB_seg_best.pt'))
+        self.declare_parameter('retail_weights', os.path.join(MODEL_DIR, 'retail_3cls_seg_best.pt'))
         self.declare_parameter('device', os.environ.get('SEG13_DEVICE', 'cpu'))
         self.declare_parameter('conf', 0.15)
         self.declare_parameter('imgsz', 640)
@@ -374,11 +385,18 @@ class DetectServer(Node):
             tf_msg = tf_ch.lookup('base_link', cam_frame, timeout_sec=min(2.0, timeout_sec))
 
             weights = str(self.get_parameter('weights').value) or DEFAULT_WEIGHTS  # launch 기본값 '' 대응
+            if item in TOOLBOX_ITEMS:
+                weights = os.path.expanduser(str(self.get_parameter('toolbox_weights').value))
+            elif item in RETAIL_ITEMS:
+                weights = os.path.expanduser(str(self.get_parameter('retail_weights').value))
             conf_floor = float(self.get_parameter('conf').value)
             imgsz = int(self.get_parameter('imgsz').value)
             device = str(self.get_parameter('device').value)
             min_px = int(self.get_parameter('min_mask_pixels').value)
             fallback = str(self.get_parameter('depth_fallback').value).strip().lower()
+            # 새 품목은 클래스 식별이 필수다. 깊이 폴백은 다른 물체를 대상으로 착각할 수 있다.
+            if item in TOOLBOX_ITEMS or item in RETAIL_ITEMS:
+                fallback = 'off'
 
             det_mode = 'yolo-seg'
             mask = None

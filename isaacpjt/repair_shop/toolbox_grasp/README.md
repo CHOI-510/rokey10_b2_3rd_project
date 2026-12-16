@@ -47,3 +47,21 @@ ISAAC=~/isaacsim isaacpjt/repair_shop/toolbox_grasp/run.sh --out /tmp/tb_A0 [--i
 - 운반 고도 여유를 들어 올린 높이 +0.10 m → +0.03 m, 홈 위 정렬 대기를 1 s → 0.25 s 로 줄였다. 운반 시작 구간은 `--carry-blend-m`(기본 0.06 m) 안에 들면 멈추지 않고 다음 점으로 간다.
 - GUI(`--gui`): 시작 시 로봇과 상자가 함께 보이는 시점으로 카메라를 맞추고, 물리는 `render=False` 로 돌리며 화면은 8 스텝(≈30 Hz)마다 따로 갱신한다. 매 스텝 렌더링하면 클램프 판정이 달라져 GUI 에서만 `clamp_failed` 가 났다.
 - 노트북(RTX 5080) 결과, 상자 1개 기준 (헤드리스): A PASS 19.2 s · xy 0.98 cm · 기울기 0.3° / B PASS 20.0 s · xy 0.36 cm · 기울기 0.01°. 같은 조건 GUI A 는 PASS 19.2 s · xy 0.70 cm. 수정 전 GUI 는 31.1 s.
+
+## 웨이포인트 스캔 → 접근 → 파지 시험 (`--waypoint-scan`)
+
+임시 스캔 웨이포인트(`scan_waypoint.yaml`, Nav 담당자 확정 시 교체)에서 J1=0° 정면 관측 →
+`toolbox_AB_seg_best.pt` 로 A/B 개별 검출(`scan_inference.py`) → 마스크+깊이로 위치 계산(`scan_geometry.py`) →
+메카넘 주행으로 상자 앞 접근 → 기존 상공 깊이 CV 파지 → 트레이 적재.
+
+```bash
+./run.sh --out /tmp/tb_A --item toolbox_A --gui --current-scene --waypoint-scan --attempt-pick \
+  --vision-weights ~/3rd_project_ws/data/models/toolbox_AB_seg_best.pt
+# A 를 넣고 평행이동해 B 까지 (스캔은 1회, 같은 검출 결과 재사용)
+./run.sh --out /tmp/tb_AB --item toolbox_A --items toolbox_A,toolbox_B --gui --current-scene --waypoint-scan --attempt-pick ...
+```
+
+- `choose_target()` 은 신뢰도 ≥ 0.35, 높이 0.30~0.90 m 후보만 쓴다 (바닥 근처 오검출 제외).
+- `--search-mm 0` 이면 넣기 재시도 탐색을 끈다.
+- `--record 0.25` 로 프레임 저장 후 `make_gif.py <run_dir>` 로 GIF 생성.
+- 실행 로직은 `toolbox_grasp_sequence.py` 에 있고, `toolbox_body_grasp_test.py` 가 대상별로 `exec` 한다.

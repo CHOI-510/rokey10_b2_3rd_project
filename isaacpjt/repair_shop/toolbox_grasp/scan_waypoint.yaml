@@ -1,0 +1,5 @@
+# 임시 시험값. Nav 담당자가 확정한 웨이포인트로 교체한다 (map/world, m·rad).
+scan_waypoint: {x: 5.683466, y: -4.80, yaw: -1.5707963267948966}
+approach_standoff_m: 0.80
+selection: nearest_robot
+min_depth_pixels: 30
