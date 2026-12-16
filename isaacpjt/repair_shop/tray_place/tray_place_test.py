@@ -161,7 +161,7 @@ yaw_x = math.degrees(yaw_r)                    # 긴 변이 트레이 앞뒤(x) 
 if args.scenario == 'beside':
     add_asset('toolbox_B', 'toolbox_B', at(0.0, 0.0), yaw_x)                       # 미리 둔 공구상자가 기본 자리를 막음
 elif args.scenario == 'boxes':        # 작은 박스가 기본 자리를 막고, 큰 박스 · 공구상자가 다른 곳을 채움
-    add_clone('box_s', SRC['box_s'], tuple(nominal))
+    add_clone('box_s', SRC['box_s'], tuple(nominal + np.array([0.0, 0.06])))    # 기본 자리를 가리되 한쪽에 5 cm 여유 구역이 남게 살짝 비킴
     add_clone('box_l', SRC['box_l'], (1.40, 2.45))
     add_asset('toolbox_B', 'toolbox_B', (1.85, 2.90), yaw_x)
 elif args.scenario == 'retail':       # 엔진오일이 기본 자리를 막고, 진열 3종 + 공구상자가 주변을 채움
@@ -170,10 +170,10 @@ elif args.scenario == 'retail':       # 엔진오일이 기본 자리를 막고,
     add_asset('washer_fluid', 'washer_fluid', (1.60, 2.85))
     add_asset('toolbox_B', 'toolbox_B', (1.87, 2.30), yaw_x)
 elif args.scenario == 'mixed':        # 미리 둔 공구상자가 기본 자리를 막고, 박스 · 진열 품목이 주변을 채움
-    add_asset('toolbox_B', 'toolbox_B', tuple(nominal), yaw_x)
+    add_asset('toolbox_B', 'toolbox_B', tuple(nominal + np.array([0.0, -0.06])), yaw_x)
     add_clone('box_l', SRC['box_l'], (1.40, 2.45))
     add_asset('engine_oil', 'engine_oil', (1.62, 2.88))
-    add_asset('washer_fluid', 'washer_fluid', (1.90, 2.38))
+    add_asset('washer_fluid', 'washer_fluid', (1.90, 2.30))
 elif args.scenario == 'far':          # 로봇 쪽 자리를 낮은 박스(S) 3개로 막아 먼 자리만 남김 → 들고 앞으로 이동해서 놓아야 함
     for i, y in enumerate((2.34, 2.56, 2.78)):
         add_clone(f'box_s{i + 1}', SRC['box_s'], (1.97, y))

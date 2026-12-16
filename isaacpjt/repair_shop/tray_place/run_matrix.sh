@@ -6,8 +6,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT="${1:?OUT_ROOT 필요}"
 mkdir -p "$OUT"
 fail=0
-run() {   # run NAME 인자...
+run() {   # run NAME 인자...  (ONLY="boxes mixed" 로 일부만 실행)
   local name="$1"; shift
+  if [ -n "${ONLY:-}" ] && [[ " $ONLY " != *" $name "* ]]; then return; fi
   "$HERE/run.sh" --out "$OUT/$name" --place --skip-drift-guard "$@" > "$OUT/$name.log" 2>&1
   local verdict
   verdict=$(python3 -c "import json,sys;print(json.load(open('$OUT/$name/result.json'))['verdict'])" 2>/dev/null || echo NO_RESULT)
