@@ -545,6 +545,8 @@ class ArmTask:
             item = self.cfg['items'].get(self.arg)
             if item is None:
                 return self._fail_plan('unknown_item')
+            if item.get('blocked_reason'):
+                return self._fail_plan(f"blocked:{item['blocked_reason']}")
             if self.held.get('item'):
                 return self._fail_plan('already_holding')
             # main #41: 로봇별 공구 인스턴스(prim_by_robot)가 있으면 그 로봇 것을 집는다
