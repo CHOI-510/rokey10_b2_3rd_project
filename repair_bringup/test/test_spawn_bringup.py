@@ -206,7 +206,7 @@ def test_sensor_lifecycle_closes_resources_in_order(tmp_path, monkeypatch, fail)
     arm.close.side_effect = lambda: events.append('arm close')
     stub('arm_link', ArmLink=lambda _: arm, ArmTask=Mock(), HomeTimer=Mock(), home_result=Mock(), q_inv=Mock(), q_mul=Mock(), q_rot=Mock(),
          robot_base_path=Mock(),
-         set_world_pose=Mock(), world_pose=Mock(return_value=None))
+         set_world_pose=Mock(), toolbox_slot_seated=Mock(), world_pose=Mock(return_value=None))
     stub('arm_motion', ArmMotion=Mock())
     monkeypatch.delitem(sys.modules, "bridges.manipulator_bridge", raising=False)
     monkeypatch.delitem(sys.modules, "bridges.skill_registry", raising=False)
