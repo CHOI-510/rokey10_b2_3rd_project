@@ -1,0 +1,1333 @@
+{
+  "candidate_source": "2ad986fa1022574465230e4f91e6c89a529153cf",
+  "measurement_scene_commit": "08f062f556110a744d564c8b47b9128893c334ed",
+  "footprint_m": [
+    [
+      0.52,
+      0.42
+    ],
+    [
+      0.52,
+      -0.42
+    ],
+    [
+      -0.52,
+      -0.42
+    ],
+    [
+      -0.52,
+      0.42
+    ]
+  ],
+  "maps": {
+    "shop": {
+      "image": "shop.pgm",
+      "resolution": 0.05,
+      "origin": [
+        -21.0,
+        -13.0,
+        0.0
+      ],
+      "negate": 0,
+      "occupied_thresh": 0.65,
+      "free_thresh": 0.196,
+      "mode": "trinary",
+      "image_shape": [
+        520,
+        1000
+      ]
+    },
+    "shop_collision": {
+      "image": "shop_collision.pgm",
+      "resolution": 0.05,
+      "origin": [
+        -21.0,
+        -13.0,
+        0.0
+      ],
+      "negate": 0,
+      "occupied_thresh": 0.65,
+      "free_thresh": 0.196,
+      "mode": "trinary",
+      "image_shape": [
+        520,
+        1000
+      ]
+    }
+  },
+  "usd": {
+    "operating": {
+      "path": "/tmp/v2-final-integration/isaacpjt/assets/environment/repair_shop/environment_setting_robot1_nav_05.usd",
+      "sha256": "cba74842ca8698ca1439d94a06b396b6dae2bea5e23468a5a3bd0a59f5dd1878",
+      "meters_per_unit": 1.0,
+      "up_axis": "Z",
+      "unresolved_dependencies": [
+        "OmniGlass.mdl",
+        "OmniPBR.mdl",
+        "https:/omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/Isaac/Materials/Base/Metals/Aluminum_Anodized.mdl",
+        "https:/omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/Isaac/Materials/Base/Metals/Aluminum_Cast.mdl",
+        "https:/omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/Isaac/Materials/Base/Plastics/Plastic_ABS.mdl"
+      ],
+      "anchors": {
+        "Floor": [
+          [
+            -10.0,
+            -9.0,
+            -0.10000000074505806
+          ],
+          [
+            20.0,
+            7.0,
+            7.450580569168253e-10
+          ]
+        ],
+        "ExteriorApron": [
+          [
+            20.0,
+            -7.0,
+            -0.10000000074505806
+          ],
+          [
+            28.0,
+            1.0,
+            7.450580569168253e-10
+          ]
+        ]
+      },
+      "catalog_sha256_matches": true
+    },
+    "measurement": {
+      "path": "/tmp/pr116-measurement/isaacpjt/repair_shop/assets/environment_setting_robot1_nav_05.usd",
+      "sha256": "757a976a04a787769c95a95c430425033d1115844d2f0de705b53dff7feb87ac",
+      "meters_per_unit": 1.0,
+      "up_axis": "Z",
+      "unresolved_dependencies": [
+        "OmniGlass.mdl",
+        "OmniPBR.mdl",
+        "https:/omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/Isaac/Materials/Base/Metals/Aluminum_Anodized.mdl",
+        "https:/omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/Isaac/Materials/Base/Metals/Aluminum_Cast.mdl",
+        "https:/omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/Isaac/Materials/Base/Plastics/Plastic_ABS.mdl"
+      ],
+      "anchors": {
+        "Floor": [
+          [
+            -10.0,
+            -9.0,
+            -0.10000000074505806
+          ],
+          [
+            20.0,
+            7.0,
+            7.450580569168253e-10
+          ]
+        ],
+        "ExteriorApron": [
+          [
+            20.0,
+            -7.0,
+            -0.10000000074505806
+          ],
+          [
+            28.0,
+            1.0,
+            7.450580569168253e-10
+          ]
+        ]
+      }
+    },
+    "authored_bounds_delta": {
+      "LargeWarehouse": {
+        "measurement": [
+          [
+            -9.999999990463255,
+            -2.850000023841858,
+            -2.384185793236071e-08
+          ],
+          [
+            -9.480000009536742,
+            3.350000023841858,
+            1.200000023841858
+          ]
+        ],
+        "operating": [
+          [
+            -9.999999990463255,
+            -4.850000023841858,
+            -2.384185793236071e-08
+          ],
+          [
+            -9.480000009536742,
+            1.350000023841858,
+            1.200000023841858
+          ]
+        ]
+      },
+      "ScrapStorage": {
+        "measurement": [
+          [
+            14.999999999254943,
+            5.0,
+            -1.1920928966180355e-08
+          ],
+          [
+            18.000000000745057,
+            7.0,
+            0.8000000014901161
+          ]
+        ],
+        "operating": [
+          [
+            14.999999999254943,
+            4.999999999254942,
+            -1.1920928966180355e-08
+          ],
+          [
+            18.000000000745057,
+            7.000000000745058,
+            1.0000000029802323
+          ]
+        ]
+      },
+      "ToolTable": {
+        "measurement": [
+          [
+            1.233480070489227,
+            -9.000000023841858,
+            5.960464455334602e-09
+          ],
+          [
+            10.133452628510772,
+            -7.7999999761581424,
+            0.7999999991059303
+          ]
+        ],
+        "operating": [
+          [
+            3.23346639122325,
+            -9.000000023841858,
+            3.3527612630646075e-09
+          ],
+          [
+            8.133466307776747,
+            -7.7999999761581424,
+            0.4499999994970858
+          ]
+        ]
+      },
+      "Toolboxes": {
+        "measurement": [
+          [
+            4.071465999523163,
+            -8.4912000015378,
+            0.8
+          ],
+          [
+            7.2954660004768375,
+            -8.3087999984622,
+            1.154999989271164
+          ]
+        ],
+        "operating": [
+          [
+            4.071465999523163,
+            -8.149186210632324,
+            0.45000000000000007
+          ],
+          [
+            7.2954660004768375,
+            -8.010813789367676,
+            0.7000000000000001
+          ]
+        ]
+      }
+    },
+    "runtime_fixtures": true,
+    "projected_polygons": 5414
+  },
+  "locations": [
+    {
+      "location": "stock",
+      "category": "warehouse",
+      "x": -7.143436,
+      "y": -1.535714,
+      "yaw": 3.141592653589793,
+      "current_x": -8.55,
+      "current_y": -0.5,
+      "current_yaw": 3.142,
+      "delta_x_m": 1.4065640000000004,
+      "delta_y_m": -1.035714,
+      "delta_xy_m": 1.7467471986214838,
+      "delta_yaw_deg": -0.023339230104653715,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 1.8165639999999996,
+      "candidate_usd_nearest": "/World/LargeWarehouse/Shelf_0_0",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.4098289576545291,
+      "current_usd_nearest": "/World/LargeWarehouse/Shelf_1_0",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "stock_wait",
+      "category": "warehouse",
+      "x": -7.143436,
+      "y": -3.312741312741311,
+      "yaw": 3.142,
+      "current_x": -8.55,
+      "current_y": -2.0,
+      "current_yaw": 3.142,
+      "delta_x_m": 1.4065640000000004,
+      "delta_y_m": -1.312741312741311,
+      "delta_xy_m": 1.9239833783777296,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 1.8163929576545295,
+      "candidate_usd_nearest": "/World/LargeWarehouse/Shelf_0_0",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.4098289576545291,
+      "current_usd_nearest": "/World/LargeWarehouse/Shelf_1_0",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "coop_stage_leader",
+      "category": "bumper_pickup",
+      "x": -8.403474903474903,
+      "y": 5.0,
+      "yaw": 1.571,
+      "current_x": -8.49,
+      "current_y": 0.9,
+      "current_yaw": 1.571,
+      "delta_x_m": 0.08652509652509721,
+      "delta_y_m": 4.1,
+      "delta_xy_m": 4.100912897432555,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 14,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 18,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": -0.0587131540079211,
+      "candidate_usd_nearest": "/World/BumperStations/LargeSmallShelf/RearBumper/Rear_Bumper/CoverColliderDual_046",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.5699083265243647,
+      "current_usd_nearest": "/World/LargeWarehouse/Post_1_2",
+      "static_screen": "HOLD"
+    },
+    {
+      "location": "coop_stage_follower",
+      "category": "bumper_pickup",
+      "x": -5.909999999999998,
+      "y": 5.0,
+      "yaw": 1.571,
+      "current_x": -6.01,
+      "current_y": 0.9,
+      "current_yaw": 1.571,
+      "delta_x_m": 0.10000000000000142,
+      "delta_y_m": 4.1,
+      "delta_xy_m": 4.1012193308819755,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 0.035108045511100805,
+      "candidate_usd_nearest": "/World/BumperStations/LargeSmallShelf/RearBumper_copy_yminus1_2/Rear_Bumper/CoverColliderDual_088",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 1.3551628996728549,
+      "current_usd_nearest": "/World/items/fixture_bumper_stand/lip_R_front",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "tool_rack",
+      "category": "toolbox_rack",
+      "x": 4.799999999999998,
+      "y": -5.6000000000000005,
+      "yaw": -1.571,
+      "current_x": 5.7,
+      "current_y": -6.85,
+      "current_yaw": -1.571,
+      "delta_x_m": -0.9000000000000021,
+      "delta_y_m": 1.2499999999999991,
+      "delta_xy_m": 1.5402921800749367,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 1.6799144680399687,
+      "candidate_usd_nearest": "/World/ToolTable/Top",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.4299144680399696,
+      "current_usd_nearest": "/World/ToolTable/Top",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "tool_rack_2",
+      "category": "toolbox_rack",
+      "x": 6.7500000000000036,
+      "y": -5.6000000000000005,
+      "yaw": -1.571,
+      "current_x": 7.14,
+      "current_y": -6.85,
+      "current_yaw": -1.571,
+      "delta_x_m": -0.3899999999999961,
+      "delta_y_m": 1.2499999999999991,
+      "delta_xy_m": 1.309427355755177,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 1.6799144680399687,
+      "candidate_usd_nearest": "/World/ToolTable/Top",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.4299144680399696,
+      "current_usd_nearest": "/World/ToolTable/Top",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "retail_shelf",
+      "category": "retail",
+      "x": 12.0,
+      "y": -6.200000000000001,
+      "yaw": -1.571,
+      "current_x": 12.0,
+      "current_y": -7.35,
+      "current_yaw": -1.571,
+      "delta_x_m": 0.0,
+      "delta_y_m": 1.1499999999999986,
+      "delta_xy_m": 1.1499999999999986,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 1.8593954680399678,
+      "candidate_usd_nearest": "/World/PartsRack/EngineOil_L0_C4_Rear/Body",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.7093954680399692,
+      "current_usd_nearest": "/World/PartsRack/EngineOil_L0_C4_Rear/Body",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "retail_shelf_wait",
+      "category": "retail",
+      "x": 13.900000000000004,
+      "y": -6.2,
+      "yaw": -1.571,
+      "current_x": 13.6,
+      "current_y": -7.35,
+      "current_yaw": -1.571,
+      "delta_x_m": 0.30000000000000426,
+      "delta_y_m": 1.1499999999999995,
+      "delta_xy_m": 1.1884864324004718,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 1.8596557686524973,
+      "candidate_usd_nearest": "/World/PartsRack/EngineOil_L0_C5_Rear/Body",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.7095946905439847,
+      "current_usd_nearest": "/World/PartsRack/EngineOil_L0_C5_Rear/Body",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "retail_shelf_search_start",
+      "category": "retail",
+      "x": 11.0,
+      "y": -6.2,
+      "yaw": -1.571,
+      "current_x": 10.75,
+      "current_y": -7.35,
+      "current_yaw": -1.571,
+      "delta_x_m": 0.25,
+      "delta_y_m": 1.1499999999999995,
+      "delta_xy_m": 1.1768602295939814,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 1.8599144680399693,
+      "candidate_usd_nearest": "/World/PartsRack/Shelf0",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.7099144680399698,
+      "current_usd_nearest": "/World/PartsRack/Shelf0",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "lift_1_tray",
+      "category": "workplace",
+      "x": 1.538610038610038,
+      "y": 1.5152510000000001,
+      "yaw": 1.571454,
+      "current_x": 2.93,
+      "current_y": 2.57,
+      "current_yaw": 3.142,
+      "delta_x_m": -1.391389961389962,
+      "delta_y_m": -1.0547489999999997,
+      "delta_xy_m": 1.7459843864301192,
+      "delta_yaw_deg": -89.98565733115339,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 0.16447288973261687,
+      "candidate_usd_nearest": "/World/Tray1/Top",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.30982895765452945,
+      "current_usd_nearest": "/World/Tray1/Top",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "lift_1_wait",
+      "category": "workplace",
+      "x": 1.538610038610038,
+      "y": 0.04826300000000003,
+      "yaw": 1.571454,
+      "current_x": 4.3,
+      "current_y": 1.2,
+      "current_yaw": 1.571,
+      "delta_x_m": -2.7613899613899617,
+      "delta_y_m": -1.151737,
+      "delta_xy_m": 2.9919513091015126,
+      "delta_yaw_deg": 0.026012283898936762,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 1.631460889732617,
+      "candidate_usd_nearest": "/World/Tray1/Top",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.4949144680399693,
+      "current_usd_nearest": "/World/items/fixture_place_stand_lift_1/saddle_R",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "lift_1_bonnet",
+      "category": "workplace",
+      "x": -2.0328185328185313,
+      "y": -0.516988,
+      "yaw": 1.5707963267948966,
+      "current_x": -2.2,
+      "current_y": -0.7,
+      "current_yaw": 1.571,
+      "delta_x_m": 0.16718146718146887,
+      "delta_y_m": 0.18301199999999995,
+      "delta_xy_m": 0.24787705644724067,
+      "delta_yaw_deg": -0.011669615052326858,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 2.5128185328185313,
+      "candidate_usd_nearest": "/World/Tray1/Top",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 2.680590587992416,
+      "current_usd_nearest": "/World/Tray1/Top",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "lift_1_pour",
+      "category": "workplace",
+      "x": -0.147104,
+      "y": -0.516988,
+      "yaw": 1.571,
+      "current_x": -0.4,
+      "current_y": -0.7,
+      "current_yaw": 1.571,
+      "delta_x_m": 0.252896,
+      "delta_y_m": 0.18301199999999995,
+      "delta_xy_m": 0.31216947153749675,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 2.1969024680399696,
+      "candidate_usd_nearest": "/World/Tray1/Top",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 2.3799144680399698,
+      "current_usd_nearest": "/World/Tray1/Top",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "lift_2_tray",
+      "category": "workplace",
+      "x": 12.587258999999998,
+      "y": 1.5274130000000004,
+      "yaw": 1.570796,
+      "current_x": 13.93,
+      "current_y": 2.64,
+      "current_yaw": 3.142,
+      "delta_x_m": -1.342741000000002,
+      "delta_y_m": -1.1125869999999998,
+      "delta_xy_m": 1.7437899029556299,
+      "delta_yaw_deg": -90.02335795407299,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 0.15258686274617084,
+      "candidate_usd_nearest": "/World/Tray2/Top",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.30985328643497567,
+      "current_usd_nearest": "/World/Tray2/Top",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "lift_2_wait",
+      "category": "workplace",
+      "x": 12.687259,
+      "y": 0.048263,
+      "yaw": 1.571,
+      "current_x": 15.3,
+      "current_y": 1.2,
+      "current_yaw": 1.571,
+      "delta_x_m": -2.6127410000000015,
+      "delta_y_m": -1.151737,
+      "delta_xy_m": 2.8553307427074026,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 1.6316528910882235,
+      "candidate_usd_nearest": "/World/Tray2/Top",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.4949144680399693,
+      "current_usd_nearest": "/World/items/fixture_place_stand_lift_2/saddle_R",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "lift_2_bonnet",
+      "category": "workplace",
+      "x": 9.115830115830114,
+      "y": -0.516988,
+      "yaw": 1.571,
+      "current_x": 9.4,
+      "current_y": -0.7,
+      "current_yaw": 1.571,
+      "delta_x_m": -0.2841698841698861,
+      "delta_y_m": 0.18301199999999995,
+      "delta_xy_m": 0.3380028331436387,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 2.3647232040727015,
+      "candidate_usd_nearest": "/World/Tray2/Top",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 2.3799144680399698,
+      "current_usd_nearest": "/World/Tray2/Top",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "lift_2_pour",
+      "category": "workplace",
+      "x": 11.335907335907336,
+      "y": -0.516988,
+      "yaw": 1.571,
+      "current_x": 11.0,
+      "current_y": -0.7,
+      "current_yaw": 1.571,
+      "delta_x_m": 0.33590733590733635,
+      "delta_y_m": 0.18301199999999995,
+      "delta_xy_m": 0.3825272937456412,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 2.1969024680399696,
+      "candidate_usd_nearest": "/World/Tray2/Top",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 2.3799144680399698,
+      "current_usd_nearest": "/World/Tray2/Top",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "bumper_rack_park_1",
+      "category": "bumper_receiving",
+      "x": 3.06,
+      "y": 1.515251,
+      "yaw": 1.571,
+      "current_x": 3.06,
+      "current_y": 0.4,
+      "current_yaw": 1.571,
+      "delta_x_m": 0.0,
+      "delta_y_m": 1.1152509999999998,
+      "delta_xy_m": 1.1152509999999998,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 0.340142504357158,
+      "candidate_usd_nearest": "/World/items/fixture_place_stand_lift_1/lip_L_front",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 1.2801954889410505,
+      "current_usd_nearest": "/World/Tray1/Top",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "bumper_rack_park_2",
+      "category": "bumper_receiving",
+      "x": 5.54,
+      "y": 1.515251,
+      "yaw": 1.571,
+      "current_x": 5.54,
+      "current_y": 0.4,
+      "current_yaw": 1.571,
+      "delta_x_m": 0.0,
+      "delta_y_m": 1.1152509999999998,
+      "delta_xy_m": 1.1152509999999998,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 0.33989409864546083,
+      "candidate_usd_nearest": "/World/items/fixture_place_stand_lift_1/saddle_R",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 1.2951547539891908,
+      "current_usd_nearest": "/World/items/fixture_place_stand_lift_1/lip_R_front",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "waste",
+      "category": "waste",
+      "x": 16.886100386100388,
+      "y": 4.174903,
+      "yaw": 1.571,
+      "current_x": 16.9,
+      "current_y": 3.9,
+      "current_yaw": 1.571,
+      "delta_x_m": -0.013899613899610586,
+      "delta_y_m": 0.2749029999999997,
+      "delta_xy_m": 0.27525417104116345,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 0.3050114680399698,
+      "candidate_usd_nearest": "/World/ScrapStorage/Bottom",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.5799144680399699,
+      "current_usd_nearest": "/World/ScrapStorage/Bottom",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "waste_wait",
+      "category": "waste",
+      "x": 16.8861,
+      "y": 1.803088803088805,
+      "yaw": 1.571,
+      "current_x": 16.9,
+      "current_y": 2.0,
+      "current_yaw": 1.571,
+      "delta_x_m": -0.01389999999999958,
+      "delta_y_m": -0.19691119691119496,
+      "delta_xy_m": 0.1974011891276225,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 0.6859940986454607,
+      "candidate_usd_nearest": "/World/items/fixture_place_stand_lift_2/saddle_R",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.6798940986454625,
+      "current_usd_nearest": "/World/WallRightUpper",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "charge_A",
+      "category": "charging",
+      "x": -8.5,
+      "y": -8.4,
+      "yaw": 1.571,
+      "current_x": -8.5,
+      "current_y": -8.0,
+      "current_yaw": 1.571,
+      "delta_x_m": 0.0,
+      "delta_y_m": -0.40000000000000036,
+      "delta_xy_m": 0.40000000000000036,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 0.07991446803996993,
+      "candidate_usd_nearest": "/World/WallBottom",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.4799144680399685,
+      "current_usd_nearest": "/World/WallBottom",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "charge_B",
+      "category": "charging",
+      "x": -6.000000000000002,
+      "y": -8.4,
+      "yaw": 1.571,
+      "current_x": -5.9,
+      "current_y": -8.0,
+      "current_yaw": 1.571,
+      "delta_x_m": -0.10000000000000142,
+      "delta_y_m": -0.40000000000000036,
+      "delta_xy_m": 0.41231056256176674,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 0.07991446803996993,
+      "candidate_usd_nearest": "/World/WallBottom",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.4799144680399685,
+      "current_usd_nearest": "/World/WallBottom",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "charge_C",
+      "category": "charging",
+      "x": -3.5,
+      "y": -8.4,
+      "yaw": 1.571,
+      "current_x": -3.3,
+      "current_y": -8.0,
+      "current_yaw": 1.571,
+      "delta_x_m": -0.20000000000000018,
+      "delta_y_m": -0.40000000000000036,
+      "delta_xy_m": 0.4472135954999583,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 0.07991446803996993,
+      "candidate_usd_nearest": "/World/WallBottom",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.4799144680399685,
+      "current_usd_nearest": "/World/WallBottom",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "charge_D",
+      "category": "charging",
+      "x": -1.0,
+      "y": -8.4,
+      "yaw": 1.571,
+      "current_x": -0.7,
+      "current_y": -8.0,
+      "current_yaw": 1.571,
+      "delta_x_m": -0.30000000000000004,
+      "delta_y_m": -0.40000000000000036,
+      "delta_xy_m": 0.5000000000000003,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 0.07991446803996993,
+      "candidate_usd_nearest": "/World/WallBottom",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.4799144680399685,
+      "current_usd_nearest": "/World/WallBottom",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "refuge_west",
+      "category": "refuge",
+      "x": -5.3,
+      "y": 0.49999999999999994,
+      "yaw": 0.0,
+      "current_x": -5.3,
+      "current_y": 2.0,
+      "current_yaw": 0.0,
+      "delta_x_m": 0.0,
+      "delta_y_m": -1.5,
+      "delta_xy_m": 1.5,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 1.855,
+      "candidate_usd_nearest": "/World/items/fixture_bumper_stand/saddle_L",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 0.6196699999999993,
+      "current_usd_nearest": "/World/coop_bumper/Front_Bumper/CoverColliderDual_055",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "refuge_east",
+      "category": "refuge",
+      "x": 5.600000000000005,
+      "y": 0.5,
+      "yaw": 0.0,
+      "current_x": 7.0,
+      "current_y": 1.0,
+      "current_yaw": 0.0,
+      "delta_x_m": -1.399999999999995,
+      "delta_y_m": -0.5,
+      "delta_xy_m": 1.486606874731846,
+      "delta_yaw_deg": 0.0,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 1.295,
+      "candidate_usd_nearest": "/World/items/fixture_place_stand_lift_1/saddle_L",
+      "current_shop_occupied": 0,
+      "current_shop_unknown": 0,
+      "current_shop_outside": false,
+      "current_shop_collision_occupied": 0,
+      "current_shop_collision_unknown": 0,
+      "current_shop_collision_outside": false,
+      "current_usd_gap_m": 1.7000000000000002,
+      "current_usd_nearest": "/World/items/fixture_place_stand_lift_1/saddle_R",
+      "static_screen": "CLEAR_IN_SCREEN"
+    },
+    {
+      "location": "stock2",
+      "category": "warehouse",
+      "x": -7.143436,
+      "y": 1.997876,
+      "yaw": 3.141592653589793,
+      "candidate_shop_occupied": 0,
+      "candidate_shop_unknown": 0,
+      "candidate_shop_outside": false,
+      "candidate_shop_collision_occupied": 0,
+      "candidate_shop_collision_unknown": 0,
+      "candidate_shop_collision_outside": false,
+      "candidate_usd_gap_m": 0.3571239999999998,
+      "candidate_usd_nearest": "/World/items/fixture_bumper_stand/saddle_L",
+      "static_screen": "CLEAR_IN_SCREEN"
+    }
+  ],
+  "cooperative_pair": {
+    "reservation_rect": [
+      -9.2,
+      -5.0,
+      -4.9,
+      2.8
+    ],
+    "nominal_dock_poses": [
+      [
+        -8.49,
+        2.48,
+        1.5707963267948968
+      ],
+      [
+        -6.01,
+        2.48,
+        1.5707963267948968
+      ]
+    ],
+    "pair_center_spacing_m": 2.48,
+    "nominal_docking": [
+      {
+        "map_conflict": true,
+        "inside_reserved_rect": false,
+        "usd_gap_m": 0.007404000000000188
+      },
+      {
+        "map_conflict": true,
+        "inside_reserved_rect": false,
+        "usd_gap_m": 0.009669999999999845
+      }
+    ],
+    "candidates": [
+      {
+        "setback_from_nominal_docking_m": 0.35,
+        "leader_pose": [
+          -8.49,
+          2.13,
+          1.5707963267948968
+        ],
+        "follower_pose": [
+          -6.01,
+          2.13,
+          1.5707963267948968
+        ],
+        "turning_at_staging": [
+          {
+            "map_conflict": false,
+            "inside_reserved_rect": false,
+            "usd_gap_m": 0.22293671638407941
+          },
+          {
+            "map_conflict": false,
+            "inside_reserved_rect": false,
+            "usd_gap_m": 0.22293671638407897
+          }
+        ],
+        "straight_docking_sweep": [
+          {
+            "map_conflict": true,
+            "inside_reserved_rect": false,
+            "usd_gap_m": 0.007404000000000188
+          },
+          {
+            "map_conflict": true,
+            "inside_reserved_rect": false,
+            "usd_gap_m": 0.009669999999999845
+          }
+        ],
+        "staging_clear": false,
+        "full_screen_clear": false
+      },
+      {
+        "setback_from_nominal_docking_m": 0.55,
+        "leader_pose": [
+          -8.49,
+          1.93,
+          1.5707963267948968
+        ],
+        "follower_pose": [
+          -6.01,
+          1.93,
+          1.5707963267948968
+        ],
+        "turning_at_staging": [
+          {
+            "map_conflict": false,
+            "inside_reserved_rect": true,
+            "usd_gap_m": 0.40771262288633636
+          },
+          {
+            "map_conflict": false,
+            "inside_reserved_rect": true,
+            "usd_gap_m": 0.40771262288633636
+          }
+        ],
+        "straight_docking_sweep": [
+          {
+            "map_conflict": true,
+            "inside_reserved_rect": false,
+            "usd_gap_m": 0.007404000000000188
+          },
+          {
+            "map_conflict": true,
+            "inside_reserved_rect": false,
+            "usd_gap_m": 0.009669999999999845
+          }
+        ],
+        "staging_clear": true,
+        "full_screen_clear": false
+      },
+      {
+        "setback_from_nominal_docking_m": 0.75,
+        "leader_pose": [
+          -8.49,
+          1.73,
+          1.5707963267948968
+        ],
+        "follower_pose": [
+          -6.01,
+          1.73,
+          1.5707963267948968
+        ],
+        "turning_at_staging": [
+          {
+            "map_conflict": false,
+            "inside_reserved_rect": true,
+            "usd_gap_m": 0.3916294428021727
+          },
+          {
+            "map_conflict": false,
+            "inside_reserved_rect": true,
+            "usd_gap_m": 0.5924885293885938
+          }
+        ],
+        "straight_docking_sweep": [
+          {
+            "map_conflict": true,
+            "inside_reserved_rect": false,
+            "usd_gap_m": 0.007404000000000188
+          },
+          {
+            "map_conflict": true,
+            "inside_reserved_rect": false,
+            "usd_gap_m": 0.009669999999999845
+          }
+        ],
+        "staging_clear": true,
+        "full_screen_clear": false
+      },
+      {
+        "setback_from_nominal_docking_m": 1.0,
+        "leader_pose": [
+          -8.49,
+          1.48,
+          1.5707963267948968
+        ],
+        "follower_pose": [
+          -6.01,
+          1.48,
+          1.5707963267948968
+        ],
+        "turning_at_staging": [
+          {
+            "map_conflict": false,
+            "inside_reserved_rect": true,
+            "usd_gap_m": 0.3300678190659436
+          },
+          {
+            "map_conflict": false,
+            "inside_reserved_rect": true,
+            "usd_gap_m": 0.8234584125164153
+          }
+        ],
+        "straight_docking_sweep": [
+          {
+            "map_conflict": true,
+            "inside_reserved_rect": false,
+            "usd_gap_m": 0.007404000000000188
+          },
+          {
+            "map_conflict": true,
+            "inside_reserved_rect": false,
+            "usd_gap_m": 0.009669999999999845
+          }
+        ],
+        "staging_clear": true,
+        "full_screen_clear": false
+      },
+      {
+        "setback_from_nominal_docking_m": 1.3,
+        "leader_pose": [
+          -8.49,
+          1.18,
+          1.5707963267948968
+        ],
+        "follower_pose": [
+          -6.01,
+          1.18,
+          1.5707963267948968
+        ],
+        "turning_at_staging": [
+          {
+            "map_conflict": false,
+            "inside_reserved_rect": true,
+            "usd_gap_m": 0.31580113657907916
+          },
+          {
+            "map_conflict": false,
+            "inside_reserved_rect": true,
+            "usd_gap_m": 1.1047727623840062
+          }
+        ],
+        "straight_docking_sweep": [
+          {
+            "map_conflict": true,
+            "inside_reserved_rect": false,
+            "usd_gap_m": 0.007404000000000188
+          },
+          {
+            "map_conflict": true,
+            "inside_reserved_rect": false,
+            "usd_gap_m": 0.009669999999999845
+          }
+        ],
+        "staging_clear": true,
+        "full_screen_clear": false
+      }
+    ],
+    "physical_arm_ik_and_loaded_sweep": "NOT TESTED"
+  }
+}
