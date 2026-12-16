@@ -1,6 +1,6 @@
 # repair_database · SQLite 저장과 통계
 
-> 기준: main (2026-12-16 · #93 머지 후). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: main `17dd8f8` (#105 병합). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 은정 · PC B. ament_python 패키지로 관제와 같은 프로세스에서 쓴다. 의존 라이브러리는 Python 표준 `sqlite3`뿐이다. 관제는 `open_db(path)`로 열고, 리포트는 `RepairDB(path)`로 연다.
 
@@ -11,7 +11,7 @@ ros2 run repair_database db_report --robot robot2        # robot2 가 참여한 
 ros2 run repair_control db_report --db /tmp/repair_fake.db
 ```
 
-운영 기본값은 `~/.ros/repair.db`, fake 기본값은 `/tmp/repair_fake.db`다. 예전 DB 파일은 열 때 스키마 v9로 자동 갱신되고(옛 `tool_set_a/b` 재고는 `toolbox_A/B`로 이관), Python import `repair_control.db`도 호환한다.
+운영 기본값은 `~/.ros/repair.db`, fake 기본값은 `/tmp/repair_fake.db`다. 예전 DB 파일은 열 때 스키마 v10으로 자동 갱신되고(옛 `tool_set_a/b` 재고는 `toolbox_A/B`로 이관), Python import `repair_control.db`도 호환한다.
 
 | 테이블 | 내용 |
 |---|---|
@@ -21,7 +21,7 @@ ros2 run repair_control db_report --db /tmp/repair_fake.db
 | `waits` | 장소 대기 (로봇 점유 · 장비 구역 잠금) — 병목 측정 |
 | `events` | 알림 로그 |
 | `equipment_log` | 장비 명령 이력 |
-| `rmf_requests` · `rmf_execution_grants` | `move_backend:=rmf` 일 때 RMF 요청 원장과 허용 목적지 |
+| `rmf_requests` · `rmf_execution_grants` | `move_backend:=rmf` 일 때 선택 확장이 초기화하는 RMF 요청 원장과 실행 허가 |
 
 - 작업 등록 + 재고 차감은 한 트랜잭션. 실패하면 요청이 거절되고 아무것도 바뀌지 않는다.
 - 단계 · 대기 · 알림 · 장비 같은 기록 쓰기는 실패해도 예외를 던지지 않는다 (로봇 작업 결과에 영향 없음, `on_error`로 알림).

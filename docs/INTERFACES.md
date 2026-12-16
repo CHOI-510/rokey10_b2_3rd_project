@@ -1,6 +1,6 @@
 # ROS 2 인터페이스
 
-> 기준: main (2026-12-16 · #93 머지 후). [아키텍처](ARCHITECTURE.md) · [RMF 실행](../repair_openrmf/RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
+> 기준: main `17dd8f8` (#105 병합). [아키텍처](ARCHITECTURE.md) · [RMF 실행](../repair_openrmf/RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md) · [실행 매뉴얼](PR51_RUNBOOK.md)
 
 정의는 [repair_interfaces](../repair_interfaces/README.md), ROS 이름은 `repair_common/repair_common/names.py`에서 관리한다. `robotN`은 `robots.yaml`에 있는 `robot1`~`robot4`다.
 
@@ -13,12 +13,12 @@
 | `/inventory/adjust` | InventoryAdjust | GUI·웹·CLI → 관제 / 품목, 증감량 → 수락, 수량, 메시지 |
 | `/control/estop` | std_srvs/SetBool | GUI·웹·CLI → 관제 / 정지 설정 → 결과, 메시지 |
 | `/control/status` | SystemStatus | 관제 → GUI·웹·CLI / 로봇, 작업, 장소, 재고, 이벤트 및 정지 상태 |
-| `/robotN/move_to` | MoveTo | 관제 → 주행 / map 기준 x·y(m), yaw(rad), mode → success |
+| `/robotN/move_to` | MoveTo | 관제 또는 선택 RMF adapter → 주행 / map 기준 x·y(m), yaw(rad), mode → success |
 | `/robotN/pick_place` | PickPlace | 관제 → 팔 / PICK=0(품목, PoseStamped), PLACE=1(품목, preset) → success, message (취소면 `stopped` = 접힘까지 확인 · `stop_unconfirmed` · `stop_home_failed`, 접기 실패는 `home_failed`) |
 | `/cooperative_transport` | CooperativeTransport | 관제 → 협동 브리지 / 작업 ID, 두 로봇 ID, 픽업·수령·복귀 장소 → 수행 결과와 로봇별 정지 확인 |
 | `/vision/detect` | Detect | 관제 → 비전 / 로봇 ID, 품목 → success, `robotN/base_link` 기준 PoseStamped · 관제 대기 40 s |
 | `/robotN/amcl_pose` | PoseWithCovarianceStamped | 주행 → 관제 상태판 |
-| `/equipment/command` | EquipmentCommand | GUI·CLI → 관제 / 장비 ID, operation(`stop` 포함), target → 수락, 메시지 |
+| `/equipment/command` | EquipmentCommand | GUI·CLI → 관제 / 장비 ID, operation(차량 `stop` 및 위치 `confirm` 포함), target → 수락, 메시지 |
 | `/<장비>/equipment_task` | EquipmentTask | 관제 → 장비 서버(fake 또는 bridge) / operation, target → success, message 및 phase 피드백 |
 
 `/control/status` 의 `equipment[]`(EquipmentState)에 장비별 상태·위치·적재·명령이, `bays[]`(BayState)에 정비구역별 차량·리프트·작업이 들어간다. 장비 상세는 [장비 문서](EQUIPMENT.md).
@@ -30,7 +30,7 @@ MoveTo의 mode는 `TRANSIT`(Nav2 도착), `WAIT`(Nav2 도착 후 필터 오도�
 
 ## 최종 운영 시나리오 인터페이스 (A단계 · PR #84 스택)
 
-머지 후 **전 PC 클린 빌드 필요** (`repair_interfaces` 메시지·액션 변경 → `colcon build --symlink-install` 을 repair_interfaces 부터 전부).
+머지 후 **전 PC 클린 빌드 필요** (`repair_interfaces` 메시지·액션 변경 → `colcon build --symlink-install --packages-ignore repair_openrmf` 을 repair_interfaces 부터 전부).
 
 | 이름 | 타입 | 내용 |
 |---|---|---|

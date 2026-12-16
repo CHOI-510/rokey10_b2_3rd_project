@@ -1,6 +1,6 @@
 # repair_interfaces · ROS 2 계약
 
-> 기준: main (2026-12-16 · #93 머지 후). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: main `17dd8f8` (#105 병합). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 은정 · PC A/B/C 공통 빌드. `msg/`는 상태와 품목(RobotState · TaskState · LocationState · InventoryItem · EventEntry · **EquipmentState · BayState** · SystemStatus)을, `srv/`는 관제 명령(WorkRequest · WorkDone · TaskCancel · Summon · InventoryAdjust · **EquipmentCommand**)과 Detect를, `action/`은 MoveTo·PickPlace·EquipmentTask·**CooperativeTransport**를 정의한다. ROS 이름과 실제 입출력은 [인터페이스 표](../docs/INTERFACES.md)에 정리했다.
 

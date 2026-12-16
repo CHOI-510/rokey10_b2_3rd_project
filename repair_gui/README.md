@@ -1,6 +1,6 @@
 # repair_gui · 관리자 GUI
 
-> 기준: main (2026-12-16 · #93 머지 후). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: main `17dd8f8` (#105 병합). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 은정 · PC B. PyQt5 관리자 화면이다. `/control/status`로 로봇, 정비구역, 장비, 재고, 작업, 이벤트를 표시하고 관제 서비스로 작업 요청·완료·취소, 재고 조정, 소환, 장비 조작(`/equipment/command`) 및 비상정지를 전달한다.
 
@@ -20,3 +20,5 @@ ros2 launch repair_bringup fake_all.launch.py equipment:=true   # 장비 버튼�
 글자 · 버튼 크기는 화면 해상도에 맞춰 자동으로 정해지고(1920×1080 에서 본문 18 px) 창은 최대화로 열린다. 더 키우려면 `REPAIR_GUI_SCALE=1.05 ros2 run repair_gui worker_gui` 처럼 배율을 준다. 크기 기준은 `ui_scale.py` 한 곳에 있다.
 
 fake와 real은 같은 관제 상태 메시지를 사용한다. 완료 기준은 요청 수락, 상태·이벤트 갱신, 완료·취소 확인이다. GUI 표시와 조작은 [통합 절차](../docs/MERGE.md)에서 수동 검증한다.
+
+기본 지도는 공통 설정의 장소와 구역 잠금을 표시한다. RMF 차선과 닫힌 차선 표시는 선택 확장이 지도 데이터를 전달할 때 표시한다. [구성도](../docs/ARCHITECTURE.md#구성도)

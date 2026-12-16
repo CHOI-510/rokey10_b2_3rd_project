@@ -1,6 +1,6 @@
 # repair_web · 작업자 웹
 
-> 기준: main (2026-12-16 · #93 머지 후). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
+> 기준: main `17dd8f8` (#105 병합). 구현 · 검증 상태는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지). [PR #51 통합 상태](../docs/PR51_BASELINE.md) · [실행 매뉴얼](../docs/PR51_RUNBOOK.md)
 
 은정 · PC B에서 정적 HTTP와 rosbridge를 실행한다. 같은 네트워크의 태블릿에서 `http://<PC B IP>:8080`에 접속한다. 브라우저는 WebSocket(기본 9090)으로 `/control/status`를 구독하고 관제 허용 서비스에 요청한다 (작업 · 소환 · 재고 · 비상정지 · 장비 `/equipment/command` · 로봇 직접 명령은 막힘). launch가 공통 YAML(locations · robots · equipment · routes)로 `config.json`을 생성한다.
 
@@ -17,3 +17,5 @@ ros2 launch repair_web web.launch.py http_port:=8090 ws_port:=9091
 ```
 
 ROS 없이 화면만 보려면 레포에서 `cd repair_web/web && python3 -m http.server 8080` 후 `http://localhost:8080/?demo=1`을 연다. demo의 조작은 표시만 하고, fake_all은 실제 관제 서비스를 호출한다. 완료 기준은 두 브라우저에서 상태 갱신과 요청·완료가 관제에 반영되는 것이다.
+
+기본 지도는 공통 설정의 장소와 구역 잠금을 표시한다. RMF 차선과 닫힌 차선 표시는 선택 확장이 지도 데이터를 전달할 때 표시한다. [구성도](../docs/ARCHITECTURE.md#구성도)
