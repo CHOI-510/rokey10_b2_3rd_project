@@ -3,12 +3,10 @@
 
 GPU 없는 노트북용 CPU 논리 · OpenUSD 3D 스테이지 · 브리지 프로토콜 통합 검증 스크립트."""
 import os
-import shutil
 import sys
 import tempfile
 from pathlib import Path
 
-import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 SHOP = REPO / 'isaacpjt' / 'repair_shop'
@@ -18,7 +16,7 @@ for p in (str(SHOP), str(SHOP / 'coop'), str(SHOP / 'tools')):
 
 
 def check_openusd_unified_stage() -> dict:
-    from pxr import Usd
+    from pxr import Sdf, Usd, UsdUtils
     import clone_spawn
     import spawn
     import unified_env
@@ -28,10 +26,20 @@ def check_openusd_unified_stage() -> dict:
     base_usd = scene_path(cfg)
     with tempfile.TemporaryDirectory(prefix='unified_usd_check_') as td:
         tmp_usd = Path(td) / base_usd.name
-        shutil.copyfile(base_usd, tmp_usd)
+        source_layer = Sdf.Layer.FindOrOpen(str(base_usd))
+        layer = Sdf.Layer.CreateAnonymous()
+        layer.TransferContent(source_layer)
+
+        def anchor_local(relative):
+            asset = base_usd.parent / relative
+            return str(asset.resolve()) if relative and asset.is_file() else relative
+
+        UsdUtils.ModifyAssetPaths(layer, anchor_local)
+        assert layer.Export(str(tmp_usd)), f'USD 복사 실패: {tmp_usd}'
         front_usd = unified_env.ensure_front_arm_usd(str(tmp_usd), arm_forward=0.25)
         spawned_usd = clone_spawn.build_spawn_scene(front_usd, cfg)
         stage = Usd.Stage.Open(spawned_usd)
+        assert not stage.GetCompositionErrors(), stage.GetCompositionErrors()
         active = spawn.active_robot_configs(cfg, stage)
         assert len(active) == 4, f'4대 로봇 활성화 실패: {[r["name"] for r in active]}'
         cfg['robots'] = active
