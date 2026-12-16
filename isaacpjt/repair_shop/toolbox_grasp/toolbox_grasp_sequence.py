@@ -39,7 +39,6 @@ if args.current_scene:
         Image.fromarray(front_rgb[..., :3].astype(np.uint8)).save(image_path)
     if args.waypoint_scan:
         from scan_geometry import project_mask_center, choose_target, approach_goal
-        from leader_follower_ctrl import MecanumFormationDriver, RIDGEBACK_WHEEL_NAMES
         if _iter == 0:   # 스캔·추론은 첫 대상에서만
             front_depth = np.asarray(ann_front_depth.get_data(), np.float32)
             if front_depth.shape != front_rgb.shape[:2]:
@@ -80,25 +79,7 @@ if args.current_scene:
         log(f'선택={selected} · 목표 상자 중심={store_xy.tolist()} · 임시 접근 목표={goal}')
         if not run('drive_home', lambda: motion.goto_joints(home), 20):
             finish('drive_home_failed')
-        names = list(motion.robot.dof_names)
-        wheels = np.array([names.index(w) for w in RIDGEBACK_WHEEL_NAMES], np.int32)
-        driver = MecanumFormationDriver(goal[:2], goal[2], v_max=0.25, w_max=0.35, pos_tol_m=0.04)
-        start_drive = sim_t[0]
-        arrived = False
-        while sim_t[0] - start_drive < 90:
-            bp, bq = world_pose(f'{rprim}/base_link')
-            rot = _quat_to_rotm(bq)
-            heading = math.atan2(rot[1, 0], rot[0, 0])
-            rates, arrived, dist, dyaw = driver.compute(np.asarray(bp[:2]), heading)
-            motion.robot.set_dof_velocity_targets(rates, dof_indices=wheels)
-            if arrived:
-                break
-            step()
-        motion.robot.set_dof_velocity_targets(np.zeros(4), dof_indices=wheels)
-        log(f'접근 주행: arrived={arrived} 거리오차={dist:.3f} m yaw오차={math.degrees(dyaw):.1f}°')
-        if not arrived:
-            finish('approach_drive_timeout')
-        step(120)
+        run_approach(goal)
         # 판정용 prim만 선택한다. 위 목표와 파지 계획에는 GT를 사용하지 않는다.
         choices = [f'/World/Toolboxes/ToolBox_{args.item[-1]}{i}' for i in (1, 2)]
         actual = min(choices, key=lambda p: np.linalg.norm(np.asarray(world_pose(p)[0][:2]) - store_xy))

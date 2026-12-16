@@ -38,6 +38,8 @@ ap.add_argument('--gui', action='store_true')
 ap.add_argument('--items', default=None, help='A+B 연속 시험: 예 toolbox_A,toolbox_B (waypoint-scan 전용)')
 ap.add_argument('--current-scene', action='store_true', help='현재 GPU 장면의 실제 공구상자와 책상 배치 사용')
 ap.add_argument('--waypoint-scan', action='store_true', help='임시 웨이포인트 스캔과 바퀴 주행을 포함한 시험')
+ap.add_argument('--approach-goal', type=float, nargs=3, metavar=('X', 'Y', 'YAW'),
+                help='정면 인식이 계산한 world 접근 목표만 단독 실행 (--current-scene --waypoint-scan 필요)')
 ap.add_argument('--attempt-pick', action='store_true', help='정면 검출 이후 기존 상공 파지 시험도 시도')
 ap.add_argument('--vision-python', default=str(Path.home() / '3rd_project_ws/envs/seg13/bin/python'))
 ap.add_argument('--vision-weights', default=str(Path.home() / '3rd_project_ws/data/models/toolbox_AB_seg_best.pt'))
@@ -106,6 +108,8 @@ ap.add_argument('--probe-pad', action='store_true', help='클램프 후 바 위�
 ap.add_argument('--res', type=int, nargs=2, default=[640, 480])
 ap.add_argument('--timeout', type=float, default=240.0, help='전체 시뮬 시간 상한 (s)')
 args, kit_args = ap.parse_known_args()
+if args.approach_goal is not None and (not args.current_scene or not args.waypoint_scan or args.items):
+    ap.error('--approach-goal requires --current-scene --waypoint-scan and a single item')
 if args.current_scene:
     args.contact_log = True
 if args.body_grasp:
@@ -687,6 +691,32 @@ def tcp_frame_vectors():
     app_ /= np.linalg.norm(app_)
     return app_, close, R.T @ (pl - np.array(p_tcp)), R.T @ (pr - np.array(p_tcp))
 
+
+
+def run_approach(goal):
+    from contextlib import closing
+    from toolbox_grasp.mecanum_approach import approach_frames
+
+    with closing(approach_frames(motion, f'{rprim}/base_link', goal, lambda: sim_t[0])) as drive:
+        while True:
+            try:
+                next(drive)
+            except StopIteration as done:
+                arrived, dist, dyaw = done.value
+                break
+            step()
+    log(f'접근 주행: arrived={arrived} 거리오차={dist:.3f} m yaw오차={math.degrees(dyaw):.1f}°')
+    if not arrived:
+        finish('approach_drive_timeout')
+
+
+if args.approach_goal is not None:
+    _iter = 0
+    if not run('drive_home', lambda: motion.goto_joints(np.deg2rad([0, -95, 130, 55, 90, 0])), 20):
+        finish('drive_home_failed')
+    result['approach_goal'] = args.approach_goal
+    run_approach(args.approach_goal)
+    finish()
 
 
 # ── 대상별 순차 실행 (같은 시뮬 안에서 A → 평행이동 → B) ─────────────────
