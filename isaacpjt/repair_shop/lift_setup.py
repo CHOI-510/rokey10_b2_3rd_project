@@ -22,7 +22,9 @@ from shop_config import asset_path
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIFT_USD = str(asset_path('car_lift'))
 CAR_USD = str(asset_path('car'))
-DEMO_USD = os.path.normpath(os.path.join(HERE, '..', '..', 'facility', 'repair_equipment', 'repair_world_12.11.usd'))
+from shop_config import asset_path
+
+DEMO_USD = str(asset_path('lift_demo'))
 TRAVEL = 0.45                      # 리프트 최대 상승 (m) · 원본 값
 GROUND_CLEARANCE = 0.008            # 차체가 바닥에 내려앉기 전 시작 여유 (m)
 CAR_ROOT_Z_OFFSET = -0.232          # 차 에셋 최저점과 lift pad 상단 간 기준 오프셋 (m)

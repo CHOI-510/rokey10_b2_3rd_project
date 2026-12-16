@@ -5,7 +5,6 @@
 import importlib.util
 from pathlib import Path
 
-import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMMON = REPO_ROOT / 'repair_common'
@@ -14,11 +13,24 @@ _spec = importlib.util.spec_from_file_location('shop_assets', COMMON / 'repair_c
 _assets = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_assets)
 
-load_assets, asset, asset_path, size_m = _assets.load_assets, _assets.asset, _assets.asset_path, _assets.size_m
+load_assets, asset, size_m = _assets.load_assets, _assets.asset, _assets.size_m
+asset_path = _assets.AssetRegistry().resolve
+
+
+def scene_path(config):
+    if config.get("env_usd"):
+        return (Path(__file__).parent / config["env_usd"]).resolve()
+    return asset_path(config["env_asset"])
+
+
+_config_spec = importlib.util.spec_from_file_location(
+    'shop_config_loader', COMMON / 'repair_common' / 'config_loader.py')
+_config = importlib.util.module_from_spec(_config_spec)
+_config_spec.loader.exec_module(_config)
 
 
 def load_locations() -> dict:
-    return yaml.safe_load((COMMON / 'config' / 'locations.yaml').read_text(encoding='utf-8'))['locations']
+    return _config.LocationRegistry(_config.ConfigLoader(COMMON / 'config')).entries
 
 
 def location(name: str) -> tuple:

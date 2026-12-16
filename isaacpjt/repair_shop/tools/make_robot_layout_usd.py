@@ -27,7 +27,11 @@ import sys
 from pxr import Gf, Sdf, Usd, UsdGeom
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ASSETS = os.path.join(HERE, '..', 'assets')
+import sys
+sys.path.insert(0, os.path.dirname(HERE))
+from shop_config import asset_path
+
+ASSETS = str(asset_path('repair_shop').parent)
 DEFAULT_SRC = os.path.join(ASSETS, 'environment_setting_robot1_nav_05_gripper_official.usd')
 DEFAULT_DST = os.path.join(ASSETS, 'environment_setting_robot1_nav_05_front_arm.usd')
 ROBOT = '/World/robot1'

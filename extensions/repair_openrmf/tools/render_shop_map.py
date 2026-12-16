@@ -6,6 +6,7 @@
 구조물 · 차량 경로 · 범퍼 운반 경로 = Isaac 장면 USD 와 sim_config.yaml 에서 읽는다 (usd-core 필요).
 """
 import math
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -38,7 +39,9 @@ def scene_data():
     from pxr import Usd, UsdGeom
     shop = ROOT / 'isaacpjt/repair_shop'
     cfg = yaml.safe_load((shop / 'sim_config.yaml').read_text(encoding='utf-8'))
-    stage = Usd.Stage.Open(str(shop / cfg['env_usd']))
+    sys.path.insert(0, str(shop))
+    from shop_config import scene_path
+    stage = Usd.Stage.Open(str(scene_path(cfg)))
     boxes, xf = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render']), UsdGeom.XformCache()
     fixtures = []
     for prim, label, kind in SCENE_FIXTURES:

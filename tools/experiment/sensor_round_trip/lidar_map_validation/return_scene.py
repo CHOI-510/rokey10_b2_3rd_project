@@ -12,12 +12,13 @@ def main():
     repo = Path(__file__).resolve().parents[4]
     sim = repo / "isaacpjt/repair_shop"
     sys.path.insert(0, str(sim))
+    from shop_config import scene_path
     from unified_env import ensure_front_arm_usd
 
     cfg = yaml.safe_load((sim / "sim_config.yaml").read_text())
     start = yaml.safe_load((run / "return-config/locations.yaml").read_text())["locations"]["lift_1_wait"]
     source = ensure_front_arm_usd(
-        str(sim / cfg["env_usd"]), versioned=True, arm_forward=cfg["unified_env"]["arm_forward_m"]
+        str(scene_path(cfg)), versioned=True, arm_forward=cfg["unified_env"]["arm_forward_m"]
     )
     layer = Sdf.Layer.CreateNew(str(run / "return_front_arm.usd"))
     layer.subLayerPaths = [source]

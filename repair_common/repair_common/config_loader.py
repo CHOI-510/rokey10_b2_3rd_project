@@ -5,6 +5,7 @@
 --symlink-install 로 빌드했다면 src 의 yaml 을 고치는 것만으로 반영된다.
 """
 import os
+from pathlib import Path
 
 import yaml
 
@@ -17,9 +18,38 @@ def _config_dir() -> str:
     return os.path.join(get_package_share_directory('repair_common'), 'config')
 
 
+class ConfigLoader:
+    """Load required YAML mappings from the configured source or ROS share."""
+
+    def __init__(self, directory=None):
+        self.directory = Path(directory if directory is not None else _config_dir())
+
+    def load(self, name: str) -> dict:
+        path = self.directory / name
+        with path.open(encoding='utf-8') as stream:
+            data = yaml.safe_load(stream)
+        if not isinstance(data, dict):
+            raise ValueError(f'{path}: YAML mapping required')
+        return data
+
+
+class RobotRegistry:
+    def __init__(self, loader):
+        self.entries = loader.load('robots.yaml')['robots']
+
+
+class ItemRegistry:
+    def __init__(self, loader):
+        self.entries = loader.load('inventory.yaml')['inventory']
+
+
+class LocationRegistry:
+    def __init__(self, loader):
+        self.entries = loader.load('locations.yaml')['locations']
+
+
 def _load(name: str) -> dict:
-    with open(os.path.join(_config_dir(), name), encoding='utf-8') as f:
-        return yaml.safe_load(f) or {}
+    return ConfigLoader().load(name)
 
 
 def load_locations() -> dict:

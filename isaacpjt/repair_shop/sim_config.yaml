@@ -1,7 +1,7 @@
 # Isaac 통합 설정 · 이름은 repair_common/config 의 robots.yaml · locations.yaml 과 맞춘다
 # 원본 장면(environment_setting_robot1_nav_05.usd)은 수정하지 않고 런타임/사본으로 통일된 하드웨어와 소품을 조립한다.
 
-env_usd: assets/environment_setting_robot1_nav_05.usd
+env_asset: repair_shop
 spawn_from_config: true             # true = robot1 을 robot2~4 로 복제 (4대 충전소 배치)
 build_graphs: false                 # false = 장면에 저장된 ROS2 그래프 사용
 

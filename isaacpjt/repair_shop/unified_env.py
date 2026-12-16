@@ -43,7 +43,6 @@ from shop_config import asset_path, with_asset  # noqa: E402
 SEG13_ASSET_DIR = Path(
     os.path.expanduser(os.environ.get('COBOT3_SEG13_ASSET', '~/3rd_project_ws/data/seg13/src/asset'))
 )
-EQUIP_ASSET_DIR = REPO_ROOT / 'facility/repair_equipment' / 'asset'
 
 OFFICIAL_ARM_DRIVES = {
     'ur_shoulder_pan_joint': (17226.220703125, 0.5742073655128479, 330.0),
@@ -425,7 +424,7 @@ def _resolve_asset_path(usd_spec: str) -> Optional[Path]:
     p = Path(raw)
     if p.is_file():
         return p.resolve()
-    for base in (HERE, EQUIP_ASSET_DIR, SEG13_ASSET_DIR, Path.home() / 'Downloads' / 'asset'):
+    for base in (HERE, SEG13_ASSET_DIR):
         cand = (base / raw).resolve()
         if cand.is_file():
             return cand

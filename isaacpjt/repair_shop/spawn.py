@@ -5,10 +5,13 @@
        복제 방식(A) 설명은 clone_spawn.py · 새 로봇 USD 로 처음부터 만드는 방식(B)은 graphs.py (2차).
 """
 import os
+import sys
+from pathlib import Path
 
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, str(Path(HERE).parent))
 
 
 def load_config():
@@ -62,12 +65,13 @@ def active_robot_configs(cfg, stage):
 
 def spawn_world(cfg):
     from pxr import Usd
-    from isaacsim.core.api import World
+    from simulation.core.world_factory import create_world
     from isaacsim.core.utils.stage import get_current_stage, open_stage
 
-    env = cfg.get('env_usd', '')
-    path = env if os.path.isabs(env) else os.path.join(HERE, env)
-    if env:
+    from shop_config import asset_path, scene_path
+
+    if cfg.get('env_usd') or cfg.get('env_asset'):
+        path = str(scene_path(cfg))
         if not os.path.isfile(path):
             raise FileNotFoundError(f'공유 장면 USD가 없습니다: {path}')
         ucfg = cfg.get('unified_env') or {}
@@ -117,15 +121,10 @@ def spawn_world(cfg):
     if (cfg.get('shop_design') or {}).get('enabled', True):
         stage = get_current_stage()
         from shop_design import apply_design_layer
-        apply_design_layer(stage, os.path.join(HERE, 'assets', 'shop_design.usda'))
+        apply_design_layer(stage, str(asset_path('shop_design')))
         with Usd.EditContext(stage, stage.GetSessionLayer()):
             from tray_setup import set_tray_surface_height
             set_tray_surface_height(stage, cfg.get('tray_surface_height', 0.45))
         from customer_setup import add_customer
         add_customer(stage, cfg.get('customer', {}))
-    render_hz = float(cfg.get('rendering_hz', 30.0))
-    world = World(
-        physics_dt=1.0 / 240.0, rendering_dt=1.0 / render_hz, stage_units_in_meters=1.0,
-    )
-    # TODO(2차 · B 방식): 새 로봇 USD 를 참조로 spawn + graphs.build_robot_graph 로 그래프 생성
-    return world
+    return create_world(float(cfg.get('rendering_hz', 30.0)))

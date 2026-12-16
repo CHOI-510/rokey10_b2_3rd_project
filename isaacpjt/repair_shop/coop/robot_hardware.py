@@ -230,7 +230,9 @@ def _rect_minus(outer, holes):
     return out
 
 
-PEDESTAL_USD_DIR = Path(__file__).resolve().parent.parent / 'assets' / 'pedestal'
+from shop_config import asset_path
+
+PEDESTAL_USD_DIR = asset_path('pedestal_gripper').parent
 PLAN_Z_BELOW_TOP = 0.13                             # 윤곽 계산에 쓰는 차체 메시 범위: 상판 윗면에서 아래로 (m)
 ARM_SWEEP_R = 0.272                                 # j1 회전 시 팔 아래쪽(상완 하부)이 쓸고 가는 반경 (홈 자세 · tools/measure_arm_sweep.py 실측)
 SWEEP_KEEPOUT = {'suction': ARM_SWEEP_R + 0.028, 'gripper': ARM_SWEEP_R + 0.028}    # 홈은 j1 축에서 이 거리 밖 (여유 28 mm)
@@ -244,7 +246,7 @@ def load_tray_pedestal_usd(stage, root: str, dz: float, variant: str) -> Optiona
     mid_mount 프레임 기준으로 구워져 있어 별도 변환이 필요 없다. dz 가 구운 값과 다르거나 파일이 없으면 None
     (호출 쪽이 build_tray_pedestal 로 코드 생성한다).
     """
-    path = PEDESTAL_USD_DIR / f'pedestal_{variant}.usda'
+    path = asset_path(f'pedestal_{variant}')
     if abs(dz - PEDESTAL_USD_DZ) > 1e-6 or not path.is_file():
         return None
     prim = UsdGeom.Xform.Define(stage, root).GetPrim()

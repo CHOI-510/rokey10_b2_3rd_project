@@ -29,7 +29,8 @@ def load_stage(path=None, runtime=True):
         if str(p) not in sys.path:
             sys.path.insert(0, str(p))
     cfg = yaml.safe_load((SHOP / 'sim_config.yaml').read_text(encoding='utf-8'))
-    stage = Usd.Stage.Open(str(path or SHOP / cfg['env_usd']))
+    from shop_config import scene_path
+    stage = Usd.Stage.Open(str(path or scene_path(cfg)))
     if runtime:
         import lift_setup
         import unified_env

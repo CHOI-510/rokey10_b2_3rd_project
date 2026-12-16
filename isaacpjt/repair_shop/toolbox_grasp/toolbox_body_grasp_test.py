@@ -188,7 +188,8 @@ if args.waypoint_scan:
 r1 = next(r for r in cfg['robots'] if r['name'] == 'robot1')
 orig_spawn = list(r1['spawn'])                                # 장면 USD 안 robot1 위치 (clone_spawn 기준)
 if args.current_scene:
-    source = Usd.Stage.Open(str(SHOP / cfg['env_usd']))
+    from shop_config import scene_path
+    source = Usd.Stage.Open(str(scene_path(cfg)))
     source_matrix = UsdGeom.Xformable(source.GetPrimAtPath(r1['prim'])).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
     pos = source_matrix.ExtractTranslation()
     direction = source_matrix.TransformDir(Gf.Vec3d(1, 0, 0))

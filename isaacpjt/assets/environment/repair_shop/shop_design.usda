@@ -1692,7 +1692,7 @@ over "World"
                     def Shader "Texture"
                     {
                         uniform token info:id = "UsdUVTexture"
-                        asset inputs:file = @shop_design_textures/opaque_industrial_glazing.png@
+                        asset inputs:file = @opaque_industrial_glazing.png@
                         token inputs:sourceColorSpace = "sRGB"
                         float2 inputs:st.connect = </World/ShopDesign/WallInteriors/Materials/OpaqueWindowTexture/UVReader.outputs:result>
                         token inputs:wrapS = "clamp"
@@ -1724,7 +1724,7 @@ over "World"
                     def Shader "Texture"
                     {
                         uniform token info:id = "UsdUVTexture"
-                        asset inputs:file = @shop_design_textures/pegboard_steel.png@
+                        asset inputs:file = @pegboard_steel.png@
                         token inputs:sourceColorSpace = "sRGB"
                         float2 inputs:st.connect = </World/ShopDesign/WallInteriors/Materials/PegboardTexture/UVReader.outputs:result>
                         token inputs:wrapS = "clamp"
@@ -1756,7 +1756,7 @@ over "World"
                     def Shader "Texture"
                     {
                         uniform token info:id = "UsdUVTexture"
-                        asset inputs:file = @shop_design_textures/vent_grille_matte.png@
+                        asset inputs:file = @vent_grille_matte.png@
                         token inputs:sourceColorSpace = "sRGB"
                         float2 inputs:st.connect = </World/ShopDesign/WallInteriors/Materials/VentGrilleTexture/UVReader.outputs:result>
                         token inputs:wrapS = "clamp"

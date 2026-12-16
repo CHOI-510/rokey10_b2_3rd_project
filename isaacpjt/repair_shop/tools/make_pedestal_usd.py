@@ -17,8 +17,10 @@ HERE = Path(__file__).resolve().parent
 SHOP = HERE.parent
 sys.path.insert(0, str(SHOP))
 sys.path.insert(0, str(SHOP / 'coop'))
+from shop_config import asset_path
+
 ap = argparse.ArgumentParser()
-ap.add_argument('--scene', default=str(SHOP / 'assets' / 'environment_setting_robot1_nav_05.usd'))
+ap.add_argument('--scene', default=str(asset_path('repair_shop')))
 ap.add_argument('--check', action='store_true')
 args, kit_args = ap.parse_known_args()
 

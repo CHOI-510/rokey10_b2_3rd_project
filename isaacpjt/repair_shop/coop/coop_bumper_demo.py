@@ -31,7 +31,10 @@ COOP_DIR = Path(__file__).resolve().parent
 REPAIR_SHOP_DIR = COOP_DIR.parent
 PERC_DIR = REPAIR_SHOP_DIR / 'perception'
 REPO_ROOT = REPAIR_SHOP_DIR.parents[1]
-_REPO_ASSETS_DIR = REPO_ROOT / 'facility/repair_equipment' / 'asset'
+sys.path.insert(0, str(REPAIR_SHOP_DIR))
+from shop_config import asset_path
+
+_REPO_ASSETS_DIR = asset_path('front_bumper').parent
 
 
 def _default_assets_dir() -> str:

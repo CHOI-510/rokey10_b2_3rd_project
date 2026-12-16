@@ -24,7 +24,8 @@ def check_openusd_unified_stage() -> dict:
     import unified_env
 
     cfg = spawn.load_config()
-    base_usd = SHOP / cfg['env_usd']
+    from shop_config import scene_path
+    base_usd = scene_path(cfg)
     with tempfile.TemporaryDirectory(prefix='unified_usd_check_') as td:
         tmp_usd = Path(td) / base_usd.name
         shutil.copyfile(base_usd, tmp_usd)

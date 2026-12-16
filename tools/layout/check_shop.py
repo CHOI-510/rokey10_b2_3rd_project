@@ -43,7 +43,7 @@ def size(stage, prim):
 
 def check_assets(assets, scene):
     cat = assets.load_assets()
-    files = {v['file']: k for k, v in cat['assets'].items() if v.get('file') and not v.get('external')}
+    files = {Path(v['file']).name: k for k, v in cat['assets'].items() if v.get('file') and not v.get('external')}
     for f, name in files.items():
         path = assets.asset_path(name)
         same = [p for p in ROOT.glob(f'*/**/{f}') if 'experiments' not in p.parts]
@@ -100,7 +100,7 @@ def main():
     shop = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(shop)
     cfg = yaml.safe_load((SHOP / 'sim_config.yaml').read_text(encoding='utf-8'))
-    check_assets(shop, SHOP / cfg['env_usd'])
+    check_assets(shop, shop.scene_path(cfg))
 
     stage = scene_map.load_stage()
     for k, m in scene_map.build(stage).items():

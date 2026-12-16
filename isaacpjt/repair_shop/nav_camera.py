@@ -72,7 +72,8 @@ def _publish_rgb(stage, robot, source_scene, source_robot):
 
 def enable_rgb(robots, original_config):
     stage = omni.usd.get_context().get_stage()
-    source_scene = str((Path(__file__).resolve().parent / original_config["env_usd"]).resolve())
+    from shop_config import scene_path
+    source_scene = str(scene_path(original_config))
     source_robot = next(
         robot["prim"] for robot in original_config["robots"] if robot["name"] == "robot1"
     )
