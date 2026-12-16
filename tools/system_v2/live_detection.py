@@ -48,12 +48,12 @@ def _stop(process):
 
 def run(argv, plan, root):
     import rclpy
-    from repair_common.names import DETECT
+    from repair_common.names import DETECT, DETECT_WORKBENCH_TOOLBOX
     from repair_interfaces.srv import Detect
 
     groups = yaml.safe_load((root / 'repair_common/config/vision/models.yaml').read_text())['groups']
     for stage in yaml.safe_load(plan.read_text())['stages']:
-        if stage['skill'] != 'front_recognize':
+        if stage['skill'] not in ('front_recognize', 'workbench_recognize'):
             continue
         group = next((group for group in groups.values() if stage['item'] in group['classes']), None)
         if group is None or not Path(os.getenv(group['env'], '')).is_file():
@@ -62,6 +62,7 @@ def run(argv, plan, root):
     rclpy.init()
     node = rclpy.create_node('repair_standalone_detect')
     client = node.create_client(Detect, DETECT)
+    workbench = node.create_client(Detect, DETECT_WORKBENCH_TOOLBOX)
     vision = simulator = None
     try:
         with tempfile.TemporaryDirectory(prefix='repair-live-') as directory:
@@ -78,7 +79,7 @@ def run(argv, plan, root):
                     request.unlink()
                     reply = {'id': data['id']}
                     try:
-                        reply['pose_base'] = capture(node, client, Detect, data['item'])
+                        reply['pose_base'] = capture(node, workbench if data.get('workbench') else client, Detect, data['item'])
                     except RuntimeError as exc:
                         reply['error'] = str(exc)
                     temporary = result.with_suffix('.tmp')

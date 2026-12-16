@@ -10,7 +10,7 @@ import yaml
 
 OPERATIONS = frozenset({
     'front_scan', 'toolbox_approach', 'grasp', 'tray_load', 'tray_retrieve', 'workbench_place', 'workbench_deposit',
-    'home', 'stow', 'recovery', 'front_recognize', 'precision_observe', 'precision_recognize', 'near_align', 'workbench_retrieve',
+    'home', 'stow', 'recovery', 'front_recognize', 'workbench_recognize', 'workbench_pick', 'precision_observe', 'precision_recognize', 'near_align', 'workbench_retrieve',
 })
 
 
@@ -32,11 +32,13 @@ def read_plan(path, config, *, live=False):
         skill = stage.get('skill')
         if skill not in OPERATIONS:
             raise ValueError(f'unknown standalone skill: {skill}')
-        if skill == 'front_recognize':
+        if skill in ('front_recognize', 'workbench_recognize'):
             if not live or stage.get('item') not in config['items']:
-                raise ValueError('front_recognize requires --live and a registered item')
+                raise ValueError('live recognition requires --live and a registered item')
+            if skill == 'workbench_recognize' and stage['item'] not in ('toolbox_A', 'toolbox_B'):
+                raise ValueError('workbench_recognize requires a toolbox')
             observed.add(stage['item'])
-        if skill in ('toolbox_approach', 'grasp', 'precision_observe', 'precision_recognize', 'near_align', 'workbench_retrieve'):
+        if skill in ('toolbox_approach', 'workbench_pick', 'grasp', 'precision_observe', 'precision_recognize', 'near_align', 'workbench_retrieve'):
             item = stage.get('item')
             if item not in config['items']:
                 raise ValueError(f'unknown item: {item}')
@@ -72,7 +74,7 @@ class StandalonePlan:
             raise RuntimeError('standalone plan timed out')
         if self.current:
             name = self.current
-            if name == 'front_recognize':
+            if name in ('front_recognize', 'workbench_recognize'):
                 path = self.exchange / 'result.json'
                 if not path.is_file():
                     return False
@@ -105,16 +107,17 @@ class StandalonePlan:
         index, stage = self.remaining.popleft()
         self.current = stage['skill']
         cid = f'local-{index}'
-        if self.current == 'front_recognize':
+        if self.current in ('front_recognize', 'workbench_recognize'):
             self.request_id, self.request_item = cid, stage['item']
             temporary = self.exchange / 'request.tmp'
-            temporary.write_text(json.dumps({'id': cid, 'item': self.request_item}))
+            temporary.write_text(json.dumps({'id': cid, 'item': self.request_item,
+                                             'workbench': self.current == 'workbench_recognize'}))
             temporary.replace(self.exchange / 'request.json')
         elif self.current == 'front_scan':
             arm.toolbox_camera.request_local_scan(cid)
         else:
             argument = stage.get('item') or stage.get('preset', '')
-            operation = {'workbench_retrieve': 'grasp', 'workbench_deposit': 'place'}.get(
+            operation = {'workbench_retrieve': 'grasp', 'workbench_deposit': 'place', 'workbench_pick': 'pick'}.get(
                 self.current, self.current)
             arm.start((cid, operation, argument, stage.get('pose_base') or self.poses.get(argument)))
         return False
