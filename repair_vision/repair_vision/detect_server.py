@@ -381,6 +381,8 @@ class DetectServer(Node):
             device = str(self.get_parameter('device').value)
             min_px = int(self.get_parameter('min_mask_pixels').value)
             fallback = str(self.get_parameter('depth_fallback').value).strip().lower()
+            if item in ITEM_TO_MODEL:
+                fallback = 'off'  # A split model must identify the requested class.
 
             det_mode = 'yolo-seg'
             mask = None
@@ -426,6 +428,11 @@ class DetectServer(Node):
                 return res
 
             xs_v, ys_v, ds_v = xs[valid], ys[valid], ds[valid]
+            if model_group == 'toolbox_AB':
+                near = np.abs(ds_v - np.median(ds_v)) <= 0.10
+                xs_v, ys_v, ds_v = xs_v[near], ys_v[near], ds_v[near]
+                if len(ds_v) < min_px:
+                    raise ValueError('공구상자 마스크의 일관된 깊이 픽셀 부족')
             fx, fy = float(info_msg.k[0]), float(info_msg.k[4])
             cx, cy = float(info_msg.k[2]), float(info_msg.k[5])
             if fx <= 1e-6 or fy <= 1e-6:
@@ -454,6 +461,10 @@ class DetectServer(Node):
             p_base = np.median(p_base_all, axis=0)
             if not np.all(np.isfinite(p_base)):
                 raise ValueError(f'변환 좌표 비유한값: {p_base}')
+
+            if model_group == 'toolbox_AB':
+                # Use the observed upper face height for the body grip.
+                p_base[2] = float(np.percentile(p_base_all[:, 2], 90))
 
             yaw_base = 0.0
             if len(p_base_all) >= 12:

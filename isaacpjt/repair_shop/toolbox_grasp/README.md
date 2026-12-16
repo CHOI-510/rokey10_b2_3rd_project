@@ -47,3 +47,46 @@ ISAAC=~/isaacsim isaacpjt/repair_shop/toolbox_grasp/run.sh --out /tmp/tb_A0 [--i
 - 운반 고도 여유를 들어 올린 높이 +0.10 m → +0.03 m, 홈 위 정렬 대기를 1 s → 0.25 s 로 줄였다. 운반 시작 구간은 `--carry-blend-m`(기본 0.06 m) 안에 들면 멈추지 않고 다음 점으로 간다.
 - GUI(`--gui`): 시작 시 로봇과 상자가 함께 보이는 시점으로 카메라를 맞추고, 물리는 `render=False` 로 돌리며 화면은 8 스텝(≈30 Hz)마다 따로 갱신한다. 매 스텝 렌더링하면 클램프 판정이 달라져 GUI 에서만 `clamp_failed` 가 났다.
 - 노트북(RTX 5080) 결과, 상자 1개 기준 (헤드리스): A PASS 19.2 s · xy 0.98 cm · 기울기 0.3° / B PASS 20.0 s · xy 0.36 cm · 기울기 0.01°. 같은 조건 GUI A 는 PASS 19.2 s · xy 0.70 cm. 수정 전 GUI 는 31.1 s.
+
+## 웨이포인트 스캔 → 접근 → 파지 시험 (`--waypoint-scan`)
+
+임시 스캔 웨이포인트(`scan_waypoint.yaml`, Nav 담당자 확정 시 교체)에서 J1=0° 정면 관측 →
+`toolbox_AB_seg_best.pt` 로 A/B 개별 검출(`scan_inference.py`) → 마스크+깊이로 위치 계산(`scan_geometry.py`) →
+메카넘 주행으로 상자 앞 접근 → 기존 상공 깊이 CV 파지 → 트레이 적재.
+
+```bash
+./run.sh --out /tmp/tb_A --item toolbox_A --gui --current-scene --waypoint-scan --attempt-pick \
+  --vision-weights ~/3rd_project_ws/data/models/toolbox_AB_seg_best.pt
+# A 를 넣고 평행이동해 B 까지 (스캔은 1회, 같은 검출 결과 재사용)
+./run.sh --out /tmp/tb_AB --item toolbox_A --items toolbox_A,toolbox_B --gui --current-scene --waypoint-scan --attempt-pick ...
+```
+
+- `choose_target()` 은 신뢰도 ≥ 0.35, 높이 0.30~0.90 m 후보만 쓴다 (바닥 근처 오검출 제외).
+- `--search-mm 0` 이면 넣기 재시도 탐색을 끈다.
+- `--record 0.25` 로 프레임 저장 후 `make_gif.py <run_dir>` 로 GIF 생성.
+- 실행 로직은 `toolbox_grasp_sequence.py` 에 있고, `toolbox_body_grasp_test.py` 가 대상별로 `exec` 한다.
+
+## 관제 편도 공급 (PR #106)
+
+운영 경로는 기존 reservations/Nav2와 PickPlace를 사용한다. `toolbox_supply_only:=true`인 관제에 공구상자 A 또는 B 한 종류를 한 번에 요청하면 기존 공급 계획으로 배치 후 충전소까지 복귀하고, 같은 작업은 「편도 공급 완료」로 닫힌다. 일반 작업의 정책은 기존 설정을 따른다.
+
+빌드한 동일 커밋의 ROS 환경에서 각 명령을 별도 터미널에서 실행한다. 개인 ROS 도메인은 모든 터미널에서 같게 설정한다. `TOOLBOX_WEIGHTS`는 실제 `toolbox_AB_seg_best.pt` 경로로 지정한다.
+
+```bash
+# Isaac 터미널
+bash isaacpjt/repair_shop/run_isaac.sh --robots robot1
+# ROS 터미널 1 · Isaac의 clock과 scan 수신 후
+ros2 launch repair_bringup pc_a.launch.py robots:=robot1
+# ROS 터미널 2 · 비전
+test -r "${TOOLBOX_WEIGHTS:?toolbox_AB_seg_best.pt 경로 필요}"
+ros2 launch repair_bringup pc_c.launch.py toolbox_weights:="$TOOLBOX_WEIGHTS" depth_fallback:=off
+# ROS 터미널 3 · 관제 (실행 전 별도 DB 선택)
+ros2 run repair_control control_node --ros-args -p robots:=robot1 -p toolbox_supply_only:=true \
+  -p apply_demo_inventory:=true -p db_path:=/tmp/toolbox-supply.db
+# ROS 터미널 4 · 장비 및 robot1 준비 후
+ros2 run repair_control cli request toolbox_A --workplace lift_1 --robots robot1
+ros2 run repair_control cli status
+ros2 run repair_database db_report --db /tmp/toolbox-supply.db
+```
+
+YOLO 클래스 일치, PhysX 파지와 트레이 안착, 팔 수납 뒤 출발, 작업대 재파지 및 배치, 충전소 복귀, 관제와 DB의 작업 결과를 순서대로 확인한다. 별도 회수 명령은 발행하지 않는다. 운영 연결의 실제 Isaac 실행은 NOT TESTED다. 최신 장면의 접근 위치에서 가시성과 팔 도달성, 선택된 객체 인스턴스 일치, 트레이 정렬·안착은 첫 실행 확인 대상이다. 트레이에서 물체가 이동하면 계획한 재파지 위치를 임의 보정하지 않고 실패 처리한다.
