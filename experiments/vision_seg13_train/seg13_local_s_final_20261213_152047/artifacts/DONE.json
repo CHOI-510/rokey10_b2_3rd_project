@@ -1,0 +1,30 @@
+{
+ "name": "final_yolo26s-seg_640_e55_color",
+ "model": "yolo26s-seg",
+ "stage": "final",
+ "epochs": 55,
+ "imgsz": 640,
+ "batch": 8,
+ "hyp": {
+  "optimizer": "SGD",
+  "lr0": 0.01,
+  "mosaic": 0.0,
+  "close_mosaic": 0,
+  "hsv_h": 0.5,
+  "hsv_s": 1.0,
+  "bgr": 0.5,
+  "gray_p": 0.25
+ },
+ "val_mask_map50_95": 0.8911539704306217,
+ "val_mask_map50": 0.9610118817390483,
+ "val_box_map50_95": 0.9395524281201648,
+ "train_wall_s": 5585.160498857498,
+ "resumed": false,
+ "env": {
+  "gpu": "NVIDIA GeForce RTX 4060 Ti, 8188 MiB",
+  "ultralytics": "8.4.236",
+  "torch": "2.11.0+cu128",
+  "python": "Python 3.12.3"
+ },
+ "wandb": null
+}

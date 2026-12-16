@@ -1,0 +1,12 @@
+{
+ "selected_from": "manual_yolo26s-seg",
+ "reason": "compare/search \uc911 val mask mAP50-95 \ucd5c\uace0 (test \ub294 \uc120\uc815\uc5d0 \uc4f0\uc9c0 \uc54a\uc74c)",
+ "val_mask_map50_95": null,
+ "override": {
+  "hsv_h": 0.5,
+  "hsv_s": 1.0,
+  "bgr": 0.5,
+  "gray_p": 0.25
+ },
+ "override_reason": "\uc5d0\uc14b \uc0c9\uc774 \uace0\uc815(\uc608: \ub4dc\ub9b4=\ube68\uac15)\uc774\ub77c \uc0c9\ub9cc\uc73c\ub85c \ubd84\ub958\ud560 \uc704\ud5d8 \u2192 hue \uc99d\uac15\uc744 \uc120\uc815\uacfc \ubb34\uad00\ud558\uac8c \ucd94\uac00. \uac19\uc740 \uc0c9 val \ub85c\ub294 \ud6a8\uacfc\ub97c \uc7b4 \uc218 \uc5c6\uc5b4 \uc0c9 \uacac\uace0\uc131 \ud3c9\uac00(color_robustness.csv)\ub85c \ud655\uc778"
+}
