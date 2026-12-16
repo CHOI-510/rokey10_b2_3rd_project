@@ -34,6 +34,9 @@ from repair_common import names
 from .observed_pick import observed_pick_command
 
 
+SUCTION_ITEMS = ('stock_box_l', 'stock_box_s')
+
+
 class PickPlaceServer(Node):
     def __init__(self):
         super().__init__('pick_place_server')
@@ -75,7 +78,7 @@ class PickPlaceServer(Node):
             if g.mode == PickPlace.Goal.PICK:
                 body = f'pick {g.item}'
                 seed_max_age = self.get_parameter('toolbox_seed_max_age_s').value if g.item in ('toolbox_A', 'toolbox_B') else 0.0
-                if self.get_parameter('observed_pick').value or seed_max_age > 0:
+                if self.get_parameter('observed_pick').value or seed_max_age > 0 or g.item in SUCTION_ITEMS:
                     try:
                         body = observed_pick_command(
                             g.item, g.pose, self.get_namespace().strip('/'),
@@ -112,11 +115,13 @@ class PickPlaceServer(Node):
                         return res
                     ok, res.message = self._send_with_drive_held(
                         gh, body.replace('pick_cv ', 'toolbox_batch_pick_cv ', 1))
+                elif g.item in SUCTION_ITEMS:
+                    ok, res.message = self._send_with_drive_held(gh, body)
                 else:
                     ok, res.message = self._send(gh, body)
             elif g.mode == PickPlace.Goal.PLACE:
                 preset = g.preset or 'tray'
-                send = self._send
+                send = self._send_with_drive_held if g.item in SUCTION_ITEMS else self._send
                 if (preset == 'tray' and g.item in ('toolbox_A', 'toolbox_B')
                         and self.get_parameter('toolbox_seed_max_age_s').value > 0):
                     send = self._send_with_drive_held

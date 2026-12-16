@@ -37,6 +37,10 @@ items:
     teleport: true
     pick_offset: [0.63, 0.0, 0.82]
 
+# Robot ID -> stock item -> surveyed physical stock, tray and workbench waypoints.
+# No operating suction sequence is selected until robot/scene calibration is installed.
+suction_transfers: {}
+
 place_targets:
   tray: {offset: [1.06, 0.0, 0.47], above: 0.04}        # 작업자 옆 초록 작업대(Tray1/2 상판 0.45 m · #76) · z = 상판 + 0.02 · 안전 정차 x=2.93 대비 1.87m 지점
   rack: {offset: [0.97, 0.40, 0.47], above: 0.03}       # 긴 테이블 공구함(/World/ToolTable · 안전 정차 y=-7.84 대비 y=-8.81 상판 안착)

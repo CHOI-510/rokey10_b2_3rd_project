@@ -72,7 +72,7 @@ CORRIDOR_Y = 2.93                 # 선반 앞 -> Tray1 앞 주행 통로 (Stati
 DROP_X, DROP_Y = 2.9, 5.6         # Tray1 앞 정차 (서쪽을 봄)
 
 
-from suction.grip_state import is_attached, is_released, read_attachment
+from suction.grip_state import SuctionCommand
 
 
 def log(msg):
@@ -381,18 +381,15 @@ class Seq:
             self.q_cmd = st['q0'] + a * (st['q1'] - st['q0'])
             fin = self.t - st['t0'] >= st['T'] + 0.3
         elif k == 'grip':
-            if self.t - self.st['t0'] < dt * 1.5:
-                gv.apply_gripper_action([1.0 if s['close'] else -1.0])
-            status, objects = read_attachment(gv)
+            if 'grip' not in self.st:
+                self.st['grip'] = SuctionCommand(gv, BOX, s['close'])
+            result, status, objects = self.st['grip'].step()
             el = self.t - self.st['t0']
-            if s['close'] and is_attached(status, objects, BOX) and el > 0.3:
+            if result == 'done' and el > 0.3:
                 fin = True
-                self.ev('흡착 완료', status=status, objs=objects)
-            elif not s['close'] and is_released(status, objects) and el > 0.3:
-                fin = True
-                self.ev('해제 완료', status=status)
-            elif el > s.get('timeout', 3.0):
-                self.fail = f'{s["name"]}: 그리퍼 상태 {status}'
+                self.ev('흡착 완료' if s['close'] else '해제 완료', status=status, objs=objects)
+            elif result == 'unexpected_target' or el > s.get('timeout', 3.0):
+                self.fail = f'{s["name"]}: 그리퍼 상태 {status}, 대상 {objects}'
         elif k == 'wait':
             fin = self.t - self.st['t0'] >= s['T']
         elif k == 'drive':

@@ -208,7 +208,7 @@ class SkillExecutor:
         self.stow_ack = False
         self._reply(cid, False, f'{reason}_unverifiable')
 
-    def _hold_unconfirmed_mobile_task(self, reason):
+    def _hold_unconfirmed_task(self, reason):
         cid = self.task.cid
         try:
             self.task.close()
@@ -294,7 +294,8 @@ class SkillExecutor:
             return
         if self.local_cancel or self.link.stop_requested(self.task.cid):     # 관제 취소 · 비상정지 → 지금 동작 버리고 접은 뒤 응답
             if getattr(self.task, 'requires_manual_recovery', False):
-                self._hold_unconfirmed_mobile_task('worker_tray_mobile_stopped_unverifiable')
+                prefix = getattr(self.task, 'recovery_prefix', 'worker_tray_mobile')
+                self._hold_unconfirmed_task(f'{prefix}_stopped_unverifiable')
                 return
             if self.toolbox_batch is not None:
                 self._stop_toolbox_batch('toolbox_batch_stopped')
@@ -313,6 +314,11 @@ class SkillExecutor:
         try:
             self.task.step(self.world.current_time)
         except Exception as exc:
+            if getattr(self.task, 'requires_manual_recovery', False):
+                prefix = getattr(self.task, 'recovery_prefix', 'worker_tray_mobile')
+                print(f'[{prefix}] execution fault: {exc}', flush=True)
+                self._hold_unconfirmed_task(f'{prefix}_fault_unverifiable')
+                return
             if self.toolbox_batch is None:
                 raise
             print(f'[toolbox] batch skill fault: {exc}', flush=True)
@@ -320,7 +326,9 @@ class SkillExecutor:
             return
         if self.task.done:
             if not self.task.ok and getattr(self.task, 'requires_manual_recovery', False):
-                self._hold_unconfirmed_mobile_task('worker_tray_mobile_return_unverifiable')
+                prefix = getattr(self.task, 'recovery_prefix', 'worker_tray_mobile')
+                reason = self.task.reason or f'{prefix}_recovery'
+                self._hold_unconfirmed_task(reason if reason.endswith('_unverifiable') else f'{reason}_unverifiable')
                 return
             if self.toolbox_batch is not None and not self.task.ok:
                 self._stop_toolbox_batch(self.task.reason or 'toolbox_batch_failed')
