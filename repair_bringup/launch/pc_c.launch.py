@@ -7,6 +7,7 @@ from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition, UnlessCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -23,7 +24,7 @@ def generate_launch_description():
                           'toolbox_weights': LaunchConfiguration('toolbox_weights'),
                           'retail_weights': LaunchConfiguration('retail_weights'),
                           'device': LaunchConfiguration('device'),
-                          'depth_fallback': LaunchConfiguration('depth_fallback')}],
+                          'depth_fallback': ParameterValue(LaunchConfiguration('depth_fallback'), value_type=str)}],
              condition=UnlessCondition(fake)),
         Node(package='repair_vision', executable='fake_detect_server', output='screen',
              condition=IfCondition(fake)),
