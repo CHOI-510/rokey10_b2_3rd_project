@@ -190,12 +190,12 @@ def _angle_delta(a, b):
     return (b - a + math.pi) % (2.0 * math.pi) - math.pi
 
 
-def _quarter_arc(start, end, center, clockwise, spacing=0.25):
-    """Sample a circular steering arc between authored world-space waypoints."""
-    radius = math.hypot(start[0] - center[0], start[1] - center[1])
-    end_radius = math.hypot(end[0] - center[0], end[1] - center[1])
-    if radius < 1e-3 or abs(radius - end_radius) > 0.05:
-        raise ValueError(f'invalid vehicle turn radius {radius:.3f}/{end_radius:.3f} m')
+def _quarter_arc(start, end, center, clockwise, spacing=0.25, center_bias_x=0.0):
+    """Sample a circular or elliptical quarter turn between authored waypoints."""
+    radius_x = abs(end[0] - center[0])
+    radius_y = abs(start[1] - center[1])
+    if radius_x < 1e-3 or radius_y < 1e-3:
+        raise ValueError(f'invalid vehicle turn radii rx={radius_x:.3f}, ry={radius_y:.3f} m')
     a0 = math.atan2(start[1] - center[1], start[0] - center[0])
     a1 = math.atan2(end[1] - center[1], end[0] - center[0])
     sweep = _angle_delta(a0, a1)
@@ -205,10 +205,15 @@ def _quarter_arc(start, end, center, clockwise, spacing=0.25):
         sweep += 2.0 * math.pi
     if abs(abs(sweep) - math.pi / 2.0) > 0.03:
         raise ValueError(f'vehicle route requires a quarter turn, got {math.degrees(sweep):.1f} deg')
-    count = max(2, math.ceil(radius * abs(sweep) / spacing))
-    return [(center[0] + radius * math.cos(a0 + sweep * i / count),
-             center[1] + radius * math.sin(a0 + sweep * i / count))
-            for i in range(count + 1)]
+    count = max(2, math.ceil(max(radius_x, radius_y) * abs(sweep) / spacing))
+    points = []
+    for i in range(count + 1):
+        u = i / count
+        angle = a0 + sweep * u
+        bias = center_bias_x * math.sin(math.pi * u) ** 2
+        points.append((center[0] + radius_x * math.cos(angle) - bias,
+                       center[1] + radius_y * math.sin(angle)))
+    return points
 
 
 class VehicleMotion:
@@ -224,10 +229,17 @@ class VehicleMotion:
         self.route_cfg = cfg['lifts']
         self.wheelbase = float(cfg.get('wheelbase_m', 2.84))
         self.max_speed = float(cfg.get('max_speed_mps', 0.8))
+        self.active_max_speed = self.max_speed
+        self.turn_speed = float(cfg.get('turn_speed_mps', 0.8))
+        self.turn_approach_distance = float(cfg.get('turn_approach_distance_m', 2.0))
+        self.turn_exit_distance = float(cfg.get('turn_exit_distance_m', 1.0))
         self.acceleration = float(cfg.get('acceleration_mps2', 0.35))
         self.deceleration = float(cfg.get('deceleration_mps2', 0.55))
         self.max_steer = float(cfg.get('max_steer_rad', 0.52))
         self.lookahead = float(cfg.get('lookahead_m', 1.4))
+        self.terminal_lookahead_min = float(cfg.get('terminal_lookahead_min_m', 0.5))
+        self.terminal_approach_distance = float(cfg.get('terminal_approach_distance_m', 4.0))
+        self.terminal_approach_speed = float(cfg.get('terminal_approach_speed_mps', 0.35))
         self.stop_tolerance = float(cfg.get('stop_tolerance_m', 0.08))
         self.settle_time = float(cfg.get('settle_time_s', 0.3))
         self.timeout_s = float(cfg.get('timeout_s', 180.0))
@@ -257,6 +269,10 @@ class VehicleMotion:
         self.contact_report = None
         self.goal_xy = (0.0, 0.0)
         self.goal_yaw = 0.0
+        self.entry_route_length = 0.0
+        self.turn_route_s = 0.0
+        self.prelift_route_s = 0.0
+        self.turn_speed_window = None
         self.position = cfg.get('start', 'outside')
         self.current_lift = self.position if self.position in self.route_cfg else ''
 
@@ -280,25 +296,41 @@ class VehicleMotion:
         point = lambda name: self._prim_xy(f'{self.route_root}/{name}')
         turn, prelift = point(cfg['turn']), point(cfg['prelift'])
         dock = self._prim_xy(cfg['dock'])
-        dock = (dock[0] + float(cfg.get('dock_offset_x_m', 0.0)),
+        route_offset_x = float(cfg.get('path_center_offset_x_m', 0.0))
+        prelift = (prelift[0] + route_offset_x, prelift[1])
+        dock = (dock[0] + route_offset_x + float(cfg.get('dock_offset_x_m', 0.0)),
                 dock[1] + float(cfg.get('dock_offset_y_m', 0.04)))
-        entry_arc = _quarter_arc(turn, prelift, (turn[0], prelift[1]), clockwise=True)
+        entry_arc = _quarter_arc(turn, prelift, (turn[0], prelift[1]), clockwise=True,
+                                 center_bias_x=0.15)
         outside, entrance, inside = point('Outside'), point('Entrance'), point('Inside')
         entry = [outside, entrance, inside, turn] + entry_arc[1:] + [dock]
+        route_s = [0.0]
+        for a, b in zip(entry, entry[1:]):
+            route_s.append(route_s[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+        turn_index = min(range(len(entry)), key=lambda i: math.dist(entry[i], turn))
+        prelift_index = min(range(len(entry)), key=lambda i: math.dist(entry[i], prelift))
+        self.entry_route_length = route_s[-1]
+        self.turn_route_s = route_s[turn_index]
+        self.prelift_route_s = route_s[prelift_index]
 
-        # Exit by retracing the complete entry route in reverse gear. Split at
+        # Exit by retracing the complete entry route in forward gear. Split at
         # Inside so pad contacts are restored after clearing the lift bay.
-        self.exit_reverse_path = list(reversed(entry))
-        self.exit_split_index = self.exit_reverse_path.index(inside)
+        self.exit_forward_path = list(reversed(entry))
+        exit_extension = float(cfg.get('exit_extension_m', 0.0))
+        if exit_extension < 0.0:
+            raise ValueError(f'{lift} exit_extension_m must be nonnegative')
+        if exit_extension > 0.0:
+            self.exit_forward_path.append((outside[0] + exit_extension, outside[1]))
+        self.exit_split_index = self.exit_forward_path.index(inside)
         entrance_x = point('Entrance')[0]
-        exit_path = self.exit_reverse_path
+        exit_path = self.exit_forward_path
 
-        # Lift docking direction is the authored Sonata orientation on the pads (+Y).
+        # Reverse entry means the Sonata body faces -Y on the lift and +X outside.
         self.filtered_body = cfg['fixed_body']
         self.goal_xy = dock
-        self.goal_yaw = math.radians(float(cfg.get('dock_yaw_deg', 90.0)))
-        outside_yaw = math.radians(float(self.config.get('outside_yaw_deg', 180.0)))
-        self.outside_xy = outside
+        self.goal_yaw = math.radians(float(cfg.get('dock_yaw_deg', 270.0)))
+        outside_yaw = math.radians(float(self.config.get('outside_yaw_deg', 0.0)))
+        self.outside_xy = (outside[0] + exit_extension, outside[1])
         self.outside_yaw = outside_yaw
         self.entrance_x = entrance_x
         return entry, exit_path
@@ -407,12 +439,13 @@ class VehicleMotion:
                 if self.prim:
                     return 'fail:vehicle_already_active'
                 lift = target
+                self.active_max_speed = float(self.route_cfg[lift].get('max_speed_mps', self.max_speed))
                 entry, _ = self._lift_points(lift)
                 self._spawn(entry[0])
                 spawned = True
                 self._set_lift_filter(True)
                 self.phases = []
-                self._smooth_points(entry, 1, self.goal_yaw)
+                self._smooth_points(entry, -1, self.goal_yaw)
                 self.target = lift
             else:
                 if not self.prim or not self.prim.IsValid():
@@ -420,12 +453,13 @@ class VehicleMotion:
                 lift = self.current_lift
                 if lift not in self.route_cfg:
                     return 'fail:vehicle_not_on_lift'
+                self.active_max_speed = float(self.route_cfg[lift].get('max_speed_mps', self.max_speed))
                 self.target = target
                 entry, exit_path = self._lift_points(lift)
                 self.phases = []
                 split = self.exit_split_index
-                self._smooth_points(exit_path[:split + 1], -1, self.outside_yaw)
-                self._smooth_points(exit_path[split:], -1, self.outside_yaw)
+                self._smooth_points(exit_path[:split + 1], 1, self.outside_yaw)
+                self._smooth_points(exit_path[split:], 1, self.outside_yaw)
                 self.goal_xy = self.outside_xy
                 self.goal_yaw = self.outside_yaw
             self.operation = op
@@ -459,6 +493,15 @@ class VehicleMotion:
             self.cumulative.append(self.cumulative[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
         self.path_index = 0
         self.progress_s = 0.0
+        self.turn_speed_window = None
+        if self.operation == 'enter' and self.phase_index == 0:
+            self.turn_speed_window = (
+                max(0.0, self.turn_route_s - self.turn_approach_distance),
+                min(self.cumulative[-1], self.prelift_route_s + self.turn_exit_distance),
+            )
+        elif self.operation == 'exit' and self.phase_index == 0:
+            turn_end = self.entry_route_length - self.turn_route_s + self.turn_exit_distance
+            self.turn_speed_window = (0.0, min(self.cumulative[-1], turn_end))
 
     def _pose(self):
         from pxr import Gf, Usd, UsdGeom
@@ -472,7 +515,7 @@ class VehicleMotion:
                          1.0 - 2.0 * (v[1] * v[1] + v[2] * v[2]))
         return (float(pos[0]), float(pos[1])), yaw
 
-    def _target_point(self, pos):
+    def _target_point(self, pos, lookahead=None):
         segment = self.path_index
         progress = self.progress_s
         best = float('inf')
@@ -490,7 +533,7 @@ class VehicleMotion:
                 best, segment, progress = d, i, projected_s
         self.path_index = max(self.path_index, segment)
         self.progress_s = max(self.progress_s, progress)
-        target_s = self.progress_s + self.lookahead
+        target_s = self.progress_s + (self.lookahead if lookahead is None else lookahead)
         for i in range(self.path_index + 1, len(self.cumulative)):
             if self.cumulative[i] >= target_s:
                 before, after = self.route[i - 1], self.route[i]
@@ -598,22 +641,37 @@ class VehicleMotion:
             else:
                 self.stable_since = None
 
-            target = self._target_point(pos)
+            remaining = max(0.0, self.cumulative[-1] - self.progress_s)
+            if self.terminal_approach_distance > 0.0:
+                terminal_fraction = min(1.0, remaining / self.terminal_approach_distance)
+                reduced_lookahead = self.terminal_lookahead_min + (
+                    self.lookahead - self.terminal_lookahead_min
+                ) * terminal_fraction
+                effective_lookahead = min(self.lookahead, reduced_lookahead)
+            else:
+                effective_lookahead = self.lookahead
+            target = self._target_point(pos, effective_lookahead)
             # Reverse travel points 180 degrees from the body heading. Wrap the
             # absolute heading; _angle_delta(a, b) would instead return only
             # the relative 180-degree difference (always -pi).
             travel_yaw = yaw if self.gear > 0 else yaw + math.pi
             bearing = math.atan2(target[1] - pos[1], target[0] - pos[0])
             alpha = _angle_delta(travel_yaw, bearing)
-            look = max(self.lookahead, math.hypot(target[0] - pos[0], target[1] - pos[1]))
+            look = max(effective_lookahead,
+                       math.hypot(target[0] - pos[0], target[1] - pos[1]))
             curvature = 2.0 * math.sin(alpha) / look
             max_curvature = math.tan(self.max_steer) / self.wheelbase
             curvature = max(-max_curvature, min(max_curvature, curvature))
             steering = math.atan(self.wheelbase * curvature) * self.gear
             yaw_rate = self.gear * self.speed / self.wheelbase * math.tan(steering)
 
-            remaining = max(0.0, self.cumulative[-1] - self.progress_s)
-            desired = min(self.max_speed, math.sqrt(2.0 * self.deceleration * remaining))
+            desired = min(self.active_max_speed, math.sqrt(2.0 * self.deceleration * remaining))
+            if (self.turn_speed_window is not None
+                    and self.turn_speed_window[0] <= self.progress_s <= self.turn_speed_window[1]):
+                desired = min(desired, self.turn_speed)
+            if (self.operation == 'enter' and self.terminal_approach_distance > 0.0
+                    and remaining <= self.terminal_approach_distance):
+                desired = min(desired, self.terminal_approach_speed)
             if self.stopping:
                 desired = 0.0
             delta = (self.acceleration if desired > self.speed else self.deceleration) * elapsed
