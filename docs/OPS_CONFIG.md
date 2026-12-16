@@ -11,10 +11,10 @@
 | 재고 초기값 · 최소 수량 · 시연 재고(`demo`) | `repair_common/config/inventory.yaml` |
 | 실행부 준비 여부(UNSUPPORTED 거절) | `repair_common/config/capabilities.yaml` |
 | 작업 유형(로봇 수 · 단계별 hw · rmf_bid · 필요 기능) · 명령 | `repair_common/config/task_types.yaml` |
-| RMF waypoint · lane (모든 정차 장소) | `repair_common/config/rmf_topology.yaml` |
+| RMF waypoint · lane (모든 정차 장소) | `repair_openrmf/config/rmf_topology.yaml` |
 | RMF 허용 목적지 | `rmf.launch.py` 가 topology 에서 생성 (`rmf_allowed_waypoints`) |
-| RMF 협동 stage · route_zones | `repair_common/config/rmf_policy.yaml` |
-| 자동 대피 refuge · 작업별 경로 구역 | `locations.yaml` (`refuge_*` · zones `bumper_route_west/road/rack` `waste_route`) · `rmf_policy.yaml` `cooperative.tasks` |
+| RMF 협동 stage · route_zones | `repair_common/config/cooperative_policy.yaml` |
+| 자동 대피 refuge · 작업별 경로 구역 | `locations.yaml` (`refuge_*` · zones `bumper_route_west/road/rack` `waste_route`) · `cooperative_policy.yaml` `cooperative.tasks` |
 | 차량 동선 구역 | `locations.yaml` zones `vehicle_entrance` · `vehicle_route_liftN`(큰 길) · `vehicle_arc_liftN`(회전) · `lane_liftN` ↔ `equipment.yaml` `routes` |
 | 멀티 PC 배치 · PC IP | `repair_common/config/deploy.yaml` (`up.launch.py`) |
 | 시험용 품목 UI 제외 | `locations.yaml` items `legacy: true` |
@@ -22,7 +22,7 @@
 
 ## 장소 (#85 새 지도 · 12/16)
 
-로봇이 서는 자리만 둔다 (27곳 · 물건 위치는 `sim_config.yaml`). 그림은 [README 지도](../README.md#map) · `python3 tools/docs/render_shop_map.py`.
+로봇이 서는 자리만 둔다 (27곳 · 물건 위치는 `sim_config.yaml`). 그림은 [README 지도](../README.md#map) · `python3 repair_openrmf/tools/render_shop_map.py`.
 
 | 구역 | 장소 | 품목 · 용도 |
 |---|---|---|
@@ -34,7 +34,7 @@
 | 공용 범퍼 거치대 | `bumper_rack_park_1/2` | 정비구역 1 · 2 공용 · `lift_1` park(정비 중 대기 칸) 겸용 · 정비구역 2 는 park 없음 → 운반 후 복귀 |
 | 쓰레기통 · 충전 · 대피 | `waste` · `waste_wait` · `charge_A ~ D` · `refuge_west` · `refuge_east` | 정리 · 충전 · 자동 대피 |
 
-RMF 도로망은 가운데 큰 길 우측통행 2차선(`eb_*` → 동쪽 · `wb_*` ← 서쪽 · 같은 x 사다리) + 목적지 양방향 진입로다. 좌표를 바꾸면 `./test.sh` 의 `rmf_graph` 시험이 lane 여유(외접원 0.688 m) · 충전소 왕복을 다시 검사한다.
+RMF 도로망은 가운데 큰 길 우측통행 2차선(`eb_*` → 동쪽 · `wb_*` ← 서쪽 · 같은 x 사다리) + 목적지 양방향 진입로다. 좌표를 바꾸면 `python3 -m pytest repair_openrmf/test` 의 `rmf_graph` 시험이 lane 여유(외접원 0.688 m) · 충전소 왕복을 다시 검사한다.
 
 ## 시연 재고 반영
 

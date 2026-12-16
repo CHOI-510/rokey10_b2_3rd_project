@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>repair_openrmf</name>
+  <version>0.1.0</version>
+  <description>Optional Open-RMF integration</description>
+  <maintainer email="team@example.com">B2</maintainer>
+  <license>Apache-2.0</license>
+  <exec_depend>repair_control</exec_depend>
+  <exec_depend>repair_database</exec_depend>
+  <exec_depend>repair_common</exec_depend>
+  <exec_depend>repair_interfaces</exec_depend>
+  <exec_depend>repair_gui</exec_depend>
+  <exec_depend>repair_web</exec_depend>
+  <exec_depend>repair_navigation</exec_depend>
+  <exec_depend>repair_rmf</exec_depend>
+  <exec_depend>rmf_task_msgs</exec_depend>
+  <exec_depend>rmf_task_ros2</exec_depend>
+  <exec_depend>rmf_traffic_ros2</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

@@ -1,8 +1,8 @@
 # Open-RMF 이동 (`move_backend:=rmf`) 실행
 
-> 기준: main (2026-12-16 · #93 머지 후). [아키텍처 · RMF 시퀀스](ARCHITECTURE.md#이동) · [인터페이스 · RMF 토픽](INTERFACES.md#open-rmf-연동-move_backendrmf)
+> 기준: main (2026-12-16 · #93 머지 후). [아키텍처 · RMF 시퀀스](../docs/ARCHITECTURE.md#이동) · [인터페이스 · RMF 토픽](../docs/INTERFACES.md#open-rmf-연동-move_backendrmf)
 
-| 단계 | 구현 | 검증 (자세한 근거는 [로드맵 「지금까지」](ROADMAP.md#지금까지)) |
+| 단계 | 구현 | 검증 (자세한 근거는 [로드맵 「지금까지」](../docs/ROADMAP.md#지금까지)) |
 |---|---|---|
 | L1 · L2 이동 조율 | #55 | 단위 · Fake 2대 1회. Isaac 실주행 미검증 |
 | L3-A 구역 → lane closure | #60 · #70 | 단위 · Fake 2대 시나리오별 1회. Isaac 미검증 |
@@ -20,7 +20,8 @@ sudo apt install ros-jazzy-rmf-fleet-adapter ros-jazzy-rmf-fleet-adapter-python 
   ros-jazzy-rmf-traffic-ros2 ros-jazzy-rmf-task-msgs ros-jazzy-rmf-task-ros2 python3-uvicorn python3-wsproto
 cd <ws>/src && git clone -b feat-move-mode https://github.com/CHOI-510/repair_rmf.git
 git -C repair_rmf checkout c388eb398faa7c73dae57dc5ccd96a979b3b572d   # rmf_policy.yaml 의 pin (feat-move-mode = feat-26-l3b-dispatch(82793bb) + MoveTo.mode)
-cd <ws> && colcon build --symlink-install
+cd <ws>/src/repair_project
+source setup_env.sh b rmf   # 로컬 DDS 설정은 b local rmf
 ```
 
 ## 실행
@@ -30,7 +31,7 @@ cd <ws> && colcon build --symlink-install
 ros2 launch repair_bringup pc_a.launch.py robots:=robot1,robot2
 
 # PC B: RMF + 관제 (pc_b.launch.py 대신)
-ros2 launch repair_bringup rmf.launch.py                      # 실주행: TF 위치 · live graph
+ros2 launch repair_openrmf rmf.launch.py                      # 실주행: TF 위치 · live graph
 ```
 
 | 인자 | 기본 | 설명 |
@@ -73,7 +74,7 @@ sqlite3 ~/.ros/repair.db "SELECT step, ok, ROUND(ended_at-started_at,1) AS sec F
 ## 알아둘 동작
 
 - 도로망(12/16 · #92): 가운데 큰 길 우측통행 2차선 + 사다리 + 목적지 양방향 진입로. 모든 lane 이 `shop_collision` 에서 외접원 0.688 m 여유를 통과해 `fixed_heading` 제외 장소가 없다 (예전 `stock` · `waste` 거절 해제).
-- `rmf.launch.py` live 기본은 `real_mode=true` 라 `status: provisional`(추정) 장소로 가는 이동을 거절합니다. 새 지도는 대부분 추정 좌표이므로 확정 전에는 `real_mode:=false` 를 붙입니다 (`up.launch.py` 는 기본 false). [OPS_CONFIG](OPS_CONFIG.md#provisional-좌표)
+- `rmf.launch.py` live 기본은 `real_mode=true` 라 `status: provisional`(추정) 장소로 가는 이동을 거절합니다. 새 지도는 대부분 추정 좌표이므로 확정 전에는 `real_mode:=false` 를 붙입니다 (`up.launch.py` 는 기본 false). [OPS_CONFIG](../docs/OPS_CONFIG.md#provisional-좌표)
 - 협동 운반(`front_bumper`)은 거절합니다. `cooperative:=true`(L3-C)일 때만 받습니다.
 - 품목의 장착 조건(그리퍼 · 흡착)은 rmf 모드에서도 관제 Allocator 가 먼저 거릅니다. 흡착 로봇(robot3 · 4)을 RMF fleet 에 넣으려면 `robots:=` 에 함께 적습니다.
 - RMF 이동 중이거나 정지 미확인이면 장비의 동선 구역 잠금을 거절하고, 구역이 잠겨 있으면 새 이동을 보류합니다.
@@ -85,7 +86,7 @@ sqlite3 ~/.ros/repair.db "SELECT step, ok, ROUND(ended_at-started_at,1) AS sec F
 ## L3-A · 장비 구역 잠금 → RMF lane closure (`zone_lanes:=true`)
 
 ```bash
-ros2 launch repair_bringup rmf.launch.py zone_lanes:=true
+ros2 launch repair_openrmf rmf.launch.py zone_lanes:=true
 ```
 
 - graph 를 만들 때 `locations.yaml` 의 `zones`(rect · places)에 걸리는 lane 을 `<graph_dir>/{live,fake}.zone_lanes.yaml` 로 만든다. 걸리는 lane 이 없는 구역은 빠진다. `manifest.json` 의 `zone_lanes` 에 lane 이름이 남는다.
@@ -99,7 +100,7 @@ ros2 launch repair_bringup rmf.launch.py zone_lanes:=true
 ## L3-B · RMF Dispatcher 입찰 배정 (`allocator:=rmf_bid`)
 
 ```bash
-ros2 launch repair_bringup rmf.launch.py allocator:=rmf_bid        # rmf_task_dispatcher 함께 기동 · adapter accept_dispatched_tasks
+ros2 launch repair_openrmf rmf.launch.py allocator:=rmf_bid        # rmf_task_dispatcher 함께 기동 · adapter accept_dispatched_tasks
 ```
 
 - 대상: 로봇을 지정하지 않은 **품목 1개 · 협동 아닌** 요청. 나머지는 지금처럼 관제 Allocator(own).
@@ -113,13 +114,13 @@ ros2 launch repair_bringup rmf.launch.py allocator:=rmf_bid        # rmf_task_di
 ## L3-C · 협동 운반 ↔ RMF (`cooperative:=true`)
 
 ```bash
-ros2 launch repair_bringup rmf.launch.py zone_lanes:=true cooperative:=true      # PC A: pc_a.launch.py cooperative_transport:=true
+ros2 launch repair_openrmf rmf.launch.py zone_lanes:=true cooperative:=true      # PC A: pc_a.launch.py cooperative_transport:=true
 ```
 
 - 꺼져 있으면(기본) rmf 모드의 `front_bumper` 요청은 지금처럼 거절한다.
 - 켜면: 접수 → RMF 로 두 대를 `coop_stage_leader` · `coop_stage_follower` 에 동시에 보냄 → 둘 다 도착 · 정지 확인 → 협동 구역 잠금(`acquire_transport`, L3-A 로 lane 닫힘 · ack 최대 5 s) → 협동 실행기 Action(그대로) → 실행기 정지 확인 → 위치 재동기화(정지 pose 와 가장 가까운 장소) → 구역 해제 · lane 열림.
 - 집결 지점은 실행기의 `BUMPER_STAGE_*` 와 같은 좌표라서 실행기의 집결 단계는 같은 자리 MoveTo 로 바로 끝난다. 두 값이 달라지면 실행기가 다시 Nav2 로 움직인다.
-- 집결 지점 · 운반 경로 구역은 `rmf_policy.yaml` `cooperative` 에서 읽는다. 경로 구역은 `locations.yaml` zones 에 rect 를 넣고 이름만 `route_zones` 에 추가한다.
+- 집결 지점 · 운반 경로 구역은 `cooperative_policy.yaml` `cooperative` 에서 읽는다. 경로 구역은 `locations.yaml` zones 에 rect 를 넣고 이름만 `route_zones` 에 추가한다.
 - 후속 통합: 집결 및 운반 경로 좌표 검증, 구역 rect 확정 및 `route_zones` 설정.
 - 협동 중 두 로봇의 Nav2 이동은 RMF schedule 에 보이지 않는다. 다른 로봇과의 분리는 구역 잠금(lane closure)과 Nav2 · Collision Monitor 가 맡는다.
 - 협동 후 위치를 장소와 맞추지 못하면 그 로봇을 위치 모름으로 두고 새 RMF 이동을 보류한다. 로봇을 확인하고 관제 · RMF 를 다시 시작한다.
@@ -138,7 +139,7 @@ ros2 run repair_control coop_recover --confirm --by 이름 --bumper-at-rack    #
 
 ## C단계 · 작업별 협동 · ASSIST · 자동 대피
 
-- `rmf_policy.yaml` `cooperative.tasks` 에 작업(`BUMPER_SUPPLY` `BUMPER_DISPOSE` `ASSIST`)별 `stages`(leader/follower 집결 waypoint)와 `route_zones`(작업장별 구역)를 둔다. `allow` 에 있는 작업만 RMF 모드에서 접수한다. `gather(pair, check, task_type)` 이 작업별 stage 로 두 대를 동시에 보낸다. `tasks` 가 없으면 기존 협동 설정 그대로다.
+- `cooperative_policy.yaml` `cooperative.tasks` 에 작업(`BUMPER_SUPPLY` `BUMPER_DISPOSE` `ASSIST`)별 `stages`(leader/follower 집결 waypoint)와 `route_zones`(작업장별 구역)를 둔다. `allow` 에 있는 작업만 RMF 모드에서 접수한다. `gather(pair, check, task_type)` 이 작업별 stage 로 두 대를 동시에 보낸다. `tasks` 가 없으면 기존 협동 설정 그대로다.
 - 범퍼 공급 경로 구역 = `bumper_route_west` · `road` · `rack` (보관대 → 서쪽 통로 → 큰 길 → 공용 거치대). 범퍼 폐기 = 공용 거치대(`bumper_rack_park_1/2` 집결) → `waste`(행선 미정), 흐름은 공급과 같다 (`CooperativeRunner` 재사용). 재고는 건드리지 않는다.
 - ASSIST: gripper + suction 동시 확보(부분 배정 없음 · 부족하면 대기열) → gripper 판매대 `shelf_search_pick` → `<작업장>_pour`, suction → `<작업장>_bonnet` → 도착 · 정지 → `lane_<작업장>` 잠금 → `bonnet_open` → `pour` → gripper 퇴각 확인 → `bonnet_close` → 해제. 보닛을 연 채 실패하면 흡착을 풀지 않고 해당 로봇을 QUARANTINED, 구역 잠금 유지 → 실행부 안전 확인 후 `SUMMON` 으로 해제.
 - 자동 대피(`capabilities.features.evacuation`): 차량 입출고 · 범퍼 협동 · ASSIST 구역을 잠그기 전에 구역 안(대기 칸 포함) 로봇을 ``refuge_west` · `refuge_east`` 로 보내고(YIELDING · 단계 경계에서 일시정지) 정지 확인 뒤 잠근다. 해제 · 정지 확인 후 원래 자리로 돌려 같은 단계를 재개한다. 파지 중 · 협동 중 · 보닛 유지 중 · 격리 로봇은 옮기지 않는다 — 장비 명령은 `대피 불가 (robotN …)` 로 보류된다.

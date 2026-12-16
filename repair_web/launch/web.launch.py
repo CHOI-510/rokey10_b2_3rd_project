@@ -46,11 +46,12 @@ def _setup(context):
     out = os.path.join(tempfile.gettempdir(), 'repair_web')
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(src, out)
+    map_json = LaunchConfiguration('map_json').perform(context)
     cfg = {'locations': load_locations(), 'robots': load_robots()['robots'], 'ws_port': int(ws_port),
            'equipment': load_equipment().get('equipment') or {},
            'routes': load_equipment().get('routes') or {},
            'cctv': load_cctv(),
-           'map': map_layout.build()}            # 지도: RMF lane · 구역 · 닫힌 lane 계산용 (repair_common/map_layout.py)
+           'map': json.loads(map_json) if map_json else map_layout.build()}            # 지도: RMF lane · 구역 · 닫힌 lane 계산용 (repair_common/map_layout.py)
     with open(os.path.join(out, 'config.json'), 'w', encoding='utf-8') as f:
         json.dump(cfg, f, ensure_ascii=False)
 
@@ -76,5 +77,6 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('http_port', default_value='8080'),
         DeclareLaunchArgument('ws_port', default_value='9090'),
+        DeclareLaunchArgument('map_json', default_value=''),
         OpaqueFunction(function=_setup),
     ])

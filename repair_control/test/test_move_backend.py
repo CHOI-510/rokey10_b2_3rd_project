@@ -2,14 +2,13 @@ import pytest
 from fakes import FakeNode, wait_until
 from repair_interfaces.msg import TaskState
 
-from repair_control.move_backend import RmfBackend, make_backend
+from repair_control.move_backend import make_backend
 from repair_control.scenario_fsm import ScenarioRunner
 
 
 def test_make_backend_names():
     n = FakeNode()
     assert make_backend('reservations', n).name == 'reservations'
-    assert make_backend('rmf', n).name == 'rmf'
     with pytest.raises(ValueError):
         make_backend('nope', n)
 
@@ -17,7 +16,7 @@ def test_make_backend_names():
 def test_scenario_only_talks_to_mover():
     """이동 방식을 바꿔도 시나리오가 그대로 동작하는지 — 실패하는 백엔드로 바꾸면 작업이 FAILED."""
     n = FakeNode()
-    n.mover = RmfBackend(n)                                       # 아직 구현 전 → 항상 False
+    n.mover = type("RejectMoves", (), {"go": lambda *args, **kwargs: False})()
     robots = n.allocator.pick(n.robots, 1)
     task = n.tasks.create(['part_A'], 'lift_1', robots)
     n.inventory.take('part_A')

@@ -17,9 +17,28 @@ import time
 import uuid
 
 
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS rmf_requests (
+    request_id TEXT PRIMARY KEY, payload_hash TEXT NOT NULL, request_type TEXT NOT NULL, scope TEXT NOT NULL,
+    wire_request_id TEXT NOT NULL UNIQUE, robot_id TEXT NOT NULL, destination TEXT NOT NULL,
+    created_at REAL NOT NULL, submitted_at REAL, updated_at REAL NOT NULL, phase TEXT NOT NULL,
+    booking_id TEXT, final_status TEXT, response_json TEXT, error TEXT, released_at REAL, task_id TEXT);
+CREATE TABLE IF NOT EXISTS rmf_execution_grants (
+    wire_request_id TEXT PRIMARY KEY, x REAL NOT NULL, y REAL NOT NULL,
+    bounds_json TEXT, consumed_at REAL);
+"""
+
+
 class RequestLedger:
     def __init__(self, db):
         self.db = db
+        with db.transaction():
+            for statement in SCHEMA.strip().rstrip(';').split(';'):
+                db._exec(statement)
+            for table, column in (('rmf_requests', 'task_id'),
+                                  ('rmf_execution_grants', 'bounds_json')):
+                if column not in [row['name'] for row in db._all(f'PRAGMA table_info({table})')]:
+                    db._exec(f'ALTER TABLE {table} ADD COLUMN {column} TEXT')
         db._exec('PRAGMA synchronous=FULL')      # 전송 전 기록이 전원 차단에도 남아야 한다
 
     def get(self, key):

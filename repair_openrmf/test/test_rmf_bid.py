@@ -7,8 +7,8 @@ import pytest
 from fakes import FakeNode, wait_until
 
 from repair_common.config_loader import load_locations, location_xyyaw
-from repair_control import rmf_backend
-from repair_control.allocator import run_bid
+from repair_openrmf import rmf_backend
+from repair_openrmf.bidding import run_bid
 from repair_control.reservations import Reservations
 from repair_database.db import RepairDB
 

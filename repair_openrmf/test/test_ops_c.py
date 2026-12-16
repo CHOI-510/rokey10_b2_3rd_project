@@ -1,3 +1,4 @@
+from repair_openrmf.config import load_policy
 """C단계: 협동(범퍼 운반·폐기) · ASSIST · 자동 대피 · 작업별 gather/route_zones (fake IO · ROS 없이)."""
 import threading
 
@@ -37,7 +38,7 @@ def place_robot(node, rid, loc, state=RobotState.WAITING):
 # ── 작업별 gather / route_zones
 def test_policy_has_stages_and_route_zones_per_task_and_gather_uses_them():
     node, b = backend()
-    b.enable_cooperative(load_config('rmf_policy.yaml'))
+    b.enable_cooperative(load_policy())
     assert b.stages_for('BUMPER_DISPOSE') == ('bumper_rack_park_1', 'bumper_rack_park_2')
     assert b.stages_for('ASSIST') == ('lift_1_wait', 'lift_2_wait')
     assert b.stages_for(None) == ('coop_stage_leader', 'coop_stage_follower')

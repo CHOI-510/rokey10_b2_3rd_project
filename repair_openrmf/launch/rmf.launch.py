@@ -1,8 +1,8 @@
 """PC B · 이동만 Open-RMF 로 (move_backend:=rmf) · robot1 · robot2. 사용법은 docs/RMF_RUNBOOK.md
 
-  ros2 launch repair_bringup rmf.launch.py                                      # 실주행 · Isaac (TF 위치 · live graph)
-  ros2 launch repair_bringup rmf.launch.py profile:=fake db_path:=/tmp/rmf.db    # Fake 주행 (amcl 위치 · 전체 graph)
-  ros2 launch repair_bringup rmf.launch.py robots:=robot1,robot2,robot3,robot4   # 대수 지정 (PC A 의 robots 와 같게)
+  ros2 launch repair_openrmf rmf.launch.py                                      # 실주행 · Isaac (TF 위치 · live graph)
+  ros2 launch repair_openrmf rmf.launch.py profile:=fake db_path:=/tmp/rmf.db    # Fake 주행 (amcl 위치 · 전체 graph)
+  ros2 launch repair_openrmf rmf.launch.py robots:=robot1,robot2,robot3,robot4   # 대수 지정 (PC A 의 robots 와 같게)
 
 띄우는 것: nav graph 생성 → RMF traffic schedule · task_state_relay · fleet adapter(repair_rmf) → 관제(pc_b).
 주행(Nav2 · move_to_server)은 PC A 의 pc_a.launch.py robots:=robot1,robot2 가 그대로 맡는다.
@@ -21,7 +21,8 @@ from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 
 from repair_common.config_loader import _config_dir
-from repair_common.rmf_graph import generate, load
+from repair_openrmf.config import config_dir
+from repair_openrmf.rmf_graph import generate, load
 
 DEFAULT_ROBOTS = 'robot1,robot2'
 
@@ -47,6 +48,11 @@ def setup(context):
     navigation = Path(get_package_share_directory('repair_navigation'))
     graph_dir = Path(arg('graph_dir')).expanduser()
     db_path = os.path.abspath(os.path.expanduser(arg('db_path')))
+    required = ['repair_rmf', 'rmf_traffic_ros2', 'rmf_task_msgs']
+    if arg('allocator') == 'rmf_bid':
+        required.append('rmf_task_ros2')
+    for package in required:
+        get_package_share_directory(package)
     manifest = generate(common, navigation / 'maps/shop_collision.yaml', navigation / 'params/nav2_params.yaml',
                         graph_dir, robot_ids=robots)
     allowed = manifest['public_destinations' if fake else 'live_allowlist']
@@ -57,7 +63,7 @@ def setup(context):
             zone_lanes_file = str(candidate)
         else:
             print(f'[rmf.launch] 경고: zone_lanes:=true 인데 {candidate.name} 없음 → lane closure 끔')
-    policy = load(common / 'rmf_policy.yaml')
+    policy = load(config_dir() / 'rmf_policy.yaml')
     cooperative = 'true' if arg('cooperative').lower() in ('true', '1') else 'false'
     sim = not fake
     allocator = arg('allocator')
@@ -65,7 +71,7 @@ def setup(context):
         raise ValueError('allocator 는 own 또는 rmf_bid')
     bidding = allocator == 'rmf_bid'          # L3-B: Dispatcher 입찰 · adapter 입찰 참가 · 관제 입찰 배정
     pose_source = 'amcl' if fake else 'tf'
-    pc_b = Path(get_package_share_directory('repair_bringup')) / 'launch/pc_b.launch.py'
+    pc_b = Path(get_package_share_directory('repair_openrmf')) / 'launch/control.launch.py'
     print(f'[rmf.launch] 허용 목적지 {len(allowed)}곳 · graph {graph_dir} · DB {db_path}\n'
           f'[rmf.launch] graph 상세: {json.dumps(manifest["fixed_heading_only"])} 는 실주행 제외')
     return [

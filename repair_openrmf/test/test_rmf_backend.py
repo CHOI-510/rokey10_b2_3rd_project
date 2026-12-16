@@ -8,7 +8,7 @@ from fakes import FakeNode, wait_until
 from repair_interfaces.msg import RobotState
 
 from repair_common.config_loader import load_locations, location_xyyaw
-from repair_control import rmf_backend
+from repair_openrmf import rmf_backend
 from repair_control.move_backend import make_backend
 from repair_control.reservations import Reservations
 from repair_control.summon import TimedSummonRunner as SummonRunner
@@ -85,7 +85,7 @@ def test_standard_traffic_rejects_duplicate_move_to():
 
 def test_backend_names():
     for name in ('reservations', 'rmf'):
-        assert make_backend(name, FakeNode()).name == name
+        assert make_backend(name, FakeNode(), {'rmf': rmf_backend.RmfBackend}).name == name
 
 
 def test_success_releases_previous_place_after_arrival():

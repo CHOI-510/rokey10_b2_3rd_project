@@ -25,7 +25,6 @@
   <exec_depend>repair_manipulator</exec_depend>
   <exec_depend>repair_vision</exec_depend>
   <exec_depend>repair_web</exec_depend>
-  <!-- rmf.launch.py 만: rmf_traffic_ros2 (apt) · repair_rmf (별도 저장소) -->
 
   <export>
     <build_type>ament_python</build_type>

@@ -140,12 +140,15 @@ def zone_lane_map(zones, positions, edges):
     return lanes, pairs
 
 
-def generate(common, map_path, nav_path, out, visualize=False, *, robot_ids=None):
+def generate(common, map_path, nav_path, out, visualize=False, *, robot_ids=None, config=None):
     locs = load(common / 'locations.yaml')['locations']
-    topology = load(common / 'rmf_topology.yaml')
-    policy = load(common / 'rmf_policy.yaml')
+    from .config import config_dir
+
+    config = config if config is not None else config_dir()
+    topology = load(config / 'rmf_topology.yaml')
+    policy = load(config / 'rmf_policy.yaml')
     robots = load(common / 'robots.yaml')['robots']
-    fleet = load(common / 'rmf_fleet.yaml')
+    fleet = load(config / 'rmf_fleet.yaml')
     shape = load(nav_path)['global_costmap']['global_costmap']['ros__parameters']
     footprint = yaml.safe_load(shape['footprint'])
     pad = policy['footprint_padding_m']
@@ -222,7 +225,7 @@ def generate(common, map_path, nav_path, out, visualize=False, *, robot_ids=None
         elif target.exists():
             target.unlink()
         zone_report[profile] = pairs
-    inputs = [map_path, raster.image_path, nav_path, *(common / name for name in
+    inputs = [map_path, raster.image_path, nav_path, *((config if name.startswith('rmf_') else common) / name for name in
               ('locations.yaml', 'robots.yaml', 'rmf_topology.yaml', 'rmf_policy.yaml', 'rmf_fleet.yaml'))]
     result = {'public_destinations': sorted(locs), 'provisional_wait_park': sorted(temporary),
               'fixed_heading_only': sorted(fixed), 'live_allowlist': eligible, 'robot': robot,
