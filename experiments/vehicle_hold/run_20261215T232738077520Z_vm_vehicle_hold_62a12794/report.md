@@ -36,3 +36,21 @@
 - `fix-84-control-guards` 와 합친 상태: 338 passed · 3 skipped · 충돌 없음.
 - `experiment_index.csv` 는 두 PR 충돌을 피하려고 갱신하지 않았다 (병합 후 rebuild 필요).
 - NOT TESTED: ROS 2 프로세스 · Fake bringup · GUI/웹 화면 · Isaac 차량.
+
+## 추가 확인 2026-12-16 · ROS 2 Jazzy (RoboStack conda · Python 3.12 · Isaac 없음)
+코드 검토에서 나온 2건을 고쳤다: 확인 전 차량을 입고 완료(PARKED)로 보던 것, 다른 리프트로 보낸 명령이 걸쳐 있던 리프트의 보호를 지우던 것. 새 시험 2개는 수정 전 실패 · 수정 후 통과.
+
+`fix-84-control-guards` 와 임시로 합친 상태에서:
+- `colcon build` 11/11 패키지 완료 · 단위 시험 343 passed · 0 skipped · `./test.sh --smoke` 통과.
+- Fake bringup 차량 시나리오 (한 ROS 노드에서 서비스 호출):
+
+| 순서 | 결과 |
+|---|---|
+| car_1 입고(lift_1) 중 정지 | car_1 FAILED · lift_1 작업장 MOVING (PARKED 아님) |
+| car_1 을 lift_2 로 · car_2 입고 · lift_1 올리기 | 모두 거절 |
+| 다른 차가 있는 parking_2 로 위치 확인 | 거절 |
+| parking_1 로 위치 확인 | 수락 · 구역 해제 · lift_1 작업장 EMPTY |
+| car_2 → lift_2 · car_1 → lift_1 | 둘 다 PARKED |
+
+- 첫 시도에서는 launch 두 개를 2코어에서 같이 돌리는 동안 CLI 응답이 시간 초과된 적이 있다. 하나만 켜고 다시 했을 때는 모두 90 ms 안에 응답했다. 원인은 따로 확인하지 않았다.
+- NOT TESTED: GUI · 웹 화면에서 버튼을 직접 누르는 것 · Isaac 차량.
