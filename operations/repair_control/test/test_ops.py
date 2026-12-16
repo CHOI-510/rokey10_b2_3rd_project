@@ -242,3 +242,48 @@ def test_db_records_session_handoff_task_meta_and_event_category():
     assert db._all('SELECT state FROM sessions WHERE session_id=?', (sid,))[0]['state'] == 'WAITING'
     db.event('info', 'x', category='rmf')
     assert db._all("SELECT COUNT(*) AS n FROM events WHERE category='rmf'")[0]['n'] == 1
+
+
+def test_toolbox_batch_cleanup_posts_returns_after_one_transport():
+    node = make()
+    node.toolbox_staged = node.toolbox_batch_cleanup = True
+    robot = node.robots['robot1']
+    original_pick = robot.pick
+    robot.pick = lambda item, pose, *, toolbox_batch: toolbox_batch and original_pick(item, pose)
+    node.detector.detect = lambda robot_id, item, *, workbench_toolbox: 'POSE' if workbench_toolbox else None
+    items = ['toolbox_A', 'toolbox_B']
+    node.sessions.handoff(WP, 'supply', items, [robot.id] * len(items))
+    before = {item: node.inventory.items[item]['count'] for item in items}
+
+    ok, tid, _, msg = node.ops.command('CLEANUP', WP, [], [robot.id])
+    assert ok, msg
+    assert finished(node, tid) and node.tasks.get(tid).state == TaskState.SUCCESS
+    assert robot.log == [
+        ('move', 'lift_1_tray'), ('pick', 'toolbox_A'), ('pick', 'toolbox_B'), ('move', 'tool_rack'),
+        ('place', 'toolbox_A', 'toolbox_batch_return'), ('place', 'toolbox_B', 'toolbox_batch_return'),
+        ('move', robot.home),
+    ]
+    assert not robot.holding and not node.sessions.open_items(WP)
+    assert all(node.inventory.items[item]['count'] == before[item] + 1 for item in items)
+
+
+def test_toolbox_batch_second_pick_failure_keeps_first_load_and_parks_robot():
+    node = make()
+    node.toolbox_staged = node.toolbox_batch_cleanup = True
+    robot = node.robots['robot1']
+    original_pick = robot.pick
+    robot.pick = lambda item, pose, *, toolbox_batch: toolbox_batch and original_pick(item, pose)
+    robot.fail.add(('pick', 'toolbox_B'))
+    node.detector.detect = lambda robot_id, item, *, workbench_toolbox: 'POSE' if workbench_toolbox else None
+    items = ['toolbox_A', 'toolbox_B']
+    node.sessions.handoff(WP, 'supply', items, [robot.id] * len(items))
+    before = {item: node.inventory.items[item]['count'] for item in items}
+
+    ok, tid, _, msg = node.ops.command('CLEANUP', WP, [], [robot.id])
+    assert ok, msg
+    assert finished(node, tid) and node.tasks.get(tid).state == TaskState.FAILED
+    assert robot.log == [('move', 'lift_1_tray'), ('pick', 'toolbox_A'), ('pick', 'toolbox_B')]
+    assert robot.holding == 'toolbox_A' and robot.control_override == 'QUARANTINED'
+    assert node.sessions.open_items(WP) == items
+    assert all(node.inventory.items[item]['count'] == before[item] for item in items)
+    assert not node.robots['robot2'].log

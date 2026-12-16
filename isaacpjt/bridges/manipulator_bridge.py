@@ -238,6 +238,10 @@ class SkillExecutor:
             self.pending = home_result(self.pending, r)
             if self.toolbox_batch is not None:
                 self._finish_toolbox_batch()
+            elif (self.pending and not self.pending[1] and self.held.get('item')
+                    and not self.held.get('in_base_tray')):
+                cid, _, reason = self.pending
+                self.pending = (cid, False, f'{reason or "arm_stop"}_load_unverifiable')
             self.homing = False
             if self.toolbox_camera is not None:
                 self.toolbox_camera.scan_home_result(r)

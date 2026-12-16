@@ -6,9 +6,9 @@
 - 운반 · 회수 단계마다 로봇 1대 = 스레드 1개. 단계 안에서는 로봇끼리 서로 기다리지 않는다.
 - 이동은 node.mover.go() — 기본(reservations)은 장소가 차 있으면 wait 지점에서 대기, rmf 면 RMF 가 교통 정리.
 - 단계 실패 → 그 로봇 FAILED (그 자리 유지), 작업 FAILED. 다른 로봇은 자기 일을 마치고 복귀.
-- 취소 → 진행 중 goal 취소, 각 로봇 충전소 복귀 (대기 칸에 있던 로봇 포함), 작업 CANCELED.
+- 취소 → 진행 중 goal 취소. 팔이 안전하고 추적 적재가 없는 로봇은 복귀.
 - 운반 실패 → 대기 칸에 먼저 도착한 로봇도 충전소로 돌려보낸다.
-- 비상정지로 끊긴 단계는 실패로 치지 않고, 해제되면 같은 단계부터 다시.
+- 비상정지 이후 팔 동작은 자동 재개하지 않는다.
 - 인식 · 집기는 관제가 재시도 (최대 MAX_PICK_RETRY 회).
 - 팔 상태가 불확실하면(timeout · stop_unconfirmed · home_failed 등) 재인식 · 재시도 없이 그 로봇 FAILED (확인 필요).
 - 운반 중 집기 전에 끝나면(실패 · 취소) 그 품목 재고를 되돌린다.
@@ -238,7 +238,8 @@ class ScenarioRunner:
         load = preflight.observed_load() if preflight is not None else None
         if load:
             detail += f' · 최근 실행기 상태 {load}'
-        self.log.error(f'이동 중지 · {detail} · {robot.last_message or "실행부 상태 확인 필요"}',
+        reason = getattr(robot, 'last_message', '') or '실행부 상태 확인 필요'
+        self.log.error(f'이동 중지 · {detail} · {reason}',
                        robot_id=robot.id, task_id=self.task.id, category='control')
 
     def _go_home(self, robot, why):

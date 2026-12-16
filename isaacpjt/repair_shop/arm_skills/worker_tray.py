@@ -134,7 +134,6 @@ class WorkerTrayPlace(ArmTask):
         reach = float(self.profile['reach_m'])
         base_xy = (float(self.base_p[0]), float(self.base_p[1]))
 
-        scanner.close()
         self._tray_scanner = None
         obstacle_h = float(self.profile['obstacle_max_h_m'])
         self._scan_clear_dz = max(float(self.arm['approach_height']), obstacle_h + 0.06)

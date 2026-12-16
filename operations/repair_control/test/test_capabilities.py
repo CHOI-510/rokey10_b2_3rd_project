@@ -6,7 +6,8 @@ from repair_control.inventory import Inventory
 def test_real_profile_rejects_unready_skills_but_keeps_legacy():
     caps, items = Capabilities(load_capabilities(), 'real'), load_locations()['items']
     assert caps.check_item_supply(items['toolbox_A']) is None            # 기존 PickPlace 흐름
-    assert caps.check_item_supply(items['stock_box_s']) is None
+    assert caps.check_item_supply(items['stock_box_s']).startswith('UNSUPPORTED')
+    assert caps.check_item_supply(items['stock_box_l']).startswith('UNSUPPORTED')
     assert caps.check_item_supply(items['bulb_box']).startswith('UNSUPPORTED')
     assert caps.check_feature('assist').startswith('UNSUPPORTED')
 
@@ -14,6 +15,7 @@ def test_real_profile_rejects_unready_skills_but_keeps_legacy():
 def test_fake_profile_enables_everything():
     caps = Capabilities(load_capabilities(), 'fake')
     assert caps.manip_task and caps.check_item_supply(load_locations()['items']['bulb_box']) is None
+    assert caps.check_item_supply(load_locations()['items']['stock_box_l']) is None
     assert caps.check_feature('assist') is None and caps.sensor_ok('nav_camera')
 
 
