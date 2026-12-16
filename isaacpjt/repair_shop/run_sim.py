@@ -101,14 +101,12 @@ if args.sensor_odom:
 elif args.sensor_config:
     parser.error('--sensor-config requires --sensor-odom')
 
-from isaacsim import SimulationApp  # noqa: E402
+from simulation.core.simulation_app import create_simulation_app
+from simulation.core.simulation_loop import simulation_steps
+from simulation.robots.robot_factory import robot_contexts
 
-simulation_app = SimulationApp({
-    'headless': args.headless,
-    'enable_cameras': True,
-    'enable_motion_bvh': True,
-    'extra_args': kit_args,
-})
+simulation_app = create_simulation_app(
+    headless=args.headless, enable_cameras=True, enable_motion_bvh=True, extra_args=kit_args)
 
 try:
     # SimulationApp 생성 이후에만 omni / isaacsim 모듈 import 가능
@@ -142,7 +140,8 @@ class RobotArm:
     잡은 공구는 동작이 없는 동안(주행 중)에도 매 프레임 그리퍼를 따라간다.
     """
 
-    def __init__(self, world, rcfg, cfg):
+    def __init__(self, context):
+        world, rcfg, cfg = context.world, context.robot_config, context.scene_config
         self.link = ArmLink(rcfg['name'])
         self.motion = ArmMotion(world, rcfg, cfg)
         if hasattr(self.motion, 'attach_physics'):
@@ -320,8 +319,9 @@ def main(resources):
     arms_by_name = {}
     wrist_cams = []
     from wrist_cam_bridge import WristCamBridge
-    for robot in cfg['robots']:
-        arm = RobotArm(world, robot, cfg)
+    for context in robot_contexts(world, cfg):
+        robot = context.robot_config
+        arm = RobotArm(context)
         resources.callback(arm.link.close)
         arms.append(arm)
         arms_by_name[robot['name']] = arm
@@ -411,12 +411,7 @@ def main(resources):
     next_heartbeat = 0.0
     next_gt_pose = 0.0
     next_telemetry = 0.0
-    step_idx = 0
-    while simulation_app.is_running():
-        step_idx += 1
-        # --no-render 모드에서는 물리 8스텝당 1회만 가벼운 앱 틱(OmniGraph/ROS 브리지 갱신)을 돌려 고속 검증한다.
-        do_render = (not args.no_render) or (step_idx % 8 == 0)
-        world.step(render=do_render)
+    for _ in simulation_steps(simulation_app, world, no_render=args.no_render):
         wall = time.monotonic()
         if wall >= next_gt_pose:
             next_gt_pose = wall + 0.04
