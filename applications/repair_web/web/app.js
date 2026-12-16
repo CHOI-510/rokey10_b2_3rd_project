@@ -512,7 +512,7 @@ function renderOps(s) {
   const unsupported = [];
   document.querySelectorAll('#cmdBtns button').forEach((b) => {
     const need = OPS_BTN[+b.dataset.i][3], c = need && caps[need];
-    b.disabled = !!(c && !c.enabled); b.title = b.disabled ? `준비 안 됨 (${need})` : '';
+    b.disabled = !!(c && !c.enabled); b.title = b.disabled ? `준비 안 됨 (${need})` : (c?.reason || '');
     if (b.disabled) unsupported.push(OPS_BTN[+b.dataset.i][0]);
   });
   $('cmdWp').textContent = wpLabel(ui.workplace);

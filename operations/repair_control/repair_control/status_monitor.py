@@ -63,7 +63,13 @@ class StatusMonitor:
         caps = getattr(n, 'capabilities', None)
         if caps is not None:
             self._sense_nav_camera(caps)
-            msg.capabilities = caps.to_msgs()
+            capabilities = caps.to_msgs()
+            if getattr(n, 'toolbox_staged', False) and getattr(n.mover, 'name', '') == 'reservations':
+                for capability in capabilities:
+                    if capability.name == 'feature.cleanup':
+                        capability.enabled = True
+                        capability.reason = '등록 공구상자 회수'
+            msg.capabilities = capabilities
         msg.events = [EventEntry(stamp=float(e['ts']), level=e['level'], robot_id=e['robot_id'] or '',
                                  task_id=e['task_id'] or '', message=e['message'],
                                  category=e.get('category') or '') for e in list(n.events.recent)[-100:]]
