@@ -7,6 +7,48 @@ from arm_link import ArmTask, _TABLE_CLEAR_Q, _live_world_aabb, _quat_to_rotm, _
 from shop_config import load_common
 
 
+def worker_tray_surface(nominal):
+    for name in ('Tray1', 'Tray2'):
+        box = _live_world_aabb(f'/World/{name}/Top')
+        if box is None:
+            continue
+        lo, hi = box
+        if lo[0] - 0.05 <= nominal[0] <= hi[0] + 0.05 and lo[1] - 0.05 <= nominal[1] <= hi[1] + 0.05:
+            return (float(lo[0]), float(hi[0]), float(lo[1]), float(hi[1])), float(hi[2])
+    raise ValueError('worker_tray_not_found')
+
+
+def oblique_goal(motion, base_pos, cam_path, tcp_path, surf, profile):
+    """Original #114 camera pose solver, shared with toolbox return observations."""
+    (x0, x1, y0, y1), z = surf
+    camera, tcp = world_pose(cam_path), world_pose(tcp_path)
+    if camera is None or tcp is None:
+        raise ValueError('worker_tray_camera_pose_unavailable')
+    cp, cq = camera
+    tp, tq = tcp
+    tool_r = _quat_to_rotm(tq)
+    rel_p = tool_r.T @ (np.asarray(cp) - np.asarray(tp))
+    rel_r = tool_r.T @ _quat_to_rotm(cq)
+    center = np.array([(x0 + x1) / 2, (y0 + y1) / 2, z + 0.10])
+    back = np.append(np.asarray(base_pos[:2], float) - center[:2], 0.0)
+    back /= max(1e-9, float(np.linalg.norm(back)))
+    base_tilt = float(profile['tilt_deg'])
+    dist_h = float(profile['distance_horizontal_m'])
+    for tilt in (base_tilt, base_tilt + 10, base_tilt - 10, base_tilt + 20):
+        t = math.radians(tilt)
+        cam_pos = center + back * dist_h + np.array([0.0, 0.0, dist_h * math.tan(t)])
+        zc = (cam_pos - center) / np.linalg.norm(cam_pos - center)
+        xc = np.cross([0.0, 0.0, 1.0], zc)
+        xc /= np.linalg.norm(xc)
+        yc = np.cross(zc, xc)
+        tool = np.column_stack((xc, yc, zc)) @ rel_r.T
+        pos = cam_pos - tool @ rel_p
+        quat = _rotm_to_quat(tool)
+        if motion.can_reach(pos, quat):
+            return pos, quat
+    raise ValueError('tray_scan_pose_unreachable')
+
+
 class WorkerTrayPlace(ArmTask):
     def __init__(self, *args, **kwargs):
         observations = load_common('manipulation/observation_profiles.yaml')
@@ -50,59 +92,15 @@ class WorkerTrayPlace(ArmTask):
         if self.done:
             self.close()
 
-    _TRAY_NAMES = ('Tray1', 'Tray2')
-
     def _worker_tray_surface(self):
-        """기본 놓을 곳(place_targets.tray)이 속한 작업자 트레이의 (bounds, 윗면 z). 못 찾으면 None."""
-        nominal = self._rel(self.target['offset'])
-        for name in self._TRAY_NAMES:
-            box = _live_world_aabb(f'/World/{name}/Top')
-            if box is None:
-                continue
-            lo, hi = box
-            if lo[0] - 0.05 <= nominal[0] <= hi[0] + 0.05 and lo[1] - 0.05 <= nominal[1] <= hi[1] + 0.05:
-                return (float(lo[0]), float(hi[0]), float(lo[1]), float(hi[1])), float(hi[2])
-        return None
+        return worker_tray_surface(self._rel(self.target['offset']))
 
     def _goto_tray_scan_pose(self):
-        """카메라가 트레이 중심을 사선으로 내려다보는 TCP 자세로 이동 (도달 불가면 각도를 바꿔 시도). 목표는 처음 한 번만 계산한다."""
-        goal = getattr(self, '_tray_scan_goal', None)
-        if goal is None:
-            surf = self._worker_tray_surface()
-            if surf is None:
-                self.reason = 'worker_tray_not_found'
-                return 'fail'
-            (x0, x1, y0, y1), z = surf
-            cam_path = self.camera_path
-            cp, cq = world_pose(cam_path)
-            tp, tq = world_pose(self.rcfg['tcp_prim'])
-            tool_r = _quat_to_rotm(tq)
-            rel_p = tool_r.T @ (np.asarray(cp) - np.asarray(tp))
-            rel_r = tool_r.T @ _quat_to_rotm(cq)
-            center = np.array([(x0 + x1) / 2, (y0 + y1) / 2, z + 0.10])
-            back = np.append(np.asarray(self.base_p[:2], float) - center[:2], 0.0)
-            back /= max(1e-9, float(np.linalg.norm(back)))
-            base_tilt = float(self.profile['tilt_deg'])
-            dist_h = float(self.profile['distance_horizontal_m'])
-            for tilt in (base_tilt, base_tilt + 10, base_tilt - 10, base_tilt + 20):
-                t = math.radians(tilt)
-                cam_pos = center + back * dist_h + np.array([0.0, 0.0, dist_h * math.tan(t)])
-                zc = (cam_pos - center) / np.linalg.norm(cam_pos - center)
-                xc = np.cross([0.0, 0.0, 1.0], zc)
-                xc /= np.linalg.norm(xc)
-                yc = np.cross(zc, xc)
-                tool = np.column_stack((xc, yc, zc)) @ rel_r.T
-                pos = cam_pos - tool @ rel_p
-                quat = _rotm_to_quat(tool)
-                if self.m.can_reach(pos, quat):
-                    goal = (pos, quat)
-                    print(f'[arm_link] [{self.rcfg.get("name")}] 트레이 스캔 자세: 시선 {tilt:.0f}° 사선 · 카메라 {np.round(cam_pos, 3).tolist()}', flush=True)
-                    break
-            if goal is None:
-                self.reason = 'tray_scan_pose_unreachable'
-                return 'fail'
-            self._tray_scan_goal = goal
-        return self.m.goto(*goal)
+        if not hasattr(self, '_tray_scan_goal'):
+            self._tray_scan_goal = oblique_goal(
+                self.m, self.base_p, self.camera_path, self.rcfg['tcp_prim'],
+                self._worker_tray_surface(), self.profile)
+        return self.m.goto(*self._tray_scan_goal)
 
     def _scan_worker_tray(self):
         """깊이 스캔 → 점유 격자 → 들고 있는 물품 발자국이 들어가는 가장 가까운 빈 자리 → self._scan_slot."""

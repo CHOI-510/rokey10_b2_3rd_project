@@ -32,6 +32,7 @@ class Observation:
             self.via_done = False
             self.goal = self.settled_at = None
         front = token is not None and camera.scan_front
+        oblique = token is not None and getattr(camera, 'scan_oblique', False)
         deadline = camera.scan_until if token is not None else camera.observe_until
         if not self.active and wall_time >= deadline and token is None:
             return False
@@ -65,6 +66,39 @@ class Observation:
                     print(f'[toolbox] SCAN_FAILED {arm.rcfg["name"]}: {exc}', flush=True)
                     self._home(arm, camera, failed=True)
                     return True
+        elif oblique:
+            from arm_link import q_rot, robot_base_path, world_pose
+            from arm_skills.worker_tray import oblique_goal, worker_tray_surface
+
+            if not self.via_done:
+                status = arm.motion.goto_joints(np.deg2rad(WAYPOINTS[profile['via']]))
+                if status == 'fail':
+                    self._home(arm, camera, failed=True)
+                if status != 'done':
+                    return True
+                self.via_done = True
+            if self.goal is None:
+                try:
+                    base_pos, base_q = world_pose(robot_base_path(arm.rcfg))
+                    fwd, left, _ = arm.cfg['place_targets']['tray']['offset']
+                    surface = worker_tray_surface(base_pos + q_rot(base_q, np.array([fwd, left, 0.])))
+                    self.goal = oblique_goal(arm.motion, base_pos, camera.cam_prim, arm.rcfg['tcp_prim'],
+                                             surface, PROFILES['workbench_empty_slot'])
+                except (ValueError, RuntimeError, TypeError) as exc:
+                    print(f'[toolbox] oblique observation failed: {exc}', flush=True)
+                    self._home(arm, camera, failed=True)
+                    return True
+            status = arm.motion.goto(*self.goal)
+            if status != 'done':
+                self.settled_at = None
+                if status == 'fail':
+                    self._home(arm, camera, failed=True)
+                return True
+            if self.settled_at is None or sim_time < self.settled_at:
+                self.settled_at = sim_time
+            if sim_time - self.settled_at >= profile['settle_sim_s']:
+                camera.publish_capture(sim_time, front=False)
+            return True
         else:
             self.goal = np.deg2rad(profile['target_deg'])
             if not self.via_done:

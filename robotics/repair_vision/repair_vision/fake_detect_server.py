@@ -21,6 +21,8 @@ class FakeDetect(Node):
         self.declare_parameter('delay', 0.5)
         self.declare_parameter('fail_rate', 0.0)
         self.create_service(Detect, names.DETECT, self._on_detect, callback_group=ReentrantCallbackGroup())
+        self.create_service(Detect, names.DETECT_WORKBENCH_TOOLBOX, self._on_detect,
+                            callback_group=ReentrantCallbackGroup())
 
     def _on_detect(self, req, res):
         time.sleep(self.get_parameter('delay').value)

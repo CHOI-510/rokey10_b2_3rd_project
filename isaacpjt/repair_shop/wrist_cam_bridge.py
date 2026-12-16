@@ -66,6 +66,7 @@ class WristCamBridge:
             ros_node.create_subscription(Bool, f'/{self.ns}/wrist_cam/observe', self._on_observe, 1)
         self.scan_id = None
         self.scan_front = False
+        self.scan_oblique = False
         self.local_token = None
         self.last_scan_result = None
         self.last_scan_captured = False
@@ -82,15 +83,17 @@ class WristCamBridge:
             return
         token, mode = fields
         if token == self.scan_id and not self._scan_returning:
-            self.scan_until = time.monotonic() + OBSERVE_TTL if mode in ('scan', 'top') else 0.0
-        elif mode in ('scan', 'top') and self.scan_id is None and token != self._last_scan:
+            self.scan_until = time.monotonic() + OBSERVE_TTL if mode in ('scan', 'top', 'oblique') else 0.0
+        elif mode in ('scan', 'top', 'oblique') and self.scan_id is None and token != self._last_scan:
             self.scan_id = token
             self.scan_front = mode == 'scan'
+            self.scan_oblique = mode == 'oblique'
             self.scan_until = time.monotonic() + OBSERVE_TTL
 
     def request_local_scan(self, token):
         self.local_token = self.scan_id = token
         self.scan_front = True
+        self.scan_oblique = False
         self.last_scan_result = None
         self.last_scan_captured = False
         self.scan_until = time.monotonic() + 30.0

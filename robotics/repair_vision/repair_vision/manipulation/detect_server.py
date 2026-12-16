@@ -233,16 +233,16 @@ class DetectServer(Node):
                 self._tf_channels[robot_id] = ch
             return ch
 
-    def _capture_snapshot(self, robot_id: str, timeout_sec: float, toolbox=False):
+    def _capture_snapshot(self, robot_id: str, timeout_sec: float, toolbox=False, *, oblique=False):
         lock = self._get_tf_channel(robot_id).capture_lock
         if not lock.acquire(blocking=False):
             raise ValueError(f'{robot_id}: capture busy')
         try:
-            return self._capture_for_robot(robot_id, timeout_sec, toolbox)
+            return self._capture_for_robot(robot_id, timeout_sec, toolbox, oblique=oblique)
         finally:
             lock.release()
 
-    def _capture_for_robot(self, robot_id: str, timeout_sec: float, toolbox: bool):
+    def _capture_for_robot(self, robot_id: str, timeout_sec: float, toolbox: bool, *, oblique=False):
         """요청 시점에 /<robot_id>/wrist_cam/{rgb,depth,camera_info} 1세트를 수신하고 즉시 구독 해제."""
         request_ns = self.get_clock().now().nanoseconds
         if request_ns <= 0:
@@ -269,7 +269,7 @@ class DetectServer(Node):
             CameraInfo, names.ns(robot_id, 'wrist_cam/toolbox_info' if toolbox else names.ISAAC_WRIST_INFO), make_cb('info'), SENSOR_QOS, callback_group=self.cb,
         )
         token = uuid4().hex
-        mode = 'scan' if toolbox else 'top'
+        mode = 'oblique' if oblique else ('scan' if toolbox else 'top')
         folded = threading.Event()
         result = []
 
@@ -402,7 +402,10 @@ class DetectServer(Node):
         tf_ch = self._get_tf_channel(robot_id)
         timeout_sec = float(self.get_parameter('snapshot_timeout').value)
         try:
-            rgb_msg, depth_msg, info_msg = self._capture_snapshot(robot_id, timeout_sec, toolbox=toolbox and not workbench_toolbox)
+            if workbench_toolbox:
+                rgb_msg, depth_msg, info_msg = self._capture_snapshot(robot_id, timeout_sec, oblique=True)
+            else:
+                rgb_msg, depth_msg, info_msg = self._capture_snapshot(robot_id, timeout_sec, toolbox=toolbox)
             rgb = decode_rgb_image(rgb_msg)
             depth = decode_depth_image(depth_msg)
             if depth.shape[:2] != rgb.shape[:2]:

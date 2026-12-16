@@ -111,6 +111,9 @@ class ScenarioRunner:
             return self._finish(TaskState.FAILED, '운반 실패 · 확인 필요')
 
         if supply_only:
+            sessions = getattr(self.node, 'sessions', None)
+            if sessions is not None and getattr(self.node, 'toolbox_staged', False):
+                sessions.handoff(t.workplace, t.id, t.items, [r.id for r in self.robots])
             return self._finish(TaskState.SUCCESS, '편도 공급 완료 · 충전소 복귀')
 
         if manip and all(manip):                  # 공급 완료 = 작업 SUCCESS · 대기 로봇은 작업장 세션에 남는다

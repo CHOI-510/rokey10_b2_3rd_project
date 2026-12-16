@@ -340,6 +340,9 @@ class Ops:
 
     def _cleanup(self, workplace, robot_ids):
         n = self.node
+        if (getattr(n, 'toolbox_staged', False)
+                and getattr(n.mover, 'name', '') == 'reservations'):
+            return self._cleanup_toolboxes(workplace, robot_ids)
         why = n.capabilities.check_feature('cleanup')
         if why:
             n.events.warn(f'정리 거절: {why}', category='task')
@@ -369,6 +372,26 @@ class Ops:
                 msg = f'{task.id} 정리 대기열 · gripper 로봇 부족'
         n.events.info(msg, task_id=task.id, category='task')
         return True, task.id, 'OK', msg
+
+    def _cleanup_toolboxes(self, workplace, robot_ids):
+        """Recover known handoffs using the production PickPlace return sequence."""
+        n = self.node
+        with n.lock:
+            if n.tasks.active_in(workplace):
+                return False, '', 'REJECTED', f'{workplace} 에 진행 중 작업'
+            items = n.sessions.open_items(workplace)
+            if not items or any(item not in ('toolbox_A', 'toolbox_B') for item in items):
+                return False, '', 'UNSUPPORTED', '등록된 공구상자 인계가 필요합니다'
+            robots = self.pick(workplace, 'gripper', robot_ids[0] if robot_ids else None)
+            if not robots:
+                return False, '', 'REJECTED', '가용 투핑거 로봇 없음'
+            task = n.tasks.create(items, workplace, robots)
+            task.task_type = 'CLEANUP'
+            robots[0].task_id = task.id
+            n.db.task_created(task, task.seq)
+            n.db.task_meta(task.id, 'CLEANUP', '', None)
+        ToolboxCleanupRunner(n, task, robots).start()
+        return True, task.id, 'OK', f'{task.id} 공구상자 회수 접수'
 
     # ── 협동: 범퍼 운반(BUMPER_SUPPLY) · 폐기(BUMPER_DISPOSE = bumper_rack_N → waste) · CooperativeTransport 재사용
     def bumper_request(self, workplace, robot_ids):
@@ -622,6 +645,30 @@ class CleanupRunner(ScenarioRunner):
             n.inventory.put(item)                       # waste 품목은 재고에 더하지 않는다
         n.sessions.mark_cleaned(t.workplace, item, t.id, robot.id)
         self._exec(robot, Step('move', tray))
+
+
+class ToolboxCleanupRunner(CleanupRunner):
+    def _run(self):
+        n, task, robot = self.node, self.task, self.robots[0]
+        robot.guard = task.cancel_event.is_set
+        try:
+            for item in task.items:
+                # One tracked load per trip. Confirm placement before posting a return.
+                steps = n.tasks.plan_return(task, item, robot, workbench_toolbox=True)
+                for step in steps[:-2]:
+                    self._exec(robot, step)
+                n.inventory.put(item)
+                n.sessions.mark_cleaned(task.workplace, item, task.id, robot.id)
+            self._exec(robot, Step('home', robot.home))
+            n.sessions.leave(robot)
+            self._finish(TaskState.SUCCESS, '등록된 공구상자 반환 완료')
+        except Cancelled:
+            self._finish(TaskState.CANCELED, '취소됨 · 적재 및 정지 확인 필요')
+        except Aborted as exc:
+            self._finish(TaskState.FAILED, str(exc))
+        finally:
+            robot.guard = None
+            robot.task_id = ''
 
 
 def bumper_pickup(item_cfg) -> str:
