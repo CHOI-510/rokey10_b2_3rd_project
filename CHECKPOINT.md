@@ -4,11 +4,11 @@
 |---|---|
 | #52 `1225d69` | Pocket 선택 시 robot1·2는 UR10e/2F-140과 공구 홈, robot3은 UR10e/4컵 흡착과 박스 홈을 사용한다. stable 롤백과 선택 robot4를 유지한다. |
 | #106 `a575b28`, #109 `92b699e`, #110 `3ce1ad8` | 기존 정면 관측·공급 Skill과 직접 근접 접근 운영 경로 유지. 이번 변경의 실제 파지와 접근은 미검증. |
-| #111 `97f50e5` | 0.45 m 정리대 장면 유지. 작업대 사선 관측과 기존 작업 종료 회수 외에 등록된 공구상자의 요청형 CLEANUP 연결. A/B 요청 클래스별 탐색 및 한 상자씩 반환. 다중 동시 적재와 홈 걸림 복구는 원본 독립 실행에 남아 있다. |
-| #114 `c36e2c0` | 원본 깊이·빈자리 탐색 공유. 현재 정차 위치에서 상승·해제 pose IK를 검사하며 먼 후보는 실패 처리. 파지 중 허가된 베이스 접근과 복귀는 주행 제어권·안전 운반 자세 인수 후 연결한다. |
+| #111 `97f50e5` | 0.45 m 정리대 장면 유지. 작업대 사선 관측 및 요청형 CLEANUP. 선택 옵션은 A/B를 새 관측으로 각각 확인한 뒤 두 전용 슬롯에 적재해 한 번에 운송한다. 슬롯 재파지 실패는 격리한다. 한 프레임 다중 검출과 홈 걸림 복구 이관은 남아 있다. |
+| #114 `c36e2c0` | 원본 깊이·빈자리 탐색 공유. 현재 정차 위치에서 가까운 후보부터 최대 8개를 검사하며, 상승·해제 IK를 통과한 자리에만 배치한다. 파지 중 허가된 베이스 접근과 복귀는 주행 제어권·안전 운반 자세 인수 후 연결한다. |
 | #116 `2ad986f` | 28개 정차 좌표는 후보 유지. 측정 장면 `08f062f`의 USD와 운영 USD가 다르며 운영 좌표 변경 없음. |
-| #118 `8dbd672` | seg13 실험 및 모델 설정 분리 유지. |
-| 흡착 | 독립 실행의 부착 대상·해제 확인을 공유하며 운영 수납 인계에서도 Open 및 부착 목록 비어 있음을 요구한다. 운영 흡착 PickPlace는 작업 위치·경로 보정 인수 전까지 기존 가드 유지. MoveIt 보류. |
+| #118 `8dbd672` | 원본 실험 기록 22개와 오프라인 손목 비교 스크립트 1개를 V2 경로에 보존했다. 모델 설정 분리 유지. |
+| 흡착 | 독립 실행의 부착 대상·해제 확인을 공유하며 운영 수납 인계에서도 Open 및 부착 목록 비어 있음을 요구한다. 단독·운영 공통 스킬 진입점에서 미보정 흡착을 차단한다. 실운영 재고박스 요청은 배정·이동 전에 거절한다. MoveIt 보류. |
 | 기존 기능 | 범퍼 협동 운반 선택 옵션, 리프트, 차량 입출고, GUI·Web·SQLite 경로 유지. CCTV 4채널은 영상 송출용이다. 지게차는 기존 main의 #64 제외 상태. |
 
 ## 운영 장면과 실행기
@@ -72,3 +72,39 @@ export REPAIR_NAV_VISION_WEIGHTS=/absolute/path/to/nav_yolo11n.pt
 - 최종 빌드 및 관련 검사 `run_20261216T171420425596Z_jeong_v2-nav-merge_4268cbf9`. colcon 1회 12개 패키지 PASS, Drive Gate·감속·bringup 테스트 11개 PASS, 설치 launch 3종 및 신규 검출기 엔트리포인트 확인.
 - 실행 래퍼 `run_20261216T171506587825Z_jeong_v2-nav-wrapper_64785e28`. 실제 설치 overlay 검사와 `run.sh system` 인자 전달 확인. OS 실행만 대체했다.
 - 증거는 개발 PC의 `/home/eunjeong/pr112_recovery/evidence/v2-nav-{merge,wrapper}/`에 있다. Isaac, 모델 추론, 물리 제동·회피 및 현장 수납 외곽은 NOT TESTED.
+
+## 조작·관제 후속
+
+| 커밋 | 변경 파일과 완료 상태 |
+|---|---|
+| `6373253` | Isaac `bridges/{manipulator_bridge,skill_registry}.py`, `arm_link.py`, `toolbox_grasp/runtime.py`와 관제 `ops.py`, `scenario_fsm.py`, `clients.py`에서 A/B 선택 일괄 회수를 연결했다. 기존 정리대 좌표, 슬롯 안착·재파지 검사, 이웃 슬롯 보정, 예약 이동 및 Drive Gate를 사용한다. 배치 IK 후보 검색과 격리를 보강했다. `run.py`, `up.launch.py`, `pc_b.launch.py`에서 선택 옵션을 전달한다. |
+| `f7178b1` | `capabilities.yaml`에서 미연결 실운영 흡착을 배정 전에 차단했다. `manipulator_bridge.py`가 거치 안 된 물체 상태를 실패 이유에 포함한다. `test_ops.py`에서 1회 운송·재고 반영과 두 번째 파지 실패 시 유효 적재 보존·격리를 확인했다. |
+| `b2d5404` | #118 `8dbd672`의 [실험 폴더](experiments/vision_seg13_train/seg13_local_s_final_20261213_152047) 22개 파일과 [오프라인 스크립트](robotics/repair_vision/synthetic/cmp_wrist_offline.py)를 원본과 바이트 단위로 대조해 보존했다. |
+
+최종 colcon 1회 12패키지 PASS (23.8 s, `run_20261216T182752637638Z_jeong_v2-manipulation-final_c760112d`). 같은 Run의 후속 diff 검사에서 #118 원본 CSV CRLF를 공백으로 보고했다. 원본 줄바꿈을 보존한 상태에서 diff 옵션을 조정해 재확인했다. 빌드 반복 없이 집중 검사 34개 및 `run.sh` 인자 확인 PASS (`run_20261216T182835298361Z_jeong_v2-manipulation-postbuild_dc24e60e`). 초기 Fake fixture에는 인계가 한 건만 등록됐고 두 건으로 수정한 후 통과했다. 증거와 명령은 개발 PC `/home/eunjeong/pr112_recovery/evidence/v2-manipulation-*/`에 있다.
+
+### GPU A 시연 인수
+
+위 GPU A 환경에서 승인된 `REPAIR_VISION_PYTHON` 및 `REPAIR_TOOLBOX_WEIGHTS`를 설정한다. 기존 단품 공급으로 A/B를 같은 작업대에 각각 인계한 후 등록된 두 상자를 회수한다.
+
+```bash
+export ROS_DOMAIN_ID=218
+./run.sh system --robots 1 --domain 218 --headless --tray-profile pocket \
+  --db-path /tmp/v2-pocket-cleanup.db --apply-demo-inventory --no-gui --no-web \
+  --toolbox-supply-only --toolbox-direct-approach --toolbox-batch-cleanup
+# 같은 도메인의 별도 터미널에서 한 작업이 끝난 뒤 다음 명령을 실행
+./run.sh scenario toolbox_supply --item toolbox_A
+./run.sh scenario toolbox_supply --item toolbox_B
+ros2 run repair_control cli ops CLEANUP --workplace lift_1 --robots robot1
+```
+
+`--gui/--web`으로 화면을 선택할 수 있다. `--play-on-start/--no-play-on-start`는 Isaac 자동 Play를 선택한다. 기본 headless는 자동 Play를 유지한다. 일괄 회수 옵션을 생략하면 기존 요청형 단품 회수 경로를 사용한다.
+
+### 다음 미완료 항목
+
+- **P0 GPU BLOCKED** · 최신 Pocket의 두 상자 동시 적재와 정리대 양쪽 반환 경로, 이동 중 안착을 실측한다. 홈 걸림 시 원본 #111의 깊이 기반 기울기 분석·재삽입을 운영에서 쓰려면 인접 슬롯 적재가 있는 상태의 경로와 접촉을 먼저 확인한다. 현 실행은 기울어지거나 안착이 불확실한 경우 정지·격리한다. 한 장면에서 여러 검출 결과를 반환하는 인터페이스는 미연결이며, 각 파지 직전 해당 A/B 클래스를 다시 관측한다.
+- **P1 GPU BLOCKED** · 안전 운반 자세에서의 팔·적재물 외곽과 배치 왕복 구간의 예약·정지 조건 측정이 필요하다. 차체 전진·복귀는 기존 수납·예약 경로 확인 전 활성화하지 않는다.
+- **P2 GPU BLOCKED** · #67 흡착 독립 시퀀스의 선반 접근은 인접 L 상자를 3.2 cm 밀었고 S의 후방 트레이 적재는 TCP 미도달 기록이 있다. 최신 운영 정차점과 랙·작업대, 트레이 재흡착에 필요한 검증 자세와 경로가 확보된 뒤 PickPlace를 연결한다.
+- **P3 부분 완료** · 불확실한 결과와 적재 중 취소를 격리하고 최근 실행기 load를 진단에 포함한다. 격리 후 자동 재파지·복귀는 보류. 조작 중단·복구의 실제 동작은 미검증.
+- **판매대** · `retail.oil_grasp`는 기존 운영 PickPlace 액션의 클라이언트다. 모델 클래스 설정은 `repair_common/config/vision/models.yaml`에서 공유한다. 운영 판매대 공급은 `shelf_search_pick` 검증 전까지 차단하고, 전구박스의 집기 대상 프림과 모델 양성 캡처를 확인해야 한다. 주행·지도·CCTV·설비와 MoveIt 설정은 이번 변경 범위에 포함하지 않았다.
+- 재개 시 `git fetch origin`과 `git log -5 --oneline origin/refactor/system-v2`로 이 표의 커밋을 대조한다. GPU가 확보되면 위 단일 로봇 A/B 회수 명령부터 수행한다.
