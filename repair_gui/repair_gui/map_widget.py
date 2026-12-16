@@ -8,12 +8,16 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 
 from repair_common import map_layout
 
+from .ui_scale import px
+
 KIND_STYLE = {   # 종류 → (채움, 테두리, 반지름 px, 이름 표시)
     'charge': ('#e6f5ec', '#1f8a4c', 6, True), 'tray': ('#fff6d6', '#d29a00', 6, True),
     'place': ('#e3ebf7', '#2563b8', 6, True), 'stage': ('#efe9fb', '#6d4bc2', 4, False),
     'wait': ('#ffffff', '#9fb0c8', 3, False), 'park': ('#ffffff', '#9fb0c8', 3, False),
     'refuge': ('#fff1e0', '#d97706', 5, True), 'transit': ('#cfd8e3', '#cfd8e3', 2, False),
 }
+
+SHORT = {'retail_shelf_search_start': 'search_start'}      # 긴 이름은 지도에서만 줄인다
 
 
 class ShopMap(QtWidgets.QWidget):
@@ -51,7 +55,7 @@ class ShopMap(QtWidgets.QWidget):
         x0, y0, x1, y1 = self.m['bounds']
         pad = 1.2
         x0, y0, x1, y1 = x0 - pad, y0 - pad, x1 + pad, y1 + pad
-        w, h = max(self.width() - 16, 10), max(self.height() - 16, 10)
+        w, h = max(self.width() - 16, 10), max(self.height() - 16 - px(44), 10)      # 아래 = 이름 · 범례 자리
         s = min(w / (x1 - x0), h / (y1 - y0))
         ox = 8 + (w - s * (x1 - x0)) / 2
         oy = 8 + (h - s * (y1 - y0)) / 2
@@ -67,8 +71,9 @@ class ShopMap(QtWidgets.QWidget):
         closed = map_layout.closed_edges(m, self.zone_locks)
         oneway = set(m.get('oneway') or [])
         small = QtGui.QFont(self.font())
-        small.setPixelSize(10 if s > 12 else 9)
+        small.setPixelSize(px(10))
 
+        taken = []                                       # 이미 글자가 있는 자리
         # 구역 (잠김 = 빨강 · 평소 = 옅은 회색 점선)
         for z, c in m['zones'].items():
             if not c['rect']:
@@ -85,8 +90,15 @@ class ShopMap(QtWidgets.QWidget):
             if z in locked:                              # 이름은 잠긴 구역만 (겹침 방지)
                 p.setFont(small)
                 p.setPen(QtGui.QColor('#c2382f'))
-                p.drawText(r.adjusted(4, 2, -2, -2), QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop,
-                           f'{c["label"]} · {locked[z]}')
+                text = f'{c["label"]} · {locked[z]}'
+                fm = p.fontMetrics()
+                w = fm.horizontalAdvance(text) + 8
+                if w <= r.width():
+                    box = QtCore.QRectF(r.left(), r.top() + 2, w, fm.height())
+                else:                                    # 좁은 구역은 위쪽에 오른쪽 맞춤으로 쓴다
+                    box = QtCore.QRectF(max(2.0, r.right() - w), r.top() - fm.height() - 2, w, fm.height())
+                taken.append(box)
+                p.drawText(box, QtCore.Qt.AlignCenter, text)
 
         # lane (닫힘 = 빨간 점선)
         for k, (a, b) in enumerate(m['edges']):
@@ -103,6 +115,7 @@ class ShopMap(QtWidgets.QWidget):
 
         # 장소
         p.setFont(small)
+        names, dots = [], [tf(*xy) for xy in pts.values()] + [tf(r.x, r.y) for r in self.robots]
         for n, (x, y) in pts.items():
             fill, line, rad, label = KIND_STYLE.get(m['kind'].get(n, 'place'), KIND_STYLE['place'])
             q = tf(x, y)
@@ -111,25 +124,26 @@ class ShopMap(QtWidgets.QWidget):
             p.setBrush(QtGui.QColor(fill))
             p.drawEllipse(q, rad, rad)
             if label and self.show_labels:
-                p.setPen(QtGui.QColor('#4a5668'))
-                p.drawText(QtCore.QRectF(q.x() - 60, q.y() + rad + 1, 120, 14), QtCore.Qt.AlignHCenter, n)
+                names.append((q, rad, SHORT.get(n, n)))
+        _draw_names(p, names, dots, taken)
 
         # 로봇
         bold = QtGui.QFont(self.font())
-        bold.setPixelSize(11)
+        bold.setPixelSize(px(12))
         bold.setBold(True)
         p.setFont(bold)
+        rr = px(11)
         for r in self.robots:
             q = tf(r.x, r.y)
             col = QtGui.QColor(self.robot_color(r))
             p.setPen(QtGui.QPen(QtGui.QColor('white'), 2))
             p.setBrush(col)
-            p.drawEllipse(q, 11, 11)
+            p.drawEllipse(q, rr, rr)
             p.setPen(QtGui.QPen(QtGui.QColor('white'), 2))       # 진행 방향
-            d = QtCore.QPointF(9 * math.cos(r.yaw or 0.0), -9 * math.sin(r.yaw or 0.0))
+            d = QtCore.QPointF(rr * .82 * math.cos(r.yaw or 0.0), -rr * .82 * math.sin(r.yaw or 0.0))
             p.drawLine(q, q + d)
             p.setPen(QtGui.QColor('white'))
-            p.drawText(QtCore.QRectF(q.x() - 11, q.y() - 11, 22, 22), QtCore.Qt.AlignCenter, r.robot_id[-1])
+            p.drawText(QtCore.QRectF(q.x() - rr, q.y() - rr, 2 * rr, 2 * rr), QtCore.Qt.AlignCenter, r.robot_id[-1])
         # 범례
         p.setFont(small)
         y = self.height() - 8
@@ -142,6 +156,23 @@ class ShopMap(QtWidgets.QWidget):
             p.drawText(x + 22, y, text)
             x += 30 + p.fontMetrics().horizontalAdvance(text)
         p.end()
+
+
+def _draw_names(p, names, dots, taken):
+    """장소 이름: 다른 이름 · 장소 점과 겹치지 않는 첫 자리에 쓴다 (아래 → 오른쪽 → 더 아래 → 위)."""
+    fm, used = p.fontMetrics(), list(taken)
+    p.setPen(QtGui.QColor('#4a5668'))
+    for q, rad, n in sorted(names, key=lambda t: t[0].x()):
+        w, h = fm.horizontalAdvance(n) + 6, fm.height()
+        below = q.y() + rad + 2
+        spots = [(q.x() - w / 2, below), (q.x() + rad + 2, q.y() - h / 2), (q.x() - w / 2, below + h),
+                 (q.x() - w / 2, q.y() - rad - 2 - h), (q.x() - w / 2, below + 2 * h), (q.x() - w / 2, below + 3 * h)]
+        boxes = [QtCore.QRectF(max(2.0, x), y, w, h) for x, y in spots]
+        free = [b for b in boxes if not any(b.intersects(u) for u in used)]
+        clear = [b for b in free if not any(b.contains(d) for d in dots)]
+        box = (clear or free or boxes)[0]
+        used.append(box)
+        p.drawText(box, QtCore.Qt.AlignCenter, n)
 
 
 def _arrow(p, qa, qb, color):
