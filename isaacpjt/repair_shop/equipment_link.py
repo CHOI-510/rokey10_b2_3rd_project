@@ -3,7 +3,7 @@
 표준 메시지(std_msgs/String)만 쓴다. repair_interfaces import 금지.
 반드시 enable_extension('isaacsim.ros2.bridge') + simulation_app.update() 이후에 import 한다.
 
-약속 (docs/EQUIPMENT.md · ROS 쪽은 repair_equipment/equipment_bridge_server.py)
+약속 (docs/EQUIPMENT.md · ROS 쪽은 facility/repair_equipment/equipment_bridge_server.py)
   구독 /<장비>/equip_cmd    : "<id> <operation> [target]"  |  "<id> stop"
   발행 /<장비>/equip_result : "<id> ok"  |  "<id> fail <이유>"  |  "<id> phase <진행>"
 

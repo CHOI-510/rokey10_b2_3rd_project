@@ -103,7 +103,7 @@ def test_four_robots_cannot_enable_two_robot_yield(monkeypatch):
 
 def test_ground_truth_amcl_params_are_isolated(monkeypatch):
     module = load_launch('robot', monkeypatch)
-    params = ROOT / 'repair_navigation/params/nav2_params.yaml'
+    params = ROOT / 'robotics/repair_navigation/params/nav2_params.yaml'
     first = Path(module._params_for('robot3', params))
     second = Path(module._params_for('robot3', params))
     try:
@@ -125,14 +125,14 @@ def test_sensor_launch_rejects_unverified_wheels(monkeypatch):
         ns='robot4', use_fake='false', fake_nav='', nav='true', manip='false',
         sensor_odom='true', require_sim_mode='true',
         lidar_icp='false',
-        wheel_kinematics_file=str(ROOT / 'repair_navigation/params/wheel_kinematics.yaml'))
+        wheel_kinematics_file=str(ROOT / 'robotics/repair_navigation/params/wheel_kinematics.yaml'))
     with pytest.raises(RuntimeError, match='verified wheel_names'):
         module._setup(context)
 
 
 def test_collision_monitor_output_is_private_to_relay(monkeypatch):
     module = load_launch('robot', monkeypatch)
-    params = ROOT / 'repair_navigation/params/nav2_params.yaml'
+    params = ROOT / 'robotics/repair_navigation/params/nav2_params.yaml'
     generated = Path(module._params_for('robot1', params, drive_gate=True))
     try:
         original = yaml.safe_load(params.read_text())['collision_monitor']['ros__parameters']

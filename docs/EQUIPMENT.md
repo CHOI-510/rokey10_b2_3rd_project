@@ -46,7 +46,7 @@ GUI · 웹 · CLI ──/equipment/command (EquipmentCommand · 서비스)──
 
 장비 · 명령 · 장소를 늘릴 땐 `equipment.yaml` 만 고친다 → 관제 검사 · GUI 버튼 · fake 서버가 같이 바뀐다. `./test.sh` 로 확인.
 
-## 관제 규칙 (`repair_control/equipment.py`)
+## 관제 규칙 (`operations/repair_control/equipment.py`)
 
 - 장비마다 명령 1개씩. 실행 중이면 거절, `stop` 은 취소.
 - 비상정지 → 진행 중 장비 명령 모두 취소 · 새 명령 거절.

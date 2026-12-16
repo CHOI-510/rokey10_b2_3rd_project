@@ -43,7 +43,7 @@ from shop_config import asset_path, with_asset  # noqa: E402
 SEG13_ASSET_DIR = Path(
     os.path.expanduser(os.environ.get('COBOT3_SEG13_ASSET', '~/3rd_project_ws/data/seg13/src/asset'))
 )
-EQUIP_ASSET_DIR = REPO_ROOT / 'repair_equipment' / 'asset'
+EQUIP_ASSET_DIR = REPO_ROOT / 'facility/repair_equipment' / 'asset'
 
 OFFICIAL_ARM_DRIVES = {
     'ur_shoulder_pan_joint': (17226.220703125, 0.5742073655128479, 330.0),

@@ -31,7 +31,7 @@ COOP_DIR = Path(__file__).resolve().parent
 REPAIR_SHOP_DIR = COOP_DIR.parent
 PERC_DIR = REPAIR_SHOP_DIR / 'perception'
 REPO_ROOT = REPAIR_SHOP_DIR.parents[1]
-_REPO_ASSETS_DIR = REPO_ROOT / 'repair_equipment' / 'asset'
+_REPO_ASSETS_DIR = REPO_ROOT / 'facility/repair_equipment' / 'asset'
 
 
 def _default_assets_dir() -> str:

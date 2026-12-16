@@ -16,9 +16,9 @@ import yaml
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 FIELDS = ('x', 'y', 'yaw')
-SHOP_MAP = REPO / 'repair_navigation/maps/shop.yaml'
+SHOP_MAP = REPO / 'robotics/repair_navigation/maps/shop.yaml'
 
 # Map label anchors from world_layout.yaml, confirmed against the saved team
 # environment_setting_robot1_nav_05.usd. These are facility poses, not MoveTo goals.
@@ -448,7 +448,7 @@ def main():
     parser.add_argument('--locations', type=Path, default=REPO / 'repair_common/config/locations.yaml')
     args = parser.parse_args()
     app = QtWidgets.QApplication(sys.argv[:1])
-    params = yaml.safe_load((REPO / 'repair_navigation/params/nav2_params.yaml').read_text(encoding='utf-8'))
+    params = yaml.safe_load((REPO / 'robotics/repair_navigation/params/nav2_params.yaml').read_text(encoding='utf-8'))
     footprint = yaml.safe_load(params['local_costmap']['local_costmap']['ros__parameters']['footprint'])
     window = Editor(LocationsFile(args.locations), MapImage(args.map), footprint)
     window.show()

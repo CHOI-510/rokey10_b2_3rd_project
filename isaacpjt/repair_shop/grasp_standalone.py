@@ -1,6 +1,6 @@
 """실제 마찰 파지 standalone 테스트 (Isaac Sim 전용 · ROS / Nav2 없음)
 
-정차한 통합 robot1 이 스패너(repair_equipment/asset/spanner_Wrench.usda)를
+정차한 통합 robot1 이 스패너(facility/repair_equipment/asset/spanner_Wrench.usda)를
 접근 → 닫기 → 들기 → 잠시 유지 하고, 물체가 실제로 올라와 유지됐는지 PASS / FAIL 로 판정한다.
 
 실행 (ROS 쪽 setup_env.sh 를 source 하지 않은 터미널 · 먼저 게인 복사본 생성은 아래 '준비' 참고)

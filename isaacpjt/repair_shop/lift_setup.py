@@ -1,6 +1,6 @@
 """차량 리프트 설정 · 통합 장면에 배치 (PC A · isaac_python 전용) — 상엽 carlift_test.py 에서 옮김.
 
-원본: repair_equipment/carlift_test.py (repair_world_12.11.usd 에서 Script Editor 로 리프트 1대 설정 · 상승 검증)
+원본: facility/repair_equipment/carlift_test.py (repair_world_12.11.usd 에서 Script Editor 로 리프트 1대 설정 · 상승 검증)
 바뀐 점
   - configure(): 경로 하드코딩(/World/car_lift · /World/LiftSonata) → 인자로 (새 장면에서 리프트를 처음 설정할 때)
   - spawn_lift(): 통합 장면은 파일을 고치지 않고, run_sim 이 Play 전에 데모 장면의 설정 끝난 리프트(+차량)를
@@ -22,7 +22,7 @@ from shop_config import asset_path
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIFT_USD = str(asset_path('car_lift'))
 CAR_USD = str(asset_path('car'))
-DEMO_USD = os.path.normpath(os.path.join(HERE, '..', '..', 'repair_equipment', 'repair_world_12.11.usd'))
+DEMO_USD = os.path.normpath(os.path.join(HERE, '..', '..', 'facility', 'repair_equipment', 'repair_world_12.11.usd'))
 TRAVEL = 0.45                      # 리프트 최대 상승 (m) · 원본 값
 GROUND_CLEARANCE = 0.008            # 차체가 바닥에 내려앉기 전 시작 여유 (m)
 CAR_ROOT_Z_OFFSET = -0.232          # 차 에셋 최저점과 lift pad 상단 간 기준 오프셋 (m)

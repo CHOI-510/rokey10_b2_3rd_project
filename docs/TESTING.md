@@ -13,22 +13,22 @@ cd ~/3rd_project_ws/src/repair_project
 
 | 범위 | 주요 테스트 파일 |
 |---|---|
-| 신규 품목 7종 (#63 · #75) | `repair_control/test/test_new_items.py`(재고 0 등록 · 품목별 운반 → 반납/소모 FSM · 그리퍼+흡착 혼합 요청 분리 · 집기 실패 시 재고 복구), `repair_common/test/test_config.py`(7종 설정 · 장착 일치), `repair_database/test/test_db.py`(옛 `tool_set_a/b` 재고 이관) |
-| 이기종 배정 (#59) | `repair_control/test/test_allocator.py` |
-| RMF L1 · L2 (#55) | `repair_openrmf/test/test_rmf_backend.py` · `repair_openrmf/test/test_rmf_ledger.py` |
-| RMF L3-A (#60 · #70) | `repair_openrmf/test/test_rmf_lane_ack.py` · 기본 관제 구역 예약 테스트 |
+| 신규 품목 7종 (#63 · #75) | `operations/repair_control/test/test_new_items.py`(재고 0 등록 · 품목별 운반 → 반납/소모 FSM · 그리퍼+흡착 혼합 요청 분리 · 집기 실패 시 재고 복구), `repair_common/test/test_config.py`(7종 설정 · 장착 일치), `operations/repair_database/test/test_db.py`(옛 `tool_set_a/b` 재고 이관) |
+| 이기종 배정 (#59) | `operations/repair_control/test/test_allocator.py` |
+| RMF L1 · L2 (#55) | `extensions/repair_openrmf/test/test_rmf_backend.py` · `extensions/repair_openrmf/test/test_rmf_ledger.py` |
+| RMF L3-A (#60 · #70) | `extensions/repair_openrmf/test/test_rmf_lane_ack.py` · 기본 관제 구역 예약 테스트 |
 | RMF L3-B (#62 · #72) | `test_rmf_bid.py` |
 | RMF L3-C (#61) | `test_rmf_cooperative.py` · `test_cooperative_reservations.py` |
-| MoveTo 모드 | `repair_navigation/test/test_move_to_modes.py` |
+| MoveTo 모드 | `robotics/repair_navigation/test/test_move_to_modes.py` |
 
 
-SQLite 안정화(#20) 테스트: `repair_database/test/test_db.py`(트랜잭션 되돌림 · 중복 작업 번호 거절 · 링크 테이블 조회 · v0 파일 마이그레이션 · 재시작 정리의 대기 닫기 · 기록 실패 시 예외 없음 · 닫은 뒤 쓰기 무시 · 8스레드 동시 쓰기 · 관제가 쓰는 중 리포트 · 손상 파일 격리 · 메모리 DB 대체), `repair_control/test/test_db_stability.py`(접수 트랜잭션 · 기록 실패가 로봇을 실패로 만들지 않음 · 작업 중 DB 닫힘 · 로봇 점유 / 장비 구역 잠금 / 취소 대기 기록 · 같은 창고 두 작업). ROS 인터페이스 빌드 전에는 관제 테스트에서 메시지 stub을 사용한다.
+SQLite 안정화(#20) 테스트: `operations/repair_database/test/test_db.py`(트랜잭션 되돌림 · 중복 작업 번호 거절 · 링크 테이블 조회 · v0 파일 마이그레이션 · 재시작 정리의 대기 닫기 · 기록 실패 시 예외 없음 · 닫은 뒤 쓰기 무시 · 8스레드 동시 쓰기 · 관제가 쓰는 중 리포트 · 손상 파일 격리 · 메모리 DB 대체), `operations/repair_control/test/test_db_stability.py`(접수 트랜잭션 · 기록 실패가 로봇을 실패로 만들지 않음 · 작업 중 DB 닫힘 · 로봇 점유 / 장비 구역 잠금 / 취소 대기 기록 · 같은 창고 두 작업). ROS 인터페이스 빌드 전에는 관제 테스트에서 메시지 stub을 사용한다.
 
 ## PR #105 검증 기록
 
 [PR #105](https://github.com/CHOI-510/rokey10_b2_3rd_project/pull/105)의 분리 구현 `6aa3b1d`에서 기본 관제 회귀 256건, 확장 회귀 118건, RMF 제외 11개 패키지 빌드, RMF 미설치 관제 import 및 Fake smoke가 통과했다. 후속 `6dc4e37`은 `setup_env.sh` 문법과 빌드 분기를 확인했다. 이후 main 전체에 대한 재실행 결과는 없다. 실제 RMF/Isaac 통합과 ON/OFF 정량 비교는 미검증이다.
 
-확장 회귀는 저장소 루트에서 `python3 -m pytest -q repair_openrmf/test`로 실행한다.
+확장 회귀는 저장소 루트에서 `python3 -m pytest -q extensions/repair_openrmf/test`로 실행한다.
 
 ## 전체 빌드와 smoke
 

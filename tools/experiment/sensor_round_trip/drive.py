@@ -25,7 +25,7 @@ from std_srvs.srv import Empty
 from tf2_ros import Buffer, TransformException, TransformListener
 
 spec = importlib.util.spec_from_file_location(
-    'odom_compare', 'repair_navigation/repair_navigation/tools/odom_compare.py')
+    'odom_compare', 'robotics/repair_navigation/repair_navigation/tools/odom_compare.py')
 compare = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(compare)
 run = Path(os.environ['EXPERIMENT_RUN_DIR'])
@@ -269,7 +269,7 @@ no_motion = node.create_client(Empty, ns+'request_nomotion_update')
 client = ActionClient(node, MoveTo, ns+'move_to')
 planner = ActionClient(node, ComputePathToPose, ns+'compute_path_to_pose')
 def preflight_scan():
-    spec=importlib.util.spec_from_file_location('scan_refinement','repair_navigation/repair_navigation/scan_refinement.py')
+    spec=importlib.util.spec_from_file_location('scan_refinement','robotics/repair_navigation/repair_navigation/scan_refinement.py')
     implementation=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(implementation)
     if len(scans)<4 or 'grid' not in static_map:

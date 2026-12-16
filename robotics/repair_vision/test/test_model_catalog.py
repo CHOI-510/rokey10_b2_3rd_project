@@ -5,7 +5,7 @@ import yaml
 from repair_vision.model_catalog import ITEM_TO_MODEL, resolve_item_model
 
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 
 
 def test_inventory_items_select_the_supplied_model_and_exact_class():

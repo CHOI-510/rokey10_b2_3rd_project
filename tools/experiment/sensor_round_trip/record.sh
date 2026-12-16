@@ -16,8 +16,8 @@ sys.argv=['record_run.py','run','--output',runtime+'/results','--experiment',nam
 for config in ('launch_integrated.sh','measure.sh','drive.py','precision_sensor.yaml','nav2_sensor_limits.yaml','env.sh','realign_table_surface.py','round_trip_once.sh','route_view.py'):
     sys.argv.extend(['--config',base+'/'+config])
 for config in ('repair_common/config/locations.yaml',
-               'repair_navigation/params/nav2_params.yaml','repair_navigation/params/ekf_sensor.yaml',
-               'repair_navigation/params/robot1_wheel_kinematics_lateral_validation.yaml'):
+               'robotics/repair_navigation/params/nav2_params.yaml','robotics/repair_navigation/params/ekf_sensor.yaml',
+               'robotics/repair_navigation/params/robot1_wheel_kinematics_lateral_validation.yaml'):
     sys.argv.extend(['--config',config])
 sys.argv.extend(['--log',runtime+'/nav2.log','--log',runtime+'/isaac-launch.log','--',*cmd])
 raise SystemExit(record_run.main())

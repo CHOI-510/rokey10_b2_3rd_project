@@ -2,7 +2,7 @@
 """README 지도 그림 · docs/readme_assets/shop_map.png 를 저장소 설정에서 다시 그린다.
 
   python3 tools/docs/render_shop_map.py      # 저장소 루트에서 · matplotlib · Noto Sans CJK 필요
-배경 = repair_navigation/maps/shop_collision (RMF · Nav2 충돌 지도) · 점 · 선 = locations.yaml · rmf_topology.yaml
+배경 = robotics/repair_navigation/maps/shop_collision (RMF · Nav2 충돌 지도) · 점 · 선 = locations.yaml · rmf_topology.yaml
 구조물 · 차량 경로 · 범퍼 운반 경로 = Isaac 장면 USD 와 sim_config.yaml 에서 읽는다 (usd-core 필요).
 """
 import math
@@ -18,7 +18,7 @@ from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Circle, FancyArrowPatch, Rectangle  # noqa: E402
 from PIL import Image  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SCENE_FIXTURES = (      # (장면 prim, 이름, 종류) · 위치는 장면에서 읽는다
     ('PartsRack', '판매대', 'shelf'), ('LargeWarehouse', '부품창고', 'shelf'), ('ToolTable', '공구정리대', 'table'),
     ('Toolboxes/ToolBox_A1', 'A1', 'box'), ('Toolboxes/ToolBox_A2', 'A2', 'box'),
@@ -67,9 +67,9 @@ def main():
             plt.rcParams['font.family'] = fm.FontProperties(fname=f).get_name()
     cfg = ROOT / 'repair_common/config'
     locs = yaml.safe_load((cfg / 'locations.yaml').read_text())['locations']
-    topo = yaml.safe_load((ROOT / 'repair_openrmf/config/rmf_topology.yaml').read_text())
-    meta = yaml.safe_load((ROOT / 'repair_navigation/maps/shop_collision.yaml').read_text())
-    img = np.array(Image.open(ROOT / 'repair_navigation/maps' / meta['image']).convert('L'))
+    topo = yaml.safe_load((ROOT / 'extensions/repair_openrmf/config/rmf_topology.yaml').read_text())
+    meta = yaml.safe_load((ROOT / 'robotics/repair_navigation/maps/shop_collision.yaml').read_text())
+    img = np.array(Image.open(ROOT / 'robotics/repair_navigation/maps' / meta['image']).convert('L'))
     res, (ox, oy) = meta['resolution'], meta['origin'][:2]
     h, w = img.shape
     rgb = np.zeros((h, w, 3))

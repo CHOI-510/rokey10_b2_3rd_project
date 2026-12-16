@@ -6,10 +6,10 @@ import yaml
 from repair_openrmf.rmf_graph import generate, load
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 COMMON = ROOT / 'repair_common/config'
-MAP = ROOT / 'repair_navigation/maps/shop_collision.yaml'   # rmf.launch.py 와 같은 충돌 투영 지도
-NAV = ROOT / 'repair_navigation/params/nav2_params.yaml'
+MAP = ROOT / 'robotics/repair_navigation/maps/shop_collision.yaml'   # rmf.launch.py 와 같은 충돌 투영 지도
+NAV = ROOT / 'robotics/repair_navigation/params/nav2_params.yaml'
 
 
 def test_graph_keeps_exact_names_and_excludes_unverified_live_approaches(tmp_path):
@@ -27,7 +27,7 @@ def test_graph_keeps_exact_names_and_excludes_unverified_live_approaches(tmp_pat
 
 
 def test_rejects_shortcut_across_shop_obstacle(tmp_path):
-    for source in [*COMMON.glob('*.yaml'), *(ROOT / 'repair_openrmf/config').glob('*.yaml')]:
+    for source in [*COMMON.glob('*.yaml'), *(ROOT / 'extensions/repair_openrmf/config').glob('*.yaml')]:
         (tmp_path / source.name).write_bytes(source.read_bytes())
     topology_path = tmp_path / 'rmf_topology.yaml'
     topology = load(topology_path)
@@ -81,7 +81,7 @@ def test_segment_rect_hit():
 
 # ── 일방통행 lane (상행 · 하행 · 충전소 빗 구조용)
 def _common_copy(tmp_path):
-    for source in [*COMMON.glob('*.yaml'), *(ROOT / 'repair_openrmf/config').glob('*.yaml')]:
+    for source in [*COMMON.glob('*.yaml'), *(ROOT / 'extensions/repair_openrmf/config').glob('*.yaml')]:
         (tmp_path / source.name).write_bytes(source.read_bytes())
     return tmp_path / 'rmf_topology.yaml'
 

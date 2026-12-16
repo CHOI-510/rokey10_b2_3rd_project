@@ -54,7 +54,7 @@ rosbridge 화이트리스트에 `/ops/command` 추가 (작업자 웹).
 
 ## Open-RMF 연동 (`move_backend:=rmf`)
 
-`rmf.launch.py` 로 켤 때만 쓰인다. 관제 쪽은 `repair_openrmf/repair_openrmf/rmf_backend.py`, 반대편은 별도 저장소 `repair_rmf`(adapter · task_state_relay)다. 단계와 실행법은 [RMF 실행](../repair_openrmf/RMF_RUNBOOK.md).
+`rmf.launch.py` 로 켤 때만 쓰인다. 관제 쪽은 `extensions/repair_openrmf/repair_openrmf/rmf_backend.py`, 반대편은 별도 저장소 `repair_rmf`(adapter · task_state_relay)다. 단계와 실행법은 [RMF 실행](../repair_openrmf/RMF_RUNBOOK.md).
 
 | 이름 | 타입 | 발행 → 구독 / 내용 | 단계 |
 |---|---|---|---|

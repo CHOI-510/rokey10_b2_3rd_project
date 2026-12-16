@@ -18,7 +18,7 @@ ros2 run repair_control cli equip lift_1 raise
 
 ## Isaac Sim 차량 리프트 데모 (단독 검증 · 설정 코드는 `isaacpjt/repair_shop/lift_setup.py`)
 
-Isaac Sim 5.1에서 `repair_equipment/repair_world_12.11.usd`를 열고 **Play**를 누르면 Sonata가 리프트 패드에 지지된 상태로 올라간다. **Stop → Play**로 반복할 수 있다. `LiftPrismaticJoint`의 Linear Drive Target Position은 0~0.45 m 범위에서 조정한다.
+Isaac Sim 5.1에서 `facility/repair_equipment/repair_world_12.11.usd`를 열고 **Play**를 누르면 Sonata가 리프트 패드에 지지된 상태로 올라간다. **Stop → Play**로 반복할 수 있다. `LiftPrismaticJoint`의 Linear Drive Target Position은 0~0.45 m 범위에서 조정한다.
 
 설정을 다시 적용하고 상승량을 검증하려면 같은 스테이지에서 Script Editor로 `carlift_test.py`를 실행한다. 검증 스크립트는 스테이지를 저장하고 시뮬레이션을 일시정지하며, 캐리어와 차량의 실제 상승량을 `/tmp/carlift_result.txt`에 기록한다.
 

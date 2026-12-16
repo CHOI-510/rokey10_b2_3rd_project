@@ -73,9 +73,9 @@ def test_policy_errors_leave_cooperative_off(cfg, allowed):
 def test_graph_allows_coop_stages(tmp_path):
     from pathlib import Path
     from repair_openrmf.rmf_graph import generate
-    root = Path(__file__).resolve().parents[2]
-    report = generate(root / 'repair_common/config', root / 'repair_navigation/maps/shop_collision.yaml',
-                      root / 'repair_navigation/params/nav2_params.yaml', tmp_path)
+    root = Path(__file__).resolve().parents[3]
+    report = generate(root / 'repair_common/config', root / 'robotics/repair_navigation/maps/shop_collision.yaml',
+                      root / 'robotics/repair_navigation/params/nav2_params.yaml', tmp_path)
     assert set(STAGES) <= set(report['live_allowlist'])
     stage = load_locations()['locations']['coop_stage_leader']
     assert (stage['x'], stage['y']) == (-8.49, 0.9)             # 거치대와의 관계는 repair_common/test/test_assets.py

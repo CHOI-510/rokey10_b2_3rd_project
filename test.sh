@@ -8,8 +8,8 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "== 단위 테스트 =="
 REPAIR_CONFIG_DIR="$REPO/repair_common/config" \
-PYTHONPATH="$REPO/repair_common:$REPO/repair_control:$REPO/repair_database:$REPO/repair_gui:${PYTHONPATH:-}" \
-  python3 -m pytest -q "$REPO/repair_common/test" "$REPO/repair_control/test" "$REPO/repair_database/test" "$REPO/repair_gui/test"
+PYTHONPATH="$REPO/repair_common:$REPO/operations/repair_control:$REPO/operations/repair_database:$REPO/applications/repair_gui:${PYTHONPATH:-}" \
+  python3 -m pytest -q "$REPO/repair_common/test" "$REPO/operations/repair_control/test" "$REPO/operations/repair_database/test" "$REPO/applications/repair_gui/test"
 
 if [ "${1:-}" = "--smoke" ]; then
   echo "== smoke (fake_all, gui:=false) =="

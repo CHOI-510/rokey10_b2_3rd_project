@@ -6,7 +6,7 @@ lookup 성공만으로는 새 위치로 보지 않는다 (TF Buffer 는 마지�
   - /clock 은 값이 바뀔 때만 진행으로 본다 (같은 값을 반복 발행하는 pause 도 clock_stopped)
   - require_odom 이면 odometry/filtered 도 같은 기준으로 최신이어야 함 (TF 만 살아 있는 경우)
   - 초기 측위(amcl_pose 1건 · frame map)가 있어야 함. clock 이 뒤로 가면 다시 요구
-repair_control/tf_pose.py 와 repair_rmf/tf_pose.py 는 같은 내용이다 (별도 저장소라 복사).
+operations/repair_control/tf_pose.py 와 repair_rmf/tf_pose.py 는 같은 내용이다 (별도 저장소라 복사).
 """
 import math
 import time

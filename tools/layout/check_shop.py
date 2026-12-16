@@ -5,7 +5,7 @@
   python3 tools/layout/check_shop.py            # 어긋나면 종료 코드 1
 
 1. 에셋: 파일 한 벌 · 목록의 크기와 실제 크기 · 장면이 목록의 파일을 쓰는지
-2. 지도: repair_navigation/maps 가 지금 장면과 같은지 (다르면 scene_map.py --write repair_navigation/maps)
+2. 지도: robotics/repair_navigation/maps 가 지금 장면과 같은지 (다르면 scene_map.py --write robotics/repair_navigation/maps)
 3. 장소: 로봇이 섰을 때 구조물과 겹치지 않는지
 4. 범퍼 협동 운반: 두 로봇과 범퍼가 지나는 자리가 비어 있는지
 """

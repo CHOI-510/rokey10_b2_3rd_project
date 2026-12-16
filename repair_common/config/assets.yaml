@@ -10,7 +10,7 @@
 # size_m = 바깥 크기 [x, y, z] (m · 눕히거나 돌리지 않은 원래 방향) · 이름 = locations.yaml items 와 같다
 # scene_prim = 파일 없이 장면 안에 직접 만든 물품 (* 는 아무 글자)
 
-root: repair_equipment/asset
+root: facility/repair_equipment/asset
 
 external:                             # 저장소에 없는 옛 시험 공구 (legacy 품목만)
   seg13: {env: COBOT3_SEG13_ASSET, default: ~/3rd_project_ws/data/seg13/src/asset}

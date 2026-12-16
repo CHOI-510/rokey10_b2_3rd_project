@@ -22,7 +22,7 @@ from typing import List, Optional, Tuple
 import numpy as np
 
 
-# repair_navigation/params/robot1_wheel_kinematics_initial.yaml 기준
+# robotics/repair_navigation/params/robot1_wheel_kinematics_initial.yaml 기준
 RIDGEBACK_WHEEL_NAMES = (
     'front_left_wheel',
     'front_right_wheel',

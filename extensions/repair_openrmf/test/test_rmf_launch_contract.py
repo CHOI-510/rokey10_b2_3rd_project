@@ -3,7 +3,7 @@ import ast
 from pathlib import Path
 
 
-LAUNCH = Path(__file__).resolve().parents[2] / 'repair_openrmf/launch/rmf.launch.py'
+LAUNCH = Path(__file__).resolve().parents[3] / 'extensions/repair_openrmf/launch/rmf.launch.py'
 
 
 def test_rmf_launch_defaults_to_transit_and_final_move_modes():

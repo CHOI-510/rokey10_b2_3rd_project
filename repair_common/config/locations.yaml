@@ -3,7 +3,7 @@
 # 장소 이름은 나중에 Open-RMF nav graph 의 waypoint 이름으로 그대로 쓴다.
 #
 # wait: 그 장소를 다른 로봇이 쓰고 있을 때 기다릴 곳 (통로를 막지 않는 자리로)
-#       한 장소 = 한 로봇. 관제가 예약해서 겹치지 않게 한다 (repair_control/reservations.py)
+#       한 장소 = 한 로봇. 관제가 예약해서 겹치지 않게 한다 (operations/repair_control/reservations.py)
 
 locations:
   # 좌표 = #97 줄인 정비소(위쪽 벽 y 7 m) 기준 · 장면 = #100 (12/16) · 장면과 맞는지는 tools/layout/check_shop.py 가 검사 · status: provisional = 추정 (실측 확정 시 값만 교체 · real_mode 이동 거절)
@@ -54,7 +54,7 @@ workplaces:
   lift_2: {tray: lift_2_tray, park: [], lift: lift_2, bumper_rack: bumper_rack_park_1, bonnet: lift_2_bonnet, pour: lift_2_pour}
 
 # 구역 (zones) · 차량 동선 · 차량은 Nav2 없이 정해진 길로 달리고 로봇을 피하지 않는다
-#   → 장비가 움직이는 동안 그 구역은 관제가 잠근다 (repair_control/reservations.py)
+#   → 장비가 움직이는 동안 그 구역은 관제가 잠근다 (operations/repair_control/reservations.py)
 #   rect   : [xmin, ymin, xmax, ymax] (map) · 로봇 '현재 위치'가 이 안이면 장비 명령 거절
 #   places : 구역 안이거나 가는 길이 구역을 지나는 장소 · 로봇이 거기 있거나 가는 중(예약)이면 거절
 #            잠긴 동안 로봇은 이 장소를 예약 못 함 → wait 지점에서 대기 (wait 는 구역 밖에 둘 것)

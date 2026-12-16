@@ -213,7 +213,7 @@ sequenceDiagram
 <a id="map"></a>
 ## 5. 🗺️ 지도 · 장소 · 교통망
 
-맨 위 그림은 `python3 repair_openrmf/tools/render_shop_map.py` 로 저장소 설정에서 그대로 그린 것입니다.
+맨 위 그림은 `python3 extensions/repair_openrmf/tools/render_shop_map.py` 로 저장소 설정에서 그대로 그린 것입니다.
 
 | 구역 | 로봇 정차 지점 (`locations.yaml`) |
 |---|---|
@@ -277,8 +277,8 @@ source setup_env.sh a                          # 기본 빌드(repair_openrmf �
 ```
 
 - Isaac Sim 5.1 은 `~/isaacsim` (다르면 `ISAAC_DIR`). Isaac 터미널에는 시스템 ROS 를 source 하지 않습니다 (`run_isaac.sh` 가 환경을 정리).
-- Open-RMF를 사용할 PC는 의존성을 준비한 후 `source setup_env.sh b rmf`로 확장을 포함해 빌드합니다. 로컬 DDS 설정은 `source setup_env.sh b local rmf`를 사용합니다. [Open-RMF 실행 절차](repair_openrmf/RMF_RUNBOOK.md)
-- Open-RMF fleet adapter 는 별도 저장소 `repair_rmf` (`repair.repos` · pin 은 `repair_openrmf/config/rmf_policy.yaml`).
+- Open-RMF를 사용할 PC는 의존성을 준비한 후 `source setup_env.sh b rmf`로 확장을 포함해 빌드합니다. 로컬 DDS 설정은 `source setup_env.sh b local rmf`를 사용합니다. [Open-RMF 실행 절차](extensions/repair_openrmf/RMF_RUNBOOK.md)
+- Open-RMF fleet adapter 는 별도 저장소 `repair_rmf` (`repair.repos` · pin 은 `extensions/repair_openrmf/config/rmf_policy.yaml`).
 - 장면 · 에셋 USD 는 Git, YOLO 가중치(`.pt`)는 팀 드라이브에서 받습니다.
 - 인터페이스(`repair_interfaces`)가 바뀌면 모든 PC 에서 `rm -rf build install log` 후 다시 빌드합니다.
 
@@ -319,7 +319,7 @@ ros2 launch repair_bringup up.launch.py layout:=three host:=gpu_b
 
 기본 시연은 `reservations` + Nav2를 사용합니다. 관제 PC는 `source setup_env.sh b`로 기본 빌드합니다. RMF 연구·데이터 수집은 의존성을 준비하고 `source setup_env.sh b rmf`로 확장을 빌드한 뒤 `up.launch.py`에 `move_backend:=rmf`를 지정합니다. 공통 FSM과 배정·예약·장비 인터락·협동·정지·복구는 두 경로 모두 `repair_control`을 사용합니다.
 
-RMF 세부 단계(`zone_lanes` · `allocator:=rmf_bid` · `cooperative`)는 [RMF 실행](repair_openrmf/RMF_RUNBOOK.md)을 봅니다.
+RMF 세부 단계(`zone_lanes` · `allocator:=rmf_bid` · `cooperative`)는 [RMF 실행](extensions/repair_openrmf/RMF_RUNBOOK.md)을 봅니다.
 
 ### 8-3. 운영 화면
 
@@ -423,7 +423,7 @@ repair_project/
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | 노드 · 데이터 흐름 · 설계 결정 |
 | [INTERFACES](docs/INTERFACES.md) | 메시지 · 서비스 · 액션 계약 |
 | [OPS_CONFIG](docs/OPS_CONFIG.md) | 운영 설정 (장소 · 품목 · 재고 · capabilities) |
-| [RMF_RUNBOOK](repair_openrmf/RMF_RUNBOOK.md) | Open-RMF 단계별 실행 |
+| [RMF_RUNBOOK](extensions/repair_openrmf/RMF_RUNBOOK.md) | Open-RMF 단계별 실행 |
 | [EQUIPMENT](docs/EQUIPMENT.md) | 리프트 · 차량 · 동선 잠금 |
 | [DATABASE](docs/DATABASE.md) | DB 스키마 · 리포트 |
 | [TESTING](docs/TESTING.md) · [experiments](experiments/README.md) | 시험과 실행 기록 |
