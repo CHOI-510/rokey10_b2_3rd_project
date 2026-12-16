@@ -39,7 +39,8 @@ def main():
         for result in rows:
             print(result['robot'], result['state'], ', '.join(result['reasons']))
             if args.diagnostics:
-                print(json.dumps(result.get('samples', {}), sort_keys=True))
+                print(json.dumps({'samples': result.get('samples', {}),
+                                  'drive_reason': result.get('drive_reason')}, sort_keys=True))
         return 0 if all(result['state'] == 'READY' for result in rows) else 2
     finally:
         node.destroy_node()

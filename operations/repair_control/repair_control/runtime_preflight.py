@@ -22,6 +22,7 @@ class RuntimePreflight:
         self.max_variance = config['max_pose_xy_variance_m2']
         self.samples = {}
         self.drive = None
+        self.drive_reason = 'no gate reply'
         self.pending = None
         self.sent = 0.0
         self.drive_client = node.create_client(
@@ -132,6 +133,7 @@ class RuntimePreflight:
                 except Exception:
                     response = None
                 self.drive = (bool(response and response.success), self.sent)
+                self.drive_reason = response.message if response else 'drive_ready request timed out'
                 self.pending = None
         if self.pending is None and self.drive_client.service_is_ready():
             self.sent = now
@@ -139,6 +141,7 @@ class RuntimePreflight:
         reasons = self.reasons()
         self.pub.publish(String(data=json.dumps({
             'robot': self.robot.id, 'state': 'BLOCKED' if reasons else 'READY', 'reasons': reasons,
+            'drive_reason': self.drive_reason,
             'samples': {key: {'stamp_s': sample[0], 'wall_age_s': round(now - sample[1], 3),
                               'valid': sample[2]} for key, sample in self.samples.copy().items()},
         })))

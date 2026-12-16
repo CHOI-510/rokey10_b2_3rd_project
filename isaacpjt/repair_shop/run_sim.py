@@ -363,6 +363,16 @@ def main(resources):
     next_heartbeat = 0.0
     next_gt_pose = 0.0
     next_telemetry = 0.0
+    telemetry_items = {}
+    if args.sim_telemetry_file:
+        from shop_config import load_common
+
+        locations = load_common('locations.yaml')['items']
+        telemetry_items = {name: entry['prim'] for name, entry in cfg['items'].items()
+                           if name in locations and not locations[name].get('legacy') and entry.get('prim')}
+        telemetry_items['coop_bumper'] = (
+            ((cfg.get('unified_env') or {}).get('bumper_transport') or {}).get('bumper_rb_prim')
+            or '/World/coop_bumper')
     for _ in simulation_steps(simulation_app, world, no_render=args.no_render):
         wall = time.monotonic()
         if wall >= next_gt_pose:
@@ -400,14 +410,7 @@ def main(resources):
                         'coop_locked': bool(a.coop_locked),
                         'arm_readiness': a.readiness(),
                     }
-                bumper_rb = (((cfg.get('unified_env') or {}).get('bumper_transport') or {}).get('bumper_rb_prim')
-                             or '/World/coop_bumper')
-                for ikey, ipath in (
-                    ('driver', '/World/items/driver'),
-                    ('wrench', '/World/items/wrench'),
-                    ('socket_wrench', '/World/items/socket_wrench'),
-                    ('coop_bumper', bumper_rb),
-                ):
+                for ikey, ipath in telemetry_items.items():
                     ip = world_pose(ipath)
                     if ip is not None:
                         snap['items'][ikey] = ip[0].round(4).tolist()
