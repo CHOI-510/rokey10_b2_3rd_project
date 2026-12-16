@@ -4,7 +4,7 @@ import numpy as np
 from .errors import finish
 
 
-def refine_body(points, store_xy, hook_fraction):
+def refine_body(points, store_xy, hook_fraction, *, diagnostics=False):
     """Return table height, box center and principal axis in the world frame."""
     pts = np.asarray(points, dtype=float)
     # ── 2) CV: 테이블 평면 · 높이층 · 손잡이 바 ────────────────────────────
@@ -56,7 +56,7 @@ def refine_body(points, store_xy, hook_fraction):
           'bar_axis_xy': u_bar.tolist(), 'bar_len': bar_len, 'bar_width': bar_wid, 'z_hook': z_hook,
           'window_h_est': z_top - z_shell - bar_wid, 'n_obj': int(len(obj)), 'n_bar': int(len(bar)),
           'body_center_xy': body_c.tolist(), 'bar_center_raw_xy': cv_center_raw.tolist(), 'bar_width_top': bar_wid_top, 'n_top': int(len(top_band))}
-    return cv
+    return (cv, obj, bar) if diagnostics else cv
 
 
 def depth_points_world(depth, cam_prim):
