@@ -36,6 +36,11 @@ def main():
     system = commands.choices['system']
     system.add_argument('--wheel-kinematics-file', type=Path, help='Existing ROS wheel calibration YAML')
     system.add_argument('--lidar-icp', action='store_true')
+    system.add_argument('--isolated-local-escape', action='store_true')
+    system.add_argument('--isolated-escape-body-bounds', help='Measured stowed footprint as [xmin,ymin,xmax,ymax] in m')
+    system.add_argument('--forward-vision', action='store_true')
+    system.add_argument('--vision-slowdown', action='store_true')
+    system.add_argument('--nav-vision-weights', type=Path, help='Local YOLO11n weights on the navigation host')
     standalone = commands.add_parser('standalone')
     standalone.add_argument('--plan', type=Path, required=True)
     standalone.add_argument('--tray-profile', choices=('stable', 'pocket'), default='pocket')
@@ -122,6 +127,13 @@ def main():
             argv += ['sensor_odom:=true', f'wheel_kinematics_file:={args.wheel_kinematics_file.resolve()}']
         if args.lidar_icp:
             argv += ['lidar_icp:=true']
+        for flag in ('isolated_local_escape', 'forward_vision', 'vision_slowdown'):
+            if getattr(args, flag):
+                argv.append(f'{flag}:=true')
+        if args.isolated_escape_body_bounds:
+            argv.append(f'isolated_escape_body_bounds:={args.isolated_escape_body_bounds}')
+        if args.nav_vision_weights:
+            argv.append(f'nav_vision_weights:={args.nav_vision_weights.resolve()}')
         if args.toolbox_direct_approach:
             if args.fake or args.tray_profile == 'stable':
                 parser.error('--toolbox-direct-approach requires the real Pocket simulation')
