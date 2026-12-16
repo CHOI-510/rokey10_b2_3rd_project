@@ -14,7 +14,7 @@ def _yaml(relative_path):
 def test_new_item_ids_connect_inventory_vision_and_isaac_assets():
     inventory = _yaml('repair_common/config/inventory.yaml')['inventory']
     locations = _yaml('repair_common/config/locations.yaml')['items']
-    sim = _yaml('isaacpjt/repair_shop/sim_config.yaml')
+    sim = _yaml('repair_common/config/manipulation/skills.yaml')
     isaac_items = sim['items']
     from repair_common.assets import asset_path
     from repair_vision.model_catalog import ITEM_TO_MODEL

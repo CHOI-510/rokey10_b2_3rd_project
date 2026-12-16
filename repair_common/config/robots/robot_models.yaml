@@ -1,0 +1,11 @@
+ur10e_mobile:
+  motion_policy: {robot: UR10e, policy: RMPflow}
+  arm_forward_m: 0.25
+  arm_raise_m: 0.25
+  wrist_finger_joint: gripper_finger_joint
+  home_deg: [0, -95, 130, 55, 90, 0]
+  waypoints_deg:
+    table_clear: [18.0, -100.0, 75.0, 115.0, 90.0, -24.0]
+    tray_via: [160.0, -95.0, 105.0, 80.0, 90.0, 0.0]
+    side_front: [20.0, -100.0, 50.0, -40.0, -90.0, 0.0]
+    side_rear: [115.0, -95.0, 90.0, -85.0, -90.0, 0.0]

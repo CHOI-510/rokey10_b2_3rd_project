@@ -303,10 +303,13 @@ TOOL_TABLE_Z = 0.80   # 공구 정리대(/World/ToolTable) 상판 · 작업자 �
 
 
 # 0.80m 공구함 상판 모서리 회피용 고공 경유 자세 및 후방 베이스 트레이 선회 경유 자세 (task-876 실물리 검증 통과 값)
-_TABLE_CLEAR_Q = np.deg2rad([18.0, -100.0, 75.0, 115.0, 90.0, -24.0])
-_BASE_TRAY_VIA_Q = np.deg2rad([160.0, -95.0, 105.0, 80.0, 90.0, 0.0])
-_SIDE_FRONT_VIA_Q = np.deg2rad([20.0, -100.0, 50.0, -40.0, -90.0, 0.0])
-_SIDE_REAR_VIA_Q = np.deg2rad([115.0, -95.0, 90.0, -85.0, -90.0, 0.0])
+from shop_config import robot_model
+
+_WAYPOINTS = robot_model()['waypoints_deg']
+_TABLE_CLEAR_Q = np.deg2rad(_WAYPOINTS['table_clear'])
+_BASE_TRAY_VIA_Q = np.deg2rad(_WAYPOINTS['tray_via'])
+_SIDE_FRONT_VIA_Q = np.deg2rad(_WAYPOINTS['side_front'])
+_SIDE_REAR_VIA_Q = np.deg2rad(_WAYPOINTS['side_rear'])
 
 _LOCAL_MESH_PTS_CACHE = {}
 

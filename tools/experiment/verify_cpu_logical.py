@@ -36,7 +36,7 @@ def check_openusd_unified_stage(tray_profile='stable') -> dict:
 
         UsdUtils.ModifyAssetPaths(layer, anchor_local)
         assert layer.Export(str(tmp_usd)), f'USD 복사 실패: {tmp_usd}'
-        front_usd = unified_env.ensure_front_arm_usd(str(tmp_usd), arm_forward=0.25)
+        front_usd = unified_env.ensure_front_arm_usd(str(tmp_usd), arm_forward=cfg['unified_env']['arm_forward_m'])
         spawned_usd = clone_spawn.build_spawn_scene(front_usd, cfg)
         stage = Usd.Stage.Open(spawned_usd)
         assert not stage.GetCompositionErrors(), stage.GetCompositionErrors()

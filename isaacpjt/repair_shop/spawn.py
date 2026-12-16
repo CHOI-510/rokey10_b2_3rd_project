@@ -15,10 +15,11 @@ sys.path.insert(0, str(Path(HERE).parent))
 
 
 def load_config(tray_profile=None):
-    from shop_config import apply_tray_profile, load_robot_instances
+    from shop_config import apply_tray_profile, load_common, load_robot_instances
 
     with open(os.path.join(HERE, 'sim_config.yaml'), encoding='utf-8') as f:
         cfg = yaml.safe_load(f)
+    cfg.update(load_common('manipulation/skills.yaml'))
     cfg['robots'] = load_robot_instances()
     return apply_tray_profile(cfg, tray_profile)
 
@@ -81,7 +82,7 @@ def spawn_world(cfg):
         ucfg = cfg.get('unified_env') or {}
         if ucfg.get('enabled', False):
             from unified_env import ensure_front_arm_usd
-            path = ensure_front_arm_usd(path, arm_forward=float(ucfg.get('arm_forward_m', 0.25)), versioned=True)
+            path = ensure_front_arm_usd(path, arm_forward=float(ucfg['arm_forward_m']), versioned=True)
         if cfg.get('spawn_from_config', False):
             from clone_spawn import build_spawn_scene
             path = build_spawn_scene(path, cfg)      # robot1 → robot2~N 복제 (장면 열기 전에 파일로)

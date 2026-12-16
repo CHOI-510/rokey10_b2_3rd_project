@@ -2,10 +2,11 @@
 
 import numpy as np
 
-from shop_config import load_common
+from shop_config import load_common, robot_model
 
 OBSERVATION = load_common('manipulation/observation_profiles.yaml')
 PROFILES = OBSERVATION['profiles']
+WAYPOINTS = robot_model()['waypoints_deg']
 
 
 class Observation:
@@ -39,7 +40,7 @@ class Observation:
         self.active = True
         if wall_time >= deadline:
             if not front and arm.motion._ready():
-                if arm.motion.goto_joints(np.deg2rad(profile['via_deg'])) == 'running':
+                if arm.motion.goto_joints(np.deg2rad(WAYPOINTS[profile['via']])) == 'running':
                     camera.publish_tf(sim_time)
                     return True
             self._home(arm, camera)
@@ -69,7 +70,7 @@ class Observation:
             if not self.via_done:
                 current = arm.motion._positions(arm.motion.arm)
                 near = np.max(np.abs(self.goal - current)) < np.deg2rad(profile['near_target_deg'])
-                status = 'done' if near else arm.motion.goto_joints(np.deg2rad(profile['via_deg']))
+                status = 'done' if near else arm.motion.goto_joints(np.deg2rad(WAYPOINTS[profile['via']]))
                 if status == 'fail':
                     self._home(arm, camera, failed=True)
                 if status != 'done':

@@ -20,7 +20,7 @@ profiles:
     model: item_registry
     scan: single
     aim: joints
-    via_deg: [18.0, -100.0, 75.0, 115.0, 90.0, -24.0]
+    via: table_clear
     target_deg: [18.0, -82.0, 56.0, -64.0, -90.0, 18.0]
     near_target_deg: 25.0
     settle_sim_s: 0.10

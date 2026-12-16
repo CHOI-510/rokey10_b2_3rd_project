@@ -158,7 +158,7 @@ def test_detect_waits_longer_than_snapshot_timeout(monkeypatch):
     monkeypatch.setattr(clients, 'Detect', types.SimpleNamespace(Request=types.SimpleNamespace))
     d = object.__new__(clients.DetectClient)
     d.cli = types.SimpleNamespace(wait_for_service=lambda timeout_sec: True, call_async=lambda req: None)
-    assert d.detect('robot1', 'driver') is None and waited == [40.0]
+    assert d.detect('robot1', 'driver') is None and waited == [55.0]
 
 
 @pytest.mark.parametrize('success', [True, False])

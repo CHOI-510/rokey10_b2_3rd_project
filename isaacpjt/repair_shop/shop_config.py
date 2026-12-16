@@ -33,16 +33,24 @@ def load_common(name):
     return _config.ConfigLoader(COMMON / 'config').load(name)
 
 
+def robot_model():
+    return load_common('robots/robot_models.yaml')['ur10e_mobile']
+
+
 def apply_tray_profile(config, name=None):
     catalog = load_common('robots/trays.yaml')
     name = name or catalog['default']
     profile = catalog['profiles'][name]
     unified = config['unified_env']
+    model = robot_model()
+    unified['arm_forward_m'] = model['arm_forward_m']
+    unified['robot_hardware']['arm_raise_m'] = model['arm_raise_m']
     unified['robot_hardware']['pedestal'] = profile['pedestal']
     if name == 'pocket':
         if not unified['enabled'] or config['grasp_mode'] != 'physics':
             raise ValueError('pocket tray requires unified physical hardware')
-        unified['robot_hardware']['arm_raise_m'] = profile['arm_raise_m']
+        if model['arm_raise_m'] != profile['arm_raise_m']:
+            raise ValueError('configured arm mount does not match the baked pocket tray')
     config['tray_profile'] = name
     return config
 

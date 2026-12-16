@@ -21,7 +21,8 @@ def _yaml(path):
 
 
 def _sim():
-    return _yaml('isaacpjt/repair_shop/sim_config.yaml')
+    return {**_yaml('isaacpjt/repair_shop/sim_config.yaml'),
+            **_yaml('repair_common/config/manipulation/skills.yaml')}
 
 
 @pytest.mark.parametrize('name', OWN)

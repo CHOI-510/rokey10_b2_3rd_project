@@ -38,7 +38,7 @@ for _p in (str(HERE), str(COOP_DIR), str(TOOLS_DIR)):
         sys.path.insert(0, _p)
 
 import robot_hardware  # noqa: E402
-from shop_config import asset_path, load_common, with_asset  # noqa: E402
+from shop_config import asset_path, load_common, robot_model, with_asset  # noqa: E402
 
 SEG13_ASSET_DIR = Path(
     os.path.expanduser(os.environ.get('COBOT3_SEG13_ASSET', '~/3rd_project_ws/data/seg13/src/asset'))
@@ -812,7 +812,7 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
 
     # 1. 모든 활성 로봇(robot1~N) 공용 하드웨어 조립
     hw = ucfg.get('robot_hardware') or {}
-    arm_raise = float(hw.get('arm_raise_m', 0.25))
+    arm_raise = float(hw.get('arm_raise_m', robot_model()['arm_raise_m']))
     mimic_freq = float(hw.get('mimic_freq', 25000.0))
     mimic_damp = float(hw.get('mimic_damping', 0.7))
     pad_cap = str(hw.get('pad_cap', 'taper'))

@@ -14,7 +14,7 @@ def _y(path):
 
 
 def test_sim_config_ids_match_control_config():
-    locs, sim = _y(COMMON / 'locations.yaml'), _y(SIM)
+    locs, sim = _y(COMMON / 'locations.yaml'), _y(COMMON / 'manipulation/skills.yaml')
     robots = _y(COMMON / 'robots.yaml')['robots']
     assert set(sim.get('items', {})) <= set(locs['items']), '관제에 없는 Isaac 품목'
     for spec in RobotRegistry(ConfigLoader(COMMON)).simulation_instances():

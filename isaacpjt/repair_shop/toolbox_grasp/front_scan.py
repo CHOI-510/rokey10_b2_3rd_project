@@ -4,7 +4,9 @@ import numpy as np
 
 from arm_link import _quat_to_rotm, _rotm_to_quat, q_rot, robot_base_path, world_pose, yaw_quat
 
-FRONT_HOME = np.deg2rad([0, -95, 130, 55, 90, 0])
+from shop_config import robot_model
+
+FRONT_HOME = np.deg2rad(robot_model()['home_deg'])
 
 
 def front_scan_joints(motion, rcfg, cam_path):

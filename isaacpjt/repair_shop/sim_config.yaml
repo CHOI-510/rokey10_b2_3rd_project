@@ -53,16 +53,7 @@ unified_env:
     gap_m: 0.002
     divider_y_m: -0.08
     target_y_m: {tool: -0.16, cargo: 0.08}
-  # B 계약. null은 미측정이며 파지 실행 권한을 부여하지 않는다.
-  manipulation_profiles:
-    toolbox_A: {approach: top, grasp_offset_m: null, placement_yaw_rad: null, tray_target: tool}
-    toolbox_B: {approach: top, grasp_offset_m: null, placement_yaw_rad: null, tray_target: tool}
-    bulb_box: {approach: null, grasp_offset_m: null, placement_yaw_rad: null, tray_target: cargo}
-    engine_oil: {approach: top, grasp_offset_m: null, placement_yaw_rad: null, tray_target: cargo}
-    washer_fluid: {approach: top, grasp_offset_m: null, placement_yaw_rad: null, tray_target: cargo}
-  arm_forward_m: 0.25               # 차체 전방(+0.25m) 장착 + 손목 WristD455 사본 자동 준비
   robot_hardware:                   # PR #35 · PR #36 100% 동일 공용 하드웨어 (4대 로봇 전부 적용)
-    arm_raise_m: 0.25               # UR10e 받침대 라이저 (+0.25 m)
     pad_cap: taper                  # 2F-140 공용 테이퍼 고무패드 (상단 2mm -> 손끝 5mm)
     cap_layer_m: 0.002
     cap_taper_m: 0.003
@@ -169,57 +160,6 @@ unified_env:
 # ── 단일 팔 동작 설정 (arm_link.py · arm_motion.py) ───────────────────────
 grasp_mode: physics                 # physics = 실제 마찰 파지 · attach = 소환 부착 (0.5차 호환)
 pick_to_base_tray: true             # PR #35 검증 구간: 공구함 테이블(0.80m) pick -> 로봇 베이스 트레이 place
-
-items:
-  toolbox_A:
-    prim: /World/items/toolbox_A
-    asset: toolbox_A                  # repair_common/config/assets.yaml
-    approach: top
-  toolbox_B:
-    prim: /World/items/toolbox_B
-    asset: toolbox_B
-    approach: top
-  bulb_box:
-    prim: /World/PartsRack/BulbBox
-    blocked_reason: missing_item_usd
-  engine_oil:
-    prim: /World/PartsRack/EngineOil_L0_C4_Front
-    asset: engine_oil
-    approach: top
-  washer_fluid:
-    prim: /World/PartsRack/WasherFluid_L0_C6_Front
-    asset: washer_fluid
-    approach: top
-  driver:
-    prim: /World/items/driver
-    approach: side                      # PR #35 · PR #40 전동드릴 수평 측면 손잡이 목 파지
-    grasp_z_offset: 0.082
-  wrench:
-    prim: /World/items/wrench
-    grasp_z_offset: 0.037
-    grasp_local_xy: [-0.02, 0.003]    # PR #35 검증된 스패너 무게중심(SPANNER_REF) 파지점
-  socket_wrench:
-    prim: /World/items/socket_wrench
-    grasp_z_offset: 0.035
-  part_A:
-    prim: /World/items/socket_wrench
-    grasp_z_offset: 0.035
-  waste:
-    prim: /World/items/waste
-    teleport: true
-    pick_offset: [0.63, 0.0, 0.82]
-
-place_targets:
-  tray: {offset: [1.06, 0.0, 0.47], above: 0.04}        # 작업자 옆 초록 작업대(Tray1/2 상판 0.45 m · #76) · z = 상판 + 0.02 · 안전 정차 x=2.93 대비 1.87m 지점
-  rack: {offset: [0.97, 0.40, 0.82], above: 0.03}       # 긴 테이블 공구함(/World/ToolTable · 안전 정차 y=-7.84 대비 y=-8.81 상판 안착)
-  bin:  {offset: [0.65, 0.0, 0.85], above: 0.05}        # 폐부품 회수함(/World/ScrapStorage)
-
-arm:
-  approach_height: 0.12
-  lift_height: 0.15
-  grasp_quat: [0.0, 0.927184, 0.374607, 0.0]
-  teleport_drop: 0.03
-  step_timeout: 35.0          # 팔 단계별 sim 초 (wall 90 s 상한)
 
 # ── 차량 경로 · 장비 (equipment_link.py · lift_setup.py) ──────────
 # 키 = repair_common/config/equipment.yaml 의 장비 이름. ROS 쪽: ros2 launch repair_equipment fake_equipment.launch.py real:=lift_1,lift_2
