@@ -1,6 +1,7 @@
 """Apply a checked Nav2 profile without changing the baseline configuration file."""
 
 import json
+import math
 
 
 def apply_profile(params, document, name):
@@ -20,7 +21,8 @@ def apply_profile(params, document, name):
     accel, decel = spec['max_accel'], spec['max_decel']
     horizon = spec['prediction_steps'] * mppi['model_dt']
     half_window = spec['local_window_m'] / 2
-    required = max(speed[:2]) * horizon + max(abs(point[0]) for point in document['footprint_m'])
+    footprint_radius = max(math.hypot(*point) for point in document['footprint_m'])
+    required = math.hypot(*speed[:2]) * horizon + footprint_radius
     scan = local['obstacle_layer']['scan']
     if required > half_window or half_window > scan['obstacle_max_range']:
         raise ValueError('MPPI horizon, local costmap, and obstacle marking range disagree')

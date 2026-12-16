@@ -130,6 +130,14 @@ def spawn_world(cfg):
         if missing:
             raise RuntimeError(f'[spawn] 요청한 로봇의 Prim 또는 그래프를 열 수 없습니다: {missing}')
     cfg['robots'] = active
+    if 'standalone_spawn' in cfg:
+        stage = get_current_stage()
+        with Usd.EditContext(stage, stage.GetSessionLayer()):
+            graph_path = active[0].get('graph')
+            if graph_path:
+                graph = stage.GetPrimAtPath(graph_path)
+                if graph:
+                    graph.SetActive(False)
     if (cfg.get('unified_env') or {}).get('enabled', False):
         from unified_env import setup_unified_scene
         setup_unified_scene(get_current_stage(), cfg)          # #43 통일 하드웨어 · 공구함 · 베이스 트레이 · 범퍼 거치대
