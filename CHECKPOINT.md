@@ -115,6 +115,44 @@ ros2 run repair_control cli ops CLEANUP --workplace lift_1 --robots robot1
 - `bcc9f43` · `run_isaac.sh`에서 실행기와 Isaac 자식에 종료 신호를 전달할 전용 프로세스 그룹을 사용한다. CPU 회귀에서 생성자를 건너뛰는 손목 카메라 fixture에 신규 상태 필드를 추가했다.
 - `c7e118c` · #67 흡착 시험에 공통 `--tray-profile pocket` 선택과 공통 Lula 정책 연결. 물리 실패 시 비정상 종료 코드를 반환한다.
 - RTX 2060 12GB와 Isaac 5.1.0 사용. Pocket robot1 실제 수납과 손목 RGB-D `rgbd_captured` PASS (`run_20261216T230106227767Z_jeong_v2-headless-pocket_eface2bf`).
-- 운영 센서 구성에서 READY, Drive Gate 조회, scan·IMU·휠/EKF·AMCL·전방 RGB/Depth/CameraInfo 발행을 확인했다. 예약 이동 요청 시 localization이 stale로 변해 안전하게 거절됐다 (`run_20261216T230442602084Z_jeong_v2-headless-nav_18092c09`). 물리 이동은 추가 확인 중이다.
+- 운영 센서 구성에서 READY, Drive Gate 조회, scan·IMU·휠/EKF·AMCL·전방 RGB/Depth/CameraInfo 발행을 확인했다. 예약 이동 요청 시 localization이 stale로 변해 안전하게 거절됐다 (`run_20261216T230442602084Z_jeong_v2-headless-nav_18092c09`). 후속 실행에서도 DDS 토픽 표시와 실제 메시지 수신이 일치하지 않아 주행 개시 조건을 통과하지 못했다. Nav2 도착은 미검증이다.
 - `toolbox_AB_seg_best.pt`, `retail_3cls_seg_best.pt`, 팀 승인 `nav_yolo11n.pt`는 로컬 검색 결과 미확보. 모델 의존 파지·인식·보조 감속은 BLOCKED. 발견한 조립용 `assembly_yolo11n.pt`는 사용하지 않았다.
 - 종료는 포그라운드 `run.sh` 또는 ROS launch에서 Ctrl+C를 사용한다. 다음 Isaac 실행 전에 `nvidia-smi`와 `pgrep -af '[r]un_sim.py|[s]uction_box_carry_test.py'`로 동일 세션 프로세스가 정리됐는지 확인한다. 분산 실행은 양 PC에서 도메인 141과 동일 로봇 목록을 사용한다.
+
+### 교육장 실행과 판정
+
+교육장 PC의 Isaac 경로와 가중치 위치를 확인해서 설정한다. 집 데스크탑에서 확인된 Isaac 경로는 `/home/eunjeong/isaacsim-5.1.0`이다. 분산 시 두 PC에서 공통 Fast DDS 프로파일을 사용하고 `ROS_AUTOMATIC_DISCOVERY_RANGE`를 localhost 전용으로 제한하지 않는다. 모델과 Python 환경은 해당 검출 노드를 실행하는 PC에 둔다.
+
+```bash
+source /opt/ros/jazzy/setup.bash
+source .v2-build/install/local_setup.bash
+export ROS_DOMAIN_ID=141
+export ISAAC_DIR=/absolute/path/to/isaacsim-5.1.0
+export REPAIR_VISION_PYTHON=/absolute/path/to/vision-venv/bin/python
+export REPAIR_TOOLBOX_WEIGHTS=/absolute/path/to/toolbox_AB_seg_best.pt
+export REPAIR_RETAIL_WEIGHTS=/absolute/path/to/retail_3cls_seg_best.pt
+export REPAIR_NAV_VISION_WEIGHTS=/absolute/path/to/nav_yolo11n.pt
+export SEG13_WEIGHTS=/absolute/path/to/seg13/best.pt
+```
+
+- **GPU A 단독** · 위 단일 로봇 A/B 명령에서 `--db-path`를 새 시험 DB로 지정한다. 다른 터미널에서 `./run.sh check --runtime --robots robot1 --timeout 120 --wait-ready`로 READY를 확인한다.
+- **분산** · GPU A `./run.sh system --host gpu_a --robots 3 --domain 141 --headless --tray-profile pocket`. 관제 PC `./run.sh system --host control --robots 3 --domain 141 --tray-profile pocket --db-path /tmp/v2-control-141.db --apply-demo-inventory`. 필요한 공정 옵션은 해당 역할의 명령에 주입한다. [주행·전방 비전 설정](NAVIGATION_HANDOFF.md)
+- **공구상자** · 위 공급 A·B 이후 CLEANUP. 실제 두 홈 안착·수납, 이동 중 적재 유지, 각 반환 후 ACK, 재고 복원 및 충전소 도착을 확인한다. 실패 시 `ros2 topic echo /robot1/arm_readiness --once`, `ros2 topic echo /robot1/runtime_preflight --once`, `ros2 service call /robot1/move_to_server/drive_ready std_srvs/srv/Trigger '{}'` 및 관제 작업 이벤트를 확인한다.
+- **센서 주행** · 기존 센서 YAML 두 파일과 READY를 확인한 뒤 `ros2 run repair_control cli summon robot1 lift_1_wait`로 예약 이동을 요청한다. 접수 응답과 실제 도착은 `/control/status`에서 구분한다. 전방 감속은 승인 가중치와 RGB·Depth·CameraInfo·TF가 확인된 뒤 선택한다.
+- **흡착 독립 시험** · `ISAAC="$ISAAC_DIR" OUT="$(mktemp -d)" timeout -s INT -k 20s 5m isaacpjt/repair_shop/suction/run.sh --headless --no-render --tray-profile pocket --box StockBox_1_1_1_L`. 선반 접근 수정이 필요한 진단 재현 경로이며, 부착·해제·안착과 이웃 물체 변위를 result.json에서 확인한다.
+- **범퍼** · 승인 seg13 모델과 기존 협동 준비 조건을 확보한 뒤 통합 실행에 `--cooperative-transport`를 추가하고 `ros2 run repair_control cli request front_bumper --robots robot1,robot2`를 사용한다. 양측 파지, 수령 거치대 안착, 퇴각 ACK를 확인한다.
+- **판매대** · 모델 확보 후 `./run.sh skill retail.oil_grasp --robot robot1`로 독립 Detect→PickPlace를 확인한다. 운영 판매대 공급과 전구박스는 현재 차단 상태다.
+- 시험이 끝나면 Ctrl+C로 launch를 종료하고 Isaac 프로세스 정리 및 GPU 메모리 회수를 확인한다.
+
+### 최종 실측 및 검증 기록
+
+| 변경·검증 | 결과 |
+|---|---|
+| `c6e859f` · `unified_env.py`, `arm_link.py` | CPU 조립 검증의 고정 0.80 m 기준을 실제 USD 상판으로 교체했다. Pocket·stable에서 각각 4대의 URDF/관절 트리, LiDAR·D455, 제어 namespace·TCP·슬롯 정합성과 상판 0.450 m 확인. `run_20261216T230759347551Z_jeong_v2-final-assembly_0f27ff5e` PASS. |
+| 지도·공통 에셋 | OpenUSD preflight PASS. 외부 driver/socket_wrench 에셋과 MDL 의존성은 보류. 레이저 및 안전 지도 차이 각각 0/0 (`run_20261216T230453825567Z_jeong_v2-final-layout_1e943b4e`). |
+| `d175d50` · `run_sim.py` 물리 상태 기록 | 실제 Pocket 4대에서 sim 1.013 s에 `stowed=true`, `busy=false`, `load=empty`, 트레이 prim 위치 확인. RTX 2060 wall 40.496 s. `run_20261216T231232296365Z_jeong_v2-four-stow_ecd82453` PASS. |
+| 흡착 `c7e118c`, `a99d7fd`, `6e33db6` · `suction_box_carry_test.py`, `suction/run.sh` | 최신 Pocket L 박스 시험은 sim 16.95 s에 SurfaceGripper 상태 1로 **FAIL**. 이웃 상자 0.039 m 변위. `run_20261216T230613097900Z_jeong_v2-suction-pocket_a30974e7`. 당시 Kit의 exit 0은 물리 결과와 달랐다. 래퍼 수정 후 mock 실측 실패/성공의 종료 1/0 확인 (`run_20261216T231506373214Z_jeong_v2-suction-exit_e69536cc`). 접근 자세 재검증 전 운영 연결 BLOCKED. |
+| CPU, Fake, UI | 한 차례 colcon 12개 PASS. OpenUSD·단위 272개·Fake T001 공급/회수/DB SUCCESS (`run_20261216T230448420684Z_jeong_v2-final-postbuild_ec5398a7`). `8280386`에서 Pocket CLEANUP의 GUI/Web 표시 연결. WebSocket 2대 상태 및 Fake 차량 입고·리프트 상승/하강·차량 출고 ACK 통과 (`run_20261216T231356215470Z_jeong_v2-web-fake_95f9850d`). `7edd944` fixture 보완 후 launch·Drive Gate·GUI 집중 73개 통과. |
+| GPU BLOCKED | 모델 기반 A/B 파지·운송, 판매대 파지, 협동 범퍼 및 전방 YOLO 감속. 실제 Nav2 도착은 freshness 및 DDS 메시지 수신 재현 확인이 필요하다. 집 PC에서 관측된 Fast DDS SHM 경고의 정확한 인과관계는 미확정이다. |
+
+증거와 명령은 집 개발 PC `/home/eunjeong/pr112_recovery/evidence/`의 각 Run과 `scripts/`에 있다. 초기 OpenUSD/Pillow 경로, 테스트 fixture, WebSocket 기동 시점 실패 로그도 보존했다. GPU 재개 순서는 승인 모델 경로 확인 → 단일 로봇 풀 사이클 → A/B 일괄 회수 → 안전 조건이 확보된 기능 순이다.
