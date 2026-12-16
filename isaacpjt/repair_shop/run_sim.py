@@ -119,138 +119,13 @@ try:
 
     import time  # noqa: E402
 
-    from arm_link import (ArmLink, ArmTask, HomeTimer, home_result, q_mul, q_rot, set_world_pose,  # noqa: E402
-                          world_pose)
-    try:
-        from arm_motion import SmoothArmMotion as ArmMotion  # noqa: E402
-    except ImportError:
-        from arm_motion import ArmMotion  # noqa: E402
+    from arm_link import world_pose
+    from bridges.manipulator_bridge import SkillExecutor
     from graphs import build_robot_graph  # noqa: E402
     from spawn import spawn_world  # noqa: E402
 except BaseException:
     simulation_app.close()
     raise
-
-
-class RobotArm:
-    """로봇 1대의 팔 명령 처리 (명령 받기 → ArmTask 실행 → 팔 접기 → 결과 보내기).
-
-    주행 중 팔이 몸체 밖으로 나가 있으면 Nav2 footprint 밖이라 부딪힌다.
-    그래서 시작할 때와 pick / place 가 끝날 때마다 home(주행 자세)으로 접은 뒤 결과를 보낸다.
-    잡은 공구는 동작이 없는 동안(주행 중)에도 매 프레임 그리퍼를 따라간다.
-    """
-
-    def __init__(self, context):
-        world, rcfg, cfg = context.world, context.robot_config, context.scene_config
-        self.link = ArmLink(rcfg['name'])
-        self.motion = ArmMotion(world, rcfg, cfg)
-        if hasattr(self.motion, 'attach_physics'):
-            self.motion.attach_physics(world)
-        self.world = world
-        self.rcfg, self.cfg = rcfg, cfg
-        self.attach = cfg.get('grasp_mode', 'attach') == 'attach'
-        self.held = {}
-        self.task = None
-        self.toolbox_camera = None
-        self.pending = None
-        self.coop_locked = False
-        self._start_home()
-
-    def _start_home(self):
-        if hasattr(self.motion, 'reset_interpolation'):
-            self.motion.reset_interpolation()
-        self.homing = True
-        self.home_timer = None                # Play 후 첫 프레임부터 셈
-
-    def _follow(self):
-        if not (self.attach and self.held.get('item') and 'offset' in self.held):
-            return
-        tcp = world_pose(self.rcfg['tcp_prim'])
-        if tcp is None:
-            return
-        dp, dq = self.held['offset']
-        set_world_pose(self.held['item'], tcp[0] + q_rot(tcp[1], dp), q_mul(tcp[1], dq))
-
-    def _busy(self):
-        nxt = self.link.take()
-        if nxt:
-            self.link.reply(nxt[0], False, 'busy')
-
-    def step(self):
-        self.link.spin()
-        if hasattr(self.motion, 'coop_paused'):
-            self.motion.coop_paused = bool(self.coop_locked)
-        if self.coop_locked:
-            self._busy()
-            return
-        if self.homing:
-            if self.home_timer is None:
-                self.home_timer = HomeTimer(self.world.current_time, time.monotonic())
-            r = self.motion.home()
-            self._follow()
-            now = time.monotonic()
-            left = self.home_timer.remaining(self.world.current_time, now)
-            if now >= getattr(self, '_home_diag_t', 0.0):           # 진단: 접기 진행 상황 5 s 마다
-                self._home_diag_t = now + 5.0
-                print(f'[run_sim] {self.rcfg["name"]} 팔 접기 {r} · 남은 {left:.1f}s '
-                      f'· pending={self.pending}', flush=True)
-            if r == 'running' and left > 0:
-                self._busy()
-                return
-            if r != 'done':
-                print(f'[run_sim] {self.rcfg["name"]} 팔 접기 {r} (timeout 또는 fail)', flush=True)
-            # 접힌 것까지 확인돼야 ok · stopped. 못 접었으면 주행하면 안 되므로 home_failed · stop_home_failed
-            if r == 'done' and self.rcfg['name'] == 'robot3':
-                print('[run_sim] robot3 팔 접기 완료 (home=done)', flush=True)
-            self.pending = home_result(self.pending, r)
-            self.homing = False
-            if self.toolbox_camera is not None:
-                self.toolbox_camera.scan_home_result(r)
-            if self.pending:
-                self.link.reply(*self.pending)
-                self.pending = None
-            return
-        if self.task is None:
-            if self.toolbox_camera is not None and self.toolbox_camera.scan_id is not None:
-                self._busy()
-                return
-            self._follow()
-            cmd = self.link.take()
-            if cmd:
-                cid, op, arg = cmd[0], cmd[1], cmd[2]
-                cv_pose = cmd[3] if len(cmd) >= 4 else None
-                if self.link.stop_requested(cid):       # 기다리는 동안 중단됨 → 움직이지 않고 응답
-                    self.link.reply(cid, False, 'stopped')
-                    return
-                if self.rcfg.get('hardware') == 'suction' and op in ('pick', 'place'):
-                    self.link.reply(cid, False, 'suction_grasp_not_implemented')
-                    return
-                if op == 'pick' and arg in ('toolbox_A', 'toolbox_B'):
-                    from toolbox_grasp.runtime import ToolboxPick
-                    print(f'[toolbox] TOOLBOX_PICK_START {self.rcfg["name"]} {arg}', flush=True)
-                    self.task = ToolboxPick(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held,
-                                            cv_pose=cv_pose, world=self.world, camera=self.toolbox_camera)
-                else:
-                    self.task = ArmTask(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held, cv_pose=cv_pose)
-            return
-        if self.link.stop_requested(self.task.cid):     # 관제 취소 · 비상정지 → 지금 동작 버리고 접은 뒤 응답
-            reason = 'stopped'
-            if hasattr(self.task, 'close'):
-                self.task.close()
-                reason = 'toolbox_stop_unverifiable'
-            self.pending = (self.task.cid, False, reason)
-            self.task = None
-            self._start_home()
-            return
-        self.task.step(self.world.current_time)
-        if self.task.done:
-            print(f'[run_sim] {self.rcfg["name"]} {self.task.cid} 동작 종료 ok={self.task.ok} '
-                  f'reason={self.task.reason!r} → 접기 시작', flush=True)
-            self.pending = (self.task.cid, self.task.ok, self.task.reason)
-            self.task = None
-            self._start_home()
-        else:
-            self._busy()
 
 
 def main(resources):
@@ -321,7 +196,7 @@ def main(resources):
     from wrist_cam_bridge import WristCamBridge
     for context in robot_contexts(world, cfg):
         robot = context.robot_config
-        arm = RobotArm(context)
+        arm = SkillExecutor(context)
         resources.callback(arm.link.close)
         arms.append(arm)
         arms_by_name[robot['name']] = arm

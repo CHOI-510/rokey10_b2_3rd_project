@@ -12,3 +12,5 @@
 - Phase 2 에셋을 `isaacpjt/assets`로 이전했다. ROS와 Isaac에 동일 YAML 카탈로그를 적용했다. CPU 회귀는 264건 통과했다. 레이아웃 및 시뮬레이션 재검증은 VALIDATION에 누적한다.
 
 - Phase 3 통합 실행의 앱, World 생성, 물리 시간, 루프와 로봇 컨텍스트를 분리했다. 구문 검사 PASS. 기존 독립 물리 시험의 전환과 Isaac 실행은 미검증이다.
+
+- Phase 4 통합 팔 실행기와 toolbox 작업 디스패치를 Isaac 브리지로 추출했다. 기존 홈, 취소, 협동 제어와 PickPlace 호출 규격을 보존했다. 관측 제어권과 품목별 전체 스킬 전환은 남아 있다.
