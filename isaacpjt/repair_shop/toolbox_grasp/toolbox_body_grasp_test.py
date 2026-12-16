@@ -170,16 +170,6 @@ for v in cfg.values():
         break
 if item_cfg is None:
     raise SystemExit(f'sim_config 에서 {args.item} 항목을 찾지 못함')
-if args.current_scene:
-    # GPU 장면 USD의 실제 world bound 기준. 장면이 바뀌면 재측정해야 한다.
-    item_cfg = dict(item_cfg)
-    item_cfg['xy'] = [4.233466, -8.08] if args.item == 'toolbox_A' else [6.183466, -8.08]
-    item_cfg['prim'] = '/World/Toolboxes/ToolBox_A1' if args.item == 'toolbox_A' else '/World/Toolboxes/ToolBox_B1'
-    for v in cfg.values():
-        if isinstance(v, dict) and 'toolbox_table_items' in v:
-            v['tool_table_set'] = 'toolbox'
-            v['toolbox_table_items'] = {}
-    args.standoff = 0.80
 store_xy = np.array(item_cfg['xy'], float)                      # 관제가 주는 '보관 위치'
 log(f'관제 보관 위치 {args.item}: xy={store_xy.tolist()}')
 # 교란은 실제 물체만 옮긴다 (CV 가 찾아야 함 · 로봇 정차 위치는 보관 위치 기준 그대로)
@@ -196,8 +186,12 @@ base_xy = store_xy - fwd * args.standoff - left * args.lateral
 if args.waypoint_scan:
     if not args.current_scene:
         raise SystemExit('--waypoint-scan requires --current-scene')
-    import yaml
-    wp = yaml.safe_load((HERE / 'scan_waypoint.yaml').read_text())
+    from shop_config import load_common, location
+    profile = load_common('manipulation/observation_profiles.yaml')['profiles']['toolbox_front']
+    x, y, yaw = location('toolbox_scan')
+    wp = {'scan_waypoint': {'x': x, 'y': y, 'yaw': yaw},
+          'approach_standoff_m': profile['approach_standoff_m'],
+          'min_depth_pixels': profile['min_depth_pixels']}
     yaw_r = float(wp['scan_waypoint']['yaw'])
     fwd = np.array([math.cos(yaw_r), math.sin(yaw_r)])
     left = np.array([-fwd[1], fwd[0]])
@@ -234,20 +228,6 @@ world = spawn_world(cfg)
 from isaacsim.core.utils.stage import get_current_stage  # noqa: E402
 
 stage = get_current_stage()
-if args.current_scene:
-    # 시험 세션에서만 상판을 작업자 트레이 높이로 조정하고 물품도 함께 옮긴다.
-    table = stage.GetPrimAtPath('/World/ToolTable')
-    tx = UsdGeom.Xformable(table)
-    table_matrix = tx.GetLocalTransformation()
-    tx.MakeMatrixXform().Set(table_matrix * Gf.Matrix4d().SetScale(Gf.Vec3d(1., 1., 0.5625)))
-    for path in ('/World/Toolboxes/ToolBox_A1', '/World/Toolboxes/ToolBox_A2',
-                 '/World/Toolboxes/ToolBox_B1', '/World/Toolboxes/ToolBox_B2'):
-        prim = stage.GetPrimAtPath(path)
-        if prim.IsValid():
-            xf = UsdGeom.Xformable(prim)
-            box_matrix = xf.GetLocalTransformation()
-            xf.MakeMatrixXform().Set(box_matrix * Gf.Matrix4d().SetTranslate(Gf.Vec3d(0., 0.32, -0.35)))
-    log('시험 세션: 책상 상판 z=0.45m · 공구상자 y +0.32m / z -0.35m')
 rcfg = cfg['robots'][0]
 from clone_spawn import _spawn_matrix  # noqa: E402
 _rp = stage.GetPrimAtPath(rcfg['prim'])
@@ -442,7 +422,7 @@ if args.contact_log:
     from omni.physx import get_physx_simulation_interface
     from pxr import PhysicsSchemaTools, PhysxSchema
     with Usd.EditContext(stage, stage.GetSessionLayer()):
-        contact_items = ([f'/World/Toolboxes/ToolBox_{a}{n}' for a in ('A', 'B') for n in (1, 2)]
+        contact_items = ([cfg['items'][item]['prim'] for item in ('toolbox_A', 'toolbox_B')]
                          if args.waypoint_scan else [item_prim])
         for p in contact_items:
             PhysxSchema.PhysxContactReportAPI.Apply(stage.GetPrimAtPath(resolve_rigid_body_path(p))).CreateThresholdAttr().Set(0.0)
@@ -496,7 +476,7 @@ if args.current_scene:
     mat_api = UsdPhysics.MaterialAPI.Apply(material.GetPrim())
     mat_api.CreateStaticFrictionAttr().Set(1.10)
     mat_api.CreateDynamicFrictionAttr().Set(1.05)
-    physical_items = ([f'/World/Toolboxes/ToolBox_{a}{n}' for a in ('A', 'B') for n in (1, 2)]
+    physical_items = ([cfg['items'][item]['prim'] for item in ('toolbox_A', 'toolbox_B')]
                       if args.waypoint_scan else [item_prim])
     for item_path in physical_items:
         target = stage.GetPrimAtPath(resolve_rigid_body_path(item_path))

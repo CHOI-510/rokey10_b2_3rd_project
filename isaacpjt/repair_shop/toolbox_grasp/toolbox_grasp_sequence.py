@@ -1,7 +1,10 @@
 # ── 1) 관찰 자세 · 손목 카메라 ───────────────────────────────────────────
 if not run('open', lambda: motion.gripper(False), 10):
     finish('gripper_open_failed')
-table_z_guess = 0.45 if args.current_scene else 0.80
+from arm_link import top_z
+table_z_guess = top_z('/World/ToolTable/Top')
+if table_z_guess is None:
+    finish('tool_table_surface_missing')
 from arm_link import _TABLE_CLEAR_Q  # noqa: E402
 if args.current_scene:
     # L/S 박스 시험과 같이 카메라의 광축을 수평 정면으로 정렬한다.
@@ -84,7 +87,7 @@ if args.current_scene:
             finish('drive_home_failed')
         run_approach(goal)
         # 판정용 prim만 선택한다. 위 목표와 파지 계획에는 GT를 사용하지 않는다.
-        choices = [f'/World/Toolboxes/ToolBox_{args.item[-1]}{i}' for i in (1, 2)]
+        choices = [cfg['items'][args.item]['prim']]
         actual = min(choices, key=lambda p: np.linalg.norm(np.asarray(world_pose(p)[0][:2]) - store_xy))
         if np.linalg.norm(np.asarray(world_pose(actual)[0][:2]) - store_xy) > 0.40:
             finish('selected_item_not_associated_for_validation')

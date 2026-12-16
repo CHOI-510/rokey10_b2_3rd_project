@@ -63,7 +63,7 @@ unified_env:
     pad_torsion_m: 0.14
     finger_max_force: 110.0         # G1·G2 검증: 55 는 정지각 0.38rad 로 덜 조여 운반 중 숙임 · 2F-140 손가락 force drive 상한 (예압 토크 = min(강성 1500 x 예압각, 이 값))
   tool_table_set: toolbox           # 실제 A/B USD 배치 · tools 세트는 기존 공구 검증용
-  tool_table_items:                 # 긴 테이블 공구함(/World/ToolTable, 상판 z=0.80m) 위 3종 물체 배치
+  tool_table_items:                 # 긴 테이블 공구함(/World/ToolTable, 상판 z=0.45m) 위 3종 물체 배치
     driver:
       prim: /World/items/driver
       asset: driver                 # 에셋 이름 = repair_common/config/assets.yaml (파일 · 질량 · 크기)
@@ -83,12 +83,12 @@ unified_env:
     toolbox_A:
       prim: /World/items/toolbox_A
       asset: toolbox_A              # 손잡이 없음 · 몸통 폭 110 mm (위에서 수직 파지, #65)
-      xy: [5.185, -8.40]            # 장면 ToolBox_A2 자리 · tool_rack(x 5.7) 왼쪽 앞
+      xy: [5.183466, -8.08]            # 장면 ToolBox_A2 자리 · tool_rack(x 5.7) 왼쪽 앞
       yaw_deg: 0.0                  # 긴 변(x)이 테이블과 나란히 → 위에서 내려 손가락이 몸통 폭(y, 110 mm)으로 닫힘
     toolbox_B:
       prim: /World/items/toolbox_B
       asset: toolbox_B
-      xy: [6.185, -8.40]            # 장면 ToolBox_B1 자리 · tool_rack 오른쪽 앞
+      xy: [6.183466, -8.08]            # 장면 ToolBox_B1 자리 · tool_rack 오른쪽 앞
       yaw_deg: 0.0
   bumper_transport:
     enabled: true
@@ -159,7 +159,7 @@ unified_env:
 
 # ── 단일 팔 동작 설정 (arm_link.py · arm_motion.py) ───────────────────────
 grasp_mode: physics                 # physics = 실제 마찰 파지 · attach = 소환 부착 (0.5차 호환)
-pick_to_base_tray: true             # PR #35 검증 구간: 공구함 테이블(0.80m) pick -> 로봇 베이스 트레이 place
+pick_to_base_tray: true             # PR #35 검증 구간: 공구함 테이블 pick -> 로봇 베이스 트레이 place
 
 # ── 차량 경로 · 장비 (equipment_link.py · lift_setup.py) ──────────
 # 키 = repair_common/config/equipment.yaml 의 장비 이름. ROS 쪽: ros2 launch repair_equipment fake_equipment.launch.py real:=lift_1,lift_2

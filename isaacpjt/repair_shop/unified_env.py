@@ -7,7 +7,7 @@
    - 모든 활성 로봇(robot1~4)에 동일한 런타임 하드웨어 조립:
      UR10e 받침대 라이저(+0.25m), 2F-140 테이퍼 고무패드(2->5mm), mimic 보강(25000/0.7),
      공식 팔/그리퍼 force drive, 차체 상판 베이스 트레이(/World/items/place_tray_<robotN>)
-   - 긴 테이블 공구함(/World/ToolTable, 상판 z=0.80m) 기존 더미 블록(Tool0~2) 비활성화 후
+   - 긴 테이블 공구함(/World/ToolTable, 상판 z=0.45m) 기존 더미 블록(Tool0~2) 비활성화 후
      설정으로 선택한 공구 또는 공구상자 세트 배치
    - 지정 픽업 구역(LargeWarehouse~PartsRack 사이 코너: [-13.20, 9.40], yaw=90°)에
      범퍼 픽업 거치대(/World/items/fixture_bumper_stand) + 전방 범퍼 1개(/World/coop_bumper) 배치
@@ -877,7 +877,7 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
             'suction_tool': suction,
         }
 
-    # 2. 긴 공구함 테이블(/World/ToolTable, 상판 z=0.80m) 더미 비활성화 + 3종 물체 배치
+    # 2. 긴 공구함 테이블(/World/ToolTable, 상판 z=0.45m) 더미 비활성화 + 3종 물체 배치
     table_prim = stage.GetPrimAtPath('/World/ToolTable')
     disabled_placeholders = []
     if table_prim and table_prim.IsValid():
@@ -899,13 +899,16 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
     if removed_prims:
         print(f'[unified_env] 장애물 prim 비활성화: {removed_prims}', flush=True)
 
-    table_top_z = 0.80
+    table_top_z = None
     top_prim = stage.GetPrimAtPath('/World/ToolTable/Top')
     if top_prim and top_prim.IsValid():
         bbc = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
         rng = bbc.ComputeWorldBound(top_prim).ComputeAlignedRange()
         if not rng.IsEmpty():
             table_top_z = float(rng.GetMax()[2])
+
+    if tool_specs and table_top_z is None:
+        raise ValueError("Missing tool table surface: /World/ToolTable/Top")
 
     for item_id, spec in tool_specs.items():
         spec = with_asset(spec)
@@ -1042,6 +1045,9 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
         dp = stage.GetPrimAtPath(f'/World/ToolTable/{dummy}')
         if dp and dp.IsValid() and dp.IsActive():
             errors.append(f'더미 블록 활성 상태 잔존: /World/ToolTable/{dummy}')
+    if tool_specs and table_top_z is None:
+        raise ValueError("Missing tool table surface: /World/ToolTable/Top")
+
     for item_id, spec in tool_specs.items():
         ip = stage.GetPrimAtPath(spec['prim'])
         if not ip or not ip.IsValid():

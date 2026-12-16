@@ -39,7 +39,7 @@ items:
 
 place_targets:
   tray: {offset: [1.06, 0.0, 0.47], above: 0.04}        # 작업자 옆 초록 작업대(Tray1/2 상판 0.45 m · #76) · z = 상판 + 0.02 · 안전 정차 x=2.93 대비 1.87m 지점
-  rack: {offset: [0.97, 0.40, 0.82], above: 0.03}       # 긴 테이블 공구함(/World/ToolTable · 안전 정차 y=-7.84 대비 y=-8.81 상판 안착)
+  rack: {offset: [0.97, 0.40, 0.47], above: 0.03}       # 긴 테이블 공구함(/World/ToolTable · 안전 정차 y=-7.84 대비 y=-8.81 상판 안착)
   bin:  {offset: [0.65, 0.0, 0.85], above: 0.05}        # 폐부품 회수함(/World/ScrapStorage)
 
 arm:
