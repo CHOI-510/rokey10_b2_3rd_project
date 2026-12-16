@@ -261,6 +261,9 @@ sequenceDiagram
 <a id="install"></a>
 ## 7. 📦 설치 (Installation)
 
+System V2의 격리 빌드는 `./run.sh build`로 실행합니다. `./run.sh check`는 소스와 설정을 점검하며, OpenUSD가 있는 Python에서 `./run.sh check --usd`로 기본 장면의 로컬 의존성을 검사합니다. `./run.sh system --robots 3 --domain 141`은 단일 PC 통합 배치입니다. 분산 실행은 `--host gpu_a`와 `--host control`을 같은 도메인에서 사용합니다. 실증 상태와 필요한 입력은 [System V2 검증](docs/refactor_v2/VALIDATION.md)을 참고하세요.
+
+
 전체 절차와 문제 해결은 [환경 세팅](docs/SETUP.md)을 따릅니다.
 
 ```bash

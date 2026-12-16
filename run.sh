@@ -2,6 +2,8 @@
 set -e
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$repo"
+export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-136}"
+export FASTRTPS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE-$repo/fastdds_whitelist.xml}"
 case "${1:-}" in
   build) shift; exec "$repo/setup.sh" "$@" ;;
   check) shift; exec python3 tools/system_v2/preflight.py "$@" ;;
