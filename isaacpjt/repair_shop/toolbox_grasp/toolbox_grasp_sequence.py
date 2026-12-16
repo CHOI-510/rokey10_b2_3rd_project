@@ -147,23 +147,9 @@ if depth.size == 0:
     finish('no_depth')
 Image.fromarray(rgb[..., :3].astype(np.uint8)).save(OUT / 'wrist_rgb.png')
 
-cam = UsdGeom.Camera(cam_prim)
-fl = cam.GetFocalLengthAttr().Get()
-hap = cam.GetHorizontalApertureAttr().Get()
-fx = W * fl / hap
-fy_ = fx
-cxp, cyp = W / 2.0, H / 2.0
-M = UsdGeom.Xformable(cam_prim).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
-Rc = np.array([[M[i][j] for j in range(3)] for i in range(3)]).T   # 열 = 카메라 축 (USD 행벡터 규약)
-tc = np.array(M.ExtractTranslation(), float)
-uu, vv = np.meshgrid(np.arange(W), np.arange(H))
-ok = np.isfinite(depth) & (depth > 0.30) & (depth < 3.0)          # 0.30 m 이내 = 자기 손가락
-zc = depth[ok]
-xc = (uu[ok] - cxp) / fx * zc
-yc = (vv[ok] - cyp) / fy_ * zc
-pc_cam = np.stack([xc, -yc, -zc], 1)                     # USD 카메라: -Z 시선 · +Y 위
-Rn = Rc / np.linalg.norm(Rc, axis=0)
-pts = pc_cam @ Rn.T + tc
+from toolbox_grasp.precision import depth_points_world
+
+pts = depth_points_world(depth, cam_prim)
 
 # ── 2) CV: 테이블 평면 · 높이층 · 손잡이 바 ────────────────────────────
 near = np.linalg.norm(pts[:, :2] - store_xy, axis=1) < 0.40

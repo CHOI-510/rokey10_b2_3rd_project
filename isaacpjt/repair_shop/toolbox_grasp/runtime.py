@@ -15,7 +15,28 @@ from arm_link import (
 
 
 from .errors import GraspFailed, finish, log
+from .precision import depth_points_world, refine_body
 from .tray_insert import insert
+
+
+def observe_top(motion, rcfg, store_xy, table_z_guess, fwd, down_q, run, frames):
+    """Move and settle at the original overhead observation pose."""
+    if not (yield from run('table_clear', lambda: motion.goto_joints(_TABLE_CLEAR_Q), 20)):
+        finish('table_clear_failed')
+    from shop_config import load_common
+
+    profile = load_common('manipulation/observation_profiles.yaml')['profiles']['toolbox_top']
+    obs_pos = np.array([*store_xy, table_z_guess + profile['height_above_table_m']])
+    obs_pos -= np.append(fwd * profile['rearward_offset_m'], 0)
+    p_tc, q_tc = world_pose(rcfg['tcp_prim'])
+    log(f'table_clear TCP={np.round(p_tc, 3).tolist()} q={np.round(q_tc, 3).tolist()} · down_q={np.round(down_q, 3).tolist()} '
+        f'reach(down_q)={motion.can_reach(obs_pos, down_q)} reach(q_tc)={motion.can_reach(obs_pos, np.array(q_tc))}')
+    if not motion.can_reach(obs_pos, down_q) and motion.can_reach(obs_pos, np.array(q_tc)):
+        down_q = np.array(q_tc, float)
+    if not (yield from run('observe', lambda: motion.goto(obs_pos, down_q), 20)):
+        finish('observe_unreachable')
+    yield from frames(profile['settle_frames'])
+
 
 
 def sequence(task, store_xy):
@@ -119,48 +140,13 @@ def sequence(task, store_xy):
         app_ /= np.linalg.norm(app_)
         return app_, close, R.T @ (pl - np.array(p_tcp)), R.T @ (pr - np.array(p_tcp))
 
-    if not (yield from run('table_clear', lambda: motion.goto_joints(_TABLE_CLEAR_Q), 20)):
-        finish('table_clear_failed')
-    from shop_config import load_common
-
-    profile = load_common('manipulation/observation_profiles.yaml')['profiles']['toolbox_top']
-    obs_pos = np.array([*store_xy, table_z_guess + profile['height_above_table_m']])
-    obs_pos -= np.append(fwd * profile['rearward_offset_m'], 0)
-    p_tc, q_tc = world_pose(rcfg['tcp_prim'])
-    log(f'table_clear TCP={np.round(p_tc, 3).tolist()} q={np.round(q_tc, 3).tolist()} · down_q={np.round(down_q, 3).tolist()} '
-        f'reach(down_q)={motion.can_reach(obs_pos, down_q)} reach(q_tc)={motion.can_reach(obs_pos, np.array(q_tc))}')
-    if not motion.can_reach(obs_pos, down_q) and motion.can_reach(obs_pos, np.array(q_tc)):
-        down_q = np.array(q_tc, float)
-    if not (yield from run('observe', lambda: motion.goto(obs_pos, down_q), 20)):
-        finish('observe_unreachable')
-    yield from frames(profile['settle_frames'])
+    yield from observe_top(motion, rcfg, store_xy, table_z_guess, fwd, down_q, run, frames)
 
     depth = yield from task.depth()
     if task.op == 'precision_observe':
         yield 'precision_observe'
-    H, W = depth.shape
-    cam_prim = stage.GetPrimAtPath(task.camera.cam_prim)
-    cam = UsdGeom.Camera(cam_prim)
-    fl = cam.GetFocalLengthAttr().Get()
-    hap = cam.GetHorizontalApertureAttr().Get()
-    fx = W * fl / hap
-    fy_ = fx
-    cxp, cyp = W / 2.0, H / 2.0
-    M = UsdGeom.Xformable(cam_prim).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
-    Rc = np.array([[M[i][j] for j in range(3)] for i in range(3)]).T   # 열 = 카메라 축 (USD 행벡터 규약)
-    tc = np.array(M.ExtractTranslation(), float)
-    uu, vv = np.meshgrid(np.arange(W), np.arange(H))
-    ok = np.isfinite(depth) & (depth > 0.30) & (depth < 3.0)          # 0.30 m 이내 = 자기 손가락
-    zc = depth[ok]
-    xc = (uu[ok] - cxp) / fx * zc
-    yc = (vv[ok] - cyp) / fy_ * zc
-    pc_cam = np.stack([xc, -yc, -zc], 1)                     # USD 카메라: -Z 시선 · +Y 위
-    Rn = Rc / np.linalg.norm(Rc, axis=0)
-    pts = pc_cam @ Rn.T + tc
-
-    from .precision import refine_body
-
-    cv = refine_body(pts, store_xy, args.hook_frac)
+    points = depth_points_world(depth, stage.GetPrimAtPath(task.camera.cam_prim))
+    cv = refine_body(points, store_xy, args.hook_frac)
     z_table = cv['z_table']
     c_bar, u_bar = np.array(cv['bar_center_xy']), np.array(cv['bar_axis_xy'])
     if task.op == 'precision_recognize':

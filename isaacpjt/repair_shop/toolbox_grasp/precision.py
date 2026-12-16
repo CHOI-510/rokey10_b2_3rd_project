@@ -57,3 +57,29 @@ def refine_body(points, store_xy, hook_fraction):
           'window_h_est': z_top - z_shell - bar_wid, 'n_obj': int(len(obj)), 'n_bar': int(len(bar)),
           'body_center_xy': body_c.tolist(), 'bar_center_raw_xy': cv_center_raw.tolist(), 'bar_width_top': bar_wid_top, 'n_top': int(len(top_band))}
     return cv
+
+
+def depth_points_world(depth, cam_prim):
+    """Back-project the original depth range and USD camera axes into world XYZ."""
+    from pxr import Usd, UsdGeom
+
+    H, W = depth.shape
+    cam = UsdGeom.Camera(cam_prim)
+    fl = cam.GetFocalLengthAttr().Get()
+    hap = cam.GetHorizontalApertureAttr().Get()
+    fx = W * fl / hap
+    fy_ = fx
+    cxp, cyp = W / 2.0, H / 2.0
+    M = UsdGeom.Xformable(cam_prim).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
+    Rc = np.array([[M[i][j] for j in range(3)] for i in range(3)]).T   # 열 = 카메라 축 (USD 행벡터 규약)
+    tc = np.array(M.ExtractTranslation(), float)
+    uu, vv = np.meshgrid(np.arange(W), np.arange(H))
+    ok = np.isfinite(depth) & (depth > 0.30) & (depth < 3.0)          # 0.30 m 이내 = 자기 손가락
+    zc = depth[ok]
+    xc = (uu[ok] - cxp) / fx * zc
+    yc = (vv[ok] - cyp) / fy_ * zc
+    pc_cam = np.stack([xc, -yc, -zc], 1)                     # USD 카메라: -Z 시선 · +Y 위
+    Rn = Rc / np.linalg.norm(Rc, axis=0)
+    pts = pc_cam @ Rn.T + tc
+
+    return pts
