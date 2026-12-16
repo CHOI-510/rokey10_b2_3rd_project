@@ -19,6 +19,8 @@ import time
 
 from repair_interfaces.msg import RobotState, TaskState
 
+from .toolbox_pose import wait_for_pose
+
 TABLE_RETRY_MAX = 5        # TABLE_FULL: 안전 대기 후 재시도 횟수
 TABLE_RETRY_SEC = 5.0
 MAX_PICK_RETRY = 2
@@ -386,19 +388,26 @@ class ScenarioRunner:
     def _toolbox_scan_pick(self, robot, item, approach):
         """Use the surveyed scan view, then the existing reserved pickup location."""
         robot.state = RobotState.DETECTING
-        if time.monotonic() - getattr(robot, 'pose_received_at', -math.inf) > 1.0:
-            self.log.warn('TOOLBOX_SCAN: fresh localization required', robot_id=robot.id)
+        generation = getattr(self.node, 'estop_generation', 0)
+        lookup = lambda: self.node.toolbox_pose.lookup(robot.id)
+
+        def check():
+            self._check()
+            if self.node.estop or getattr(self.node, 'estop_generation', 0) != generation:
+                raise Aborted('TOOLBOX: 비상정지로 스캔 좌표 폐기')
+
+        scan = wait_for_pose(lookup, check)
+        if scan is None:
+            self.log.warn('TOOLBOX_SCAN: current map → base_link TF unavailable', robot_id=robot.id)
             return False
-        scan_x, scan_y, scan_yaw = robot.x, robot.y, robot.yaw
+        scan_x, scan_y, scan_yaw = scan
         robot.arm_safe = False
         pose = self.node.detector.detect(robot.id, item, timeout=70.0)
         if pose is None:
             self.log.warn('TOOLBOX_DETECT: result or arm stow unconfirmed', robot_id=robot.id)
             return False
         robot.arm_safe = True  # Toolbox Detect succeeds only after the matching stow acknowledgment.
-        self._check()
-        wait_estop_clear(self.node)
-        self._check()
+        check()
         # PR #106 standoff goal. Navigation stays on the configured, reservable pickup place.
         point = pose.pose.position
         c, sn = math.cos(scan_yaw), math.sin(scan_yaw)
@@ -406,22 +415,22 @@ class ScenarioRunner:
         world_y = scan_y + sn * point.x + c * point.y
         self.log.info(f'TOOLBOX_APPROACH {item} nominal=({world_x - 0.8 * c:.3f}, '
                       f'{world_y - 0.8 * sn:.3f}) reserved={approach}', robot_id=robot.id)
-        if not self.node.mover.go(robot, approach, self._check):
+        if not self.node.mover.go(robot, approach, check):
             self.log.warn(f'TOOLBOX_APPROACH failed: {approach}', robot_id=robot.id)
             return False
-        self._check()
-        wait_estop_clear(self.node)
-        self._check()
-        if time.monotonic() - getattr(robot, 'pose_received_at', -math.inf) > 1.0:
-            self.log.warn('TOOLBOX_APPROACH: fresh localization required', robot_id=robot.id)
+        arrived = wait_for_pose(lookup, check)
+        if arrived is None:
+            self.log.warn('TOOLBOX_APPROACH: current map → base_link TF unavailable', robot_id=robot.id)
             return False
-        c, sn = math.cos(robot.yaw), math.sin(robot.yaw)
-        dx, dy = world_x - robot.x, world_y - robot.y
+        px, py, yaw = arrived
+        c, sn = math.cos(yaw), math.sin(yaw)
+        dx, dy = world_x - px, world_y - py
         point.x, point.y = c * dx + sn * dy, -sn * dx + c * dy
         q = pose.pose.orientation
-        half = 0.5 * (scan_yaw - robot.yaw)
+        half = 0.5 * (scan_yaw - yaw)
         q.z, q.w = q.z * math.cos(half) + q.w * math.sin(half), q.w * math.cos(half) - q.z * math.sin(half)
         self.log.info(f'TOOLBOX_APPROACH arrived: {approach}', robot_id=robot.id)
+        check()
         return robot.pick(item, pose)
 
     def _detect_pick(self, robot, item) -> bool:
