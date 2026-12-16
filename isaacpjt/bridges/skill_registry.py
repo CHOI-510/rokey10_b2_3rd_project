@@ -32,8 +32,15 @@ def create_task(executor, cid, operation, item, pose, *, held=None, occupied_slo
     if held.get('item_id') in retail_items and operation in ('retail_place', 'place'):
         if operation != 'retail_place' or not executor.local_only or not executor.toolbox_camera:
             raise ValueError('retail_place_requires_verified_receiving_path_and_observation')
+        from arm_link import q_rot, robot_base_path, world_pose
+        from arm_skills.worker_tray import worker_tray_surface
         from retail_grasp.retail_place import RetailReplayPlace
 
+        base = world_pose(robot_base_path(executor.rcfg))
+        target = executor.cfg['place_targets'].get(item)
+        if base is None or not target or 'offset' not in target:
+            raise ValueError('retail_place_requires_registered_workbench')
+        worker_tray_surface(base[0] + q_rot(base[1], target['offset']))
         return RetailReplayPlace(*args, world=executor.world, camera=None,
                                  cam_path=executor.toolbox_camera.cam_prim)
     if operation == 'tray_load' and (suspended := executor.held.pop('suspended_toolbox', None)):
