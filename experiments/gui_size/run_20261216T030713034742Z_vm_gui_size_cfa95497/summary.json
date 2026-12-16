@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "status": "PASS",
+  "artifact_errors": [
+    "그래프 생성: No module named 'matplotlib'"
+  ],
+  "wall_elapsed_s": 69.456
+}
