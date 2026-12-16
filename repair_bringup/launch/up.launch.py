@@ -25,7 +25,8 @@ from repair_common import deploy
 from repair_common.config_loader import _config_dir, load_robots
 
 PASS_NAV = ('scan_refine', 'lidar_icp', 'sensor_odom', 'manip_task', 'require_sim_mode', 'nav_profile',
-            'wheel_kinematics_file')
+            'wheel_kinematics_file', 'isolated_local_escape', 'isolated_escape_body_bounds',
+            'forward_vision', 'vision_slowdown', 'nav_vision_weights')
 
 
 def _repo_root():
@@ -52,6 +53,12 @@ def setup(context):
     cfg = deploy.load()
     layout = arg('layout') or cfg.get('default_layout', 'two')
     robots = [r.strip() for r in arg('robots').split(',') if r.strip()] or list(load_robots().get('active') or [])
+    if on('isolated_local_escape') and (robots != ['robot1'] or not on('sensor_odom')):
+        raise RuntimeError('isolated_local_escape requires robots:=robot1 sensor_odom:=true')
+    if on('vision_slowdown') and not on('forward_vision'):
+        raise RuntimeError('vision_slowdown requires forward_vision')
+    if on('use_fake') and (on('sensor_odom') or on('forward_vision')):
+        raise RuntimeError('sensor_odom and forward_vision require real navigation')
     host = arg('host') or deploy.guess_host(layout, cfg)
     if not host:
         raise RuntimeError(f'host:= 를 지정하세요 · {layout} 배치의 PC: {", ".join(cfg["layouts"][layout])} '
@@ -80,6 +87,10 @@ def setup(context):
                 isaac_args += ['--tray-profile', arg('tray_profile')]
             if on('sensor_odom'):
                 isaac_args += ['--sensor-odom']
+            if on('forward_vision'):
+                camera_flag = '--nav-camera-depth' if on('vision_slowdown') else '--nav-camera'
+                if camera_flag not in isaac_args:
+                    isaac_args.append(camera_flag)
             out.append(ExecuteProcess(cmd=['bash', str(script), *isaac_args],
                                       name='isaac', output='screen'))
         out.append(_launch('repair_equipment', 'fake_equipment.launch.py',
@@ -161,6 +172,11 @@ def generate_launch_description():
         d('scan_refine', default_value='false'),
         d('lidar_icp', default_value='false'),
         d('sensor_odom', default_value='false'),
+        d('isolated_local_escape', default_value='false', choices=['true', 'false']),
+        d('isolated_escape_body_bounds', default_value=''),
+        d('forward_vision', default_value='false', choices=['true', 'false']),
+        d('vision_slowdown', default_value='false', choices=['true', 'false']),
+        d('nav_vision_weights', default_value=''),
         d('wheel_kinematics_file', default_value=str(
             Path(get_package_share_directory('repair_navigation')) / 'params/wheel_kinematics.yaml')),
         d('require_sim_mode', default_value='true'),
