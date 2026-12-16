@@ -23,6 +23,7 @@ class RuntimePreflight:
         self.samples = {}
         self.drive = None
         self.drive_reason = 'no gate reply'
+        self.duplicate_move_server = False
         self.pending = None
         self.sent = 0.0
         self.drive_client = node.create_client(
@@ -100,6 +101,8 @@ class RuntimePreflight:
                 missing.append(key)
         if not self.drive or not self.drive[0] or now - self.drive[1] > self.timeout:
             missing.append('drive_ready')
+        if self.duplicate_move_server:
+            missing.append('duplicate_move_server')
         if not self.robot.online() or not self.node.detector.cli.service_is_ready():
             missing.append('interfaces')
         if self.node.estop or not self.robot.arm_safe or self.robot.control_override or self.robot.holding:
@@ -125,6 +128,8 @@ class RuntimePreflight:
 
     def _poll(self):
         now = time.monotonic()
+        nodes = self.node.get_node_names_and_namespaces()
+        self.duplicate_move_server = nodes.count(('move_to_server', f'/{self.robot.id}')) > 1
         self._refresh_localization(now)
         if self.pending is not None:
             if self.pending.done() or now - self.sent > self.timeout:

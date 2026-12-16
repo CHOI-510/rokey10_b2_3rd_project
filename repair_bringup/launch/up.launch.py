@@ -80,6 +80,8 @@ def setup(context):
             isaac_args = shlex.split(arg('isaac_args'))
             if any(x.split('=')[0] in ('--robots', '--sensor-odom') for x in isaac_args):
                 raise RuntimeError('Use robots:= and sensor_odom:= in up.launch.py')
+            if any(x.split('=')[0] == '--scene-usd' for x in isaac_args):
+                raise RuntimeError('Operational launch requires the Common scene matched to the Nav2 map')
             if robots:
                 isaac_args += ['--robots', ','.join(robots)]
             if arg('tray_profile'):

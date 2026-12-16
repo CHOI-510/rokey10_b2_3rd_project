@@ -17,6 +17,7 @@ def gate():
     readiness.node, readiness.robot, readiness.timeout = node, robot, 2.0
     readiness.samples = {}
     readiness.drive = None
+    readiness.duplicate_move_server = False
     return readiness
 
 
