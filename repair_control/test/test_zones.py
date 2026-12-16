@@ -2,7 +2,7 @@
 import threading
 
 from fakes import _Log, wait_until
-from repair_interfaces.msg import EquipmentState
+from repair_interfaces.msg import BayState, EquipmentState
 from test_equipment import BAYS, FakeClient, FakeTasks
 
 from repair_common.config_loader import load_equipment, load_locations
@@ -135,6 +135,43 @@ def test_command_rejected_before_driving_does_not_hold():
     c['car_1'].send = lambda *a: (False, '/car_1/equipment_task goal 거절')
     assert m.command('car_1', 'enter', 'lift_1')[0] and wait_until(failed(m))
     assert node.reservations.zone_snapshot() == {} and not m.items['car_1'].held
+
+
+def test_stopped_car_is_not_a_parked_car_until_confirmed():
+    """정지 → 잠금 유지 → 입고 판정 차단 → 다른 리프트 명령 거절 → 위치 확인 → 해제."""
+    m, c, node = make([Robot('robot1', 'charge_A')], hold=('car_1',))
+    res, car = node.reservations, m.items['car_1']
+
+    def bays():
+        return {b.workplace: b for b in m.bay_msgs()}
+    assert m.command('car_1', 'enter', 'lift_1')[0]
+    locked = res.zone_snapshot()
+    assert m.command('car_1', 'stop')[0] and wait_until(failed(m))
+    assert car.held and res.zone_snapshot() == locked
+    assert m.bay_vehicle('lift_1') == ''                               # require_vehicle 작업을 받지 않는다
+    assert bays()['lift_1'].state == BayState.MOVING and bays()['lift_1'].vehicle_id == 'car_1'
+    ok, msg = m.command('car_1', 'enter', 'lift_2')                    # 다른 리프트로 재입고
+    assert not ok and '위치 확인' in msg
+    assert car.held and car.target == 'lift_1' and res.zone_snapshot() == locked
+    assert not m.command('lift_1', 'raise')[0]                         # 리프트 1 보호 유지
+    assert m.bay_vehicle('lift_2') == '' and len(c['car_1'].calls) == 1
+    assert m.command('car_1', 'confirm', 'lift_1')[0]
+    assert res.zone_snapshot() == {} and m.bay_vehicle('lift_1') == 'car_1'
+    assert bays()['lift_1'].state == BayState.PARKED
+
+
+def test_car_stopped_while_leaving_is_not_parked_and_keeps_its_exit():
+    m, _, node = make([Robot('robot1', 'charge_A')], hold=('car_1',))
+    m.items['car_1'].position = 'lift_1'
+    assert m.bay_vehicle('lift_1') == 'car_1'
+    m.items['car_2'].position = 'lift_2'                               # parking_2 를 비워 자리 때문의 거절과 구분
+    assert m.command('car_1', 'exit', 'parking_1')[0]
+    assert m.command('car_1', 'stop')[0] and wait_until(failed(m))
+    assert m.bay_vehicle('lift_1') == '' and node.reservations.zone_snapshot()
+    ok, msg = m.command('car_1', 'exit', 'parking_2')
+    assert not ok and '위치 확인' in msg and not m.command('lift_1', 'raise')[0]
+    assert m.command('car_1', 'confirm', 'parking_1')[0]
+    assert m.bay_vehicle('lift_1') == '' and m.command('lift_1', 'raise')[0]
 
 
 def test_lift_has_no_route():

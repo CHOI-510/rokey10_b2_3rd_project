@@ -90,9 +90,9 @@ class EquipmentManager:
         return tasks.active_in(workplace) if tasks is not None else ''
 
     def bay_vehicle(self, workplace: str) -> str:
-        """작업장에 들어와 '서 있는' 차 (드나드는 중이면 '')."""
+        """작업장에 들어와 '서 있는' 차 (드나드는 중 · 길에 멈춰 위치 확인 전이면 '')."""
         v = self.vehicle_at(self.bays.get(workplace, ''))
-        return v.id if v and not v.busy() else ''
+        return v.id if v and not v.busy() and not v.held else ''
 
     def bay_msgs(self):
         out = []
@@ -104,7 +104,7 @@ class EquipmentManager:
             m.lift_position = lift.position if lift else ''
             m.vehicle_id = v.id if v else ''
             m.task_id = self.active_task(wp)
-            if v and v.busy():
+            if v and (v.busy() or v.held):        # 위치 확인 전에는 입고 완료로 보이지 않게 한다
                 m.state = BayState.MOVING
             elif m.task_id:
                 m.state = BayState.IN_SERVICE
@@ -201,6 +201,9 @@ class EquipmentManager:
     def _blocked(self, e, op, target):
         """안전 규칙 위반 이유 · 없으면 None. lock 안에서 부른다."""
         if e.kind == 'vehicle':
+            # 다른 목적지를 받으면 target 이 바뀌어, 차가 걸쳐 있을 수 있는 리프트의 보호가 사라진다
+            if e.held and (op, target) != (e.op, e.target):
+                return f'길에 멈춘 차 위치 확인 필요 · 같은 명령({e.command}) 재시도나 위치 확인만 가능'
             lift_id = target if op == 'enter' else e.position
             lift = self.items.get(lift_id)
             if op == 'enter' and lift is not None and e.position in self.items:
