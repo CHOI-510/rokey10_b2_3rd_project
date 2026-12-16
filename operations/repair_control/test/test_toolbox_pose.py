@@ -59,7 +59,7 @@ def test_missing_or_stale_pose_blocks_next_action(sample, after_approach, monkey
     def retry(lookup, check):
         return wait_for_pose(lookup, check, attempts=3, sleep=lambda _: None)
 
-    monkeypatch.setattr('repair_control.scenario_fsm.wait_for_pose', retry)
+    monkeypatch.setattr('repair_control.scenarios.toolbox_supply.wait_for_pose', retry)
     samples = ([transform(10, 5.)] if after_approach else []) + [sample] * 3
     runner, robot, calls = setup_scan(samples)
     assert not runner._toolbox_scan_pick(robot, 'toolbox_A', 'tool_rack')
@@ -79,7 +79,7 @@ def test_interruption_while_waiting_blocks_scan(estop, monkeypatch):
         else:
             runner._check = cancel
 
-    monkeypatch.setattr('repair_control.scenario_fsm.wait_for_pose',
+    monkeypatch.setattr('repair_control.scenarios.toolbox_supply.wait_for_pose',
                         lambda lookup, check: wait_for_pose(lookup, check, sleep=interrupt))
     with pytest.raises(Aborted if estop else Cancelled):
         runner._toolbox_scan_pick(robot, 'toolbox_A', 'tool_rack')

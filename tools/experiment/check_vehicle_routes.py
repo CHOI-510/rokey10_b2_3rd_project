@@ -172,7 +172,7 @@ def _swept_overlaps(stage, routes, car_length, car_width):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--config', default='isaacpjt/repair_shop/sim_config.yaml')
-    parser.add_argument('--stage', default='isaacpjt/repair_shop/assets/environment_setting_robot1_nav_05.usd')
+    parser.add_argument('--stage', default='isaacpjt/assets/environment/repair_shop/environment_setting_robot1_nav_05.usd')
     args = parser.parse_args()
     _stub_ros_imports()
     sys.path.insert(0, 'isaacpjt/repair_shop')

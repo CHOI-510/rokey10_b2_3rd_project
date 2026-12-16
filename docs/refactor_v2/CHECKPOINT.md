@@ -18,3 +18,5 @@
 - Phase 5 조작 Detect를 역할별 패키지로 옮겼다. 새 캡처는 요청 이후의 동기 RGB-D와 촬영 시점 TF를 요구한다. 주행·CCTV 인식 모델은 MODEL MISSING이다.
 
 - Phase 6 Toolbox 공급 관측·접근 흐름을 시나리오 모듈로 추출했다. 예약 위치와 기존 ROS 인터페이스를 보존했다. 기존 회수·충전·협동 경로는 검증 대상이며 세부 분리는 남아 있다.
+
+- Phase 7 실행 CLI, 격리 colcon 빌드와 소스·USD 검사 추가. 로컬 기본 장면의 의존성 검사 PASS. Standalone 정면 스캔은 통합 Detect 서비스로 요청하며 파지 단독 실험은 CLI에서 제외했다.

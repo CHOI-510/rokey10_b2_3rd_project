@@ -26,7 +26,7 @@ def _sim():
 
 @pytest.mark.parametrize('name', OWN)
 def test_one_file_per_asset(name):
-    found = [p for p in ROOT.glob(f'*/**/{OWN[name]["file"]}') if 'experiments' not in p.parts]
+    found = [p for p in ROOT.glob(f'*/**/{Path(OWN[name]["file"]).name}') if 'experiments' not in p.parts]
     assert found == [assets.asset_path(name)], f'{name}: 같은 에셋 파일은 {CAT["root"]} 에 한 벌만 둔다'
 
 

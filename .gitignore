@@ -26,3 +26,9 @@ rosbag*/
 # 각자 PC 설정
 .vscode/
 *.local.xml
+
+# Isolated System V2 colcon output
+/.v2-build/
+/isaacpjt/assets/environment/repair_shop/*_gripper_gain.usd
+/isaacpjt/assets/environment/repair_shop/*_gripper_official.usd
+/isaacpjt/assets/environment/repair_shop/*_front_arm.usd

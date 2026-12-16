@@ -27,7 +27,6 @@ import sys
 from pxr import Gf, Sdf, Usd, UsdGeom
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-import sys
 sys.path.insert(0, os.path.dirname(HERE))
 from shop_config import asset_path
 
