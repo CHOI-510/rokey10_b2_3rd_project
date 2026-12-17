@@ -1,0 +1,18 @@
+diff --git a/isaacpjt/repair_shop/spawn.py b/isaacpjt/repair_shop/spawn.py
+index 95e3f12..69f06e7 100644
+--- a/isaacpjt/repair_shop/spawn.py
++++ b/isaacpjt/repair_shop/spawn.py
+@@ -97 +97,3 @@ def spawn_world(cfg):
+-            from pxr import UsdGeom
++            import math
++            from pxr import Gf, UsdGeom
++            from arm_link import robot_base_path
+@@ -104 +106,7 @@ def spawn_world(cfg):
+-            start = _spawn_matrix(robot['spawn'])
++            base = stage.GetPrimAtPath(robot_base_path(robot, stage))
++            if not base or not base.IsValid():
++                raise ValueError('standalone robot base prim is missing')
++            base_world = UsdGeom.Xformable(base).ComputeLocalToWorldTransform(0)
++            position = base_world.ExtractTranslation()
++            forward = base_world.TransformDir(Gf.Vec3d(1, 0, 0))
++            start = _spawn_matrix((position[0], position[1], math.atan2(forward[1], forward[0])))

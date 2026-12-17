@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+env ISAAC_DIR=/home/eunjeong/isaacsim-5.1.0 ISAAC_LOG_PATH=/tmp/v2_arm_restore_system_217_isaac.log REPAIR_TOOLBOX_WEIGHTS=/home/eunjeong/toolbox_AB_seg_v2_best.pt REPAIR_RETAIL_WEIGHTS=/home/eunjeong/retail_3cls_seg_v2_best.pt PYTHONPATH=/home/eunjeong/pr51_vision_venv/lib/python3.12/site-packages timeout 900s ./run.sh system --robots 1 --domain 217 --headless --no-worker-walk --no-cctv --no-gui --no-web --tray-profile pocket --toolbox-supply-only --apply-demo-inventory --db-path /tmp/v2_arm_restore_system_217.db
