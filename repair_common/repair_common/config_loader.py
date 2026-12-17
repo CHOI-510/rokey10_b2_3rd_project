@@ -95,6 +95,15 @@ def load_inventory() -> dict:
     return _load('inventory.yaml')
 
 
+def demo_inventory_config(cfg: dict = None) -> dict:
+    """Return an inventory config mapping seeded with demo: counts from inventory.yaml."""
+    raw = cfg if cfg is not None else load_inventory()
+    merged = {item: dict(spec) for item, spec in (raw.get('inventory') or {}).items()}
+    for item, spec in (raw.get('demo') or {}).items():
+        merged[item] = {**merged.get(item, {}), **spec}
+    return {'inventory': merged}
+
+
 def load_equipment() -> dict:
     """equipment (리프트 · 차량 수동 조작)"""
     return _load('equipment.yaml')

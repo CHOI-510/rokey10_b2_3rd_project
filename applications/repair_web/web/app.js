@@ -72,10 +72,12 @@ function call(key, req) {
   if (DEMO) { toast(`[demo] ${key} ${JSON.stringify(req)}`); return; }
   if (!ros || !ros.isConnected) { toast('관제 연결 안 됨'); return; }
   const [name, type] = SRV[key];
-  new ROSLIB.Service({ ros, name, serviceType: type }).callService(
+  const connection = ros;
+  const current = () => !cfg.timeline_demo || (ros === connection && connection.isConnected);
+  new ROSLIB.Service({ ros: connection, name, serviceType: type }).callService(
     new ROSLIB.ServiceRequest(req),
-    (res) => (res.accepted === false ? popup : toast)(res.message || (res.success ? '완료' : '응답')),
-    (err) => toast(`오류: ${err}`));
+    (res) => { if (current()) (res.accepted === false ? popup : toast)(res.message || (res.success ? '완료' : '응답')); },
+    (err) => { if (current()) toast(`오류: ${err}`); });
 }
 
 // ── 시작
@@ -105,14 +107,21 @@ function configMissing(err) {
   toast('품목 설정을 읽지 못해 작업 요청을 막았어요');
 }
 
-function connect() {
+function connect(reconnecting = false) {
   const url = `ws://${location.hostname || 'localhost'}:${cfg.ws_port || 9090}`;
-  ros = new ROSLIB.Ros({ url });
-  ros.on('connection', () => { setConn(true); if ($('cctvView').classList.contains('show')) subscribeCctv(); });
-  ros.on('close', () => { setConn(false); unsubscribeCctv(); setTimeout(connect, 2000); });
+  const connection = ros = new ROSLIB.Ros({ url });
+  ros.on('connection', () => {
+    if (cfg.timeline_demo && reconnecting) { location.reload(); return; }
+    setConn(true);
+    if ($('cctvView').classList.contains('show')) subscribeCctv();
+  });
+  ros.on('close', () => { setConn(false); unsubscribeCctv(); setTimeout(() => connect(true), 2000); });
   ros.on('error', () => setConn(false));
   new ROSLIB.Topic({ ros, name: '/control/status', messageType: 'repair_interfaces/msg/SystemStatus', throttle_rate: 300 })
-    .subscribe((m) => { status = m; render(); });
+    .subscribe((m) => {
+      if (cfg.timeline_demo && (reconnecting || ros !== connection || !connection.isConnected)) return;
+      status = m; render();
+    });
 }
 
 function buildCctv() {
