@@ -356,7 +356,16 @@ class ToolboxPick(ArmTask):
                 or not 1.0 <= scan_y - goal[1] <= 2.55):
             finish('toolbox_approach_outside_scan_envelope')
         expected_xy = self.cfg['unified_env']['toolbox_table_items'][self.arg]['xy']
-        if np.linalg.norm(self.cv_world[:2] - expected_xy) > 0.40:
+        slot_error = np.linalg.norm(self.cv_world[:2] - expected_xy)
+        if slot_error > 0.40:
+            prim_pose = world_pose(self.item_path)
+            bound = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_]).ComputeWorldBound(
+                self.stage.GetPrimAtPath(self.item_path)).ComputeAlignedRange()
+            log(f'{self.rcfg["name"]} {self.arg} scan slot mismatch: cv_base={self.cv_pose} '
+                f'cv_world_m={self.cv_world.tolist()} expected_xy_m={list(expected_xy)} '
+                f'prim_world_m={None if prim_pose is None else prim_pose[0].tolist()} '
+                f'bbox_center_m={None if bound.IsEmpty() else list(bound.GetMidpoint())} '
+                f'error_xy_m={slot_error:.3f} base_world_m={position.tolist()} base_yaw_rad={yaw:.3f}')
             finish('toolbox_scan_outside_pick_slot')
         footprint = np.asarray(load_common('safety/navigation.yaml')['footprint_m'])
         laser = world_pose(f'{self.rcfg["prim"]}/chassis_link/RtxLidar')

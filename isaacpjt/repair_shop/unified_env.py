@@ -909,6 +909,16 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
     if removed_prims:
         print(f'[unified_env] 장애물 prim 비활성화: {removed_prims}', flush=True)
 
+    # Keep authored collision geometry in the map and PhysX while excluding display props from RGB-D.
+    with Usd.EditContext(stage, stage.GetSessionLayer()):
+        for path in ucfg.get('hide_prims', ()):
+            prop = UsdGeom.Imageable(stage.GetPrimAtPath(path))
+            if not prop:
+                print(f'[unified_env] 렌더링에서 숨길 수 없는 prim: {path}', flush=True)
+                continue
+            prop.MakeInvisible()
+            print(f'[unified_env] RGB-D 렌더링에서 장식용 prim 숨김: {path}', flush=True)
+
     table_top_z = tool_table_surface_z(stage)
 
     if tool_specs and table_top_z is None:

@@ -32,6 +32,9 @@ def main():
     for command in ('sim', 'system'):
         sub = commands.choices[command]
         sub.add_argument('--headless', action='store_true')
+        sub.add_argument('--nav-camera', action='store_true', help='Publish front D455 RGB')
+        sub.add_argument('--nav-camera-depth', action='store_true', help='Publish front D455 RGB-D, calibration and TF')
+        sub.add_argument('--no-worker-walk', action='store_true', help='Disable worker walking in Isaac')
         sub.add_argument('--sensor-config', type=Path, help='Existing Isaac sensor calibration YAML')
     system = commands.choices['system']
     system.add_argument('--wheel-kinematics-file', type=Path, help='Existing ROS wheel calibration YAML')
@@ -117,6 +120,12 @@ def main():
         isaac_args.append('--play-on-start')
     if getattr(args, 'sensor_config', None):
         isaac_args += ['--physics-lidar', '--sensor-config', str(args.sensor_config.resolve())]
+    if getattr(args, 'nav_camera_depth', False):
+        isaac_args.append('--nav-camera-depth')
+    elif getattr(args, 'nav_camera', False):
+        isaac_args.append('--nav-camera')
+    if getattr(args, 'no_worker_walk', False):
+        isaac_args.append('--no-worker-walk')
     launch = ['ros2', 'launch', 'repair_bringup']
     if args.command == 'standalone':
         argv = [str(ROOT / 'isaacpjt/repair_shop/run_isaac.sh'), '--robots', 'robot1',
