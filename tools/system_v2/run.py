@@ -40,6 +40,8 @@ def main():
                          help='Enable the Worker1 walking routine in Isaac')
         sub.add_argument('--sensor-config', type=Path, help='Existing Isaac sensor calibration YAML')
     system = commands.choices['system']
+    system.add_argument('--robot', choices=('robot1', 'robot2', 'robot3'),
+                        help='Select one robot for individual system validation')
     system.add_argument('--wheel-kinematics-file', type=Path, help='Existing ROS wheel calibration YAML')
     system.add_argument('--wheel-kinematics-dir', type=Path, help='Verified <robot>.yaml wheel calibrations')
     system.add_argument('--lidar-icp', action='store_true')
@@ -94,19 +96,32 @@ def main():
     skill.add_argument('--item')
     args = parser.parse_args()
 
+    selected_robot = getattr(args, 'robot', None) if args.command == 'system' else None
+
+    if selected_robot and args.robots not in (None, 1):
+        parser.error('--robot requires a single robot')
+
     validated_forward = args.command == 'system' and args.nav_profile == 'validated_forward'
     if validated_forward:
         if args.robots not in (None, 1) or args.fake or args.sensor_odom is False:
-            parser.error('validated_forward requires real robot1-only simulation')
+            parser.error('validated_forward requires real single-robot simulation')
+        if selected_robot == 'robot3':
+            parser.error('robot3 requires verified suction footprint before validated_forward')
         if any((args.sensor_config, args.wheel_kinematics_file, args.wheel_kinematics_dir, args.nav2_params_file,
                 args.move_to_params_file, args.isolated_escape_body_bounds)):
             parser.error('validated_forward uses the original validated navigation and sensor settings')
         args.nav_profile = 'baseline'  # The explicit Nav2 file replaces the launch profile.
-        args.sensor_config = ROOT / 'isaacpjt/repair_shop/config/robot1_sensor_input_initial.yaml'
+        args.sensor_config = ROOT / 'isaacpjt/repair_shop/config' / (
+            'operational_sensor_input.yaml' if selected_robot == 'robot2'
+            else 'robot1_sensor_input_initial.yaml')
         params = ROOT / 'robotics/repair_navigation/params'
         args.wheel_kinematics_file = params / 'robot1_wheel_kinematics_lidar_icp.yaml'
         args.nav2_params_file = params / 'nav2_validated_forward.yaml'
-        args.move_to_params_file = ROOT / 'tools/experiment/local_escape/final_20261216/move_to.yaml'
+        args.move_to_params_file = (
+            params / 'multi_robot/robot2_move_to.yaml'
+            if selected_robot == 'robot2'
+            else ROOT / 'tools/experiment/local_escape/final_20261216/move_to.yaml'
+        )
         args.isolated_escape_body_bounds = '[-0.46625378727912903, -0.3965823450766484, 0.46625378727912903, 0.39658234593505254]'
         args.nav_vision_weights = args.nav_vision_weights or Path.home() / 'robot_models/navigation/yolo11n.pt'
         if not args.nav_vision_weights.is_file():
@@ -153,7 +168,9 @@ def main():
             parser.error('ROS domain must be 0–232')
         os.environ['ROS_DOMAIN_ID'] = str(args.domain)
     count = getattr(args, 'robots', None)
-    if validated_forward:
+    if selected_robot:
+        robots = selected_robot
+    elif validated_forward:
         robots = 'robot1'
     else:
         robots = robot_list(count, parser) if count is not None or args.command in ('sim', 'system') else ''

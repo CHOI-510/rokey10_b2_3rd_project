@@ -58,18 +58,20 @@ class MoveToServer(Node):
 
         self._local_escape = None
         if self.declare_parameter('isolated_local_escape', False).value:
-            if not sensor or self._encounter is not None or self.get_namespace() != '/robot1':
-                raise ValueError('Isolated local escape requires robot1 sensor drive')
+            if not sensor or self._encounter is not None or self.get_namespace() not in ('/robot1', '/robot2', '/robot3'):
+                raise ValueError('Isolated local escape requires sensor drive on robot1, robot2 or robot3 without encounter_yield')
             from .local_escape import LocalEscape, require_protected_body
 
             body = self.declare_parameter(
                 'isolated_escape_body_bounds', Parameter.Type.DOUBLE_ARRAY).value
             require_protected_body(body)
             self._gate.enable_escape_channel()
+            front_extension = (self.declare_parameter('escape_forward_extension_m', 0.0).value
+                               if self.get_namespace() == '/robot3' else 0.0)
             self._local_escape = LocalEscape(
                 self, self._alignment, self._gate, self.nav, wait_for_result,
                 authorize=lambda _sweep: True,  # The standalone trial owns its whole scene.
-                callback_group=group,
+                callback_group=group, front_extension=front_extension,
             )
 
         self._recovery = None
