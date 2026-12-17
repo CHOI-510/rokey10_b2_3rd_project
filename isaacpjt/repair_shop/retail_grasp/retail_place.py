@@ -160,8 +160,13 @@ def place_sequence(task):
     task._subscribe_collisions(item_path)
     CF, sim_t = task.contacts, task.sim_t
 
+    _w_obj = getattr(task, 'world', None)
+    _live = bool((getattr(task, 'cfg', {}) or {}).get('_live_timing', False))
+    _dt_tick = float((_w_obj.get_rendering_dt() if _live else _w_obj.get_physics_dt()) or (1.0 / 60.0)) if _w_obj is not None else (1.0 / 60.0)
+
     def frames(count=1):
-        for _ in range(count):
+        n_steps = 1 if count <= 1 else max(2, int(round((count / 240.0) / max(1e-4, _dt_tick))))
+        for _ in range(n_steps):
             yield
 
     def run(name, fn, timeout):

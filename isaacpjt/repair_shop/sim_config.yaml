@@ -5,6 +5,10 @@ env_asset: repair_shop
 spawn_from_config: true             # true = robot1 을 robot2~4 로 복제 (4대 충전소 배치)
 build_graphs: false                 # false = 장면에 저장된 ROS2 그래프 사용
 
+physics_hz: 60
+rendering_hz: 60
+nav_camera_rate_hz: 2.5  # Preserve prior 30 Hz / 12-frame publishing cadence
+
 camera:
   width: 640
   height: 403

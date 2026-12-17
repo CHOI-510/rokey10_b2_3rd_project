@@ -31,7 +31,7 @@ arm:
 mecanum_drive:
   kp_xy: 0.95
   kp_yaw: 1.50
-  min_speed_mps: 0.085          # 60 Hz 메카넘 롤러 정지마찰 데드존(8 cm 멈춤) 극복 최소 속도
+  min_speed_mps: 0.095          # 60 Hz 메카넘 롤러 정지마찰 데드존(8 cm 멈춤) 극복 최소 속도
   min_yaw_rate_rad_s: 0.12
   profiles:
     shelf_approach: {v_max_mps: 0.40, w_max_rad_s: 0.55, pos_tol_m: 0.04}

@@ -194,7 +194,7 @@ motion = SmoothArmMotion(world, rcfg, cfg)
 motion.attach_physics(world)
 world.reset()
 RP = rcfg['prim']
-PHYS_DT = 1.0 / 240.0
+PHYS_DT = float(world.get_physics_dt() or (1.0 / 60.0))
 _gui_n = [0]
 
 
@@ -203,7 +203,8 @@ def step(n=1, render=None):
         if args.gui and render is None:
             world.step(render=False)
             _gui_n[0] += 1
-            if _gui_n[0] % 12 == 0:
+            _gui_every = max(1, int(round(0.033 / max(1e-4, PHYS_DT))))
+            if _gui_n[0] % _gui_every == 0:
                 world.render()
         else:
             world.step(render=bool(args.gui) if render is None else render)
@@ -333,20 +334,41 @@ def detect_and_fit(tag, expect_xy=None):
     z_hi = max(l['top'] for l in lv_ok) + H + 0.05
     base_xy = np.asarray(world_pose(robot_base_path(rcfg))[0][:2])
     ref_xy = base_xy if expect_xy is None else np.asarray(expect_xy)
+    # 선반 앞턱 평면(수직 몸통 점 부족) 오검출이 실제 품목을 가리거나 선택되지 않도록 먼저 제외
+    valid_cands = []
+    for r_, p_ in cands:
+        zb_r = max((l['top'] for l in lv_ok if l['top'] <= r_['world'][2] + 0.02), default=z_lo)
+        h_r = rp.item_dims(r_['class'])[2] if r_['class'] in ('bulb_box', 'engine_oil', 'washer_fluid') else H
+        band_r = p_[(p_[:, 2] > zb_r + 0.30 * h_r) & (p_[:, 2] < zb_r + 0.90 * h_r)]
+        if len(band_r) < 20:
+            log(f'  [{tag}] 선반 모서리/평면 오검출 제외 {r_["class"]} conf={r_["confidence"]:.2f} (수직 점 {len(band_r)}개)')
+            continue
+        valid_cands.append((r_, p_))
     try:
-        sel = rp.choose_detection([r for r, _ in cands], args.item, ref_xy, min_conf=float(cfg_r['vision']['confidence']),
-                                  z_range=(z_lo, z_hi), lateral_m=float(cfg_r['rack'].get('block_lateral_m', 0.12)))
+        ranked = rp.choose_detection([r for r, _ in valid_cands], args.item, ref_xy, min_conf=float(cfg_r['vision']['confidence']),
+                                     z_range=(z_lo, z_hi), lateral_m=float(cfg_r['rack'].get('block_lateral_m', 0.12)),
+                                     return_all=True)
     except ValueError:
         finish(f'{tag}_target_not_detected')
-    pts = next(p for r, p in cands if r is sel)
-    zb = max((l['top'] for l in lv_ok if l['top'] <= sel['world'][2]), default=z_lo)   # 검출이 놓인 층의 바닥
-    band = pts[(pts[:, 2] > zb + 0.35 * H) & (pts[:, 2] < zb + 0.85 * H)]
-    if len(band) < 30:
+    out = None
+    for sel in ranked:
+        pts = next(p for r, p in valid_cands if r is sel)
+        zb = max((l['top'] for l in lv_ok if l['top'] <= sel['world'][2] + 0.02), default=z_lo)
+        band = pts[(pts[:, 2] > zb + 0.35 * H) & (pts[:, 2] < zb + 0.85 * H)]
+        if len(band) < 30:
+            log(f'  [{tag}] 후보 {np.round(sel["world"], 2).tolist()} 상부 띠 점 부족 ({len(band)}개) → 다음 후보 시도')
+            continue
+        try:
+            fit = rp.fit_footprint(band[:, :2], cp[:2], (L, W))
+        except ValueError as exc:
+            log(f'  [{tag}] 후보 발자국 맞춤 실패 ({exc}) → 다음 후보 시도')
+            continue
+        top_z = float(np.percentile(pts[:, 2], 98))
+        out = {'sel': sel, 'center': fit['center'], 'yaw_long': fit['yaw_long'], 'residual_m': fit['residual_m'],
+               'top_z': top_z, 'shelf_z': zb, 'n_band': int(len(band)), 'cam_xy': cp[:2]}
+        break
+    if out is None:
         finish(f'{tag}_not_enough_points_in_band')
-    fit = rp.fit_footprint(band[:, :2], cp[:2], (L, W))
-    top_z = float(np.percentile(pts[:, 2], 98))
-    out = {'sel': sel, 'center': fit['center'], 'yaw_long': fit['yaw_long'], 'residual_m': fit['residual_m'],
-           'top_z': top_z, 'shelf_z': zb, 'n_band': int(len(band)), 'cam_xy': cp[:2]}
     log(f'[{tag}] 선택 {sel["class"]} conf {sel["confidence"]:.2f} · 중심 {np.round(fit["center"], 3).tolist()} · '
         f'긴변 yaw {math.degrees(fit["yaw_long"]):.0f}° · 맞춤 잔차 {fit["residual_m"] * 1000:.1f} mm · 윗면 z {top_z:.3f}')
     return out
@@ -548,9 +570,9 @@ set_world_pose(held['item_rb'], np.array([new_item_xy[0], new_item_xy[1], ip[2]]
 motion.robot.set_dof_positions(q_dof_)
 motion.robot.set_dof_position_targets(q_dof_)
 motion.robot.set_dof_velocities(np.zeros((1, len(names))))
-step(24)
+step(max(4, int(round(0.10 / PHYS_DT))))
 motion.reset_interpolation()
-step(8)
+step(max(2, int(round(0.04 / PHYS_DT))))
 _p2_ = motion.robot.get_world_poses()[0]
 _p2_ = np.asarray(_p2_.numpy() if hasattr(_p2_, 'numpy') else _p2_, float).reshape(-1, 3)[0]
 _it_ = world_pose(held['item_rb'])[0]

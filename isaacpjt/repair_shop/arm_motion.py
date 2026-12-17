@@ -18,6 +18,9 @@ class ArmMotion:
     def __init__(self, world, robot_cfg, cfg):
         self.world = world
         self.robot_cfg = robot_cfg
+        # Live gripper counters were calibrated at the previous 30 Hz loop.
+        # Standalone callers retain their original sample counts.
+        self._live_timing = bool(cfg.get('_live_timing', False))
         self.attach = cfg.get('grasp_mode', 'attach') == 'attach'
         self.robot = None
         self._close_ticks = 0
@@ -26,6 +29,11 @@ class ArmMotion:
         self._gripping = False
         self._ik_prev = None
         self._ik_key = None
+
+    def _gripper_samples(self, legacy_samples):
+        if not self._live_timing:
+            return legacy_samples
+        return max(1, round(legacy_samples / (30.0 * self.world.get_rendering_dt())))
 
     def _initialize(self):
         import omni.usd
@@ -232,10 +240,10 @@ class ArmMotion:
         cap_ratio = (phys_cap_rad - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
         capped_target = self.opened + cap_ratio * (self.closed - self.opened)
 
-        dt_phys = float(self.world.get_physics_dt() or (1.0 / 60.0))
-        hist_win = max(4, int(round(0.065 / dt_phys)))
-        min_close_n = max(5, int(round(0.085 / dt_phys)))
-        stall_need = max(2, int(round(0.035 / dt_phys)))
+        dt_call = float((self.world.get_rendering_dt() if self._live_timing else self.world.get_physics_dt()) or (1.0 / 60.0))
+        hist_win = max(4, int(round(0.065 / dt_call)))
+        min_close_n = max(5, int(round(0.085 / dt_call)))
+        stall_need = max(2, int(round(0.035 / dt_call)))
 
         self._close_ticks += 1
         self._finger_hist.append(current)
@@ -251,7 +259,7 @@ class ArmMotion:
             self._finger_hist.clear()
             return 'done'
 
-        # 물리 시간(≈0.065s) 변위 창으로 물체 접촉 정지각(stall)을 검출하고 탄성 예압으로 잠근다 (2mm 평면 패드 + 110mm 공구상자 접촉각 ≈0.05 rad 지원).
+        # 호출 주기(렌더 또는 물리 dt)에 무관한 물리 시간(≈0.065s) 변위 창으로 접촉 정지각(stall)을 검출하고 예압으로 잠근다 (2mm 평면 패드 + 110mm 공구상자 지원).
         if (not self.attach and self._close_ticks >= min_close_n and len(self._finger_hist) >= hist_win
                 and current > float(self.opened[0]) + 0.025):
             window_delta = abs(current - self._finger_hist[0])
@@ -407,7 +415,7 @@ class SmoothArmMotion(ArmMotion):
             print(f'[smooth_arm] physics callback 오류: {exc}', flush=True)
 
     def _lookahead(self) -> float:
-        return float(self.world.get_rendering_dt() or (1.0 / 60.0))
+        return float(self.world.get_rendering_dt() or self.world.get_physics_dt())
 
     def _current_cmd(self) -> np.ndarray:
         if self._q_cmd is None:
@@ -579,7 +587,7 @@ class SmoothArmMotion(ArmMotion):
             return 'done'
 
         prev_grip = self._gripping
-        # 60Hz 루프에서도 240Hz 기준으로 정상 속도가 나오도록 보간 step 적용
+        # 실제 렌더 주기를 기준으로 물리 콜백에서 보간
         target = self.closed if close else self.opened
         if not self._within_limits(self.finger, target):
             return 'fail'
@@ -604,11 +612,11 @@ class SmoothArmMotion(ArmMotion):
         cap_ratio = (phys_cap_rad - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
         capped_target = self.opened + cap_ratio * (self.closed - self.opened)
 
-        dt_phys = float(self.world.get_physics_dt() or (1.0 / 60.0))
-        hist_win = max(4, int(round(0.065 / dt_phys)))
-        min_close_n = max(5, int(round(0.080 / dt_phys)))
-        stall_need = max(2, int(round(0.035 / dt_phys)))
-        sqz_ticks = max(4, int(round(0.065 / dt_phys)))
+        dt_call = float((self.world.get_rendering_dt() if self._live_timing else self.world.get_physics_dt()) or (1.0 / 60.0))
+        hist_win = max(4, int(round(0.065 / dt_call)))
+        min_close_n = max(5, int(round(0.080 / dt_call)))
+        stall_need = max(2, int(round(0.035 / dt_call)))
+        sqz_ticks = max(4, int(round(0.065 / dt_call)))
 
         self._close_ticks += 1
         self._finger_hist.append(current)
