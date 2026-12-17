@@ -16,6 +16,10 @@
   ],
   "command": "isaacpjt/repair_shop/run_isaac.sh --retail-tray-demo",
   "conditions": "GUI; real PhysX; robot1; domain 147; two retail bottles; bulb excluded",
-  "outcome": "pending retry",
-  "exit_code": null
+  "outcome": "both bottles detected; four physical lift attempts across two conditions returned grasp_lost",
+  "exit_code": null,
+  "verified_feature_sha": "84e2d60d973e33c64e0ace71626cb3481a80bae3",
+  "layout_exit_code": 0,
+  "unit_tests_passed": 264,
+  "smoke": "BLOCKED: installed repair_interfaces is missing QueueEntry"
 }
