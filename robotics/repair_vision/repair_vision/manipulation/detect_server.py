@@ -30,6 +30,7 @@ import tf2_ros
 
 from repair_common import names
 from repair_common.config_loader import ConfigLoader
+from repair_common.retail_geometry import choose_detection, fit_footprint
 from repair_common.toolbox_slots import slot_specs
 from ..core.frame_buffer import CaptureGate
 from ..core.model_catalog import ITEM_TO_MODEL, ITEM_TO_SEG13, MODEL_GROUPS, resolve_item_model
@@ -133,6 +134,46 @@ def quat_rotate_xyzw(q_xyzw, v):
     ], dtype=float)
 
 
+RETAIL_MIN_CONF = 0.35          # retail_config.yaml vision.confidence
+RETAIL_MIN_BAND_POINTS = 30
+
+
+def retail_top_pose(instances, item, depth, info, transform, dims):
+    """판매품 검출들 → 대상의 (윗면 중심 x, y, z, 긴 변 yaw) in base_link. 확인 못 하면 ValueError.
+
+    instances: [(class, mask, confidence)] · dims: (긴 변, 짧은 변, 높이).
+    """
+    fx, fy, cx, cy = (float(info.k[i]) for i in (0, 4, 2, 5))
+    if fx <= 0 or fy <= 0:
+        raise ValueError('invalid camera intrinsics')
+    t, q = transform.translation, transform.rotation
+    rotation = (q.x, q.y, q.z, q.w)
+    matrix = np.stack([quat_rotate_xyzw(rotation, axis) for axis in np.eye(3)])
+    origin = np.array([t.x, t.y, t.z], dtype=float)
+    detections, clouds = [], []
+    for cls, mask, conf in instances:
+        ys, xs = np.nonzero(erode_mask(mask))
+        ds = depth[ys, xs].astype(float)
+        keep = np.isfinite(ds) & (ds > 0.2) & (ds < 5.0)
+        if keep.sum() < RETAIL_MIN_BAND_POINTS:
+            continue
+        keep &= np.abs(ds - np.median(ds[keep])) <= 0.15          # 뒷배경 제외
+        d = ds[keep]
+        points = np.column_stack(((xs[keep] + 0.5 - cx) * d / fx, (ys[keep] + 0.5 - cy) * d / fy, d)) @ matrix + origin
+        detections.append({'class': cls, 'confidence': conf, 'world': np.median(points, axis=0).tolist()})
+        clouds.append(points)
+    # 앞줄에 가려지지 않은 가장 가까운 대상 (로봇 = base_link 원점)
+    chosen = choose_detection(detections, item, (0.0, 0.0), min_conf=RETAIL_MIN_CONF, z_range=(-1.0, 2.0))
+    points = clouds[next(i for i, d in enumerate(detections) if d is chosen)]
+    top_z = float(np.percentile(points[:, 2], 98))
+    height = dims[2]
+    band = points[(points[:, 2] > top_z - 0.65 * height) & (points[:, 2] < top_z - 0.15 * height)]
+    if len(band) < RETAIL_MIN_BAND_POINTS:
+        raise ValueError('not enough points to fit the footprint')
+    fit = fit_footprint(band[:, :2], origin[:2], dims[:2])
+    return float(fit['center'][0]), float(fit['center'][1]), top_z, float(fit['yaw_long'])
+
+
 def toolbox_slot_region(depth, info, transform, slot, half_extent):
     """Project valid RGB-D pixels into the configured slot's map footprint."""
     fx, fy, cx, cy = (float(info.k[i]) for i in (0, 4, 2, 5))
@@ -227,6 +268,7 @@ class DetectServer(Node):
         self.create_service(Detect, names.DETECT, self._on_detect, callback_group=self.cb)
         self.create_service(Detect, names.DETECT_WORKBENCH_TOOLBOX, self._on_workbench_toolbox,
                             callback_group=self.cb)
+        self.create_service(Detect, names.DETECT_RETAIL_TOP, self._on_retail_top, callback_group=self.cb)
         self.get_logger().info(
             f'DetectServer 대기 ({names.DETECT}) · weights={self.get_parameter("weights").value} '
             f'· toolbox={self.get_parameter("toolbox_weights").value} '
@@ -254,16 +296,16 @@ class DetectServer(Node):
                 self._tf_channels[robot_id] = ch
             return ch
 
-    def _capture_snapshot(self, robot_id: str, timeout_sec: float, toolbox=False, *, oblique=False):
+    def _capture_snapshot(self, robot_id: str, timeout_sec: float, toolbox=False, *, oblique=False, retail=False):
         lock = self._get_tf_channel(robot_id).capture_lock
         if not lock.acquire(blocking=False):
             raise ValueError(f'{robot_id}: capture busy')
         try:
-            return self._capture_for_robot(robot_id, timeout_sec, toolbox, oblique=oblique)
+            return self._capture_for_robot(robot_id, timeout_sec, toolbox, oblique=oblique, retail=retail)
         finally:
             lock.release()
 
-    def _capture_for_robot(self, robot_id: str, timeout_sec: float, toolbox: bool, *, oblique=False):
+    def _capture_for_robot(self, robot_id: str, timeout_sec: float, toolbox: bool, *, oblique=False, retail=False):
         """요청 시점에 /<robot_id>/wrist_cam/{rgb,depth,camera_info} 1세트를 수신하고 즉시 구독 해제."""
         request_ns = self.get_clock().now().nanoseconds
         if request_ns <= 0:
@@ -290,7 +332,7 @@ class DetectServer(Node):
             CameraInfo, names.ns(robot_id, 'wrist_cam/toolbox_info' if toolbox else names.ISAAC_WRIST_INFO), make_cb('info'), SENSOR_QOS, callback_group=self.cb,
         )
         token = uuid4().hex
-        mode = 'oblique' if oblique else ('scan' if toolbox else 'top')
+        mode = 'retail' if retail else 'oblique' if oblique else ('scan' if toolbox else 'top')
         folded = threading.Event()
         result = []
 
@@ -392,6 +434,50 @@ class DetectServer(Node):
             res.success = False
             return res
         return self._on_detect(req, res, workbench_toolbox=True)
+
+    def _on_retail_top(self, req, res):
+        """판매대 도크에서 병 · 전구박스 윗면 중심과 긴 축을 잰다. 확인 못 하면 success=False."""
+        res.success = False
+        robot_id, item = (req.robot_id or '').strip(), (req.item or '').strip()
+        if not robot_id or item not in MODEL_GROUPS['retail_3cls']['classes']:
+            self.get_logger().warn(f'잘못된 판매품 Detect 요청: robot_id={robot_id!r}, item={item!r}')
+            return res
+        weights = str(self.get_parameter('retail_weights').value
+                      or os.environ.get(MODEL_GROUPS['retail_3cls']['env'], ''))
+        if not weights:
+            self.get_logger().error('retail_3cls 모델 가중치가 설정되지 않았습니다')
+            return res
+        timeout_sec = float(self.get_parameter('snapshot_timeout').value)
+        try:
+            rgb_msg, depth_msg, info_msg = self._capture_snapshot(robot_id, timeout_sec, retail=True)
+            rgb, depth = decode_rgb_image(rgb_msg), decode_depth_image(depth_msg)
+            if depth.shape[:2] != rgb.shape[:2]:
+                raise ValueError(f'RGB {rgb.shape[:2]} != Depth {depth.shape[:2]} 해상도 불일치')
+            cam_frame = info_msg.header.frame_id or depth_msg.header.frame_id
+            tf_msg = self._get_tf_channel(robot_id).lookup('base_link', cam_frame, timeout_sec=min(2.0, timeout_sec),
+                                                           stamp=rgb_msg.header.stamp)
+            predict = self._ensure_predictor()
+            instances = []
+            for cls in MODEL_GROUPS['retail_3cls']['classes']:    # 다른 품목이 앞을 가리는지도 봐야 한다
+                _, _, meta = predict(rgb, cls, weights=weights, conf=float(self.get_parameter('conf').value),
+                                     imgsz=int(self.get_parameter('imgsz').value),
+                                     device=str(self.get_parameter('device').value), select='all')
+                instances += [(cls, mask, conf) for mask, conf in meta.get('instances', [])]
+            x, y, z = (float(v) for v in ConfigLoader().load('assets.yaml')['assets'][item]['size_m'])
+            px, py, pz, yaw = retail_top_pose(instances, item, depth, info_msg, tf_msg.transform,
+                                              (max(x, y), min(x, y), z))
+        except Exception as exc:  # noqa: BLE001
+            self.get_logger().error(f'[{robot_id}] {item} 판매품 윗면 관측 실패: {exc}')
+            return res
+        pose = PoseStamped()
+        pose.header.stamp = rgb_msg.header.stamp
+        pose.header.frame_id = names.base_frame(robot_id)
+        pose.pose.position.x, pose.pose.position.y, pose.pose.position.z = px, py, pz
+        pose.pose.orientation.z = math.sin(0.5 * yaw)
+        pose.pose.orientation.w = math.cos(0.5 * yaw)
+        res.success, res.pose = True, pose
+        self.get_logger().info(f'[{robot_id}] {item} 윗면 ({px:.3f}, {py:.3f}, {pz:.3f}) yaw={math.degrees(yaw):.1f}deg')
+        return res
 
     def _on_detect(self, req, res, *, workbench_toolbox=False):
         robot_id = (req.robot_id or '').strip()

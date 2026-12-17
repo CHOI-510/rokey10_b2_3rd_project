@@ -78,7 +78,7 @@ class FakeRobot:
         self.location = loc
         return True
 
-    def pick(self, item, pose, *, toolbox_slot=None):
+    def pick(self, item, pose, *, toolbox_slot=None, retail=False):
         self.state = RobotState.PICKING
         self.log.append(('pick', item, toolbox_slot) if toolbox_slot else ('pick', item))
         return ('pick', item) not in self.fail
@@ -110,8 +110,11 @@ class _Log:
 class _Detector:
     def __init__(self, fail_items=()):
         self.fail_items = set(fail_items)
+        self.retail_top_calls = []
 
-    def detect(self, robot_id, item):
+    def detect(self, robot_id, item, *, retail_top=False):
+        if retail_top:
+            self.retail_top_calls.append(item)
         return None if item in self.fail_items else 'POSE'
 
 
@@ -129,7 +132,7 @@ class FakeNode:
         self.db = db
         inv_cfg = db.load_inventory(historical_inventory()) if db else historical_inventory()
         self.inventory = Inventory(inv_cfg, on_change=db.save_inventory if db else None)
-        self.reservations = Reservations()
+        self.reservations = Reservations(self.locs.get('zones'))     # ControlNode 와 같은 구역 잠금
         for r in self.robots.values():
             self.reservations.try_acquire(r.home, r.id)
         self.mover = ReservationBackend(self)

@@ -8,6 +8,7 @@ from fakes import FakeNode, wait_until
 
 from repair_common.config_loader import load_inventory, load_locations
 from repair_control.scenario_fsm import ScenarioRunner
+from repair_control.scenarios import retail_supply
 from repair_interfaces.msg import TaskState
 
 NEW_ITEMS = ('toolbox_A', 'toolbox_B', 'bulb_box', 'engine_oil', 'washer_fluid', 'stock_box_s', 'stock_box_l')
@@ -43,7 +44,11 @@ def test_new_item_full_cycle(item):
     task.done_event.set()
     assert wait_until(lambda: task.state == TaskState.SUCCESS)
     assert ('move', spec['pick_from']) in robot.log and ('pick', item) in robot.log
-    assert ('place', item, spec['place_preset']) in robot.log
+    if item in retail_supply.BOTTLES:                                          # 판매품: 윗면 관측 → 전용 적치
+        assert node.detector.retail_top_calls == [item]
+        assert ('place', item, 'retail_place:lift_1') in robot.log
+    else:
+        assert ('place', item, spec['place_preset']) in robot.log
     returned = [e for e in robot.log if e[0] == 'place' and e[2] == spec.get('return_preset')]
     if spec.get('return_to'):                                                  # 공구상자: 회수 → 반납 → 재고 +1
         assert returned and ('move', spec['return_to']) in robot.log
@@ -64,10 +69,34 @@ def test_mixed_gripper_and_suction_request_splits_by_hardware():
     assert wait_until(lambda: task.state == TaskState.SUCCESS)
 
 
+@pytest.mark.parametrize('item', retail_supply.BOTTLES)
+def test_retail_place_failure_keeps_stock_out(item):
+    node = FakeNode()
+    node.inventory.items[item]['count'] = 1
+    for r in node.robots.values():
+        r.place = lambda *_: False                                             # 집은 뒤 적치 실패
+    task, (robot,) = _start(node, [item])
+    assert wait_until(lambda: task.finished())
+    assert task.state == TaskState.FAILED and robot.holding == item
+    assert robot.control_override == 'QUARANTINED'
+    assert node.inventory.items[item]['count'] == 0
+
+
 def test_pick_failure_returns_new_item_stock():
-    node = FakeNode(detect_fail=('engine_oil',))                               # 비전 매핑 전 실제 인식 실패와 같은 경로
-    node.inventory.items['engine_oil']['count'] = 1
-    task, _ = _start(node, ['engine_oil'])
+    node = FakeNode(detect_fail=('stock_box_l',))                               # 비전 매핑 전 실제 인식 실패와 같은 경로
+    node.inventory.items['stock_box_l']['count'] = 1
+    task, _ = _start(node, ['stock_box_l'])
     assert wait_until(lambda: task.finished())
     assert task.state == TaskState.FAILED
-    assert node.inventory.items['engine_oil']['count'] == 1                    # 집기 전 실패 → 출고 되돌림
+    assert node.inventory.items['stock_box_l']['count'] == 1                    # 집기 전 실패 → 출고 되돌림
+
+
+@pytest.mark.parametrize('item', retail_supply.BOTTLES)
+def test_retail_observation_failure_quarantines_and_holds_stock(item):
+    node = FakeNode(detect_fail=(item,))                                       # 관측 자세 후 인식 실패 = 팔 상태 미확인
+    node.inventory.items[item]['count'] = 1
+    task, (robot,) = _start(node, [item])
+    assert wait_until(lambda: task.finished())
+    assert task.state == TaskState.FAILED and ('pick', item) not in robot.log
+    assert robot.control_override == 'QUARANTINED'
+    assert node.inventory.items[item]['count'] == 0

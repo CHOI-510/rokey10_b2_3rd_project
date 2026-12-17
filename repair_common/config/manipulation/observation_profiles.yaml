@@ -31,6 +31,12 @@ profiles:
     mobile_approach_defaults:
       max_velocity_mps: 0.15  # #114 workbench base driver
     mobile_approaches: {}
+  retail_shelf:
+    model: retail_3cls
+    scan: single
+    aim: joints   # retail_grasp/retail_config.yaml scan_pose
+    settle_sim_s: 0.30
+    observation_max_age_sim_s: 20.0   # detect_server 의 팔 접기 대기 15 s + 여유 · Isaac 실측 후 줄일 것
   workbench_top:
     model: item_registry
     scan: single

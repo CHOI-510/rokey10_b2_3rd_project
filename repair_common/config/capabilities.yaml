@@ -11,7 +11,7 @@ capabilities:
     rack_pick: true
     stock_pick: false          # 흡착 역학은 독립 시험에 있으며 운영 경로는 미검증
     shelf_search_pick: false
-    retail_pick: false  # Requires dock-specific fitted top observation and receiving coverage
+    retail_pick: true   # Isaac 미검증 · 문제 있으면 false 로 되돌린다
     table_place: false
     table_scan: false
     cleanup_pick: false
