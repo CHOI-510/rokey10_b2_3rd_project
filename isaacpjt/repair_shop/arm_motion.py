@@ -18,6 +18,9 @@ class ArmMotion:
     def __init__(self, world, robot_cfg, cfg):
         self.world = world
         self.robot_cfg = robot_cfg
+        # Live gripper counters were calibrated at the previous 30 Hz loop.
+        # Standalone callers retain their original sample counts.
+        self._live_timing = bool(cfg.get('_live_timing', False))
         self.attach = cfg.get('grasp_mode', 'attach') == 'attach'
         self.robot = None
         self._close_ticks = 0
@@ -26,6 +29,11 @@ class ArmMotion:
         self._gripping = False
         self._ik_prev = None
         self._ik_key = None
+
+    def _gripper_samples(self, legacy_samples):
+        if not self._live_timing:
+            return legacy_samples
+        return max(1, round(legacy_samples / (30.0 * self.world.get_rendering_dt())))
 
     def _initialize(self):
         import omni.usd
@@ -234,7 +242,7 @@ class ArmMotion:
 
         self._close_ticks += 1
         self._finger_hist.append(current)
-        if len(self._finger_hist) > 14:
+        if len(self._finger_hist) > self._gripper_samples(14):
             self._finger_hist.pop(0)
 
         remaining = phys_cap_rad - current
@@ -247,14 +255,14 @@ class ArmMotion:
             return 'done'
 
         # 14스텝(≈0.06s) 변위 창으로 물체 접촉 정지각(stall)을 검출하고 +0.028 rad 탄성 예압으로 잠근다.
-        if (not self.attach and self._close_ticks > 20 and len(self._finger_hist) == 14
+        if (not self.attach and self._close_ticks > self._gripper_samples(20) and len(self._finger_hist) == self._gripper_samples(14)
                 and current > float(self.opened[0]) + 0.08):
             window_delta = abs(current - self._finger_hist[0])
             if window_delta < 0.0035:
                 self._stall_ticks += 1
             else:
                 self._stall_ticks = 0
-            if self._stall_ticks >= 8:
+            if self._stall_ticks >= self._gripper_samples(8):
                 preload = min(phys_cap_rad, current + 0.024)
                 ratio = (preload - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
                 hold = self.opened + ratio * (self.closed - self.opened)
@@ -390,7 +398,7 @@ class SmoothArmMotion(ArmMotion):
             print(f'[smooth_arm] physics callback 오류: {exc}', flush=True)
 
     def _lookahead(self) -> float:
-        return float(self.world.get_rendering_dt() or (1.0 / 60.0))
+        return float(self.world.get_rendering_dt() or self.world.get_physics_dt())
 
     def _current_cmd(self) -> np.ndarray:
         if self._q_cmd is None:
@@ -559,7 +567,7 @@ class SmoothArmMotion(ArmMotion):
             return 'done'
 
         prev_grip = self._gripping
-        # 60Hz 루프에서도 240Hz 기준으로 정상 속도가 나오도록 보간 step 적용
+        # 실제 렌더 주기를 기준으로 물리 콜백에서 보간
         target = self.closed if close else self.opened
         if not self._within_limits(self.finger, target):
             return 'fail'
@@ -586,13 +594,13 @@ class SmoothArmMotion(ArmMotion):
 
         self._close_ticks += 1
         self._finger_hist.append(current)
-        if len(self._finger_hist) > 12:
+        if len(self._finger_hist) > self._gripper_samples(12):
             self._finger_hist.pop(0)
 
         remaining = phys_cap_rad - current
         if remaining < np.deg2rad(1.0):
             self.grip_hold = phys_cap_rad
-            self._squeeze_ticks = 14
+            self._squeeze_ticks = self._gripper_samples(14)
             self._finger_direct(capped_target)
             self._gripping = True
             self._close_ticks = 0
@@ -600,16 +608,16 @@ class SmoothArmMotion(ArmMotion):
             self._finger_hist.clear()
             return 'running'
 
-        if (not self.attach and self._close_ticks > 14 and len(self._finger_hist) == 12
+        if (not self.attach and self._close_ticks > self._gripper_samples(14) and len(self._finger_hist) == self._gripper_samples(12)
                 and current > float(self.opened[0]) + 0.08):
             if abs(current - self._finger_hist[0]) < 0.0040:
                 self._stall_ticks += 1
             else:
                 self._stall_ticks = 0
-            if self._stall_ticks >= 6:
+            if self._stall_ticks >= self._gripper_samples(6):
                 preload = min(phys_cap_rad, current + 0.035)
                 self.grip_hold = preload
-                self._squeeze_ticks = 14
+                self._squeeze_ticks = self._gripper_samples(14)
                 ratio = (preload - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
                 self._finger_direct(self.opened + ratio * (self.closed - self.opened))
                 self._gripping = True

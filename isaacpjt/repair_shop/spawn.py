@@ -179,4 +179,7 @@ def spawn_world(cfg):
     if cfg.get('worker_tablet'):
         from worker_motion import restore_tablet_pose
         restore_tablet_pose(get_current_stage(), cfg['worker_tablet'])
-    return create_world(float(cfg.get('rendering_hz', 30.0)))
+    from simulation.core.physics_config import simulation_rates
+
+    physics_hz, rendering_hz = simulation_rates(cfg)
+    return create_world(rendering_hz, physics_hz=physics_hz)
