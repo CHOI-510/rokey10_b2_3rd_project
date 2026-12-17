@@ -5,6 +5,7 @@
 - CleanupRunner  : table_scan → cleanup_to 판정 → cleanup_pick → 이동 → drop → 재확인 (상한).
 이동은 항상 node.mover.go() (reservations · rmf 공통). 새 IO 는 RobotHandle.manip 하나뿐이라 fake 로 시험한다.
 """
+import os
 import threading
 import time
 
@@ -15,6 +16,7 @@ from repair_common.config_loader import ConfigLoader, bumper_route_zones
 from repair_common.toolbox_slots import slot_specs
 
 from .capabilities import supports_toolbox_cleanup
+from .clients import wait_future
 from .assist import KINDS, AssistRunner
 from .scenario_fsm import Aborted, Cancelled, ScenarioRunner, wait_estop_clear
 from .task_manager import Step
@@ -622,6 +624,30 @@ class CleanupRunner(ScenarioRunner):
         self.task.state = TaskState.WORKING
         threading.Thread(target=self._run_safe, daemon=True).start()
 
+    def _shuffle_workbench(self):
+        if os.environ.get(names.WORKBENCH_SHUFFLE_ENV) != '1':
+            return
+        from std_srvs.srv import Trigger
+
+        n, t = self.node, self.task
+        service = f'{names.WORKBENCH_SHUFFLE_SERVICE}/{t.workplace}'
+        client = n.create_client(Trigger, service, callback_group=n.cb)
+        try:
+            if not client.wait_for_service(timeout_sec=2.0):
+                raise Aborted('작업대 재배치 서비스 연결 실패')
+            wait_estop_clear(n)
+            self._check()
+            t.step = '작업대 물품 재배치'
+            future = client.call_async(Trigger.Request())
+            result = wait_future(future, 5.0)
+            if result is None:
+                raise Aborted('작업대 재배치 응답 시간 초과')
+            if not result.success:
+                raise Aborted(f'작업대 재배치 실패 ({result.message})')
+            self._check()
+        finally:
+            n.destroy_client(client)
+
     def _run(self):
         n, t = self.node, self.task
         robot = self.robots[0]
@@ -630,6 +656,7 @@ class CleanupRunner(ScenarioRunner):
         leftover = None
         robot.guard = t.cancel_event.is_set
         try:
+            self._shuffle_workbench()
             self._exec(robot, Step('move', tray))
             expected = list(sessions.open_items(t.workplace))
             for rnd in range(CLEANUP_ROUNDS + 1):
@@ -749,6 +776,7 @@ class ToolboxCleanupRunner(CleanupRunner):
         n, task, robot = self.node, self.task, self.robots[0]
         robot.guard = task.cancel_event.is_set
         try:
+            self._shuffle_workbench()
             batch = (getattr(n, 'toolbox_batch_cleanup', False)
                      and not task.toolbox_slots
                      and len(task.items) == 2 and set(task.items) == {'toolbox_A', 'toolbox_B'}

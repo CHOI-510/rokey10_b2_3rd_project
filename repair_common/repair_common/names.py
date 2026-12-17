@@ -22,6 +22,9 @@ COOPERATIVE_TRANSPORT = '/cooperative_transport'
 COOP_CMD = '/coop_cmd'                   # std_msgs/String         협동 브리지 → Isaac
 COOP_RESULT = '/coop_result'             # std_msgs/String         Isaac → 협동 브리지
 
+WORKBENCH_SHUFFLE_ENV = 'REPAIR_WORKBENCH_SHUFFLE'
+WORKBENCH_SHUFFLE_SERVICE = '/sim/workbench_shuffle'  # std_srvs/Trigger · 작업장 이름을 뒤에 붙인다
+
 OPS_COMMAND = '/ops/command'             # OpsCommand.srv         GUI · 웹 · CLI → 관제
 INVENTORY_APPLY_DEMO = '/inventory/apply_demo'   # std_srvs/Trigger  CLI → 관제 (시연 재고 1회 반영)
 SIM_ITEM_STATE = '/sim/item_state'       # std_msgs/String        관제 → Isaac (에셋 전환 · "<item> <state>")
