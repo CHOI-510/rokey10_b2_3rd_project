@@ -39,7 +39,7 @@ Isaac 기동과 요청은 통합 Draft PR의 실행 명령을 사용한다. 과�
 | 변경 전 슬롯 검출 및 고정 정차 | 첫 검출에서 다른 정리대 A 선택. 실행기가 `toolbox_observation_outside_reserved_instance`로 차단. 재검출에서는 A1을 골라 파지 로그를 남겼고, 비교를 위해 Pocket 동작 중 시험을 종료했다. | `run_20261217T040700725419Z_jeong_robot1_slots_ecdbd450` |
 | 예약 후보 선택 후 고정 정차 | A1 첫 시도 검출 0.958, 10113 px, 물리 상승 0.101 m. Pocket 상부 `slot_above_failed`, 수납 `home_failed`, 공급 FAIL. | `run_20261217T041039883074Z_jeong_robot1_slot_vision_7e754b74` |
 | 슬롯 정면 접근 첫 통합 | 스캔 위치 도착. 슬롯 프로필용 TF 구독이 초기화되지 않아 파지 전 FAIL. | `run_20261217T041559183755Z_jeong_robot1_slot_direct_aad136e1` |
-| 슬롯 정면 접근 및 TF 초기화 | 진행 중 | `run_20261217T041840972423Z_jeong_robot1_slot_direct_tf_5975202a` |
+| 슬롯 정면 접근 및 TF 초기화 | A1 파지·Pocket 삽입·수납 PASS. 작업대 주행 FAIL | `run_20261217T041840972423Z_jeong_robot1_slot_direct_tf_5975202a` |
 
 슬롯 모드 Detect는 `toolbox_A:tool_rack_a1`처럼 예약 ID를 전달한다. 촬영 시점의 map TF와 깊이로 공통 슬롯 XY 영역을 투영하고, 영역에 픽셀 과반이 포함되는 동일 클래스 마스크 중 신뢰도가 가장 높은 후보를 쓴다. 영역 여유 0.05 m를 적용한다. 실행기는 기존처럼 관측점이 예약한 물체의 실제 경계 안에 있는지 확인한다.
 
@@ -48,6 +48,12 @@ Isaac 기동과 요청은 통합 Draft PR의 실행 명령을 사용한다. 과�
 변경 후 단위 286개와 별도 Fake 관제 공급 스모크를 통과했다. ROS RGB-D 모델 라우팅과 동일 클래스 슬롯 후보 비교 4개도 통과했다. 단계별 실행 종료 코드, 실패 중단, 환경 및 저장 위치는 각 metadata와 호스트 로그에 남겼다.
 
 다중 로봇, robot3 S/L, 전구·오일·워셔액, 범퍼, 차량과 리프트는 P0 통과를 선행 조건으로 둔다. 상태는 NOT TESTED다.
+## 재개 지점
+
+도메인 224에서는 A1 상승 0.102 m, Pocket 해제 후 기울기 0.2°, 팔 수납 ACK를 확인했다. 주행 시작 시 적재 중심 오차 0.51 mm에서 약 5.4초 후 16.90 mm로 증가해 15 mm 안착 조건을 넘었다. 오차 시점의 자세 변화는 0.414°였고 적재물은 차체 footprint 안에 있었다. 라이다에 Pocket 방향 반사점 16개가 돌아왔고 Collision Monitor가 정지시켰다. 이후 Nav2는 진행 실패를 반환했다. 작업대 배치·충전소 복귀·회수·반납은 이 비교에서 NOT TESTED다.
+
+도메인 225에서 controller와 smoother의 가감속만 낮춘 대조 `run_20261217T042335625497Z_jeong_robot1_pocket_accel_d4bbafd9`를 시작했다. 새 DB는 `/tmp/v2-final.vpb3VR/pocket-comparison.db`이며 설정 스냅샷은 동일 Run의 `config/nav2-pocket-comparison.yaml`에 있다. 안착 판정, footprint, Collision Monitor는 그대로 적용한다. 공급 및 충전소 복귀 확인 후 자동 회수 요청을 보내는 계정 내 실험 스크립트는 호스트의 `/tmp/v2-final.vpb3VR/slot_cycle.py`다.
+
 ## PC별 P0 실행
 
 모든 PC는 `integration/v2-isaac-final`의 동일 커밋을 체크아웃한다. 기존 ROS 워크스페이스를 source하지 않은 새 셸에서 실행한다. PC마다 독립 빌드를 생성하고, 후속 명령을 같은 환경에서 실행한다.
