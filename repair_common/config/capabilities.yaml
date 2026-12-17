@@ -9,7 +9,7 @@ capabilities:
   legacy_skills: [rack_pick, stock_pick, retail_pick]
   skills:                      # ManipTask.skill 별
     rack_pick: true
-    stock_pick: false          # 흡착 역학은 독립 시험에 있으며 운영 경로는 미검증
+    stock_pick: false          # S/L 단건 경로의 현장 보정과 물리 검증 완료 후 활성화
     shelf_search_pick: false
     retail_pick: true   # Isaac 미검증 · 문제 있으면 false 로 되돌린다
     table_place: false
@@ -19,6 +19,7 @@ capabilities:
     bonnet_open: false
     bonnet_close: false
     pour: false
+  stock_pick_items: []         # 보정 및 검증을 마친 품목만 허용
   features:                    # 관제 기능 별
     cooperative_transport: true    # 범퍼 운반 (기존 협동 실행기)
     bumper_dispose: false          # 범퍼 폐기 (bumper_rack → waste)
