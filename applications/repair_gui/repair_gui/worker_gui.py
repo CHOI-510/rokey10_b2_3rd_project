@@ -677,7 +677,7 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
             b = _btn(label, lambda _, c=cmd, it=items: self.on_ops(c, list(it)))
             b.setMinimumHeight(px(48))
             gl.addWidget(b, 1 + i // 2, i % 2)
-            self.ops_btns.append((b, need, label, cmd))
+            self.ops_btns.append((b, need, label))
         r = 1 + (len(ops_view.OPS_BUTTONS) + 1) // 2
         b = _btn('정비 완료 (세션)', lambda: self.node.call('done', self._done_req(self.workplace.currentText())),
                  'primary')
@@ -965,9 +965,9 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
         off = []
         handoffs = [item for session in s.sessions if session.workplace == self.workplace.currentText()
                     for item in session.handoffs]
-        for b, need, label, cmd in self.ops_btns:
+        for b, need, label in self.ops_btns:
             ok, why = ops_view.button_state(need, caps)
-            if cmd == 'CLEANUP' and not (handoffs and all(
+            if need == 'feature.cleanup' and not (handoffs and all(
                     self.locs['items'].get(item, {}).get('request_group') == 'toolboxes' for item in handoffs)):
                 ok, why = False, '회수 가능한 공구상자 인계가 없습니다.'
             b.setEnabled(ok)

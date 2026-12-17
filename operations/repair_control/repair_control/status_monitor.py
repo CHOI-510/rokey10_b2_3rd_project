@@ -82,6 +82,11 @@ class StatusMonitor:
                     why = retail_supply.request_error(n, [item])
                     msg.capabilities.append(Capability(
                         name=f'supply.{item}', enabled=why is None, reason=why or ''))
+            for item, spec in n.locs['items'].items():
+                if spec.get('supply_skill') == 'stock_pick':
+                    why = n.stock_supply_error(item)
+                    msg.capabilities.append(Capability(
+                        name=f'supply.{item}', enabled=why is None, reason=why or ''))
             coop = getattr(n, 'cooperative_client', None)
             if coop is None or not coop.server_is_ready():
                 for capability in msg.capabilities:

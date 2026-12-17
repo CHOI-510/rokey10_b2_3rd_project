@@ -532,7 +532,7 @@ function renderOps(s) {
   const group = cfg.locations.items[selected[0]?.value]?.request_group;
   document.querySelectorAll('#cmdBtns button').forEach((b) => {
     const need = OPS_BTN[+b.dataset.i][3], c = need && caps[need];
-    const noRecovery = OPS_BTN[+b.dataset.i][1] === 'CLEANUP' && !canRecover;
+    const noRecovery = need === 'feature.cleanup' && !canRecover;
     b.disabled = noRecovery || !!(c && !c.enabled);
     b.title = noRecovery ? '회수 가능한 공구상자 인계가 없습니다.' : (c?.reason || '');
     if (b.disabled) unsupported.push(OPS_BTN[+b.dataset.i][0]);

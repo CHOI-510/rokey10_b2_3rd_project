@@ -308,6 +308,17 @@ class ControlNode(Node):
         self.events.info(res.message, task_id=task.id)
         return res
 
+    def stock_supply_error(self, item):
+        spec = self.locs['items'][item]
+        if why := self.capabilities.check_item_supply(spec, item_id=item):
+            return why
+        if self.stock_validation or self.capabilities.profile.startswith('fake'):
+            return None
+        profiles = ConfigLoader().load('manipulation/skills.yaml')['suction_transfers']
+        if not any(profiles.get(rid, {}).get(item, {}).get('arm_path_surveyed') is True for rid in self.robots):
+            return 'UNSUPPORTED: 미검증 흡착 경로는 시뮬레이션 stock_validation이 필요합니다'
+        return None
+
     def _validate(self, items, workplace, allow_session=False):
         if not items:
             return '품목 없음'
@@ -319,18 +330,13 @@ class ControlNode(Node):
         groups = {known.get(item, {}).get('request_group') for item in items}
         if len(items) > 1 and (None in groups or len(groups) != 1 or len(set(items)) != len(items)):
             return '공구상자 A/B만 함께 요청할 수 있습니다. 다른 품목은 한 번에 한 개씩 요청하세요.'
-        stock_profiles = None
         for i in items:
             if i in known and not retail_supply.uses_retail_pickplace(self, i):
                 skill = known[i].get('supply_skill')
-                if skill and (why := self.capabilities.check_item_supply(known[i], item_id=i)):
+                why = (self.stock_supply_error(i) if skill == 'stock_pick'
+                       else self.capabilities.check_item_supply(known[i], item_id=i) if skill else None)
+                if why:
                     return why                      # 배정 · 이동 · 재고 차감 전에 거절
-                if skill == 'stock_pick' and not self.stock_validation and not self.capabilities.profile.startswith('fake'):
-                    if stock_profiles is None:
-                        stock_profiles = ConfigLoader().load('manipulation/skills.yaml')['suction_transfers']
-                    if not any(stock_profiles.get(rid, {}).get(i, {}).get('arm_path_surveyed') is True
-                               for rid in self.robots):
-                        return 'UNSUPPORTED: 미검증 흡착 경로는 시뮬레이션 stock_validation이 필요합니다'
         for i in items:
             if i not in known or known[i].get('legacy') or known[i]['pick_from'] == 'workplace':
                 return f'요청할 수 없는 품목: {i}'
