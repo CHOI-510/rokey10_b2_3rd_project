@@ -23,7 +23,6 @@
 | ROS Fake 슬롯 · loopback DDS, 준비 대기 6초 | PASS · A/B 공급·충전 복귀. DB T001 SUCCESS, 각각 재고 4→3, `tool_rack_a1` 및 `tool_rack_2_b1` 예약과 robot1/2 인계 확인. 종료 0, 61.926초 wall | `run_20261217T212150673034Z_jeong_final-demo-fake-slots_e73533aa` |
 | 후속 Jazzy 재빌드 | PASS · 12개 패키지 | `run_20261217T212318257320Z_jeong_final-demo-build-final_5776e601` |
 | Headless Isaac 5.1, robot1, domain 197 | BLOCKED · 장면에서 물리/렌더링 60 Hz 설정 출력, `/clock`과 `/robot1/scan` 준비. Nav2 시작 시 `rtabmap_odom` 누락으로 종료 1. 후속 CLI는 관제 상태 토픽이 없어 요청 전에 종료 | `run_20261217T211805356292Z_jeong_final-demo-isaac-one_8ef10bf0`, `run_20261217T211845939501Z_jeong_final-demo-p0-request_c8071a27` |
-
 | Headless 단일 P0 재시도 | FAIL · 격리 ICP 의존성 추가 후 robot1 READY, T001 접수. Nav2가 `toolbox_scan` 진입에서 240초 wall 시간 초과. 작업 FAILED, A 재고 4개 복원. 파지·회수 미도달 | `run_20261217T212512548120Z_jeong_final-demo-isaac-one-retry_e5d4db61` |
 | Headless 2대 · 차량 | 2대 READY PASS. 차량 입고는 robot2 위치 만료로 차단, 실제 입고 및 운행 중 로봇 예약 차단 미실행. 최초 2대 기동은 이전 시험 래퍼 종료 뒤 잔류 Kit가 보호 잠금에 걸림 | `run_20261217T212958689489Z_jeong_final-demo-dual-equipment_c17fef0d`, `run_20261217T213115816330Z_jeong_final-demo-dual-equipment-clean_064291ab` |
 | Headless 3대 · Web | PASS · robot1/2/3 READY, HTTP 설정, rosbridge의 S/L 검증 게이트 거절 및 작업자 복구 잘못된 입력 거절 확인. 전방 체크포인트 누락으로 동시 주행·조작 NOT TESTED. CCTV 제외, 종료 0, 72.046초 wall | `run_20261217T213300411562Z_jeong_final-demo-three-web_3c9bf7fb` |
