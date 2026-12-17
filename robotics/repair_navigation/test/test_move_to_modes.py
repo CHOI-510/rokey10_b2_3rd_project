@@ -104,7 +104,7 @@ def test_two_stage_charger_return_stages_at_wait_before_reverse_dock(monkeypatch
         goal.request = MoveTo.Goal(x=cx, y=cy, yaw=cyaw, mode='TRANSIT')
         nav_goal = Mock(accepted=True)
         nav_calls, through_calls = [], []
-        robot.nav.send_goal_async = lambda g: nav_calls.append(
+        robot.nav.send_goal_async = lambda g, feedback_callback=None: nav_calls.append(
             (round(g.pose.pose.position.x, 3), round(g.pose.pose.position.y, 3))) or Mock()
 
         def fake_through(g, feedback_callback=None):
@@ -120,7 +120,7 @@ def test_two_stage_charger_return_stages_at_wait_before_reverse_dock(monkeypatch
 
         robot.nav_through.send_goal_async = fake_through
 
-        def result(_future, _goal, timeout, check):
+        def result(_future, _goal, timeout, check, **_kwargs):
             check()
             return nav_goal if timeout == 5. else SimpleNamespace(status=GoalStatus.STATUS_SUCCEEDED)
         monkeypatch.setattr(move_to_server, 'wait_for_result', result)
@@ -134,8 +134,75 @@ def test_two_stage_charger_return_stages_at_wait_before_reverse_dock(monkeypatch
     assert through_calls == []
     assert nav_calls == [wait_xy, dock_xy]
 
-    # Upper lift_2_tray -> charge_C: nav_through (lift_2_wait -> charge_C_wait), then nav_to_pose (charge_C)
+    # Upper lift_2_tray -> charge_C: sequential nav_to_pose (lift_2_wait -> charge_C_wait -> charge_C), zero nav_through
     nav_calls, through_calls, wait_xy, dock_xy = run_case((12.587, 1.527), 'charge_C')
     l2_wx, l2_wy, _ = location_xyyaw(locs, 'lift_2_wait')
-    assert through_calls == [[(round(l2_wx, 3), round(l2_wy, 3)), wait_xy]]
-    assert nav_calls == [dock_xy]
+    assert through_calls == []
+    assert nav_calls == [(round(l2_wx, 3), round(l2_wy, 3)), wait_xy, dock_xy]
+
+
+def test_corridor_waypoint_uses_sequential_nav_and_early_handoff(monkeypatch):
+    from geometry_msgs.msg import PoseStamped
+    from repair_common.config_loader import load_locations, location_xyyaw
+
+    locs = load_locations()
+    rx, ry, _ = location_xyyaw(locs, 'refuge_west')
+    tx, ty, tyaw = location_xyyaw(locs, 'toolbox_scan')
+
+    robot = Mock()
+    robot.node = robot
+    robot._encounter = None
+    robot._local_escape = None
+    stamp = Time(sec=1, nanosec=0)
+    robot.get_clock.return_value.now.return_value = SimpleNamespace(
+        nanoseconds=1_000_000_000, to_msg=lambda: stamp)
+    robot._gate.require_healthy = Mock()
+    robot._alignment.estimated_pose.return_value = (rx, ry, 0.0)
+    goal = Mock(is_cancel_requested=False)
+    goal.request = MoveTo.Goal(x=tx, y=ty, yaw=tyaw, mode='TRANSIT')
+
+    nav_calls, through_calls, canceled_corridor = [], [], []
+
+    def send_nav(g, feedback_callback=None):
+        px = round(g.pose.pose.position.x, 3)
+        py = round(g.pose.pose.position.y, 3)
+        nav_calls.append((px, py))
+        if len(nav_calls) == 1 and feedback_callback is not None:
+            fb_pose = PoseStamped()
+            fb_pose.header.frame_id = 'map'
+            fb_pose.header.stamp = stamp
+            fb_pose.pose.position.x = -5.6
+            fb_pose.pose.position.y = 0.65
+            feedback_callback(SimpleNamespace(feedback=SimpleNamespace(current_pose=fb_pose)))
+        return {'index': len(nav_calls)}
+
+    robot.nav.send_goal_async = send_nav
+    robot.nav_through.send_goal_async = lambda g, feedback_callback=None: through_calls.append(g) or Mock()
+
+    class _GoalHandle:
+        def __init__(self, idx):
+            self.accepted = True
+            self.idx = idx
+
+        def get_result_async(self):
+            return ('result', self.idx)
+
+        def cancel_goal_async(self):
+            canceled_corridor.append(self.idx)
+            return ('cancel', self.idx)
+
+    def fake_wait(future, _goal, timeout, check=None, stop_when=None):
+        if check is not None:
+            check()
+        if isinstance(future, dict):
+            return _GoalHandle(future['index'])
+        if stop_when is not None and stop_when():
+            return None
+        return SimpleNamespace(status=GoalStatus.STATUS_SUCCEEDED)
+
+    monkeypatch.setattr(move_to_server, 'wait_for_result', fake_wait)
+
+    assert move_to_server.MoveToServer._execute(robot, goal).success
+    assert through_calls == []
+    assert nav_calls == [(-5.8, -0.02), (round(tx, 3), round(ty, 3))]
+    assert canceled_corridor == [1]

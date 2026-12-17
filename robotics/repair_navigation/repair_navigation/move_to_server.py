@@ -23,11 +23,13 @@ from .charge_return import ChargeRoute, charge_waypoint, plan_route_waypoints
 from .terminal_alignment import TerminalAlignment
 
 
-def wait_for_result(future, goal, timeout, check=None):
+def wait_for_result(future, goal, timeout, check=None, stop_when=None):
     deadline = time.monotonic() + timeout
     while rclpy.ok() and not goal.is_cancel_requested and time.monotonic() < deadline:
         if check is not None:
             check()
+        if stop_when is not None and stop_when():
+            return None
         if future.done():
             try:
                 return future.result()
@@ -59,6 +61,68 @@ def _run_nav_goal(nav, nav_goal, goal_handle, timeout, check, holder, rejected_m
     holder[0] = None
     if approach.status != GoalStatus.STATUS_SUCCEEDED:
         raise RuntimeError(f"{failed_prefix} {approach.status}")
+
+
+def _run_corridor_waypoint(server, wx, wy, wyaw, radius, goal_handle, timeout, check, holder):
+    """Drive a single corridor avoidance leg and advance early once inside radius."""
+    try:
+        est = server._alignment.estimated_pose()
+        cx, cy = float(est[0]), float(est[1])
+        if math.isfinite(cx) and math.isfinite(cy) and math.hypot(cx - wx, cy - wy) <= radius:
+            return
+    except (RuntimeError, TransformException, TypeError, ValueError, IndexError):
+        pass
+
+    passed = threading.Event()
+    nav_goal = _make_nav_goal(server, wx, wy, wyaw)
+
+    def on_feedback(message):
+        try:
+            pose = message.feedback.current_pose
+            if pose.header.frame_id != 'map':
+                return
+            px = float(pose.pose.position.x)
+            py = float(pose.pose.position.y)
+        except (AttributeError, TypeError, ValueError):
+            return
+        if math.isfinite(px) and math.isfinite(py) and math.hypot(px - wx, py - wy) <= radius:
+            passed.set()
+
+    def stop_when():
+        if passed.is_set():
+            return True
+        try:
+            est = server._alignment.estimated_pose()
+            px, py = float(est[0]), float(est[1])
+            if math.isfinite(px) and math.isfinite(py) and math.hypot(px - wx, py - wy) <= radius:
+                passed.set()
+                return True
+        except (RuntimeError, TransformException, TypeError, ValueError, IndexError):
+            pass
+        return False
+
+    holder[0] = server.nav.send_goal_async(nav_goal, feedback_callback=on_feedback)
+    nav_goal_handle = wait_for_result(holder[0], goal_handle, 5.0, check)
+    if not nav_goal_handle.accepted:
+        raise RuntimeError('Nav2 rejected corridor waypoint goal')
+    result_future = nav_goal_handle.get_result_async()
+    approach = wait_for_result(result_future, goal_handle, timeout, check, stop_when=stop_when)
+    if approach is None:
+        try:
+            cancel_future = nav_goal_handle.cancel_goal_async()
+            wait_for_result(cancel_future, goal_handle, 5.0, check)
+            wait_for_result(result_future, goal_handle, 5.0, check)
+        except RuntimeError:
+            if goal_handle.is_cancel_requested:
+                raise
+        holder[0] = None
+        server.get_logger().info(
+            f'Corridor waypoint ({wx:.2f}, {wy:.2f}) passed within {radius:.2f} m; advancing'
+        )
+        return
+    holder[0] = None
+    if approach.status != GoalStatus.STATUS_SUCCEEDED and not stop_when():
+        raise RuntimeError(f'Corridor waypoint ended with status {approach.status}')
 
 
 def _run_waypoint_route(server, route, goal_handle, timeout, check, holder):
@@ -212,43 +276,49 @@ class MoveToServer(Node):
             except (KeyError, TypeError, ValueError, OSError) as error:
                 raise RuntimeError(f'Waypoint route configuration unavailable: {error}') from error
             route = None
-            if waypoints and is_charge_route and self._encounter is None and self._local_escape is None:
-                corridor_wps = waypoints[:-1]
-                cx, cy, cyaw, cr = waypoints[-1]
-                near_wait = (
-                    current_xy is not None
-                    and math.hypot(current_xy[0] - cx, current_xy[1] - cy) <= cr
-                )
-                if not near_wait:
-                    wait_goal = _make_nav_goal(self, cx, cy, cyaw)
-                    if corridor_wps:
-                        if not self.nav_through.wait_for_server(timeout_sec=5.0):
-                            raise RuntimeError('Nav2 navigate_through_poses server is unavailable')
-                        corridor_tree = (
-                            Path(get_package_share_directory('repair_navigation'))
-                            / 'behavior_trees' / 'corridor_waypoints.xml'
+            if waypoints and self._encounter is None and self._local_escape is None:
+                if is_charge_route:
+                    corridor_wps = waypoints[:-1]
+                    cx, cy, cyaw, cr = waypoints[-1]
+                    for wx, wy, wyaw, wr in corridor_wps:
+                        _run_corridor_waypoint(
+                            self, wx, wy, wyaw, wr, goal_handle, 600.0, check, submission_holder,
                         )
-                        if not corridor_tree.is_file():
-                            raise RuntimeError('Waypoint behavior tree is unavailable: corridor_waypoints.xml')
-                        route = ChargeRoute(
-                            self, corridor_wps, wait_goal.pose, str(corridor_tree),
-                            requires_final_settle=False,
-                        )
-                        if current_xy is not None:
-                            route.mark_if_near(float(current_xy[0]), float(current_xy[1]))
-                        _run_waypoint_route(self, route, goal_handle, 600.0, check, submission_holder)
-                    else:
+                    try:
+                        est = self._alignment.estimated_pose()
+                        cand = (float(est[0]), float(est[1]))
+                        if all(math.isfinite(v) for v in cand):
+                            current_xy = cand
+                    except (RuntimeError, TransformException, TypeError, ValueError, IndexError):
+                        pass
+                    near_wait = (
+                        current_xy is not None
+                        and math.hypot(current_xy[0] - cx, current_xy[1] - cy) <= cr
+                    )
+                    if not near_wait:
+                        wait_goal = _make_nav_goal(self, cx, cy, cyaw)
                         _run_nav_goal(
                             self.nav, wait_goal, goal_handle, 600.0, check, submission_holder,
                             'Nav2 rejected charger staging goal',
                             'Charger staging ended with status',
                         )
-                goal.pose.header.stamp = self.get_clock().now().to_msg()
-                _run_nav_goal(
-                    self.nav, goal, goal_handle, 240.0, check, submission_holder,
-                    'Nav2 rejected the approach goal',
-                    'Nav2 approach ended with status',
-                )
+                    goal.pose.header.stamp = self.get_clock().now().to_msg()
+                    _run_nav_goal(
+                        self.nav, goal, goal_handle, 240.0, check, submission_holder,
+                        'Nav2 rejected the approach goal',
+                        'Nav2 approach ended with status',
+                    )
+                else:
+                    for wx, wy, wyaw, wr in waypoints:
+                        _run_corridor_waypoint(
+                            self, wx, wy, wyaw, wr, goal_handle, 600.0, check, submission_holder,
+                        )
+                    goal.pose.header.stamp = self.get_clock().now().to_msg()
+                    _run_nav_goal(
+                        self.nav, goal, goal_handle, 600.0, check, submission_holder,
+                        'Nav2 rejected the approach goal',
+                        'Nav2 approach ended with status',
+                    )
             elif waypoints:
                 if not self.nav_through.wait_for_server(timeout_sec=5.0):
                     raise RuntimeError('Nav2 navigate_through_poses server is unavailable')
