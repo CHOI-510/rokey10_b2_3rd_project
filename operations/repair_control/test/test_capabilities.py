@@ -33,10 +33,11 @@ def test_apply_demo_is_explicit_and_changes_only_listed_items():
     saved = []
     inv.on_change = lambda i, c: saved.append((i, c))
     changes = inv.apply_demo(cfg['demo'])
-    assert inv.items['bulb_box']['count'] == 20 and inv.items['toolbox_A']['count'] == 2
-    assert inv.items['front_bumper']['count'] == 3
+    for item in ('bulb_box', 'toolbox_A', 'toolbox_B', 'front_bumper'):
+        assert inv.items[item]['count'] == cfg['demo'][item]['count']
     assert not {'part_A', 'driver', 'wrench', 'socket_wrench'} & inv.items.keys()
-    assert ('bulb_box', 0, 20) in changes and ('bulb_box', 20) in saved
+    bulb_count = cfg['demo']['bulb_box']['count']
+    assert ('bulb_box', 0, bulb_count) in changes and ('bulb_box', bulb_count) in saved
 
 
 def test_pocket_cleanup_is_visible_to_clients_without_enabling_generic_cleanup():
