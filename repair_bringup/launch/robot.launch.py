@@ -31,6 +31,12 @@ def _params_for(ns: str, src: Path, drive_gate=False, collision_map=False, nav_p
     """nav2_params.yaml 의 AMCL 초기 위치를 그 로봇의 충전소(robots.yaml home)로 바꾼 사본.
     파일 하나를 4대가 같이 쓰면 robot2~4 도 robot1 자리(charge_A)에서 시작한다고 믿어 측위가 깨진다."""
     params = yaml.safe_load(src.read_text(encoding='utf-8'))
+    navigator = params.setdefault('bt_navigator', {}).setdefault('ros__parameters', {})
+    navigators = navigator.setdefault('navigators', ['navigate_to_pose'])
+    if 'navigate_through_poses' not in navigators:
+        navigators.append('navigate_through_poses')
+    navigator.setdefault('navigate_through_poses', {
+        'plugin': 'nav2_bt_navigator::NavigateThroughPosesNavigator'})
     safety = ConfigLoader().load('safety/navigation.yaml')
     if nav_profile is None:
         apply_footprint(params, safety)
