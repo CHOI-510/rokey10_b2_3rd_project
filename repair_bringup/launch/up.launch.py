@@ -74,11 +74,15 @@ def setup(context):
     sensor_odom = on('sensor_odom')
     wheel_files = {}
     if sensor_odom:
-        sensor_config = arg('sensor_config')
         wheel_dir = arg('wheel_kinematics_dir')
-        if not sensor_config or (not wheel_dir and len(robots) != 1):
-            raise RuntimeError('Sensor drive requires sensor_config and per-robot wheel_kinematics_dir for multiple robots')
-        sensor_config = str(Path(sensor_config).expanduser().resolve())
+        wheel_override = arg('wheel_kinematics_file')
+        if wheel_dir and wheel_override:
+            raise RuntimeError('Specify either wheel_kinematics_dir or wheel_kinematics_file')
+        default_robots = {'robot1', 'robot2', 'robot3'}
+        if set(robots) - default_robots and (not arg('sensor_config') or not (wheel_dir or wheel_override)):
+            raise RuntimeError('Robots outside the operational fleet require explicit sensor and wheel calibration')
+        sensor_config = str(Path(arg('sensor_config') or (
+            _repo_root() / 'isaacpjt/repair_shop/config/operational_sensor_input.yaml')).expanduser().resolve())
         if 'sim' in roles and on('isaac'):
             with open(sensor_config, encoding='utf-8') as stream:
                 sensors = yaml.safe_load(stream)
@@ -89,13 +93,11 @@ def setup(context):
             for rid in mine:
                 if wheel_dir:
                     wheel_file = Path(wheel_dir).expanduser() / f'{rid}.yaml'
-                elif arg('wheel_kinematics_file'):
-                    wheel_file = Path(arg('wheel_kinematics_file')).expanduser()
-                elif rid == 'robot1':
+                elif wheel_override:
+                    wheel_file = Path(wheel_override).expanduser()
+                else:
                     wheel_file = (Path(get_package_share_directory('repair_navigation')) / 'params'
                                   / 'robot1_wheel_kinematics_lidar_icp.yaml')
-                else:
-                    raise RuntimeError(f'Missing verified wheel calibration for {rid}')
                 if not wheel_file.is_file():
                     raise RuntimeError(f'Missing wheel calibration file for {rid}: {wheel_file}')
                 wheel_files[rid] = str(wheel_file.resolve())
