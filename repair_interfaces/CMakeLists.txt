@@ -19,6 +19,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/SessionState.msg"
   "msg/QueueEntry.msg"
   "msg/Capability.msg"
+  "msg/OperatorRecovery.msg"
   "msg/SystemStatus.msg"
   "srv/WorkRequest.srv"
   "srv/WorkDone.srv"

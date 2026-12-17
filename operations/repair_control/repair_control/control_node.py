@@ -39,6 +39,7 @@ from .scenarios import retail_supply
 from .events import EventLog
 from .inventory import Inventory
 from .move_backend import BACKENDS
+from .operator_recovery import OperatorRecoveries
 from .ops import Ops, SessionManager
 from .reservations import Reservations
 from .scenario_fsm import ScenarioRunner
@@ -69,6 +70,7 @@ class ControlNode(Node):
         self.lock = threading.RLock()
         self.estop = False
         self.estop_generation = 0
+        self.operator_recoveries = OperatorRecoveries(self)
 
         self._db_error_told = False
         self.db, db_warning = open_db(self.declare_parameter('db_path', default_path()).value,
@@ -163,6 +165,7 @@ class ControlNode(Node):
         self.create_service(Summon, names.SUMMON, self.on_summon, callback_group=self.cb)
         self.create_service(InventoryAdjust, names.INVENTORY_ADJUST, self.on_inventory_adjust, callback_group=self.cb)
         self.create_service(OpsCommand, names.OPS_COMMAND, self.on_ops_command, callback_group=self.cb)
+        self.create_service(OpsCommand, names.OPERATOR_RECOVERY, self.on_operator_recovery, callback_group=self.cb)
         self.create_service(Trigger, names.INVENTORY_APPLY_DEMO, self.on_apply_demo, callback_group=self.cb)
         self.create_service(SetBool, names.ESTOP, self.on_estop, callback_group=self.cb)
         self.create_service(EquipmentCommand, names.EQUIPMENT_COMMAND, self.on_equipment, callback_group=self.cb)
@@ -390,6 +393,15 @@ class ControlNode(Node):
     def on_ops_command(self, req, res):
         res.accepted, res.task_id, res.code, res.message = self.ops.command(
             req.command, req.workplace, list(req.items), list(req.robot_ids), req.params)
+        return res
+
+    @safe
+    def on_operator_recovery(self, req, res):
+        if len(req.robot_ids) != 1 or len(req.items) != 1:
+            res.code, res.message = 'INVALID', '로봇 및 복구 토큰 1개가 필요합니다'
+            return res
+        res.accepted, res.task_id, res.code, res.message = self.operator_recoveries.decide(
+            req.robot_ids[0], req.items[0], req.command, req.params == 'confirmed')
         return res
 
     def notify_low_stock(self, items):

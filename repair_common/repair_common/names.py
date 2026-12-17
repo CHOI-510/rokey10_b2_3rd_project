@@ -91,3 +91,5 @@ def base_frame(robot_id: str) -> str:
     여기 값은 '어느 로봇 기준인지' 표시용 — 비전 진짜 구현 때 TF 조회는 /robotN/tf 의 base_link 로 한다.
     """
     return f'{robot_id}/base_link'
+
+OPERATOR_RECOVERY = "/control/operator_recovery"

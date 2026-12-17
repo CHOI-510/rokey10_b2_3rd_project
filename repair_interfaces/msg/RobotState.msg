@@ -9,6 +9,7 @@ uint8 BLOCKED=6     # 버벅임: 충돌 방지 대기, 진행 없음, 위치 상
 uint8 FAILED=7      # 재시도 초과 · 기능 이상 · 작업자 확인 필요
 uint8 ESTOP=8       # 비상정지
 uint8 YIELDING=9    # 양보 중: 차량 동선에서 대피 · 작업 일시정지 (2차 대피 로직 · 지금은 값만)
+uint8 WAIT_OPERATOR=11 # 실패 단계 작업자 확인 대기
 uint8 OFFLINE=10    # 연결 없음: 주행 또는 팔 액션 서버가 안 보임 (화면 표시용 · 관제 내부 상태는 유지)
 
 string robot_id     # "robot1" ~ "robot4"
