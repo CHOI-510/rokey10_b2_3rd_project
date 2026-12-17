@@ -3,11 +3,12 @@ import math
 import time
 
 from geometry_msgs.msg import PoseWithCovarianceStamped
-from repair_interfaces.msg import EventEntry, LocationState, RobotState, SystemStatus
+from repair_interfaces.msg import Capability, EventEntry, LocationState, RobotState, SystemStatus
 
 from repair_common import names
 
 from .capabilities import supports_toolbox_cleanup
+from .scenarios import retail_supply
 
 
 def yaw_from_quat(q) -> float:
@@ -66,6 +67,11 @@ class StatusMonitor:
         if caps is not None:
             self._sense_nav_camera(caps)
             msg.capabilities = caps.to_msgs(toolbox_cleanup=supports_toolbox_cleanup(n))
+            for item in retail_supply.BOTTLES:
+                if retail_supply.uses_retail_pickplace(n, item):
+                    why = retail_supply.request_error(n, [item])
+                    msg.capabilities.append(Capability(
+                        name=f'supply.{item}', enabled=why is None, reason=why or ''))
             coop = getattr(n, 'cooperative_client', None)
             if coop is None or not coop.server_is_ready():
                 for capability in msg.capabilities:

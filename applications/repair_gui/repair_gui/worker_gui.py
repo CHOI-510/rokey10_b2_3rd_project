@@ -895,7 +895,8 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
         for item, chk, rob in self.item_rows:                       # 공급 기술이 꺼진 품목은 선택 불가
             sk = self.locs['items'][item].get('supply_skill')
             need = 'feature.cooperative_transport' if sk == 'coop_transport' else f'skill.{sk}' if sk else ''
-            ok, why = ops_view.button_state(need, caps)
+            item_need = f'supply.{item}'
+            ok, why = ops_view.button_state(item_need if item_need in caps else need, caps)
             chk.setEnabled(ok)
             chk.setToolTip(why)
         _fill(self.session_table, [

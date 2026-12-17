@@ -19,6 +19,7 @@ import time
 from repair_interfaces.msg import RobotState, TaskState
 
 from .scenarios.toolbox_supply import scan_and_pick
+from .scenarios import retail_supply
 
 TABLE_RETRY_MAX = 5        # TABLE_FULL: 안전 대기 후 재시도 횟수
 TABLE_RETRY_SEC = 5.0
@@ -69,7 +70,8 @@ class ScenarioRunner:
     def _run(self):
         t, tm = self.task, self.node.tasks
         slot_profile = getattr(getattr(self.node, 'capabilities', None), 'profile', '') == 'fake_slots'
-        tracked_delivery = bool(t.toolbox_slots) or (
+        retail_delivery = len(t.items) == 1 and retail_supply.uses_retail_pickplace(self.node, t.items[0])
+        tracked_delivery = retail_delivery or bool(t.toolbox_slots) or (
             slot_profile and len(t.items) == 1
             and tm.locs['items'][t.items[0]].get('supply_skill') == 'stock_pick')
         supply_only = tracked_delivery or (getattr(self.node, 'toolbox_supply_only', False)
@@ -91,7 +93,9 @@ class ScenarioRunner:
         for (r, item), use_manip in zip(zip(self.robots, t.items), manip):
             ret = None if use_manip or supply_only else tm.return_item_of(item)
             park = next(slots, None) if stay and (ret or use_manip) else None
-            if item in toolbox_items:
+            if retail_delivery:
+                plan = retail_supply.delivery_steps(self.node, t, item, r)
+            elif item in toolbox_items:
                 plan = tm.plan_toolbox_delivery(t, item, r, park)
             elif use_manip:
                 plan = tm.plan_deliver_manip(t, item, r, park)
@@ -117,7 +121,7 @@ class ScenarioRunner:
 
         if supply_only:
             sessions = getattr(self.node, 'sessions', None)
-            if sessions is not None and not t.toolbox_slots and (tracked_delivery or getattr(self.node, 'toolbox_staged', False)):
+            if sessions is not None and not t.toolbox_slots and not retail_delivery and (tracked_delivery or getattr(self.node, 'toolbox_staged', False)):
                 sessions.handoff(t.workplace, t.id, t.items, [r.id for r in self.robots])
             return self._finish(TaskState.SUCCESS, '편도 공급 완료 · 충전소 복귀')
 
@@ -320,7 +324,7 @@ class ScenarioRunner:
             return
         self._check()
         arm_step = step.kind in ('detect_pick', 'toolbox_scan_pick', 'toolbox_return_pick',
-                                 'toolbox_batch_pick', 'toolbox_batch_return', 'place', 'supply', 'manip')
+                                 'toolbox_batch_pick', 'toolbox_batch_return', 'retail_pick', 'retail_place', 'place', 'supply', 'manip')
         if self.node.estop and robot.arm_safe and not robot.holding and not arm_step:
             raise _Retry()                           # 비상정지로 끊김 → 해제 후 같은 단계
         robot.state = RobotState.FAILED
@@ -353,6 +357,8 @@ class ScenarioRunner:
             if ok:
                 robot.state = RobotState.WAITING
             return ok
+        if k in ('retail_pick', 'retail_place'):
+            return retail_supply.execute_step(self, robot, s)
         if k == 'toolbox_scan_pick':
             ok = self._toolbox_scan_pick(robot, s.target, s.arg)
             if ok:

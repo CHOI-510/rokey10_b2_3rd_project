@@ -35,6 +35,7 @@ from .clients import DetectClient, RobotHandle
 from .equipment import EquipmentClient, EquipmentManager
 from repair_database.db import default_path, open_db
 from .evacuation import Evacuation
+from .scenarios import retail_supply
 from .events import EventLog
 from .inventory import Inventory
 from .move_backend import BACKENDS
@@ -255,9 +256,11 @@ class ControlNode(Node):
             return '품목 없음'
         if names.FRONT_BUMPER in items:                # 한 개 단독 요청은 ops.bumper_request 가 받는다
             return 'front_bumper 한 개 단독 요청만 협동 작업 지원'
+        if retail_error := retail_supply.request_error(self, items):
+            return retail_error
         known = self.locs['items']
         for i in items:
-            if i in known:
+            if i in known and not retail_supply.uses_retail_pickplace(self, i):
                 why = self.capabilities.check_item_supply(known[i]) if known[i].get('supply_skill') else None
                 if why:
                     return why                      # 배정 · 이동 · 재고 차감 전에 거절

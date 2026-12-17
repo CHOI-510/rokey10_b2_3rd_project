@@ -28,6 +28,8 @@ profiles:
     reach_m: 1.15
     # Map location -> reviewed carry pose, loaded bounds, travel/tolerance limits and reserved zones.
     # Empty keeps the stationary placement path.
+    mobile_approach_defaults:
+      max_velocity_mps: 0.15  # #114 workbench base driver
     mobile_approaches: {}
   workbench_top:
     model: item_registry

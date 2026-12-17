@@ -6,11 +6,12 @@
 #              legacy_skills(rack_pick · stock_pick)는 기존 PickPlace 흐름으로 실행되므로 manip_task 없이도 허용.
 capabilities:
   manip_task: false
-  legacy_skills: [rack_pick, stock_pick]
+  legacy_skills: [rack_pick, stock_pick, retail_pick]
   skills:                      # ManipTask.skill 별
     rack_pick: true
     stock_pick: false          # 흡착 역학은 독립 시험에 있으며 운영 경로는 미검증
     shelf_search_pick: false
+    retail_pick: false  # Requires dock-specific fitted top observation and receiving coverage
     table_place: false
     table_scan: false
     cleanup_pick: false

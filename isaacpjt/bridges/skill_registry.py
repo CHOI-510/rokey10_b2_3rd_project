@@ -105,7 +105,7 @@ def create_task(executor, cid, operation, item, pose, *, held=None, occupied_slo
         setup = profile.get('mobile_approaches', {}).get(place)
         if not setup:
             raise ValueError('worker_tray_mobile_calibration_missing')
-        mobile = executor.link.node, setup, place
+        mobile = executor.link.node, {**profile.get('mobile_approach_defaults', {}), **setup}, place
         item = 'tray'
         args = (cid, operation, item, executor.motion, executor.rcfg, executor.cfg, held)
     if (operation == 'place' and item == 'tray' and executor.cfg.get('tray_profile') == 'pocket'

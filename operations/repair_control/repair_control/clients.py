@@ -141,7 +141,7 @@ class RobotHandle:
             self.location = location
         return ok
 
-    def pick(self, item: str, pose, timeout: float = 270.0, *, toolbox_approach=False, toolbox_batch=False, toolbox_slot=None) -> bool:
+    def pick(self, item: str, pose, timeout: float = 270.0, *, toolbox_approach=False, toolbox_batch=False, toolbox_slot=None, retail=False) -> bool:
         goal = PickPlace.Goal()
         goal.mode = PickPlace.Goal.PICK
         goal.item = item
@@ -153,6 +153,8 @@ class RobotHandle:
             goal.preset = "toolbox_approach"
         elif toolbox_batch:
             goal.preset = "toolbox_batch_pick"
+        elif retail:
+            goal.preset = "retail_pick"
         self.state = RobotState.PICKING
         return self._arm(goal, timeout)
 
@@ -282,12 +284,13 @@ class DetectClient:
         self.cli = node.create_client(Detect, names.DETECT, callback_group=cb)
 
         self.workbench_toolbox = node.create_client(Detect, names.DETECT_WORKBENCH_TOOLBOX, callback_group=cb)
+        self.retail_top = node.create_client(Detect, names.DETECT_RETAIL_TOP, callback_group=cb)
 
-    def detect(self, robot_id: str, item: str, timeout: float = 55.0, *, workbench_toolbox=False):
+    def detect(self, robot_id: str, item: str, timeout: float = 55.0, *, workbench_toolbox=False, retail_top=False):
         """성공하면 PoseStamped (robotN/base_link 기준), 실패하면 None.
 
         timeout 은 detect_server 의 snapshot_timeout(28 s) + 관측 자세 이동보다 길어야 한다."""
-        cli = self.workbench_toolbox if workbench_toolbox else self.cli
+        cli = self.retail_top if retail_top else self.workbench_toolbox if workbench_toolbox else self.cli
         if not cli.wait_for_service(timeout_sec=3.0):
             self.node.events.error(f'{cli.srv_name} 서버 없음', robot_id=robot_id)
             return None

@@ -32,6 +32,8 @@ class Step:
             'toolbox_batch_return': f'{self.target} 홈 재파지 · 정리대 원위치 반환',
             'toolbox_scan_pick': f'{self.target} 정면 스캔·접근·집기',
             'detect_pick': f'{self.target} 인식 · 집기',
+            'retail_pick': f'{self.target} 윗면 관측 · 집기',
+            'retail_place': f'{self.target} 작업대 배치 ({self.arg})',
             'place': f'{self.target} 놓기 ({self.arg})',
             'restock': f'{self.target} 반납 기록',
             'home': '충전소 복귀',

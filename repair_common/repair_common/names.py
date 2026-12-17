@@ -15,6 +15,7 @@ SUMMON = '/robot/summon'                 # Summon.srv              GUI → 관�
 INVENTORY_ADJUST = '/inventory/adjust'   # InventoryAdjust.srv     GUI → 관제
 ESTOP = '/control/estop'                 # std_srvs/SetBool        GUI → 관제
 DETECT_WORKBENCH_TOOLBOX = '/vision/detect_workbench_toolbox'
+DETECT_RETAIL_TOP = '/vision/detect_retail_top'  # Detect · fitted top center and long axis at the pickup dock
 DETECT = '/vision/detect'                # Detect.srv              관제 → 비전
 EQUIPMENT_COMMAND = '/equipment/command'  # EquipmentCommand.srv   GUI → 관제 (리프트 · 차량)
 COOPERATIVE_TRANSPORT = '/cooperative_transport'

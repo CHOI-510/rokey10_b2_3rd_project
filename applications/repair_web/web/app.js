@@ -515,7 +515,8 @@ function renderOps(s) {
   document.querySelectorAll('#itemList .item').forEach((l) => {                  // 품목 공급 기술 준비 여부
     const c = cfg.locations.items[l.dataset.item] || {};
     const need = c.supply_skill === 'coop_transport' ? 'feature.cooperative_transport' : `skill.${c.supply_skill}`;
-    const capability = caps[need], off = !!(capability && !capability.enabled);
+    const capability = caps[`supply.${l.dataset.item}`] || caps[need];
+    const off = !!(capability && !capability.enabled);
     l.querySelector('input').disabled = off; l.style.opacity = off ? 0.5 : 1; l.title = off ? (capability.reason || `실행부 미준비: ${c.supply_skill}`) : '';
   });
   const sess = (s.sessions || []).map((x) => `<div class="sess"><div class="t"><b>${esc(wpLabel(x.workplace))}</b>`
