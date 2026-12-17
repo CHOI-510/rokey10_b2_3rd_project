@@ -42,6 +42,8 @@ def predict(rgb, cls, weights=DEFAULT_W, conf=0.1, imgsz=640, device='cpu', sele
         return np.zeros((h, w), bool), 0.0, meta
     masks = res.masks.data.cpu().numpy() > 0.5          # retina_masks=True → 입력 원본 해상도
     confs = res.boxes.conf.cpu().numpy()
+    if select == 'all':                                 # 판매품 앞줄 선택처럼 모든 개체가 필요한 호출
+        meta['instances'] = [(mk, float(c)) for mk, c in zip(masks, confs)]
     meta['n_candidates'] = int(len(confs))
     meta['candidates'] = [{'conf': round(float(c), 3), 'px': int(mk.sum())} for c, mk in zip(confs, masks)]
     if region is not None:
@@ -55,7 +57,7 @@ def predict(rgb, cls, weights=DEFAULT_W, conf=0.1, imgsz=640, device='cpu', sele
             return np.zeros((h, w), bool), 0.0, meta
         i = int(np.argmax(np.where(eligible, confs, -np.inf)))
     else:
-        i = int(np.argmax(confs)) if select == 'conf' else int(np.argmax([mk.sum() for mk in masks]))
+        i = int(np.argmax(confs)) if select in ('conf', 'all') else int(np.argmax([mk.sum() for mk in masks]))
     mk = masks[i]
     if mk.shape != (h, w):
         import cv2

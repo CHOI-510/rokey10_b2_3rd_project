@@ -33,14 +33,15 @@ class Observation:
             self.goal = self.settled_at = None
         front = token is not None and camera.scan_front
         oblique = token is not None and getattr(camera, 'scan_oblique', False)
+        retail = token is not None and getattr(camera, 'scan_retail', False)
         deadline = camera.scan_until if token is not None else camera.observe_until
         if not self.active and wall_time >= deadline and token is None:
             return False
 
-        profile = PROFILES['toolbox_front' if front else 'workbench_top']
+        profile = PROFILES['retail_shelf' if retail else 'toolbox_front' if front else 'workbench_top']
         self.active = True
         if wall_time >= deadline:
-            if not front and arm.motion._ready():
+            if not front and not retail and arm.motion._ready():
                 if arm.motion.goto_joints(np.deg2rad(WAYPOINTS[profile['via']])) == 'running':
                     camera.publish_tf(sim_time)
                     return True
@@ -64,6 +65,21 @@ class Observation:
                     self.goal = front_scan_joints(arm.motion, arm.rcfg, camera.cam_prim)
                 except (ValueError, RuntimeError) as exc:
                     print(f'[toolbox] SCAN_FAILED {arm.rcfg["name"]}: {exc}', flush=True)
+                    self._home(arm, camera, failed=True)
+                    return True
+        elif retail:
+            if self.goal is None:
+                from retail_grasp.retail_plan import load_config
+                from retail_grasp.retail_scan import observe_joints
+
+                pose = load_config().get('scan_pose', {})
+                try:
+                    self.goal = observe_joints(arm.motion, arm.rcfg, camera.cam_prim,
+                                               tilt_deg=float(pose.get('tilt_deg', 8.0)),
+                                               cam_height=float(pose.get('cam_height_m', 1.05)),
+                                               forward_m=float(pose.get('forward_m', 0.30)))
+                except (ValueError, RuntimeError) as exc:
+                    print(f'[retail] observation failed {arm.rcfg["name"]}: {exc}', flush=True)
                     self._home(arm, camera, failed=True)
                     return True
         elif oblique:
