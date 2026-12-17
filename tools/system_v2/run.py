@@ -65,6 +65,8 @@ def main():
     system.add_argument('--layout', choices=('solo', 'two', 'three', 'three_nav', 'three_split'))
     system.add_argument('--fake', action='store_true')
     system.add_argument('--db-path', type=Path)
+    system.add_argument('--demo-timeline-reset', action='store_true',
+                        help='Cold restart an isolated solo demo on Timeline Stop → Play')
     system.add_argument('--apply-demo-inventory', action='store_true')
     system.add_argument('--gui', action=argparse.BooleanOptionalAction, default=None)
     system.add_argument('--web', action=argparse.BooleanOptionalAction, default=None)
@@ -88,6 +90,12 @@ def main():
     skill.add_argument('--robot', default='robot1')
     skill.add_argument('--item')
     args = parser.parse_args()
+
+    if getattr(args, 'demo_timeline_reset', False):
+        if (args.fake or args.headless or args.layout not in (None, 'solo')
+                or args.host not in (None, 'gpu_a') or args.db_path is not None or args.apply_demo_inventory):
+            parser.error('--demo-timeline-reset requires a graphical solo demo and its private YAML-seeded DB')
+        args.layout = 'solo'
 
     validated_forward = args.command == 'system' and args.nav_profile == 'validated_forward'
     if validated_forward:
@@ -284,6 +292,9 @@ def main():
             parser.error(f'unknown robot: {args.robot}')
         from request_capture import run_capture
         return run_capture(args.robot, item, pick=args.skill != 'toolbox.front_scan')
+    if getattr(args, 'demo_timeline_reset', False):
+        from demo_timeline import run
+        return run(argv, ROOT)
     try:
         os.execvp(argv[0], argv)
     except OSError as exc:

@@ -74,6 +74,12 @@ def setup(context):
                        f'전체 로봇 {robots} · ROS_DOMAIN_ID={os.environ.get("ROS_DOMAIN_ID", "(없음)")}'
                        + (' · fake' if fake else ''))]
 
+    demo = bool(os.environ.get('REPAIR_DEMO_SESSION'))
+    isaac_only = on('demo_isaac_only')
+    if isaac_only and (not demo or layout != 'solo' or fake or 'sim' not in roles or not on('isaac')):
+        raise RuntimeError('Invalid demo Isaac launch')
+    control = []
+
     # ── 1단계: 바로 켜는 것 (Isaac · 장비 · 관제)
     if 'sim' in roles:
         if on('isaac') and not fake:
@@ -99,8 +105,12 @@ def setup(context):
                 isaac_args = [x for x in isaac_args if x not in (rgb, rgbd)] + [rgbd]
             elif rgb in isaac_args or on('forward_vision'):
                 isaac_args = [x for x in isaac_args if x != rgb] + [rgb]
-            out.append(ExecuteProcess(cmd=['bash', str(script), *isaac_args],
-                                      name='isaac', output='screen'))
+            if isaac_only and on('demo_autoplay') and '--play-on-start' not in isaac_args:
+                isaac_args.append('--play-on-start')
+            sim = ExecuteProcess(cmd=['bash', str(script), *isaac_args], name='isaac', output='screen')
+            out.append(sim)
+            if isaac_only:
+                return out + [RegisterEventHandler(OnProcessExit(target_action=sim, on_exit=[Shutdown()]))]
         out.append(_launch('repair_equipment', 'fake_equipment.launch.py',
                            {'real': '' if fake else 'lift_1,lift_2,car_1,car_2'}))
         if on('cooperative_transport'):
@@ -109,7 +119,7 @@ def setup(context):
     if 'control' in roles:
         common = {'gui': arg('gui'), 'web': arg('web'), 'db_path': arg('db_path'),
                   'cooperative_transport': arg('cooperative_transport'), 'real_mode': arg('real_mode')}
-        out.append(_launch('repair_bringup', 'pc_b.launch.py',
+        control.append(_launch('repair_bringup', 'pc_b.launch.py',
                            {**common, 'robots': ','.join(robots), 'web_port': arg('web_port'),
                             'toolbox_direct_approach': arg('toolbox_direct_approach'),
                             'toolbox_supply_only': arg('toolbox_supply_only'),
@@ -118,6 +128,9 @@ def setup(context):
                             'capabilities_profile': capabilities_profile,
                             'runtime_preflight': arg('runtime_preflight'),
                             'apply_demo_inventory': arg('apply_demo_inventory')}))
+
+    if not demo:
+        out.extend(control)
 
     # ── 2단계: Isaac 이 돌기 시작한 뒤 (주행 · 팔 · 비전)
     later = []
@@ -135,6 +148,8 @@ def setup(context):
                               'toolbox_weights': arg('toolbox_weights'), 'retail_weights': arg('retail_weights'),
                               'stock_box_weights': arg('stock_box_weights'),
                               'device': arg('device'), 'depth_fallback': arg('depth_fallback')}))
+    if demo:
+        later.extend(control)
     if not later:
         return out
     if fake or not on('wait_ready'):
@@ -161,6 +176,8 @@ def generate_launch_description():
         d('isaac', default_value='true', description='sim 역할 PC 에서 Isaac 도 이 launch 로 띄움 (false = 따로 실행)'),
         d('tray_profile', default_value='pocket', choices=['pocket']),
         d('nav_profile', default_value='baseline', choices=['baseline', 'anticipatory']),
+        d('demo_isaac_only', default_value='false'),
+        d('demo_autoplay', default_value='false'),
         d('isaac_args', default_value='', description='run_isaac.sh 에 넘길 인자 (예: --headless)'),
         d('wait_ready', default_value='true', description='/clock · scan 확인 뒤 주행 · 팔 · 비전 시작'),
         d('ready_timeout', default_value='600', description='Isaac 로딩 기다리는 최대 초'),
