@@ -57,6 +57,7 @@ class PlanTest(unittest.TestCase):
     def test_dims_from_assets(self):
         L, W, H = rp.item_dims('engine_oil')
         self.assertAlmostEqual((L, W, H), (0.159, 0.081, 0.258), places=3)
+        self.assertAlmostEqual(rp.item_dims('bulb_box'), (0.100, 0.100, 0.100), places=3)
 
     def test_grasp_closes_across_short_side(self):
         plan = rp.grasp_plan('engine_oil', 0.0, open_width_m=0.14, cfg=self.cfg)
@@ -64,10 +65,14 @@ class PlanTest(unittest.TestCase):
         self.assertAlmostEqual(plan['width_m'], 0.081)
         self.assertLess(plan['grasp_h_m'], plan['item_h_m'] - 0.03)
 
-    def test_bulb_box_rejected_by_opening(self):
+    def test_bulb_box_100mm_needs_124mm_opening(self):
+        # 100 mm + 양쪽 12 mm 여유 = 124 mm. 2 mm 평면 캡의 실제 순개구 124.5 mm 로 통과한다.
         with self.assertRaises(ValueError) as cm:
-            rp.grasp_plan('bulb_box', 0.0, open_width_m=0.14, cfg=self.cfg)
+            rp.grasp_plan('bulb_box', 0.0, open_width_m=0.123, cfg=self.cfg)
         self.assertIn('item_wider_than_gripper_opening', str(cm.exception))
+        plan = rp.grasp_plan('bulb_box', 0.0, open_width_m=0.1245, cfg=self.cfg)
+        self.assertAlmostEqual(plan['width_m'], 0.100)
+        self.assertAlmostEqual(plan['closing_yaw'], math.pi / 2)
 
     def test_ceiling_check(self):
         ok, info = rp.ceiling_check(0.258, 0.16, 0.74, 0.20, self.cfg)
@@ -161,6 +166,20 @@ class PlanTest(unittest.TestCase):
         q = np.deg2rad([70, -90, 120, -60, -145, 100])
         t = rp.best_home(home, q, lim)
         self.assertLess(float(np.max(np.abs(t - q))), math.radians(200))
+
+
+    def test_fit_footprint_narrow_front_face_no_90deg_flip(self):
+        # 65x105 mm 워셔액 앞면(65 mm)만 보일 때 105 mm 긴 변과 90° 뒤집히지 않아야 한다
+        L, W = 0.105, 0.065
+        gt_c = np.array([13.48, -8.86])
+        cam = np.array([12.3, -5.9])
+        rng = np.random.default_rng(1)
+        xs = np.linspace(-W / 2, W / 2, 50)
+        pts = np.column_stack([gt_c[0] + xs, np.full_like(xs, gt_c[1] + L / 2)]) + rng.normal(0, 0.002, (50, 2))
+        fit = rp.fit_footprint(pts, cam, (L, W))
+        ang_err = abs(((math.degrees(fit['yaw_long']) - 90.0 + 90.0) % 180.0) - 90.0)
+        self.assertLess(ang_err, 5.0)
+        self.assertLess(float(np.linalg.norm(fit['center'] - gt_c)), 0.012)
 
 
 if __name__ == '__main__':

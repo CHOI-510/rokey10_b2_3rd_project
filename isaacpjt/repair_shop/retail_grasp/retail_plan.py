@@ -96,6 +96,11 @@ def fit_footprint(points_xy, camera_xy, dims, *, step_deg=1.0, grid_m=0.004, sea
         eu = np.array([math.cos(th), math.sin(th)])
         ev = np.array([-eu[1], eu[0]])
         half = np.array([a / 2, b / 2])
+        # 카메라를 정면으로 마주보는 변의 길이보다 관측 점 폭이 크게 짧으면 90° 뒤집힌 해(예: 65 mm 앞면이 105 mm 변 위에 겹침)에 페널티
+        Pu, Pv = P @ eu, P @ ev
+        span_u = float(np.percentile(Pu, 98) - np.percentile(Pu, 2))
+        span_v = float(np.percentile(Pv, 98) - np.percentile(Pv, 2))
+        face_deficit = max(0.0, a - span_u) if abs(float(np.dot(ev, away))) > abs(float(np.dot(eu, away))) else max(0.0, b - span_v)
         # 후보 중심: 점 평균에서 카메라 반대쪽으로 0~max(half) 이동 + 격자 탐색
         base = c0 + away * 0.5 * min(a, b) * 0.5
         cx = base[0] + offs[:, None, None]
@@ -112,7 +117,7 @@ def fit_footprint(points_xy, camera_xy, dims, *, step_deg=1.0, grid_m=0.004, sea
         normal = np.where(side_is_u[..., None], nrm_u, nrm_v)
         ctr = np.stack(np.broadcast_arrays(cx, cy), -1)                                # (i,j,1,2)
         facing = np.sum(normal * (cam - ctr), axis=-1) > 0
-        cost = np.mean(np.abs(sdf) + np.where(facing, 0.0, 0.02), axis=-1)
+        cost = np.mean(np.abs(sdf) + np.where(facing, 0.0, 0.02), axis=-1) + 0.08 * face_deficit
         i, j = np.unravel_index(int(np.argmin(cost)), cost.shape)
         if best is None or cost[i, j] < best[0]:
             best = (float(cost[i, j]), th, np.array([base[0] + offs[i], base[1] + offs[j]]))

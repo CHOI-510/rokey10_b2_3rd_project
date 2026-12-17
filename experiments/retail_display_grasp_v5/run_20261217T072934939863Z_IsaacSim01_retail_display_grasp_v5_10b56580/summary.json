@@ -1,0 +1,8 @@
+{
+  "exit_code": 0,
+  "status": "PASS",
+  "artifact_errors": [
+    "그래프 생성: numpy.core.multiarray failed to import"
+  ],
+  "wall_elapsed_s": 156.634
+}

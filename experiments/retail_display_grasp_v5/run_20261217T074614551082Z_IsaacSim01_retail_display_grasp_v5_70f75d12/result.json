@@ -1,0 +1,257 @@
+{
+  "item": "bulb_box",
+  "verdict": "PASS",
+  "reason": null,
+  "stages": {
+    "rack_view": {
+      "corners_px": [
+        [
+          610.7441430625645,
+          265.5035661176145
+        ],
+        [
+          610.7468673854304,
+          252.13275157905645
+        ],
+        [
+          77.47841624454236,
+          265.130305949814
+        ],
+        [
+          77.48582516394566,
+          251.84487956977654
+        ]
+      ],
+      "inside": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "far_detections": [
+      {
+        "class": "engine_oil",
+        "confidence": 0.8951348662376404,
+        "mask": "mask_000.npy",
+        "world": [
+          12.995449715984675,
+          -8.818591876454224,
+          0.9912086947001487
+        ],
+        "n_points": 521
+      },
+      {
+        "class": "engine_oil",
+        "confidence": 0.8576743006706238,
+        "mask": "mask_001.npy",
+        "world": [
+          12.52467693915875,
+          -8.814525683050134,
+          0.9910606420595988
+        ],
+        "n_points": 471
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8245887160301208,
+        "mask": "mask_002.npy",
+        "world": [
+          12.047810118028517,
+          -8.809924129163775,
+          0.9183146167530782
+        ],
+        "n_points": 153
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8197917938232422,
+        "mask": "mask_003.npy",
+        "world": [
+          11.579350493061536,
+          -8.809911267897881,
+          0.9126468249562627
+        ],
+        "n_points": 180
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8012104630470276,
+        "mask": "mask_004.npy",
+        "world": [
+          11.111716421826458,
+          -8.809898519561054,
+          0.9151631952934031
+        ],
+        "n_points": 207
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.7932947278022766,
+        "mask": "mask_005.npy",
+        "world": [
+          10.636542141702176,
+          -8.809885709894475,
+          0.9159548896271654
+        ],
+        "n_points": 245
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.7698327302932739,
+        "mask": "mask_006.npy",
+        "world": [
+          13.941798791194213,
+          -8.811747604105138,
+          0.9671258157513625
+        ],
+        "n_points": 305
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.7644471526145935,
+        "mask": "mask_007.npy",
+        "world": [
+          13.470897167803937,
+          -8.8085539552741,
+          0.9672872285333808
+        ],
+        "n_points": 256
+      }
+    ],
+    "far_vs_gt": {
+      "prim": "/World/PartsRack/Box_1_3",
+      "center_err_mm": 3.5001129379830607,
+      "gt_center": [
+        12.039999961853027,
+        -8.859999656677246,
+        0.9100000262260437
+      ],
+      "gt_asset_yaw_deg": -179.99999988859432
+    },
+    "approach": {
+      "arrived": true,
+      "dist_err_m": 0.03993692217990181,
+      "goal": [
+        12.043496841861446,
+        -7.859849254598268,
+        -1.5707963267948966
+      ],
+      "front_gap_m": 0.2302057829153945
+    },
+    "pick": {
+      "ok": true,
+      "reason": "",
+      "sim_s": 15.49,
+      "collisions": []
+    },
+    "worker_tray_target": {
+      "workplace": "lift_1",
+      "location": "lift_1_tray",
+      "prim": "/World/Tray1/Top"
+    },
+    "tray_cv": {
+      "center_xy": [
+        1.35628089197682,
+        1.2936264346128792
+      ],
+      "yaw_long": 0.0,
+      "extent_m": [
+        0.09845168128746629,
+        0.09518009217455536
+      ],
+      "top_z": 0.6096790943977126,
+      "n": 928
+    },
+    "place": {
+      "ok": true,
+      "reason": "",
+      "sim_s": 27.29,
+      "info": {
+        "tray_cv": {
+          "center_xy": [
+            1.35628089197682,
+            1.2936264346128792
+          ],
+          "yaw_long_deg": 0.0,
+          "top_z": 0.6096790943977126
+        },
+        "worker_tray": {
+          "name": "Tray1",
+          "prim": "/World/Tray1/Top",
+          "top_z": 0.44999999925494194,
+          "xy": [
+            1.5001734852718314,
+            2.3595671329760717
+          ]
+        },
+        "final": {
+          "item": [
+            1.5016705989837646,
+            2.360231399536133,
+            0.4999999701976776
+          ],
+          "tilt_deg": 1.4713668590566475e-05,
+          "on_worker_tray": true
+        }
+      },
+      "collisions": []
+    },
+    "final": {
+      "item": [
+        1.5016705989837646,
+        2.360231399536133,
+        0.4999999701976776
+      ],
+      "on_worker_tray": {
+        "tray": "/World/Tray1/Top",
+        "item_z": 0.4999999701976776,
+        "tray_top_z": 0.44999999925494194
+      }
+    }
+  },
+  "args": {
+    "out": "/tmp/retail_v5_main_bulb_box_far",
+    "item": "bulb_box",
+    "gui": true,
+    "vision_python": "/home/rokey/3rd_project_ws/envs/seg13/bin/python",
+    "vision_weights": "/home/rokey/Downloads/retail_3cls_seg_v2_best.pt",
+    "config": "/home/rokey/3rd_project_ws_retail_v5/isaacpjt/repair_shop/retail_grasp/retail_config.yaml",
+    "scan_waypoint": null,
+    "standoff": null,
+    "min_front_gap": null,
+    "level": 1,
+    "row": "far",
+    "workplace": "lift_1",
+    "scan_pose": null,
+    "no_close_scan": true,
+    "shot_camera": true,
+    "no_place": false,
+    "scan_only": false,
+    "timeout": 600.0
+  },
+  "row": {
+    "request": "far",
+    "removed_near": [
+      "Box_1_0_Depth3",
+      "Box_1_1_Depth3",
+      "Box_1_2_Depth3",
+      "Box_1_3_Depth3",
+      "EngineOil_L1_C4_Rear",
+      "EngineOil_L1_C5_Rear",
+      "WasherFluid_L1_C6_Rear",
+      "WasherFluid_L1_C7_Rear"
+    ],
+    "extra_standoff_m": 0.0,
+    "near_y": -8.649999999999999,
+    "far_y": -8.86,
+    "standoff_m": 1.0
+  },
+  "cv_pose": [
+    1.0334657753954533,
+    -0.027208550969380497,
+    0.9338947583303205,
+    1.5685518503745834
+  ],
+  "sim_time_s": 52.933
+}
