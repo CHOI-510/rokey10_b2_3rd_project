@@ -22,8 +22,9 @@ worker_tablet:
   hand_quat_wxyz:
     L_Hand: [0.996996, -0.03859295, 0.028379159, 0.060861755]
     R_Hand: [0.9970822, -0.03821043, -0.02817633, -0.05977597]
+worker_obstacle_prims: [/World/Worker1, /World/Worker2]
 worker_walk:
-  enabled: true
+  enabled: false
   prim: /World/Worker1
   waypoint: [3.0, 2.6]
   table_front: [5.68, -7.2]

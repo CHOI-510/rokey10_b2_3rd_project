@@ -23,6 +23,28 @@ def restore_tablet_pose(stage, config):
             prop.Set(Gf.Vec3d(*config['local_xyz_m']))
 
 
+def ensure_person_obstacle(stage, person_path):
+    """Keep the existing worker footprint independent of walking and rendering."""
+    person = stage.GetPrimAtPath(person_path)
+    if not person or not person.IsActive():
+        return
+    if any(prim.HasAPI(UsdPhysics.CollisionAPI) and
+           UsdPhysics.CollisionAPI(prim).GetCollisionEnabledAttr().Get()
+           for prim in Usd.PrimRange(person)):
+        return
+    with Usd.EditContext(stage, stage.GetSessionLayer()):
+        capsule = UsdGeom.Capsule.Define(stage, person_path + '/WalkingObstacleCollider')
+        capsule.CreateAxisAttr().Set(UsdGeom.Tokens.z)
+        capsule.CreateRadiusAttr().Set(0.28)
+        capsule.CreateHeightAttr().Set(0.96)
+        capsule.AddTranslateOp().Set(Gf.Vec3d(0.0, 0.0, 0.78))
+        UsdGeom.Imageable(capsule.GetPrim()).MakeInvisible()
+        UsdPhysics.CollisionAPI.Apply(capsule.GetPrim())
+        body = UsdPhysics.RigidBodyAPI.Apply(capsule.GetPrim())
+        body.CreateKinematicEnabledAttr().Set(True)
+        body.CreateRigidBodyEnabledAttr().Set(True)
+
+
 class WorkerWalkRunner:
     """Move Worker1 between its station and the tool table while cars are idle."""
 
@@ -32,7 +54,6 @@ class WorkerWalkRunner:
     )
     TABLET_POSE_PATH = '/World/OperatorMotions/TabletTyping_People01'
     ANIMATION_PATH = '/World/OperatorMotions/Worker1Walk'
-    COLLIDER_PATH = '/World/Worker1/WalkingObstacleCollider'
 
     def __init__(self, stage, config):
         self.stage = stage
@@ -68,7 +89,6 @@ class WorkerWalkRunner:
             float(euler_attr.Get()[2]) if euler_attr else 0.0)
 
         self._setup_animation()
-        self._setup_obstacle()
         print('[worker] Worker1 walk routine ready: station → tray/rack gap → ToolTable', flush=True)
 
     def _setup_animation(self):
@@ -113,19 +133,6 @@ class WorkerWalkRunner:
         binding.CreateAnimationSourceRel().SetTargets([Sdf.Path(self.ANIMATION_PATH)])
         self.animation = animation
         self._set_gait(0.0, walking=False)
-
-    def _setup_obstacle(self):
-        """Give PhysX and the physics-lidar scan a simple, invisible human footprint."""
-        capsule = UsdGeom.Capsule.Define(self.stage, self.COLLIDER_PATH)
-        capsule.CreateAxisAttr().Set(UsdGeom.Tokens.z)
-        capsule.CreateRadiusAttr().Set(0.28)
-        capsule.CreateHeightAttr().Set(0.96)
-        capsule.AddTranslateOp().Set(Gf.Vec3d(0.0, 0.0, 0.78))
-        UsdGeom.Imageable(capsule.GetPrim()).MakeInvisible()
-        UsdPhysics.CollisionAPI.Apply(capsule.GetPrim())
-        body = UsdPhysics.RigidBodyAPI.Apply(capsule.GetPrim())
-        body.CreateKinematicEnabledAttr().Set(True)
-        body.CreateRigidBodyEnabledAttr().Set(True)
 
     def _write_root(self, position, yaw_deg):
         attrs = {a.GetName(): a for a in self.root.GetAttributes()}

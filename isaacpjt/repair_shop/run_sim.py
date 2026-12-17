@@ -48,7 +48,8 @@ parser.add_argument('--physics-lidar-noise-sigma', type=float, default=0.0,
                     help='Gaussian distance noise sigma in meters (PhysX lidar only; default: 0)')
 parser.add_argument('--play-on-start', action='store_true',
                     help='Start the timeline after scene initialization (automated validation)')
-parser.add_argument('--no-worker-walk', action='store_true', help='Disable worker walking without removing workers')
+parser.add_argument('--worker-walk', action=argparse.BooleanOptionalAction, default=None,
+                    help='Enable the Worker1 walking routine (default: stationary workers)')
 parser.add_argument('--no-cctv', action='store_true', help='Skip surveillance cameras for a sensor-only run')
 parser.add_argument('--no-render', action='store_true',
                     help='Skip RTX rendering steps for high-speed headless physics integration tests')
@@ -125,8 +126,10 @@ if args.skill_plan:
 
 if args.retail_tray_demo:
     navigation_robots = set()
-if args.no_worker_walk or standalone is not None or args.retail_tray_demo:
+if standalone is not None or args.retail_tray_demo:
     cfg.setdefault('worker_walk', {})['enabled'] = False
+elif args.worker_walk is not None:
+    cfg.setdefault('worker_walk', {})['enabled'] = args.worker_walk
 
 cfg['require_selected_robots'] = args.robots is not None or args.sensor_odom
 if args.sensor_odom:
@@ -191,6 +194,16 @@ def main(resources):
         if color_view is not None:
             resources.callback(color_view.destroy)
     worker_runner = None
+    if standalone is None and not args.retail_tray_demo:
+        from isaacsim.core.utils.stage import get_current_stage
+        from worker_motion import ensure_person_obstacle
+
+        stage = get_current_stage()
+        people = list(cfg.get('worker_obstacle_prims', []))
+        if (cfg.get('customer') or {}).get('enabled', False):
+            people.append(cfg['customer']['prim'])
+        for person in people:
+            ensure_person_obstacle(stage, person)
     worker_cfg = cfg.get('worker_walk', {})
     if worker_cfg.get('enabled', False):
         from isaacsim.core.utils.stage import get_current_stage
