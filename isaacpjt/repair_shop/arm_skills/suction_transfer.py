@@ -5,7 +5,7 @@ from functools import partial
 
 import numpy as np
 
-from arm_link import ArmTask, _live_world_aabb, _quat_to_rotm, _rotm_to_quat, _stage, world_pose
+from arm_link import ArmTask, _live_world_aabb, _quat_to_rotm, _rotm_to_quat, _stage, world_pose, yaw_quat
 from shop_config import load_common, location, size_m
 from suction.cv_box_geometry import detect_horizontal_box
 from suction.grip_state import SuctionCommand, is_attached, is_released, read_attachment
@@ -14,7 +14,7 @@ from suction.multi_box_plan import (
 )
 from suction.multibox_workflow import gap_moves
 from suction.transfer_geometry import (
-    R_DOWN, arc_parameters, arc_point, compaction_push_y, contact_detected,
+    R_DOWN, arc_parameters, arc_point, camera_tcp_target, compaction_push_y, contact_detected,
     min_jerk, pocket_entry_y, tray_swing, wrist_quarter_turn,
 )
 from suction.tray_scan import check_tray_visibility, scan_tray
@@ -26,6 +26,24 @@ def stock_station_matches(base_position, base_quat, key, position_tol, yaw_tol):
     yaw = math.atan2(rotation[1, 0], rotation[0, 0])
     return (np.linalg.norm(base_position[:2] - expected[:2]) <= position_tol
             and abs(math.remainder(yaw - expected[2], math.tau)) <= yaw_tol)
+
+
+def stock_observation_target(motion, base_quat, calibration):
+    """Use the #79 pre-top view relative to the live upper face of the registered box."""
+    bounds = _live_world_aabb(calibration['object_prim'])
+    if bounds is None or not np.isfinite(bounds).all():
+        raise ValueError('missing registered stock geometry')
+    lo, hi = bounds
+    height = float(calibration['stock_camera_above_top_m'])
+    if not math.isfinite(height) or height <= 0.:
+        raise ValueError('invalid stock observation height')
+    target = np.r_[(lo[:2] + hi[:2]) / 2, hi[2] + height]
+    orientation = _rotm_to_quat(_quat_to_rotm(yaw_quat(base_quat)) @ R_DOWN)
+    grasp = target.copy()
+    grasp[2] = hi[2] + 0.002
+    if not motion.can_reach(target, orientation) or not motion.can_reach(grasp, orientation):
+        raise ValueError('stock target out of reach from current station')
+    return target, orientation
 
 
 class SuctionTransfer(ArmTask):
@@ -260,8 +278,29 @@ class SuctionTransfer(ArmTask):
             return consume(self._match_pocket(boxes))
 
         return [('suction_scan_home', self.m.home),
-                ('suction_pocket_camera', partial(self.m.goto_joints, self.tray_camera_joints)),
+                ('suction_pocket_camera', self._pocket_camera_goal()),
                 ('suction_pocket_scan', self._capture(read))]
+
+    def _pocket_camera_goal(self):
+        goal = None
+
+        def move():
+            nonlocal goal
+            if goal is None:
+                tcp = world_pose(self.rcfg['tcp_prim'])
+                camera = world_pose(self.camera.cam_prim)
+                if tcp is None or camera is None:
+                    return self._reject('suction_camera_geometry_unavailable')
+                aim = self.tray_top + (0., 0., self.tray_camera_height)
+                target, rotation = camera_tcp_target(tcp[0], _quat_to_rotm(tcp[1]),
+                                                      camera[0], _quat_to_rotm(camera[1]),
+                                                      aim, self.tray_frame[1])
+                goal = target, _rotm_to_quat(rotation)
+                if not self.m.can_reach(*goal):
+                    return self._reject('suction_pocket_camera_unreachable')
+            return self.m.goto(*goal)
+
+        return move
 
     def _match_pocket(self, boxes):
         bodies = self._occupants(self.tray)
@@ -383,7 +422,7 @@ class SuctionTransfer(ArmTask):
                 return self._reject('suction_incoming_slot_occupied')
         self.slot, self.pocket_occupied = slot, bool(boxes)
         self._append([('suction_stock_scan_home', self.m.home),
-                      ('suction_stock_camera', partial(self.m.goto_joints, self.stock_camera_joints)),
+                      ('suction_stock_camera', self._move_to_stock_camera),
                       ('suction_stock_rescan', self._capture(self._stock_pick_steps))])
         return 'done'
 
@@ -409,6 +448,11 @@ class SuctionTransfer(ArmTask):
         return [*self._acquire(top, 0.04, ordinary=False),
                 ('suction_compact_push', self._timed_path(push + (0., 0., 0.04), self.down, 0.02, contact=True)),
                 ('suction_compact_seat', self._with_load(finish_push))]
+
+    def _move_to_stock_camera(self):
+        if not hasattr(self, 'stock_camera_goal'):
+            self.stock_camera_goal = stock_observation_target(self.m, self.base_yaw, self.calibration)
+        return self.m.goto(*self.stock_camera_goal)
 
     def _stock_pick_steps(self, rgb, depth, fx, fy, position, rotation):
         # Pocket compaction can outlast the initial Detect snapshot.
@@ -546,16 +590,14 @@ class SuctionTransfer(ArmTask):
             if not self.tray.startswith(self.rcfg['prim'] + '/'):
                 raise ValueError('wrong robot tray')
             self._support(self.tray)
-            self.tray_camera_joints = np.deg2rad(self.calibration['tray_camera_joints_deg'])
-            self.stock_camera_joints = np.deg2rad(self.calibration['observation']['joints_deg'])
+            self.tray_camera_height = float(self.calibration['tray_camera_height_m'])
             self.stock_clearance = float(self.calibration['stock_swing_clearance_z_m'])
             reach = float(self.calibration['reach_m'])
             if not math.isfinite(reach) or reach < 0.45:
                 raise ValueError('invalid suction workspace reach')
             stations = self.calibration['workbenches']
             if (not stations or not math.isfinite(self.stock_clearance)
-                    or any(q.shape != (6,) or not np.isfinite(q).all()
-                           for q in (self.tray_camera_joints, self.stock_camera_joints))):
+                    or not 0. < self.tray_camera_height < math.inf):
                 raise ValueError('incomplete arm survey')
             for bench in stations.values():
                 columns = np.asarray(bench['column_offsets_x_m'], dtype=float)
@@ -569,6 +611,7 @@ class SuctionTransfer(ArmTask):
                         or np.linalg.norm(observed[0] - (obj[0] + obj[1]) / 2) > self.observation_tol
                         or abs(obj[1][2] - obj[0][2] - self.box_height) > self.surface_tol or not self._upright()):
                     return self._fail_plan('suction_observation_or_station_unverified')
+                self.stock_camera_goal = stock_observation_target(self.m, self.base_yaw, self.calibration)
                 self.seed_center = observed[0]
                 consume = self._plan_pocket
             elif self.arg == 'tray' and self.held.get('item') == self.object and self.held.get('in_base_tray'):

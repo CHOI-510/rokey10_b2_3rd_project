@@ -71,7 +71,7 @@ class Observation:
         elif stock:
             if self.goal is None:
                 from arm_link import robot_base_path, world_pose
-                from arm_skills.suction_transfer import stock_station_matches
+                from arm_skills.suction_transfer import stock_observation_target, stock_station_matches
 
                 try:
                     if arm.rcfg.get('hardware') != 'suction' or arm.held:
@@ -84,10 +84,7 @@ class Observation:
                             *base, profile['stock_pick']['location'],
                             profile['position_tolerance_m'], profile['yaw_tolerance_rad']):
                         raise ValueError('stock observation station is unverified')
-                    joints = np.asarray(profile['observation']['joints_deg'], dtype=float)
-                    if joints.shape != (6,) or not np.isfinite(joints).all():
-                        raise ValueError('stock observation joints are not calibrated')
-                    self.goal = np.deg2rad(joints)
+                    self.goal = stock_observation_target(arm.motion, base[1], profile)
                 except (KeyError, TypeError, ValueError) as exc:
                     print(f'[stock] observation unavailable: {exc}', flush=True)
                     self._home(arm, camera, failed=True)
@@ -155,7 +152,7 @@ class Observation:
                     return True
                 self.via_done = True
 
-        status = arm.motion.goto_joints(self.goal)
+        status = arm.motion.goto(*self.goal) if stock else arm.motion.goto_joints(self.goal)
         if status != 'done':
             self.settled_at = None
             if status == 'fail':

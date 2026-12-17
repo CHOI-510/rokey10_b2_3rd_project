@@ -76,7 +76,7 @@ import omni.replicator.core as rep  # noqa: E402
 import omni.usd  # noqa: E402
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics  # noqa: E402
 
-from transfer_geometry import (R_DOWN, arc_parameters, arc_point, compaction_push_y, pocket_entry_y,
+from transfer_geometry import (R_DOWN, arc_parameters, arc_point, camera_tcp_target, compaction_push_y, pocket_entry_y,
                                contact_detected, min_jerk, tray_swing, wrist_quarter_turn)  # noqa: E402
 from cv_box_geometry import detect_horizontal_box  # noqa: E402
 from leader_follower_ctrl import RIDGEBACK_WHEEL_NAMES, MecanumFormationDriver  # noqa: E402
@@ -746,13 +746,11 @@ def vertical_tray_camera_q():
     cam_path = f'{ROBOT}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color'
     cp, cq = world_pose(stage, cam_path)
     tp, tool_R0 = tcp_world()
-    rel_p = tool_R0.T @ (cp - tp)
-    rel_R = tool_R0.T @ qmat(cq)
     _, mid_q = world_pose(stage, f'{ROBOT}/mid_mount')
-    desired_cam_R = ROT(yaw_of(mid_q))
-    desired_tool_R = desired_cam_R @ rel_R.T
     camera_pos = tray_top_world() + np.array([0.0, 0.0, 1.0])
-    solution = ik_at(camera_pos - desired_tool_R @ rel_p, desired_tool_R, REAR_SEEDS)
+    tool_pos, tool_rotation = camera_tcp_target(tp, tool_R0, cp, qmat(cq),
+                                                camera_pos, ROT(yaw_of(mid_q)))
+    solution = ik_at(tool_pos, tool_rotation, REAR_SEEDS)
     if solution is not None and solution[-1] > math.pi and solution[-1] - 2 * math.pi >= LIM[-1, 0]:
         solution = np.array(solution, copy=True)
         solution[-1] -= 2 * math.pi

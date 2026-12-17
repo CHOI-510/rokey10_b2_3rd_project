@@ -64,3 +64,10 @@ def pocket_entry_y(kind, center_y, box_width, tray_y_max):
 
 def compaction_push_y(source_y, target_y):
     return min(target_y, source_y) - COMPACT_PUSH_OVER_M
+
+
+def camera_tcp_target(tcp, tcp_rotation, camera, camera_rotation, aim, aim_rotation):
+    relative_pos = tcp_rotation.T @ (camera - tcp)
+    relative_rotation = tcp_rotation.T @ camera_rotation
+    tool_rotation = aim_rotation @ relative_rotation.T
+    return aim - tool_rotation @ relative_pos, tool_rotation

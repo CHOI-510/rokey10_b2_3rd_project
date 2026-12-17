@@ -42,7 +42,8 @@ items:
 suction_single_box: &suction_single_box
   arm_path_surveyed: false
   tray_surface_prim: /World/robot3/mid_mount/arm_pedestal/floor_boxes
-  tray_camera_joints_deg: null
+  tray_camera_height_m: 1.0
+  stock_camera_above_top_m: 0.15
   stock_swing_clearance_z_m: null
   tool_len_m: 0.137
   cup_xy_m: 0.045
@@ -57,21 +58,23 @@ suction_single_box: &suction_single_box
   contact_lag_m: 0.004
   contact_stall_limit_m: 0.10
   stock_pick: {location: stock}
-  # Column offsets are measured from the minimum world X edge of each support.
+  # #79 columns 1.60, 1.92, 1.28 minus the original Tray1 X minimum 0.90.
+  # The planner translates the offsets using each live support's world X edge.
   workbenches:
-    lift_1_tray: {surface_prim: /World/Tray1/Top, table_z_m: 0.45, column_offsets_x_m: null}
-    lift_2_tray: {surface_prim: /World/Tray2/Top, table_z_m: 0.45, column_offsets_x_m: null}
+    lift_1_tray: {surface_prim: /World/Tray1/Top, table_z_m: 0.45, column_offsets_x_m: [0.70, 1.02, 0.38]}
+    lift_2_tray: {surface_prim: /World/Tray2/Top, table_z_m: 0.45, column_offsets_x_m: [0.70, 1.02, 0.38]}
 
 suction_transfers:
   robot3:
     stock_box_l:
       <<: *suction_single_box
       object_prim: /World/LargeWarehouse/StockBox_1_1_1_L
-      observation: {joints_deg: null, center_m: null}
+      # Canonical USD box center transformed at locations.stock (chassis z=0.0289 m).
+      observation: {center_m: [2.596564, -1.040714, 0.8011]}
     stock_box_s:
       <<: *suction_single_box
       object_prim: /World/LargeWarehouse/StockBox_1_1_4_S
-      observation: {joints_deg: null, center_m: null}
+      observation: {center_m: [2.596564, -2.150714, 0.7261]}
 
 place_targets:
   tray: {offset: [1.06, 0.0, 0.47], above: 0.04}        # 작업자 옆 초록 작업대(Tray1/2 상판 0.45 m · #76) · z = 상판 + 0.02 · 안전 정차 x=2.93 대비 1.87m 지점
