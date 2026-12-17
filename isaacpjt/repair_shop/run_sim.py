@@ -72,6 +72,18 @@ if args.retail_tray_demo:
     args.robots = 'robot1'
     args.play_on_start = True
 cfg = load_config('stable' if args.retail_tray_demo else args.tray_profile)
+from simulation.core.physics_config import simulation_rates
+try:
+    physics_hz, rendering_hz = simulation_rates(cfg)
+except (KeyError, TypeError, ValueError) as exc:
+    parser.error(str(exc))
+# Keep the Kit frame cap aligned with the configured rendering rate.
+if not args.no_render:
+    kit_args = [arg for arg in kit_args if not arg.startswith((
+        '--/app/runLoops/main/rateLimitFrequency=',
+        '--/app/runLoops/main/rateLimitEnabled='))]
+    kit_args.extend(['--/app/runLoops/main/rateLimitEnabled=true',
+                     f'--/app/runLoops/main/rateLimitFrequency={rendering_hz:g}'])
 if args.retail_tray_demo:
     from shop_config import location
 
@@ -181,8 +193,11 @@ except BaseException:
 
 
 def main(resources):
+    cfg['_live_timing'] = True
     cfg['physics_lidar'] = args.physics_lidar
     world = spawn_world(cfg)                 # 환경 · 로봇 · 품목 (spawn_from_config: false 면 env_usd 만)
+    print(f'[run_sim] physics={1.0 / world.get_physics_dt():g}Hz '
+          f'rendering={1.0 / world.get_rendering_dt():g}Hz', flush=True)
     if args.retail_tray_demo:
         from isaacsim.core.utils.stage import get_current_stage
         from retail_tray_demo import prepare
