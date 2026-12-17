@@ -758,10 +758,25 @@ def spawn_equipment(cfg_equipment: dict):
     return ok
 
 
+def read_vehicle_route_data(config, stage=None):
+    """Read the route and shared vehicle dimensions for guides and telemetry."""
+    reader = VehicleMotion(config)
+    if stage is None:
+        reader._bind_stage()
+    else:
+        reader.stage = stage
+    routes = {}
+    for lift in reader.route_cfg:
+        enter, exit_path = reader._lift_points(lift)
+        routes[lift] = {'enter': enter, 'exit': exit_path}
+    length, width, _ = size_m(config['asset'])
+    return {'length_m': length, 'width_m': width, 'lookahead_m': reader.lookahead, 'routes': routes}
+
+
 class EquipmentRunner:
     """장비 1대 · 명령 하나씩. run_sim 이 매 프레임 step() 을 부른다."""
 
-    def __init__(self, eid: str, cfg: dict):
+    def __init__(self, eid: str, cfg: dict, *, route_data=None):
         self.eid = eid
         self.link = EquipmentLink(eid)
         cls = MOTIONS.get(cfg.get('kind'))
@@ -770,6 +785,7 @@ class EquipmentRunner:
         self.stop_started = False
         self.route_pub = None
         self.route_message = None
+        self.route_data = route_data
         self.next_route_publish = 0.0
         if isinstance(self.motion, VehicleMotion):
             self.route_pub = self.link.node.create_publisher(
@@ -784,26 +800,13 @@ class EquipmentRunner:
         self.next_route_publish = now + 0.5
         if self.route_message is None:
             try:
-                route_reader = VehicleMotion(self.motion.config)
-                route_reader._bind_stage()
-                routes = {}
-                for lift in route_reader.route_cfg:
-                    enter, exit_path = route_reader._lift_points(lift)
-                    routes[lift] = {'enter': enter, 'exit': exit_path}
-                length, width, _ = size_m(self.motion.config['asset'])
-                data = {'length_m': length, 'width_m': width,
-                        'lookahead_m': self.motion.lookahead, 'routes': routes}
+                data = self.route_data
+                if data is None:
+                    data = read_vehicle_route_data(self.motion.config)
                 self.route_message = String(data=json.dumps(data, allow_nan=False))
             except (KeyError, ValueError, RuntimeError) as exc:
                 self.link.node.get_logger().warning(f'차량 동선 발행 보류: {exc}')
                 return
-            if self.eid == 'car_1':
-                try:
-                    from vehicle_guides import add_vehicle_guides
-
-                    add_vehicle_guides(self.motion.stage, data)
-                except Exception as exc:
-                    self.link.node.get_logger().warning(f'차량 유도선 표시 실패: {exc}')
         self.route_pub.publish(self.route_message)
 
     def step(self, sim_time=None):
