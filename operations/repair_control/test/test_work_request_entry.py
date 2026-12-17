@@ -36,7 +36,10 @@ for bad in ([('front_bumper', 2)], [('front_bumper', 1), ('driver', 1)]):
     r = ask(bad)
     assert r.accepted is False and '단독' in r.message, vars(r)
 assert len(got) == 1 and not n.tasks.tasks
-r = ask([('driver', 1)])                                   # 일반 요청은 그대로
+r = ask([('driver', 1)])                                   # 폐기 품목은 거절
+assert r.accepted is False and not n.tasks.tasks, vars(r)
+n.inventory.adjust('toolbox_A', 1)
+r = ask([('toolbox_A', 1)])                                # 일반 요청은 그대로
 assert r.accepted and len(n.tasks.tasks) == 1, vars(r)
 assert fakes.wait_until(lambda: n.tasks.get(r.task_id).state == 2), n.tasks.get(r.task_id).step
 print('ENTRY_OK')

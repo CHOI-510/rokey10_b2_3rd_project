@@ -335,7 +335,8 @@ def test_suction_pick_place_dispatch_uses_calibrated_executor(fake_ros, monkeypa
     from bridges.skill_registry import create_task
     task_factory = Mock()
     monkeypatch.setitem(sys.modules, 'arm_skills.suction_transfer', SimpleNamespace(SuctionTransfer=task_factory))
-    executor = SimpleNamespace(rcfg={'name': 'robot3', 'hardware': 'suction'}, held={}, motion=Mock(), cfg={})
+    executor = SimpleNamespace(rcfg={'name': 'robot3', 'hardware': 'suction'}, held={}, motion=Mock(), cfg={},
+                               local_only=False)
     create_task(executor, 'request-1', 'pick', 'stock_box_l', 'fresh-pose')
     task_factory.assert_called_once_with('request-1', 'pick', 'stock_box_l', executor.motion, executor.rcfg,
                                         executor.cfg, executor.held, executor=executor, cv_pose='fresh-pose')

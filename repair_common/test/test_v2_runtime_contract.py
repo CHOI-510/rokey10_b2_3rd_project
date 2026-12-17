@@ -45,7 +45,8 @@ def test_standalone_grasp_requires_explicit_recorded_pose(monkeypatch, tmp_path)
         read_plan(path, load_config('pocket'))
     path.write_text('start_at: toolbox_scan\nstages: [{skill: front_scan}]\n', encoding='utf-8')
     assert read_plan(path, load_config('pocket'))['stages'][0]['skill'] == 'front_scan'
-    assert load_config()['unified_env']['robot_hardware']['pedestal'] == 'column'
+    assert load_config()['unified_env']['robot_hardware']['pedestal'] == 'tray'    # 기본 = Pocket
+    assert load_config('stable')['unified_env']['robot_hardware']['pedestal'] == 'column'
     assert load_config('pocket')['unified_env']['robot_hardware']['pedestal'] == 'tray'
 
 

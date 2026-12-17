@@ -37,8 +37,8 @@ def test_operating_items_are_consistent():
         assert item['pick_from'] in places and name in inv['demo']
     assert locs['items']['stock_box_s']['requires'] == 'suction'
     assert {i['requires'] for n, i in locs['items'].items() if n.startswith(('toolbox', 'bulb', 'engine', 'washer'))} == {'gripper'}
-    for k in ('driver', 'wrench', 'socket_wrench', 'part_A'):      # 테스트용 품목 보존
-        assert k in locs['items'] and k in inv['inventory']
+    for k in ('driver', 'wrench', 'socket_wrench', 'part_A'):      # 폐기 품목: 정의만 보존, 운영 재고 없음
+        assert locs['items'][k]['legacy'] and k not in inv['inventory']
     assert all(d.get('wait') in places for n, d in locs['locations'].items() if d.get('wait'))
     assert {n for n, d in locs['locations'].items() if d.get('status') == 'provisional'} >= {'retail_shelf_wait', 'refuge_west', 'lift_1_bonnet'}
     assert _y(COMMON / 'robots.yaml')['active'] == ['robot1', 'robot2', 'robot3']
