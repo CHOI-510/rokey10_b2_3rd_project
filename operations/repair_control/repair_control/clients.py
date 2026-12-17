@@ -123,6 +123,7 @@ class RobotHandle:
 
     # ── 명령 (블로킹)
     def move_to(self, location: str, timeout: float = 300.0) -> bool:
+        self.last_message = 'not_sent'
         if self.control_override in ('MANIPULATION', 'QUARANTINED'):    # 베이스 명령 상호 배제
             self.node.events.error(f'{location} 이동 거부 · 제어권 {self.control_override}', robot_id=self.id,
                                    category='control')

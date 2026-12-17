@@ -21,6 +21,7 @@ sim_config.yaml 예
     # 이미 장면에 있는 리프트면 spawn 대신 joint · carriage 경로를 직접
     # lift_1: {kind: lift, joint: /World/car_lift/car_lift/LiftPrismaticJoint, carriage: /World/car_lift/car_lift/car_lift_carriage}
 """
+import json
 import math
 import os
 import time
@@ -29,7 +30,7 @@ import traceback
 import rclpy
 from std_msgs.msg import String
 
-from shop_config import asset_path, load_common
+from shop_config import asset_path, load_common, names, size_m
 
 EQUIP_CMD = 'equip_cmd'          # repair_common/names.py 와 같은 값 (Isaac 은 import 못 해서 복사)
 EQUIP_RESULT = 'equip_result'
@@ -767,9 +768,47 @@ class EquipmentRunner:
         self.motion = cls(cfg) if cls else None
         self.cur = None
         self.stop_started = False
+        self.route_pub = None
+        self.route_message = None
+        self.next_route_publish = 0.0
+        if isinstance(self.motion, VehicleMotion):
+            self.route_pub = self.link.node.create_publisher(
+                String, names.ns(eid, names.VEHICLE_ROUTES), 1)
+
+    def _publish_vehicle_routes(self, sim_time):
+        if self.route_pub is None or sim_time is None:
+            return
+        now = time.monotonic()
+        if now < self.next_route_publish:
+            return
+        self.next_route_publish = now + 0.5
+        if self.route_message is None:
+            try:
+                route_reader = VehicleMotion(self.motion.config)
+                route_reader._bind_stage()
+                routes = {}
+                for lift in route_reader.route_cfg:
+                    enter, exit_path = route_reader._lift_points(lift)
+                    routes[lift] = {'enter': enter, 'exit': exit_path}
+                length, width, _ = size_m(self.motion.config['asset'])
+                data = {'length_m': length, 'width_m': width,
+                        'lookahead_m': self.motion.lookahead, 'routes': routes}
+                self.route_message = String(data=json.dumps(data, allow_nan=False))
+            except (KeyError, ValueError, RuntimeError) as exc:
+                self.link.node.get_logger().warning(f'차량 동선 발행 보류: {exc}')
+                return
+            if self.eid == 'car_1':
+                try:
+                    from vehicle_guides import add_vehicle_guides
+
+                    add_vehicle_guides(self.motion.stage, data)
+                except Exception as exc:
+                    self.link.node.get_logger().warning(f'차량 유도선 표시 실패: {exc}')
+        self.route_pub.publish(self.route_message)
 
     def step(self, sim_time=None):
         self.link.spin()
+        self._publish_vehicle_routes(sim_time)
         if self.cur is None:
             cmd = self.link.take()
             if cmd is None:

@@ -42,6 +42,7 @@ ARM_CMD = 'arm_cmd'                      # std_msgs/String     팔 서버 → Is
 ARM_RESULT = 'arm_result'                # std_msgs/String     Isaac → 팔 서버  "<id> ok" | "<id> fail <이유>"
 
 # ── 장비별 (namespace 상대 이름, optional)
+VEHICLE_ROUTES = 'vehicle_routes'        # std_msgs/String · Isaac 차량 경로 및 치수
 EQUIPMENT_TASK = 'equipment_task'        # EquipmentTask.action    관제 → 장비 (/lift_1/equipment_task 등)
 EQUIP_CMD = 'equip_cmd'                  # std_msgs/String  장비 bridge → Isaac  "<id> <op> [target]" | "<id> stop"
 EQUIP_RESULT = 'equip_result'            # std_msgs/String  Isaac → 장비 bridge  "<id> ok" | "<id> fail <이유>" | "<id> phase <text>"
