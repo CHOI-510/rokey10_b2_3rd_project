@@ -34,9 +34,12 @@ ap.add_argument('--no-render', action='store_true', help='world.step(render=Fals
 ap.add_argument('--out', default='/tmp/suction_box_carry_run')
 ap.add_argument('--coaxial-limit', type=float, default=900.0, help='Surface Gripper 축방향 힘 한계 N (시뮬 파라미터, 실제 흡착력 아님)')
 ap.add_argument('--shear-limit', type=float, default=450.0, help='N')
-ap.add_argument('--speed', type=float, default=2.0, help='팔 동작·주행 속도 배율 (1.0 = 보수적 기본, 접촉 직전 접근은 배율 미적용)')
-ap.add_argument('--base-v', type=float, default=0.30)
-ap.add_argument('--base-w', type=float, default=0.40)
+from shop_config import load_motion as _load_motion
+_suc_m = (_load_motion().get('suction') or {})
+ap.add_argument('--speed', type=float, default=float(_suc_m.get('speed_scale', 1.8)), help='팔 동작·주행 속도 배율 (motion.yaml 동기화)')
+ap.add_argument('--base-v', type=float, default=float(_suc_m.get('base_v_mps', 0.30)))
+ap.add_argument('--base-w', type=float, default=float(_suc_m.get('base_w_rad_s', 0.40)))
+ap.add_argument('--physics-hz', type=float, default=None, help='선택: 물리 주파수 수동 덮어쓰기 (기본=공용 sim_config 60Hz)')
 ap.add_argument('--reach', type=float, default=0.72, help='팔 베이스에서 박스 중심까지 수평 거리 m')
 ap.add_argument('--max-sim', type=float, default=400.0)
 ap.add_argument('--gif-dir', default='', help='프레임 PNG 저장 폴더 (렌더 켠 실행에서만)')
@@ -69,9 +72,9 @@ SG = f'{ROBOT}/ur_tool0/SurfaceGripper'
 CUP_XY = 0.045                    # PR #52 4컵 툴: 컵 중심 ±x, ±y (tool0 프레임)
 TOOL_LEN = 0.137                  # tool0 -> 컵 끝면 (robot_hardware.install_suction_tool)
 TABLE_Z = 0.45                    # 작업자 트레이(Tray1) 상판 (#76 에서 0.80 → 0.45 m)
-TRAY1 = (0.9, 2.1, 5.2, 6.0)      # Tray1 x_min x_max y_min y_max
-CORRIDOR_Y = 2.93                 # 선반 앞 -> Tray1 앞 주행 통로 (Station1 y>=3.6 · 로봇 폭 0.78 → 비어 있음)
-DROP_X, DROP_Y = 2.9, 5.6         # Tray1 앞 정차 (서쪽을 봄)
+TRAY1 = (0.9, 2.1, 2.2, 3.0)      # V2(#97) Tray1 x_min x_max y_min y_max (런타임에 실제 prim 범위로 갱신)
+CORRIDOR_Y = -2.80                # V2(#97) 선반 앞 -> Tray1 앞 주행 큰길 통로 (Station1 y>=0.1 남쪽 우회)
+DROP_X, DROP_Y = 2.90, 2.60       # Tray1 앞 정차 (서쪽을 봄)
 
 
 from suction.grip_state import SuctionCommand
@@ -129,12 +132,21 @@ def ROT(a):
 cfg = load_config(args.tray_profile)
 select_robots(cfg, 'robot1,robot3')                      # robot3 = 흡착 하드웨어 (robot1 은 복제 원본이라 같이 연다)
 world = spawn_world(cfg)
-world.set_simulation_dt(physics_dt=1.0 / 240.0, rendering_dt=1.0 / 240.0)   # world.step 1회 = 물리 1스텝 -> 렌더 켬/끔 모두 제어 주기 240 Hz
+if args.physics_hz:
+    _dt_ov = 1.0 / float(args.physics_hz)
+    world.set_simulation_dt(physics_dt=_dt_ov, rendering_dt=_dt_ov)
 import omni.usd  # noqa: E402
 
 stage = omni.usd.get_context().get_stage()
 assert stage.GetPrimAtPath(BOX).IsValid(), f'{BOX} 없음: 선반 박스 이름을 확인하세요 (--box)'
 bbc = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
+_t1_prim = stage.GetPrimAtPath('/World/Tray1/Top')
+if _t1_prim and _t1_prim.IsValid():
+    _t1_rng = bbc.ComputeWorldBound(_t1_prim).ComputeAlignedRange()
+    _t1_lo, _t1_hi = _t1_rng.GetMin(), _t1_rng.GetMax()
+    TRAY1 = (float(_t1_lo[0]), float(_t1_hi[0]), float(_t1_lo[1]), float(_t1_hi[1]))
+    TABLE_Z = float(_t1_hi[2])
+    DROP_Y = 0.5 * (TRAY1[2] + TRAY1[3])
 
 
 def bbox(path):
@@ -545,13 +557,15 @@ if args.carry == 'tray':
     seq.add('tray_check', 'wait', T=0.2, check=log_tray)
     seq.add('retreat_up', 'cart_rel', d=[0, 0, 0.25], v=0.15)
     seq.add('arm_home', 'joint', q=HOME, w=0.8)
-    seq.add('go_corridor', 'drive', goal=lambda: (DOCK[0], CORRIDOR_Y, YAW_W), check=check_in_tray)
+    seq.add('pull_clear_shelf', 'drive', goal=lambda: (DOCK[0] + 1.5, DOCK[1], YAW_W), check=check_in_tray)
+    seq.add('go_corridor', 'drive', goal=lambda: (DOCK[0] + 1.5, CORRIDOR_Y, YAW_W), check=check_in_tray)
     seq.add('go_east', 'drive', goal=lambda: (DROP_X, CORRIDOR_Y, YAW_W), check=check_in_tray, timeout=180)
     seq.add('go_tray1', 'drive', goal=lambda: (DROP_X, DROP_Y, YAW_W), check=check_in_tray)
     seq.add('go_close', 'drive', goal=lambda: (DROP_X - 0.2, DROP_Y, YAW_W), check=check_in_tray)
 else:
     seq.add('back_off', 'drive', goal=lambda: (DOCK[0] + 0.7, DOCK[1], YAW_W), check=check_hold)      # 선반 기둥(높이 1.2 m)을 피해 먼저 뒤로 빠진다
-    seq.add('go_corridor', 'drive', goal=lambda: (DOCK[0] + 0.7, CORRIDOR_Y, YAW_W), check=check_hold)
+    seq.add('pull_clear_shelf', 'drive', goal=lambda: (DOCK[0] + 1.5, DOCK[1], YAW_W), check=check_hold)
+    seq.add('go_corridor', 'drive', goal=lambda: (DOCK[0] + 1.5, CORRIDOR_Y, YAW_W), check=check_hold)
     seq.add('go_east', 'drive', goal=lambda: (DROP_X, CORRIDOR_Y, YAW_W), check=check_hold, timeout=180)
     seq.add('go_tray1', 'drive', goal=lambda: (DROP_X, DROP_Y, YAW_W), check=check_hold)
     seq.add('go_close', 'drive', goal=lambda: (DROP_X - 0.2, DROP_Y, YAW_W), check=check_hold)

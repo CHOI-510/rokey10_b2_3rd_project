@@ -38,12 +38,15 @@ ap.add_argument('--table-z', type=float, default=0.45, help='worker tray (Tray1)
 ap.add_argument('--lower-tray1', action='store_true', help='test only: move the Tray1 prim down so its top is at --table-z')
 ap.add_argument('--no-render', action='store_true')
 ap.add_argument('--out', default='/tmp/suction_multibox_run')
+from shop_config import load_motion as _load_motion
+_suc_m = (_load_motion().get('suction') or {})
 ap.add_argument('--coaxial-limit', type=float, default=900.0)
 ap.add_argument('--shear-limit', type=float, default=450.0)
-ap.add_argument('--speed', type=float, default=4.0)
-ap.add_argument('--contact-speed', type=float, default=4.0)
-ap.add_argument('--base-v', type=float, default=0.30)
-ap.add_argument('--base-w', type=float, default=0.40)
+ap.add_argument('--speed', type=float, default=float(_suc_m.get('speed_scale', 1.8)))
+ap.add_argument('--contact-speed', type=float, default=float(_suc_m.get('contact_speed_scale', 1.2)))
+ap.add_argument('--base-v', type=float, default=float(_suc_m.get('base_v_mps', 0.30)))
+ap.add_argument('--base-w', type=float, default=float(_suc_m.get('base_w_rad_s', 0.40)))
+ap.add_argument('--physics-hz', type=float, default=None, help='선택: 물리 주파수 수동 덮어쓰기 (기본=공용 sim_config 60Hz)')
 ap.add_argument('--reach', type=float, default=0.72)
 ap.add_argument('--max-sim', type=float, default=600.0)
 ap.add_argument('--gif-dir', default='')
@@ -76,10 +79,15 @@ import omni.replicator.core as rep  # noqa: E402
 import omni.usd  # noqa: E402
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics  # noqa: E402
 
+from transfer_geometry import (R_DOWN, arc_parameters, arc_point, camera_tcp_target, compaction_push_y, pocket_approach, shelf_clearance,
+                               contact_detected, min_jerk, tray_swing, wrist_quarter_turn)  # noqa: E402
 from cv_box_geometry import detect_horizontal_box  # noqa: E402
 from leader_follower_ctrl import RIDGEBACK_WHEEL_NAMES, MecanumFormationDriver  # noqa: E402
+from shop_config import _load_module  # noqa: E402
 from spawn import load_config, select_robots, spawn_world  # noqa: E402
-from tray_scan import scan_tray  # noqa: E402
+from tray_scan import check_tray_visibility, scan_tray  # noqa: E402
+
+stock_approach = _load_module('stock_approach')
 
 OUT = Path(args.out)
 OUT.mkdir(parents=True, exist_ok=True)
@@ -90,9 +98,9 @@ CUP_XY = 0.045
 TOOL_LEN = 0.137
 TABLE_Z = args.table_z
 TRAY1 = WORKER_TRAY_BOUNDS
-CORRIDOR_Y = 2.93
-DROP_X, DROP_Y = 2.9, 5.6
-CLOSE_X = 2.62
+CORRIDOR_Y = -2.80
+DROP_X, DROP_Y = 2.90, 2.60
+CLOSE_X = 2.64
 DELIVER_X = CLOSE_X
 ATTACH = [(sx * CUP_XY, sy * CUP_XY) for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1))]
 
@@ -150,9 +158,20 @@ cfg = load_config()
 cfg.setdefault('unified_env', {}).setdefault('robot_hardware', {})['pedestal'] = 'tray'
 select_robots(cfg, 'robot1,robot3')
 world = spawn_world(cfg)
-world.set_simulation_dt(physics_dt=1.0 / 240.0, rendering_dt=1.0 / 240.0)
+if args.physics_hz:
+    _dt_ov = 1.0 / float(args.physics_hz)
+    world.set_simulation_dt(physics_dt=_dt_ov, rendering_dt=_dt_ov)
 stage = omni.usd.get_context().get_stage()
 bbc = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
+_t1_prim = stage.GetPrimAtPath('/World/Tray1/Top')
+if _t1_prim and _t1_prim.IsValid():
+    _t1_rng = bbc.ComputeWorldBound(_t1_prim).ComputeAlignedRange()
+    _t1_lo, _t1_hi = _t1_rng.GetMin(), _t1_rng.GetMax()
+    TRAY1 = (float(_t1_lo[0]), float(_t1_hi[0]), float(_t1_lo[1]), float(_t1_hi[1]))
+    DROP_Y = 0.5 * (TRAY1[2] + TRAY1[3])
+    if not args.lower_tray1:
+        TABLE_Z = float(_t1_hi[2])
+    worker_slots_by_trip = plan_worker_tray_slots(planned_batches, bounds=TRAY1)
 
 if args.lower_tray1:
     _t1 = next((p for p in stage.Traverse() if p.GetName() == 'Tray1'), None)
@@ -382,11 +401,6 @@ def solve_tcp(p_des, R_des, seeds):
     return best
 
 
-def min_jerk(s):
-    s = min(max(s, 0.0), 1.0)
-    return s * s * s * (10 - 15 * s + 6 * s * s)
-
-
 HOME = np.deg2rad([0, -95, 130, 55, 90, 0])
 SLOW_STEPS = {'approach', 'tray_down', 'front_down', 'tray_hover', 'front_hover',
               'compact_approach', 'compact_down', 'approach_tray', 'slot_down'}
@@ -397,9 +411,7 @@ CONTACT_OK_STEPS = {'tray_down', 'tray_slide', 'front_down', 'compact_down', 'co
                     'approach_tray', 'compact_approach', 'slot_down'}
 CONTACT_STALL_LIMIT_M = 0.10
 CONTACT_LAG_M = 0.004  # TCP lags the commanded point by this much => contact, stop (lower = gentler)
-COMPACT_PUSH_OVER_M = 0.008  # push this far past the -Y target; contact stops the box
 
-R_DOWN = np.column_stack([[0, 1.0, 0], [1.0, 0, 0], [0, 0, -1.0]])
 FRONT_SEEDS = [np.deg2rad([22, -65, 68, 87, 90, -22])]
 REAR_SEEDS = []
 for _w in (0, 90, -90, 180):
@@ -491,17 +503,10 @@ class Seq:
             bp = self.arm_base()
             ik.set_robot_base_pose(bp[0], bp[1])
             p0, R0 = fk_tcp(self.q_cmd)
-            cp, cq = body_pose(f'{ROBOT}/chassis_link')
-            a0 = math.atan2(p0[1] - bp[0][1], p0[0] - bp[0][0])
-            goal = yaw_of(cq)
-            da = (goal - a0 + math.pi) % (2 * math.pi) - math.pi
-            r0 = float(np.linalg.norm(p0[:2] - bp[0][:2]))
-            radius1 = float(s.get('radius1', 0.56))
-            z1 = float(s['z1'])
-            length = max(0.1, abs(da) * (r0 + radius1) / 2 + abs(radius1 - r0))
-            self.st.update(base=bp[0].copy(), p0=p0, R0=R0, angle0=a0, delta=da,
-                           radius0=r0, radius1=radius1, z1=z1,
-                           T=1.875 * length / (0.15 * args.speed), q=self.q_cmd.copy())
+            _, cq = body_pose(f'{ROBOT}/chassis_link')
+            arc = arc_parameters(bp[0], p0, yaw_of(cq), float(s.get('radius1', 0.56)), float(s['z1']))
+            self.st.update(base=bp[0].copy(), p0=p0, R0=R0, arc=arc,
+                           T=1.875 * arc[-1] / (0.15 * args.speed), q=self.q_cmd.copy())
         elif k == 'observe':
             self.st['observed'] = False
         elif k in ('drive', 'drive_pull'):
@@ -541,9 +546,9 @@ class Seq:
             self.fail = f'{s["name"]}: 직선 경로 IK 실패 a={a:.2f}'
             return False
         if s.get('contact_stop') and a > 0.15:
-            lag = float(np.linalg.norm(tcp_world()[0] - p))
-            if lag > CONTACT_LAG_M:
-                self.ev('접촉 감지', lag_mm=round(lag * 1000, 1))
+            actual = tcp_world()[0]
+            if contact_detected(a, actual, p, CONTACT_LAG_M):
+                self.ev('접촉 감지', lag_mm=round(float(np.linalg.norm(actual - p)) * 1000, 1))
                 return True  # keep last commanded q; stop pushing
         st['q'] = np.asarray(sol, float)
         self.q_cmd = st['q']
@@ -552,10 +557,7 @@ class Seq:
     def step_continuous_arc(self, s):
         st = self.st
         a = min_jerk((self.t - st['t0']) / st['T'])
-        th = st['angle0'] + a * st['delta']
-        radius = st['radius0'] + a * (st['radius1'] - st['radius0'])
-        p = np.array([st['base'][0] + radius * math.cos(th), st['base'][1] + radius * math.sin(th),
-                      st['p0'][2] + a * (st['z1'] - st['p0'][2])])
+        p = arc_point(st['base'], st['p0'], st['arc'], a)
         R = st['R0']
         sol, ok = ik.compute_inverse_kinematics('tool0', p - R[:, 2] * TOOL_LEN, mat_q(R), warm_start=st['q'],
                                                 position_tolerance=0.001, orientation_tolerance=0.01)
@@ -738,36 +740,11 @@ def check_hold():
 
 
 def rotate_j1_to_tray():
-    q = q_arm()
-    base = seq.arm_base()[0]
-    tcp, _ = tcp_world()
-    tray = tray_top_world()
-    a0 = math.atan2(tcp[1] - base[1], tcp[0] - base[0])
-    a1 = math.atan2(tray[1] - base[1], tray[0] - base[0])
-    delta = (a1 - a0 + math.pi) % (2 * math.pi) - math.pi
-    candidates = [q[0] + delta + 2 * math.pi * k for k in (-1, 0, 1)]
-    candidates = [v for v in candidates if LIM[0, 0] <= v <= LIM[0, 1]]
-    if not candidates:
-        return None
-    # The tray is directly behind the arm (delta ~ +-180 deg), so the shortest direction flips on
-    # tiny pose noise and the arm sometimes swung the long way around. Prefer the +J1 side
-    # (the validated direction, same side as the tray camera pose) whenever it is near-tied.
-    positive = [v for v in candidates if v - q[0] > 0 and v - q[0] <= math.pi + math.radians(15)]
-    if positive and abs(abs(delta) - math.pi) < math.radians(15):
-        q[0] = min(positive, key=lambda v: v - q[0])
-    else:
-        q[0] = min(candidates, key=lambda v: abs(v - q[0]))
-    return q
+    return tray_swing(q_arm(), LIM, seq.arm_base()[0], tcp_world()[0], tray_top_world())
 
 
 def orient_box_for_slot():
-    q = q_arm()
-    candidates = [q[-1] + sign * math.pi / 2 for sign in (-1, 1)]
-    candidates = [v for v in candidates if LIM[-1, 0] <= v <= LIM[-1, 1]]
-    if not candidates:
-        return None
-    q[-1] = min(candidates, key=lambda v: abs(v))
-    return q
+    return wrist_quarter_turn(q_arm(), LIM)
 
 
 def front_observation_q():
@@ -786,13 +763,11 @@ def vertical_tray_camera_q():
     cam_path = f'{ROBOT}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color'
     cp, cq = world_pose(stage, cam_path)
     tp, tool_R0 = tcp_world()
-    rel_p = tool_R0.T @ (cp - tp)
-    rel_R = tool_R0.T @ qmat(cq)
     _, mid_q = world_pose(stage, f'{ROBOT}/mid_mount')
-    desired_cam_R = ROT(yaw_of(mid_q))
-    desired_tool_R = desired_cam_R @ rel_R.T
     camera_pos = tray_top_world() + np.array([0.0, 0.0, 1.0])
-    solution = ik_at(camera_pos - desired_tool_R @ rel_p, desired_tool_R, REAR_SEEDS)
+    tool_pos, tool_rotation = camera_tcp_target(tp, tool_R0, cp, qmat(cq),
+                                                camera_pos, ROT(yaw_of(mid_q)))
+    solution = ik_at(tool_pos, tool_rotation, REAR_SEEDS)
     if solution is not None and solution[-1] > math.pi and solution[-1] - 2 * math.pi >= LIM[-1, 0]:
         solution = np.array(solution, copy=True)
         solution[-1] -= 2 * math.pi
@@ -801,28 +776,7 @@ def vertical_tray_camera_q():
 
 def clearance_above_start():
     p, R = tcp_world()
-    return np.array([p[0], p[1], max(p[2], state['box_top0'] + 0.15)]), R
-
-
-def check_tray_visibility(depth, cpos, cam_rot, fx, fy, pp, pr, floor_local):
-    h, w = depth.shape
-    pts_local = []
-    for x in np.linspace(TRAY_X[0] + 0.03, TRAY_X[1] - 0.03, 5):
-        for y in np.linspace(TRAY_Y[0] + 0.04, TRAY_Y[1] - 0.04, 7):
-            pts_local.append([x, y, floor_local + 0.30])
-    pts_world = pp + np.asarray(pts_local) @ pr.T
-    cam_pts = (pts_world - cpos) @ cam_rot
-    visible = 0
-    for cx, cy, cz in cam_pts:
-        if cz >= -0.2:
-            continue
-        u = int(round((w - 1) / 2 + fx * cx / (-cz)))
-        v = int(round((h - 1) / 2 - fy * cy / (-cz)))
-        if 0 <= u < w and 0 <= v < h and np.isfinite(depth[v, u]):
-            # Ensure arm is not hovering immediately beneath camera occluding tray.
-            if depth[v, u] > 0.55:
-                visible += 1
-    return visible >= int(0.9 * len(pts_local))
+    return shelf_clearance(p, state['box_top0']), R
 
 
 def on_physics(step):
@@ -902,7 +856,8 @@ trace_rows = []
 
 
 def handle_observe(phase):
-    for _ in range(40):
+    _n_obs = max(10, int(round(0.17 / max(1e-4, PHYS_DT))))
+    for _ in range(_n_obs):
         world.step(render=True)
     image = np.asarray(rgb_ann.get_data())
     d = np.asarray(depth_ann.get_data())
@@ -953,10 +908,12 @@ def handle_observe(phase):
 def run_steps(steps):
     global step_counter, gif_t, gif_n
     seq.load(steps)
+    _render_every = max(1, int(round(1.0 / (30.0 * max(1e-4, PHYS_DT)))))
+    _cam_every = max(10, int(round(0.5 / max(1e-4, PHYS_DT))))
     while app.is_running() and not seq.done and not seq.fail and seq.t < args.max_sim:
-        world.step(render=(not args.no_render and step_counter % 8 == 0))
+        world.step(render=(not args.no_render and step_counter % _render_every == 0))
         step_counter += 1
-        if not args.headless and step_counter % 120 == 0:
+        if not args.headless and step_counter % _cam_every == 0:
             position, _ = body_pose(f'{ROBOT}/chassis_link')
             set_camera_view(eye=position + np.array([1.8, 2.4, 1.8]), target=position + np.array([0.0, 0.0, 0.7]))
         if seq.st is not None and 0 <= seq.i < len(seq.steps) and seq.steps[seq.i]['kind'] == 'observe' and not seq.st['observed']:
@@ -1031,7 +988,7 @@ class IsaacBackend:
         def push_pos(h):
             # Slide toward the packed (-Y) side, PUSH_OVER_M past the target: the box stops by
             # touching the wall / neighbor (stall is tolerated) instead of at an exact coordinate.
-            ty = min(target['target_y_m'], float(source['y_m'])) - COMPACT_PUSH_OVER_M
+            ty = compaction_push_y(float(source['y_m']), target['target_y_m'])
             return local_tray_point_to_world(float(source['x_m']), ty, goal_z + h), R_DOWN
 
         steps = [
@@ -1060,7 +1017,7 @@ class IsaacBackend:
         state['box_top0'] = float(item['top_z'])
         state['target_size'] = item['size'].copy()
         state['expected_box_path'] = item['path']
-        dock = np.array([item['center'][0] + ARM_OFF + args.reach, item['center'][1]])
+        dock = np.array(stock_approach.stock_dock(item['center'][:2], YAW_W, ARM_OFF, args.reach)[:2])
         state['dock'] = dock
         self.last_dock = dock.copy()
         box_h = BOX[kind][2]
@@ -1099,7 +1056,7 @@ class IsaacBackend:
             {'name': 'suction_on', 'kind': 'grip', 'close': True, 'timeout': 3.0},
             {'name': 'lock', 'kind': 'call', 'fn': lock_gripped_box},
             {'name': 'lift', 'kind': 'cart_rel', 'd': [0, 0, 0.15], 'v': 0.08, 'check': check_hold},
-            {'name': 'back_off_with_box', 'kind': 'drive_pull', 'goal': lambda: (dock[0] + 0.7, dock[1], YAW_W), 'check': check_hold},
+            {'name': 'back_off_with_box', 'kind': 'drive_pull', 'goal': lambda: stock_approach.stock_retreat((*dock, YAW_W)), 'check': check_hold},
             {'name': 'rotate_to_tray', 'kind': 'joint', 'q': rotate_j1_to_tray, 'w': 0.5, 'check': check_hold},
         ]
         if kind == 'L':
@@ -1110,16 +1067,11 @@ class IsaacBackend:
 
         if self.tray_has_boxes:
             steps.append({'name': 'clear_lift', 'kind': 'cart_rel', 'd': [0, 0, 0.20], 'v': 0.08, 'check': check_hold})
-            # Approach toward +Y side of slot first when placing S so it cannot clip a taller neighbor top edge.
-            entry_y = min(TRAY_Y[1] - BOX[kind][1] / 2 - 0.004, placement.center_y_m + (0.030 if kind == 'S' else 0.0))
-            steps.append({'name': 'over_slot', 'kind': 'cart', 'target': lambda y=entry_y: slot_target_y(y, 0.35), 'v': 0.08, 'check': check_hold})
-            if abs(entry_y - placement.center_y_m) > 0.005:
-                steps.append({'name': 'tray_hover', 'kind': 'cart', 'target': lambda y=entry_y: slot_target_y(y, 0.12), 'v': 0.08, 'check': check_hold})
-                steps.append({'name': 'tray_slide', 'kind': 'cart', 'target': lambda: slot_target(0.12), 'v': 0.03, 'contact_stop': True, 'check': check_hold})
-            else:
-                steps.append({'name': 'tray_hover', 'kind': 'cart', 'target': lambda: slot_target(0.15), 'v': 0.08, 'check': check_hold})
-        else:
-            steps.append({'name': 'tray_hover', 'kind': 'cart', 'target': lambda: slot_target(0.15), 'v': 0.08, 'check': check_hold})
+        for stage_name, y, height in pocket_approach(
+                kind, placement.center_y_m, BOX[kind][1], TRAY_Y[1], self.tray_has_boxes):
+            slide = stage_name == 'tray_slide'
+            steps.append({'name': stage_name, 'kind': 'cart', 'target': lambda yy=y, hh=height: slot_target_y(yy, hh),
+                          'v': 0.03 if slide else 0.08, 'contact_stop': slide, 'check': check_hold})
         steps.extend([
             {'name': 'tray_down', 'kind': 'cart', 'target': lambda: slot_target(0.008), 'v': 0.03, 'contact_stop': True, 'check': check_hold},
             {'name': 'suction_off', 'kind': 'grip', 'close': False, 'timeout': 2.0},
@@ -1139,7 +1091,8 @@ class IsaacBackend:
         dock_x = float(self.last_dock[0])
         run_steps([
             {'name': 'arm_home_drive', 'kind': 'joint', 'q': HOME, 'w': 0.8},
-            {'name': 'bypass_lift', 'kind': 'drive', 'goal': lambda: (dock_x + 4.0, CORRIDOR_Y, YAW_W), 'timeout': 180, 'corridor_tray': True},
+            {'name': 'pull_clear_shelf', 'kind': 'drive', 'goal': lambda: (dock_x + 1.5, float(self.last_dock[1]), YAW_W), 'timeout': 90, 'corridor_tray': True},
+            {'name': 'bypass_lift', 'kind': 'drive', 'goal': lambda: (dock_x + 1.5, CORRIDOR_Y, YAW_W), 'timeout': 180, 'corridor_tray': True},
             {'name': 'cross_lift_corridor', 'kind': 'drive', 'goal': lambda: (DROP_X, CORRIDOR_Y, YAW_W), 'timeout': 240, 'corridor_tray': True},
             {'name': 'go_tray1', 'kind': 'drive', 'goal': lambda: (DROP_X, DROP_Y, YAW_W), 'timeout': 150, 'corridor_tray': True},
         ])
@@ -1202,7 +1155,7 @@ class IsaacBackend:
         steps.extend([
             {'name': 'leave_tray1', 'kind': 'drive', 'goal': lambda: (DROP_X, DROP_Y, YAW_W), 'timeout': 60},
             {'name': 'return_corridor_tray1', 'kind': 'drive', 'goal': lambda: (DROP_X, CORRIDOR_Y, YAW_W), 'timeout': 120},
-            {'name': 'return_bypass_lift', 'kind': 'drive', 'goal': lambda: (dock_x + 4.0, CORRIDOR_Y, YAW_W), 'timeout': 180},
+            {'name': 'return_bypass_lift', 'kind': 'drive', 'goal': lambda: (dock_x + 1.5, CORRIDOR_Y, YAW_W), 'timeout': 180},
         ])
         run_steps(steps)
         self.arm_in_front = True

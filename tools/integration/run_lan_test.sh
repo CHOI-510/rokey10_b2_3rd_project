@@ -21,7 +21,8 @@ ROBOTS="${ROBOTS:-robot1,robot2}"
 case "$MODE" in
   gpu_isaac)
     echo "[GPU 노트북] Isaac Sim 통일 환경 실행 (ROS_DOMAIN_ID=$ROS_DOMAIN_ID, ROBOTS=$ROBOTS)"
-    exec "$REPO/isaacpjt/repair_shop/run_isaac.sh" --robots "$ROBOTS" --play-on-start
+    exec "$REPO/isaacpjt/repair_shop/run_isaac.sh" --robots "$ROBOTS" --play-on-start --physics-lidar --sensor-odom --nav-camera-depth \
+        --sensor-config "$REPO/isaacpjt/repair_shop/config/operational_sensor_input.yaml"
     ;;
   gpu_bridges)
     echo "[GPU 노트북] 로봇 Nav2 + 팔 브리지 + 협동 운반 브리지 실행 (ROS_DOMAIN_ID=$ROS_DOMAIN_ID)"

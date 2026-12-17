@@ -5,6 +5,10 @@ env_asset: repair_shop
 spawn_from_config: true             # true = robot1 을 robot2~4 로 복제 (4대 충전소 배치)
 build_graphs: false                 # false = 장면에 저장된 ROS2 그래프 사용
 
+physics_hz: 60
+rendering_hz: 60
+nav_camera_rate_hz: 2.5  # Preserve prior 30 Hz / 12-frame publishing cadence
+
 camera:
   width: 640
   height: 403
@@ -22,8 +26,9 @@ worker_tablet:
   hand_quat_wxyz:
     L_Hand: [0.996996, -0.03859295, 0.028379159, 0.060861755]
     R_Hand: [0.9970822, -0.03821043, -0.02817633, -0.05977597]
+worker_obstacle_prims: [/World/Worker1, /World/Worker2]
 worker_walk:
-  enabled: true
+  enabled: false
   prim: /World/Worker1
   waypoint: [3.0, 2.6]
   table_front: [5.68, -7.2]
@@ -42,10 +47,15 @@ customer:
 # ── 통일 하드웨어 & 소품 · 거치대 환경 (unified_env.py) ───────────────────
 unified_env:
   enabled: true
-  # 장면의 보관대에는 범퍼가 3줄 있다. 맨 앞줄(로봇 쪽)과 수령 거치대는 아래 bumper_transport 가 손잡이 달린 시연용으로 같은 자리에 만들므로 장면 것을 끈다
+  # 장면의 보관대에는 손잡이 없는 옛 RearBumper 3줄이 있다. 3줄 모두 세션 레이어에서 끄고,
+  # 아래 bumper_transport 가 단위 구현된 Front_Bumper + 운반 손잡이 + 전용 안장 거치대로 3줄 모두 통일 조립한다.
   remove_prims:
     - /World/BumperStations/LargeSmallShelf/Stand_copy_yminus2_4
     - /World/BumperStations/LargeSmallShelf/RearBumper_copy_yminus2_4
+    - /World/BumperStations/LargeSmallShelf/Stand_copy_yminus1_2
+    - /World/BumperStations/LargeSmallShelf/RearBumper_copy_yminus1_2
+    - /World/BumperStations/LargeSmallShelf/Stand
+    - /World/BumperStations/LargeSmallShelf/RearBumper
     - /World/BumperStations/WallTop
     - /World/Toolboxes/ToolBox_A2            # tool_rack 앞 공구상자 2개는 아래 toolbox_table_items 가 같은 자리에 만든다
     - /World/Toolboxes/ToolBox_B1
@@ -64,10 +74,10 @@ unified_env:
     gap_m: 0.002
     divider_y_m: -0.08
     target_y_m: {tool: -0.16, cargo: 0.08}
-  robot_hardware:                   # PR #35 · PR #36 100% 동일 공용 하드웨어 (4대 로봇 전부 적용)
-    pad_cap: taper                  # 2F-140 공용 테이퍼 고무패드 (상단 2mm -> 손끝 5mm)
+  robot_hardware:                   # repair_common/config/manipulation/motion.yaml 과 동기화된 공용 하드웨어 (4대 로봇 적용)
+    pad_cap: flat                   # 2F-140 공용 2mm 평면 고무패드 (순개구 124.5mm: 공구상자·전구박스·범퍼 손잡이 호환)
     cap_layer_m: 0.002
-    cap_taper_m: 0.003
+    cap_taper_m: 0.0
     mimic_freq: 25000.0
     mimic_damping: 0.7
     pad_mu: 3.00
@@ -138,9 +148,9 @@ unified_env:
       bumper_detect: seg            # seg = 리더 손목 카메라 + seg13 AI 분할(front_bumper)로 범퍼 대략 위치 포착 → 마커 사전 위치 · stand = 거치대 설정값
       seg_python: ~/3rd_project_ws/envs/seg13/bin/python   # ultralytics 있는 비전 venv (Isaac Python 에는 없음)
       grasp_perception: marker      # marker = 손목 카메라 ArUco 인식으로 손잡이·범퍼 자세 추정 (GT 는 오차 기록용) · gt = 기존 시뮬 좌표
-      observe_descent_speed: 0.7    # 마커 관측 자세로 내려갈 때 팔 관절 속도(rad/s). 빠르면 오버슈트로 손이 범퍼를 침
+      observe_descent_speed: 0.55    # 마커 관측 자세로 내려갈 때 팔 관절 속도(rad/s). 빠르면 오버슈트로 손이 범퍼를 침
       corner_turn: true             # 모서리에서 대형 제자리 90° 회전 후 앞으로 주행 (false = 기존 옆걸음 경로)
-      free_arm_scale: 1.6           # 빈 손 이동 구간(접근·복귀) 팔 속도 배율 (상한 3.0 rad/s) — 접촉·운반 구간은 1.0
+      free_arm_scale: 1.25           # 빈 손 이동 구간(접근·복귀) 팔 속도 배율 (상한 3.0 rad/s) — 접촉·운반 구간은 1.0
       carry_v_mps: 0.34             # 운반 직선 속도 (상향 시험은 COOP_CARRY_V 로)
       carry_w_rad_s: 0.20
       gather_v_mps: 1.15
@@ -152,9 +162,22 @@ unified_env:
       drop_guard_dz_m: 0.05         # 운반 중 범퍼가 들기 직후보다 5cm 넘게 내려가면 즉시 정지 · fail
     pickup_stand:                   # LargeWarehouse~PartsRack 사이 코너 (빨간 표시 구역)
       prim: /World/items/fixture_bumper_stand
-      xy: [-7.25, 3.10]             # 3줄(y 5.5 · 4.3 · 3.1) 중 맨 앞 · 이것만 운반한다
+      xy: [-7.25, 3.10]             # 3줄(y 3.1 · 4.3 · 5.5) 중 맨 앞 · 이것을 운반한다
       top_z: 0.25
       station_yaw_deg: 90.0
+    reserve_stands:                 # 뒤쪽 2줄(y 4.3 · 5.5)도 맨 앞줄과 동일한 Front_Bumper + 운반 손잡이 + 전용 거치대로 통일 배치
+      row_2:
+        stand_prim: /World/items/reserve_bumper_stand_row2
+        bumper_prim: /World/items/reserve_bumper_row2
+        xy: [-7.25, 4.30]
+        top_z: 0.25
+        station_yaw_deg: 90.0
+      row_3:
+        stand_prim: /World/items/reserve_bumper_stand_row3
+        bumper_prim: /World/items/reserve_bumper_row3
+        xy: [-7.25, 5.50]
+        top_z: 0.25
+        station_yaw_deg: 90.0
     corridor_xy: [-6.8, -3.0]       # 운반 대형이 도는 모서리 (두 로봇 중심) · 여기서 서쪽 통로(x) ↔ 큰 길(y) 로 꺾는다
     receiving_stands:               # 차량 리프트 개수(lift_1, lift_2)만큼 작업자 초록 트레이(Tray1, Tray2) 우측 배치
       lift_1_tray:

@@ -34,6 +34,7 @@ class Observation:
         front = token is not None and camera.scan_front
         oblique = token is not None and getattr(camera, 'scan_oblique', False)
         retail = token is not None and getattr(camera, 'scan_retail', False)
+        stock = getattr(camera, 'stock_item', None) if token is not None else None
         deadline = camera.scan_until if token is not None else camera.observe_until
         if not self.active and wall_time >= deadline and token is None:
             return False
@@ -41,7 +42,7 @@ class Observation:
         profile = PROFILES['retail_shelf' if retail else 'toolbox_front' if front else 'workbench_top']
         self.active = True
         if wall_time >= deadline:
-            if not front and not retail and arm.motion._ready():
+            if not front and not retail and not stock and arm.motion._ready():
                 if arm.motion.goto_joints(np.deg2rad(WAYPOINTS[profile['via']])) == 'running':
                     camera.publish_tf(sim_time)
                     return True
@@ -67,6 +68,37 @@ class Observation:
                     print(f'[toolbox] SCAN_FAILED {arm.rcfg["name"]}: {exc}', flush=True)
                     self._home(arm, camera, failed=True)
                     return True
+        elif stock:
+            if self.goal is None:
+                from arm_link import robot_base_path, world_pose
+                from arm_skills.suction_transfer import (
+                    stock_at_dock, stock_front_target, stock_observation_target, stock_station_matches,
+                )
+
+                try:
+                    if arm.rcfg.get('hardware') != 'suction' or arm.held:
+                        raise ValueError('stock observation requires an empty suction robot')
+                    profile = load_common('manipulation/skills.yaml')['suction_transfers'][arm.rcfg['name']][stock]
+                    if profile.get('arm_path_surveyed') is not True and not arm.cfg.get('stock_validation'):
+                        raise ValueError('stock observation requires a station survey')
+                    base = world_pose(robot_base_path(arm.rcfg))
+                    if base is None:
+                        raise ValueError('stock observation base pose unavailable')
+                    if camera.stock_front:
+                        if not stock_station_matches(*base, profile['stock_pick']['location'],
+                                                     profile['position_tolerance_m'], profile['yaw_tolerance_rad']):
+                            raise ValueError('stock scan station is unverified')
+                        self.goal = stock_front_target(arm.motion, base[0], camera.cam_prim,
+                                                       arm.rcfg['tcp_prim'], profile)
+                    else:
+                        if not stock_at_dock(*base, profile):
+                            raise ValueError('stock approach station is unverified')
+                        self.goal = stock_observation_target(arm.motion, base[1], profile)
+                except (KeyError, TypeError, ValueError) as exc:
+                    print(f'[stock] observation unavailable: {exc}', flush=True)
+                    self._home(arm, camera, failed=True)
+                    return True
+            profile = PROFILES['workbench_top']
         elif retail:
             if self.goal is None:
                 from retail_grasp.retail_plan import load_config
@@ -129,7 +161,7 @@ class Observation:
                     return True
                 self.via_done = True
 
-        status = arm.motion.goto_joints(self.goal)
+        status = arm.motion.goto(*self.goal) if stock else arm.motion.goto_joints(self.goal)
         if status != 'done':
             self.settled_at = None
             if status == 'fail':

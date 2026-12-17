@@ -95,6 +95,15 @@ def load_inventory() -> dict:
     return _load('inventory.yaml')
 
 
+def load_demo_inventory() -> dict:
+    """Use the configured demo counts with ordinary metadata and defaults."""
+    config = load_inventory()
+    inventory = config['inventory']
+    demo = config['demo']
+    return {'inventory': {item: {**entry, **demo.get(item, {})}
+                          for item, entry in inventory.items()}}
+
+
 def load_equipment() -> dict:
     """equipment (리프트 · 차량 수동 조작)"""
     return _load('equipment.yaml')

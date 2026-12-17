@@ -11,8 +11,8 @@ locations:
   stock:                     {x: -7.143436, y: -1.535714, yaw: 3.141592653589793, wait: stock_wait, status: provisional}
   stock_wait:                {x: -7.143436, y: -3.312741312741311, yaw: 3.142, status: provisional}
   # 범퍼 보관대 · 2대 협동 집결 = sim_config pickup_stand 에서 좌우 1.24 m · 뒤로 2.2 m
-  coop_stage_leader:         {x: -8.403474903474903, y: 5.0, yaw: 1.571}
-  coop_stage_follower:       {x: -5.909999999999998, y: 5.0, yaw: 1.571}
+  coop_stage_leader:         {x: -8.49, y: 0.9, yaw: 1.571}
+  coop_stage_follower:       {x: -6.01, y: 0.9, yaw: 1.571}
   # 공구정리대 1 · 2 (각 공구상자 A2 · B2 · 비전 파지) · 1 은 기존 이름 tool_rack 유지
   # PR #106 scan_waypoint.yaml 임시 관측점. 접근 정차점과 별도이며 실주행 미검증.
   toolbox_scan:              {x: 5.683466, y: -4.80, yaw: -1.5707963267948966, status: provisional}
@@ -50,8 +50,15 @@ locations:
   refuge_east:               {x: 5.600000000000005, y: 0.5, yaw: 0.0, status: provisional}
 
   stock2:                    {x: -7.143436, y: 1.997876, yaw: 3.141592653589793, status: provisional}
+  charge_C_wait: {x: -3.5, y: -6.8, yaw: 1.571}
+  charge_A_wait: {x: -8.5, y: -6.8, yaw: 1.571}
+  charge_B_wait: {x: -6.0, y: -6.8, yaw: 1.571}
 
 # 작업장 → 부품을 두는 트레이 · 정비 중 로봇이 기다리는 대기 칸 (park)
+lift_route_corridors:
+  lift_1_tray: {waypoint: lift_1_wait, entry_x: [0.4, 2.6], exit_x: [0.3, 6.2], entry_y_min: 0.2, exit_y_min: 0.6}
+  lift_2_tray: {waypoint: lift_2_wait, entry_x: [11.5, 13.7], exit_x: [11.4, 15.2], entry_y_min: 0.2, exit_y_min: 0.6}
+
 workplaces:
   # park = 정비 중 로봇이 기다리는 칸 (tray 의 wait 와 달라야 함) · 1 은 공용 범퍼 거치대 앞 두 자리(#85 lift_1_park_1/2 자리) · 2 는 자리 없음 → 운반 후 복귀
   lift_1: {tray: lift_1_tray, park: [bumper_rack_park_1, bumper_rack_park_2], lift: lift_1, bumper_rack: bumper_rack_park_1, bonnet: lift_1_bonnet, pour: lift_1_pour}   # lift = equipment.yaml 의 리프트 · 범퍼 거치대는 1 · 2 공용
@@ -66,6 +73,9 @@ workplaces:
 #   어떤 명령이 어떤 구역을 잠그는지는 equipment.yaml 의 routes
 # !! rect 는 임시 (정비구역 앞 대략). 장면 확정 후 상엽 · 우현이 차량 동선 실제 값으로 !!
 zones:
+  # 구역 예약 외곽. 5 cm collision map과 stock → S/L 접근점의 정렬 footprint로 산출.
+  # 선반 앞에서는 기존 footprint 여유 검사로 서쪽 목표를 제한한다. 실제 Nav2 선회·우회 검증은 별도.
+  stock_approach: {label: 재고박스 접근 구역, rect: [-9.55, -2.35, -6.30, 1.45], places: [stock, stock2]}
   # 차량 길 = 로봇 큰 길(2차선) · 차가 움직이는 동안 길 전체 잠금 → 로봇은 진입로 · refuge 에서 대기 (rect = 차 폭/2 + 0.25 m 띠 근사)
   vehicle_entrance: {label: 차량 출입구, rect: [15.5, -4.3, 28.0, -1.7]}      # 두 차량이 주 진입로를 동시에 쓰지 않게 하는 잠금
   vehicle_route_lift1: {label: 정비구역 1 차량 경로 (큰 길), rect: [-3.4, -4.3, 18.2, -1.4]}
@@ -105,8 +115,8 @@ items:
   # requires: 투핑거 = gripper (공구 · 공구상자 · 전구박스 · 범퍼 · 그 외), 흡착 = suction (재고 박스 대 · 소만)
   # 최종 운영 품목 (requires = 공급 하드웨어 · supply_skill = ManipTask 공급 기술 · cleanup_requires/cleanup_to = CLEANUP)
   #   cleanup_to 가 waste 이면 재고에 더하지 않는다 · tool_rack 이면 +1 (공구상자 반납)
-  toolbox_A: {requires: gripper, name: 공구상자 A, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack, supply_skill: rack_pick, cleanup_requires: gripper, cleanup_to: tool_rack}
-  toolbox_B: {requires: gripper, name: 공구상자 B, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack, supply_skill: rack_pick, cleanup_requires: gripper, cleanup_to: tool_rack}
+  toolbox_A: {request_group: toolboxes, requires: gripper, name: 공구상자 A, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack, supply_skill: rack_pick, cleanup_requires: gripper, cleanup_to: tool_rack}
+  toolbox_B: {request_group: toolboxes, requires: gripper, name: 공구상자 B, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack, supply_skill: rack_pick, cleanup_requires: gripper, cleanup_to: tool_rack}
   bulb_box: {requires: gripper, name: 전구박스, pick_from: retail_shelf, place_preset: tray, supply_skill: shelf_search_pick, cleanup_requires: gripper, cleanup_to: waste}
   engine_oil: {requires: gripper, name: 엔진오일통, pick_from: retail_shelf, place_preset: tray, supply_skill: shelf_search_pick, cleanup_requires: gripper, cleanup_to: waste}
   washer_fluid: {requires: gripper, name: 워셔액통, pick_from: retail_shelf, place_preset: tray, supply_skill: shelf_search_pick, cleanup_requires: gripper, cleanup_to: waste}

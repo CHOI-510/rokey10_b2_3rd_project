@@ -6,7 +6,9 @@ import time
 
 import rclpy
 from action_msgs.msg import GoalStatus
-from nav2_msgs.action import NavigateToPose
+from ament_index_python.packages import get_package_share_directory
+from nav2_msgs.action import NavigateThroughPoses, NavigateToPose
+from pathlib import Path
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
@@ -17,6 +19,8 @@ from repair_interfaces.action import MoveTo
 from tf2_ros import TransformException
 
 from .move_to_mode import MOVE_TO_MODES
+from .charge_return import ChargeRoute, route_waypoints
+from repair_common.config_loader import load_locations
 from .terminal_alignment import TerminalAlignment
 
 
@@ -41,11 +45,14 @@ class MoveToServer(Node):
         self._alignment = TerminalAlignment(self)
         group = ReentrantCallbackGroup()
         self.nav = ActionClient(self, NavigateToPose, names.NAV2_ACTION, callback_group=group)
+        self.nav_through = ActionClient(self, NavigateThroughPoses, names.NAV2_THROUGH_ACTION, callback_group=group)
         self._gate = None
         sensor = self.declare_parameter('sensor_odom', False).value
         if self.declare_parameter('drive_gate', False).value or sensor:
             from .drive_gate import DriveGate
             self._gate = DriveGate(self, self._alignment.buffer, sensor)
+        if self.declare_parameter('stock_retreat', False).value and self._gate is not None:
+            self._gate.enable_stock_retreat()
         self._encounter = None
         if self.declare_parameter('encounter_yield', False).value:
             if sensor:
@@ -56,18 +63,20 @@ class MoveToServer(Node):
 
         self._local_escape = None
         if self.declare_parameter('isolated_local_escape', False).value:
-            if not sensor or self._encounter is not None or self.get_namespace() != '/robot1':
-                raise ValueError('Isolated local escape requires robot1 sensor drive')
+            if not sensor or self._encounter is not None or self.get_namespace() not in ('/robot1', '/robot2', '/robot3'):
+                raise ValueError('Isolated local escape requires sensor drive on robot1, robot2 or robot3 without encounter_yield')
             from .local_escape import LocalEscape, require_protected_body
 
             body = self.declare_parameter(
                 'isolated_escape_body_bounds', Parameter.Type.DOUBLE_ARRAY).value
             require_protected_body(body)
             self._gate.enable_escape_channel()
+            front_extension = (self.declare_parameter('escape_forward_extension_m', 0.0).value
+                               if self.get_namespace() == '/robot3' else 0.0)
             self._local_escape = LocalEscape(
                 self, self._alignment, self._gate, self.nav, wait_for_result,
                 authorize=lambda _sweep: True,  # The standalone trial owns its whole scene.
-                callback_group=group,
+                callback_group=group, front_extension=front_extension,
             )
 
         self._recovery = None
@@ -155,7 +164,33 @@ class MoveToServer(Node):
             goal.pose.pose.orientation.z = math.sin(target.yaw / 2.0)
             goal.pose.pose.orientation.w = math.cos(target.yaw / 2.0)
 
-            if self._encounter is not None:
+            try:
+                waypoints, is_charge = route_waypoints(target, self._alignment.estimated_pose(), load_locations())
+            except (KeyError, TypeError, ValueError, OSError) as error:
+                raise RuntimeError(f'Waypoint route configuration unavailable: {error}') from error
+            route = None
+            if waypoints:
+                if not self.nav_through.wait_for_server(timeout_sec=5.0):
+                    raise RuntimeError('Nav2 navigate_through_poses server is unavailable')
+                tree_name = 'charge_return.xml' if is_charge else 'lift_corridor.xml'
+                tree = Path(get_package_share_directory('repair_navigation')) / 'behavior_trees' / tree_name
+                if not tree.is_file():
+                    raise RuntimeError('Waypoint behavior tree is unavailable')
+                route = ChargeRoute(self, waypoints, goal.pose, str(tree), radius=0.10 if is_charge else 0.25)
+                if self._encounter is not None:
+                    self._encounter.approach(goal_handle, goal, route, self.nav_through)
+                elif self._local_escape is not None:
+                    self._local_escape.approach_through(goal_handle, self.nav_through, route, check)
+                else:
+                    submission = self.nav_through.send_goal_async(route.goal(), feedback_callback=route.feedback)
+                    nav_goal = wait_for_result(submission, goal_handle, 5.0, check)
+                    if not nav_goal.accepted:
+                        raise RuntimeError('Nav2 rejected waypoint route')
+                    approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 240.0, check)
+                    submission = None
+                    if approach.status != GoalStatus.STATUS_SUCCEEDED or not route.passed():
+                        raise RuntimeError('Waypoint route failed or waypoint passage was not observed')
+            elif self._encounter is not None:
                 self._encounter.approach(goal_handle, goal)
             elif self._local_escape is not None:
                 self._local_escape.approach(goal_handle, goal, check)
@@ -169,7 +204,7 @@ class MoveToServer(Node):
                 if approach.status != GoalStatus.STATUS_SUCCEEDED:
                     raise RuntimeError(f"Nav2 approach ended with status {approach.status}")
 
-            if target.mode in ('', 'FINAL'):
+            if is_charge or target.mode in ('', 'FINAL'):
                 try:
                     self._alignment.settle(
                         goal_handle, goal.pose.pose, check

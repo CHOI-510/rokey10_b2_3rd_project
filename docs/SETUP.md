@@ -1,5 +1,7 @@
 # 환경 세팅 · 실행 (처음부터)
 
+System V2 최종 시연의 동일 SHA·Jazzy 빌드·단독 및 3호스트 실행은 [최종 시연 실행 가이드](handoff/FINAL_DEMO_RUNBOOK.md)를 따릅니다.
+
 > 기준: main `17dd8f8` (#105 병합). 실행은 **PC 마다 `up.launch.py` 한 줄**이 기본이다 (3-0). 예전 PC별 launch(3-2 · 3-3)도 그대로 된다.
 
 한 번만 하면 되는 설치 → 매번 하는 실행 순서.
@@ -124,6 +126,8 @@ ros2 run repair_control cli request driver --robots robot1     # 또는 GUI
 PC A 는 장비 bridge(`lift_1,lift_2,car_1,car_2`)를 기본 포함한다. 따로 띄우려면 `equipment:=false`.
 
 세 PC 가 같은 커밋인지 먼저: `git rev-parse --short HEAD`. **PC A 와 PC B 의 `robots:=` 는 같게** — 관제는 그 로봇에만 작업을 보낸다 (안 띄운 로봇에 배정되는 걸 막음). 안 되는 파트는 그 launch 만 fake 로 바꿔 계속 (`fake_nav:=true` · `fake_manip:=true` · `use_fake:=true`).
+
+시뮬레이션을 Stop 후 초기 상태로 다시 시연하려면 [수동 재시작 절차](SIM_RESTART_RUNBOOK.md)를 따른다.
 
 ## 4. 자주 막히는 것
 

@@ -47,6 +47,7 @@ class FakeRobot:
         self.yield_req = False
         self.in_step = False
         self.holding = ''
+        self.last_message = ''
         self.role = ''
         self.session_id = ''
         self.script = {}                 # skill → [(code, items, stopped)] 순서대로 소비

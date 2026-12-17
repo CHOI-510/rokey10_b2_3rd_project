@@ -1,0 +1,22 @@
+/robot2/move_to_server:
+  ros__parameters:
+    use_sim_time: true
+    drive_gate: true
+    sensor_odom: true
+    require_sim_mode: true
+    sensor_wheel_names:
+    - front_left_wheel
+    - front_right_wheel
+    - rear_left_wheel
+    - rear_right_wheel
+    sensor_freshness_sec: 0.35
+    scan_refine: true
+    scan_boundary_inset_m: 0.05
+    encounter_yield: false
+    terminal_recovery: true
+    isolated_local_escape: true
+    isolated_escape_body_bounds:
+    - -0.46625378727912903
+    - -0.3965823450766484
+    - 0.46625378727912903
+    - 0.39658234593505254

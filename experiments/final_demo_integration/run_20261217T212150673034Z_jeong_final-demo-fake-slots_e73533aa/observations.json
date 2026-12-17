@@ -1,0 +1,38 @@
+{
+  "task": [
+    {
+      "task_id": "T001",
+      "state": "SUCCESS"
+    }
+  ],
+  "slots": [
+    {
+      "slot": "tool_rack_a1",
+      "item": "toolbox_A"
+    },
+    {
+      "slot": "tool_rack_2_b1",
+      "item": "toolbox_B"
+    }
+  ],
+  "inventory": [
+    {
+      "item": "toolbox_A",
+      "count": 3
+    },
+    {
+      "item": "toolbox_B",
+      "count": 3
+    }
+  ],
+  "handoffs": [
+    {
+      "item": "toolbox_A",
+      "robot_id": "robot1"
+    },
+    {
+      "item": "toolbox_B",
+      "robot_id": "robot2"
+    }
+  ]
+}

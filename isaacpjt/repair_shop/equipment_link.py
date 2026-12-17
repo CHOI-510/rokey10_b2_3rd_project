@@ -21,6 +21,7 @@ sim_config.yaml 예
     # 이미 장면에 있는 리프트면 spawn 대신 joint · carriage 경로를 직접
     # lift_1: {kind: lift, joint: /World/car_lift/car_lift/LiftPrismaticJoint, carriage: /World/car_lift/car_lift/car_lift_carriage}
 """
+import json
 import math
 import os
 import time
@@ -29,7 +30,7 @@ import traceback
 import rclpy
 from std_msgs.msg import String
 
-from shop_config import asset_path, load_common
+from shop_config import asset_path, load_common, names, size_m
 
 EQUIP_CMD = 'equip_cmd'          # repair_common/names.py 와 같은 값 (Isaac 은 import 못 해서 복사)
 EQUIP_RESULT = 'equip_result'
@@ -757,19 +758,60 @@ def spawn_equipment(cfg_equipment: dict):
     return ok
 
 
+def read_vehicle_route_data(config, stage=None):
+    """Read the route and shared vehicle dimensions for guides and telemetry."""
+    reader = VehicleMotion(config)
+    if stage is None:
+        reader._bind_stage()
+    else:
+        reader.stage = stage
+    routes = {}
+    for lift in reader.route_cfg:
+        enter, exit_path = reader._lift_points(lift)
+        routes[lift] = {'enter': enter, 'exit': exit_path}
+    length, width, _ = size_m(config['asset'])
+    return {'length_m': length, 'width_m': width, 'lookahead_m': reader.lookahead, 'routes': routes}
+
+
 class EquipmentRunner:
     """장비 1대 · 명령 하나씩. run_sim 이 매 프레임 step() 을 부른다."""
 
-    def __init__(self, eid: str, cfg: dict):
+    def __init__(self, eid: str, cfg: dict, *, route_data=None):
         self.eid = eid
         self.link = EquipmentLink(eid)
         cls = MOTIONS.get(cfg.get('kind'))
         self.motion = cls(cfg) if cls else None
         self.cur = None
         self.stop_started = False
+        self.route_pub = None
+        self.route_message = None
+        self.route_data = route_data
+        self.next_route_publish = 0.0
+        if isinstance(self.motion, VehicleMotion):
+            self.route_pub = self.link.node.create_publisher(
+                String, names.ns(eid, names.VEHICLE_ROUTES), 1)
+
+    def _publish_vehicle_routes(self, sim_time):
+        if self.route_pub is None or sim_time is None:
+            return
+        now = time.monotonic()
+        if now < self.next_route_publish:
+            return
+        self.next_route_publish = now + 0.5
+        if self.route_message is None:
+            try:
+                data = self.route_data
+                if data is None:
+                    data = read_vehicle_route_data(self.motion.config)
+                self.route_message = String(data=json.dumps(data, allow_nan=False))
+            except (KeyError, ValueError, RuntimeError) as exc:
+                self.link.node.get_logger().warning(f'차량 동선 발행 보류: {exc}')
+                return
+        self.route_pub.publish(self.route_message)
 
     def step(self, sim_time=None):
         self.link.spin()
+        self._publish_vehicle_routes(sim_time)
         if self.cur is None:
             cmd = self.link.take()
             if cmd is None:

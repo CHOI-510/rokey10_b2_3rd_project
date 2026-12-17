@@ -68,10 +68,13 @@ def grasp_and_lift(motion, args, CF, bar_ctr, psi0, td_tcp, pad_centers_tcp,
             _both[0] = _both[0] + 1 if left_force > 5.0 and right_force > 5.0 else 0
             if _both[0] >= 2:
                 current = motion._positions(motion.finger).astype(float).copy()
-                motion._finger_direct(current)
-                motion.grip_hold = float(current[0])
+                phys_cap = min(float(motion.close_threshold), 0.643)
+                hold_ = min(phys_cap, float(current[0]) + 0.028)
+                ratio_ = (hold_ - float(motion.opened[0])) / max(1e-6, float(motion.closed[0] - motion.opened[0]))
+                motion.grip_hold = hold_
+                motion._finger_direct(motion.opened + ratio_ * (motion.closed - motion.opened))
                 motion._gripping = True
-                log(f'양쪽 패드 접촉에서 닫힘 정지: 각도 {math.degrees(current[0]):.2f}° · 접촉력 {left_force:.1f}/{right_force:.1f} N')
+                log(f'양쪽 패드 접촉에서 닫힘 정지(+예압 1.6°): 각도 {math.degrees(current[0]):.2f}°→{math.degrees(hold_):.2f}° · 접촉력 {left_force:.1f}/{right_force:.1f} N')
                 return 'done'
         r_ = motion.gripper(True)
         if args.current_scene and r_ == 'done':
@@ -123,7 +126,7 @@ def sequence(task, store_xy):
     table_z_guess = task._surface_below(task.cv_world[2])
     args = SimpleNamespace(current_scene=True, body_grasp=True, body_grip_depth=.05, hook_frac=.40,
                            td_up=.005, td_dz=.023, elbow_up=True, lift=.12, td_squeeze=0.,
-                           carry_z=.40, carry_speed=1.2, carry_blend_m=.06,
+                           carry_z=.40, carry_speed=float(getattr(self.m, 'orbit_joint_speed', 0.95)), carry_blend_m=.06,
                            occupied=task.occupied_slot, occ_bias=.005, no_slot_track=False,
                            timeout=math.inf, search_mm=6.)
     result = {'stages': {}}

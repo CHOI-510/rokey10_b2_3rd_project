@@ -1,5 +1,7 @@
 # 정비소 시스템 아키텍처
 
+최종 시연의 동작 범위와 실행 인수는 [최종 시연 실행 가이드](handoff/FINAL_DEMO_RUNBOOK.md)를 참고합니다.
+
 > 기준: main `17dd8f8` (#105 병합). 기능별 구현 · 검증 수준은 [로드맵 「지금까지」](ROADMAP.md#지금까지). [인터페이스](INTERFACES.md) · [RMF 실행](../repair_openrmf/RMF_RUNBOOK.md) · [PR #51 통합 상태](PR51_BASELINE.md)
 
 `repair_bringup`이 PC별 ROS 프로세스를 실행한다. 기본은 PC 마다 `up.launch.py` 한 줄이며, 역할(`sim` · `nav` · `arm` · `vision` · `control`)을 어느 PC 가 맡을지는 [`deploy.yaml`](../repair_common/config/deploy.yaml) 배치(`solo` · `two` · `three` · `three_nav` · `three_split`)로 정한다. 아래 PC A/B/C 는 역할 이름으로 읽으면 된다 (예: `two` 배치는 A 가 비전까지, `three` 는 C 역할을 GPU B 가 맡음). 소스 경로는 `~/3rd_project_ws/src/repair_project`이며 빌드 결과는 `~/3rd_project_ws/{build,install,log}`에 생긴다.

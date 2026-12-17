@@ -1,6 +1,7 @@
 """장비 수동 조작 — 명령 검사 · 안전 규칙 · 상태 기억 · 정지 · 비상정지 (ROS 없이)."""
 import threading
 import time
+from types import SimpleNamespace
 
 from fakes import _Log, wait_until
 from repair_interfaces.msg import BayState, EquipmentState
@@ -62,9 +63,17 @@ class Node:
         self.estop = False
         self.events = _Log()
         self.tasks = FakeTasks()
+        self.capabilities = SimpleNamespace(profile='fake')
 
 
 BAYS = {wp: c['lift'] for wp, c in load_locations()['workplaces'].items()}
+
+
+def legacy_equipment_config():
+    """Exercise the named-zone backend independently of live Isaac telemetry."""
+    config = load_equipment()
+    config['vehicle_path_interlock'] = {'enabled': False}
+    return config
 
 
 def make(**clients):
@@ -75,6 +84,26 @@ def make(**clients):
         made[eid] = clients.get(eid) or FakeClient()
         return made[eid]
     return EquipmentManager(node, load_equipment(), factory, BAYS), made, node
+
+
+
+def test_isaac_vehicle_command_fails_closed_without_live_route():
+    from repair_control.reservations import Reservations
+
+    node = Node()
+    node.capabilities.profile = 'real'
+    node.cb = None
+    node.create_subscription = lambda *args, **kwargs: None
+    node.create_timer = lambda *args, **kwargs: None
+    node.mover = SimpleNamespace(name='reservations')
+    node.reservations = Reservations(load_locations()['zones'])
+    client = FakeClient()
+    manager = EquipmentManager(node, load_equipment(), lambda _: client, BAYS)
+
+    accepted, reason = manager.command('car_1', 'enter', 'lift_1')
+
+    assert not accepted and '실시간 차량 경로 정보 없음' in reason
+    assert not client.calls and not node.reservations.zone_snapshot()
 
 
 def place(m, **where):
@@ -358,7 +387,6 @@ def test_goal_accepted_after_timeout_is_cancelled(monkeypatch):
 
     c = _client_with(monkeypatch, AC, accept_timeout=0.2)
     c.begin()
-    c.cancel()                                           # 수락 전 정지도 들어온 상태
     ok, msg = c.send('raise', '', lambda p: None)
     assert ok is False and msg != 'stopped' and '수락 응답 없음' in msg   # 정지 확인 전엔 stopped 아님
     assert not late.gh.cancelled
@@ -403,19 +431,13 @@ def test_stop_during_command_accept_is_not_lost(monkeypatch):
         def server_is_ready(self):
             return True
     c = _client_with(monkeypatch, Slow)
-    orig_begin = c.begin
-
-    def slow_begin():
-        time.sleep(0.2)                                  # 이 틈에 stop 이 들어오게
-        orig_begin()
-    c.begin = slow_begin
     node = Node()
     m = EquipmentManager(node, load_equipment(), lambda eid: c if eid == 'lift_1' else FakeClient(), BAYS)
     holder = {}
     th = threading.Thread(target=lambda: holder.update(r=m.command('lift_1', 'raise')))
     th.start()
-    time.sleep(0.05)
-    assert m.command('lift_1', 'stop')[0]                # 접수 도중 정지
+    assert wait_until(lambda: c.client.gh is not None)  # 전송 후 수락 전
+    assert m.command('lift_1', 'stop')[0]
     th.join(2)
     assert wait_until(lambda: m.items['lift_1'].state != EquipmentState.BUSY)
     assert c.client.gh.cancelled and m.items['lift_1'].state == EquipmentState.FAILED

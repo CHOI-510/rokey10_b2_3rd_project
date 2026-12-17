@@ -19,7 +19,7 @@ def worker_tray_surface(nominal):
 
 
 def oblique_goal(motion, base_pos, cam_path, tcp_path, surf, profile):
-    """Original #114 camera pose solver, shared with toolbox return observations."""
+    """Original #114 camera pose solver, adapted so V2 closer tray stations stay in front of UR shoulder."""
     (x0, x1, y0, y1), z = surf
     camera, tcp = world_pose(cam_path), world_pose(tcp_path)
     if camera is None or tcp is None:
@@ -29,23 +29,34 @@ def oblique_goal(motion, base_pos, cam_path, tcp_path, surf, profile):
     tool_r = _quat_to_rotm(tq)
     rel_p = tool_r.T @ (np.asarray(cp) - np.asarray(tp))
     rel_r = tool_r.T @ _quat_to_rotm(cq)
-    center = np.array([(x0 + x1) / 2, (y0 + y1) / 2, z + 0.10])
-    back = np.append(np.asarray(base_pos[:2], float) - center[:2], 0.0)
+    center_xy = np.array([(x0 + x1) / 2, (y0 + y1) / 2], float)
+    back = np.append(np.asarray(base_pos[:2], float) - center_xy, 0.0)
     back /= max(1e-9, float(np.linalg.norm(back)))
     base_tilt = float(profile['tilt_deg'])
-    dist_h = float(profile['distance_horizontal_m'])
-    for tilt in (base_tilt, base_tilt + 10, base_tilt - 10, base_tilt + 20):
-        t = math.radians(tilt)
-        cam_pos = center + back * dist_h + np.array([0.0, 0.0, dist_h * math.tan(t)])
-        zc = (cam_pos - center) / np.linalg.norm(cam_pos - center)
-        xc = np.cross([0.0, 0.0, 1.0], zc)
-        xc /= np.linalg.norm(xc)
-        yc = np.cross(zc, xc)
-        tool = np.column_stack((xc, yc, zc)) @ rel_r.T
-        pos = cam_pos - tool @ rel_p
-        quat = _rotm_to_quat(tool)
-        if motion.can_reach(pos, quat):
-            return pos, quat
+    cfg_dist = float(profile['distance_horizontal_m'])
+    ur_pose = world_pose(getattr(motion, 'base', '')) if hasattr(motion, 'base') else None
+    ur_xy = np.asarray(ur_pose[0][:2], float) if ur_pose is not None else np.asarray(base_pos[:2], float)
+    ur_dist = float(np.linalg.norm(ur_xy - center_xy))
+    lead_dist = min(cfg_dist, max(0.46, ur_dist - 0.15))
+    dist_cands = []
+    for d_ in (lead_dist, lead_dist - 0.08, cfg_dist, 0.55, 0.48):
+        if d_ >= 0.42 and all(abs(d_ - prev) > 0.025 for prev in dist_cands):
+            dist_cands.append(d_)
+    for dist_h in dist_cands:
+        aim_z = z + (0.03 if dist_h < 0.72 else 0.10)
+        center = np.array([center_xy[0], center_xy[1], aim_z], float)
+        for tilt in (base_tilt, base_tilt - 8, base_tilt + 8, base_tilt - 14, base_tilt + 16):
+            t = math.radians(tilt)
+            cam_pos = center + back * dist_h + np.array([0.0, 0.0, dist_h * math.tan(t)])
+            zc = (cam_pos - center) / np.linalg.norm(cam_pos - center)
+            xc = np.cross([0.0, 0.0, 1.0], zc)
+            xc /= np.linalg.norm(xc)
+            yc = np.cross(zc, xc)
+            tool = np.column_stack((xc, yc, zc)) @ rel_r.T
+            pos = cam_pos - tool @ rel_p
+            quat = _rotm_to_quat(tool)
+            if motion.can_reach(pos, quat):
+                return pos, quat
     raise ValueError('tray_scan_pose_unreachable')
 
 

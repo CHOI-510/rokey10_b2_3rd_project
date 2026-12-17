@@ -1,0 +1,54 @@
+# 공통 매니퓰레이션 · 그리퍼 · 근접 메카넘 주행 · 작업자 트레이 중앙 설정 (60 Hz 실시간 기준)
+# 팔 전체 체감 속도는 arm.speed_scale 값 하나로 일괄 조절할 수 있다.
+
+simulation:
+  physics_hz: 60
+  rendering_hz: 60
+
+gripper_2f140:
+  pad_cap: flat                 # 전 로봇 2 mm 평면 패드 캡 통일 (순개구 124.5 mm: 공구상자 110 mm · 전구박스 100 mm · 범퍼 손잡이 65 mm 호환)
+  cap_layer_m: 0.002
+  cap_taper_m: 0.0
+  pad_mu: 3.00
+  pad_torsion_m: 0.14
+  finger_max_force: 110.0
+  clamp_force_n: 5.0
+
+arm:
+  speed_scale: 1.0              # 전역 팔 속도 배율 (예: 0.85=차분함, 1.0=표준, 1.15=빠름 · touchdown 속도는 안전을 위해 고정)
+  empty_cart_speed_mps: 0.26    # 빈 손 직선 속도 (60 Hz 1:1 실시간 모바일 베이스 반동·휘청임 방지)
+  carry_cart_speed_mps: 0.15    # 파지 운반 직선 속도 (병·상자 흔들림 방지)
+  touchdown_cart_speed_mps: 0.07 # 테이블/홈 바닥 접촉 마지막 하강 속도 (60 Hz 스텝당 ~1.2 mm 정밀 접촉)
+  ang_speed_rad_s: 0.75         # 자세 회전 속도
+  empty_joint_speed_rad_s: 0.72 # 빈 손 관절 속도 (선반 뻗기 시 차체 반동·휘청임 제거)
+  carry_joint_speed_rad_s: 0.38 # 파지 운반 관절 속도
+  orbit_joint_speed_rad_s: 0.65 # 베이스 둘레 공전 각속도
+  coop_free_arm_scale: 1.25     # 2대 협동 빈 손 구간 배율 (기존 1.6 -> 60 Hz 완화)
+  coop_observe_descent_rad_s: 0.55
+  suction_speed_scale: 1.8      # 흡착 독립 시퀀스 배율 (기존 4.0 -> 60 Hz 실시간 기준 완화)
+  suction_contact_speed_mps: 0.045
+
+mecanum_drive:
+  kp_xy: 0.95
+  kp_yaw: 1.50
+  min_speed_mps: 0.135          # 60 Hz 메카넘 롤러 정지마찰 데드존(8 cm 멈춤) 극복 최소 속도
+  min_yaw_rate_rad_s: 0.12
+  profiles:
+    shelf_approach: {v_max_mps: 0.40, w_max_rad_s: 0.55, pos_tol_m: 0.04}
+    desk_approach:  {v_max_mps: 0.25, w_max_rad_s: 0.35, pos_tol_m: 0.03}
+    tray_advance:   {v_max_mps: 0.15, w_max_rad_s: 0.25, pos_tol_m: 0.02}
+    suction_dock:   {v_max_mps: 0.30, w_max_rad_s: 0.35, pos_tol_m: 0.03}
+    coop_gather:    {v_max_mps: 0.85, w_max_rad_s: 0.45, pos_tol_m: 0.025}
+
+worker_tray:
+  surface_height_m: 0.45
+  near_edge_inset_m: 0.16       # 빈 트레이 기본 안착 위치 (로봇 쪽 가장자리에서 16 cm 안쪽)
+  item_gap_m: 0.05              # 다품목 배치 시 이웃 물품 간 최소 간격 5 cm (PR #114)
+  edge_margin_m: 0.02
+  touchdown_tol_m: 0.002        # 바닥 접촉 감지 여유 (2 mm)
+
+suction:
+  speed_scale: 1.35                 # 60Hz 1:1 실시간 기준 자연스러운 흡착 팔·주행 배율 (기존 240Hz 4.0배 과속 보정)
+  contact_speed_scale: 1.2          # 접촉 하강(tray_down · front_down, 0.03m/s * 1.2 = 0.036m/s -> 60Hz 스텝당 0.6mm)
+  base_v_mps: 0.30
+  base_w_rad_s: 0.40
