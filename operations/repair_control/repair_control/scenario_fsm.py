@@ -476,7 +476,11 @@ class ScenarioRunner:
                 robot.arm_safe = True
                 self._check()
             else:
-                pose = self.node.detector.detect(robot.id, item)
+                slot = self.task.toolbox_slots.get(item)
+                if slot and self.node.capabilities.profile == 'isaac_slots':
+                    pose = self.node.detector.detect(robot.id, f'{item}:{slot}')
+                else:
+                    pose = self.node.detector.detect(robot.id, item)
             if pose is None:
                 why = '인식 실패'
                 continue
