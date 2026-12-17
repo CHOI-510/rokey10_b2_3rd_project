@@ -48,5 +48,10 @@
   "cwd": "/home/eunjeong/v2_arm_restore_ws/src/repair_project",
   "started": "2026-12-17T04:23:35.671968+00:00",
   "sampling_interval_s": 1.0,
-  "storage": "local"
+  "storage": "local",
+  "wall_elapsed_s": 187.514,
+  "finished": "2026-12-17T04:26:43.186307+00:00",
+  "exit_code": 0,
+  "status": "PASS",
+  "bytes": 4934330
 }
