@@ -215,7 +215,7 @@ class ScenarioRunner:
         try:
             for s in steps:
                 self._exec(robot, s)
-                if s.kind in ('detect_pick', 'toolbox_scan_pick', 'toolbox_return_pick', 'supply'):
+                if s.kind in ('detect_pick', 'toolbox_scan_pick', 'toolbox_return_pick', 'retail_pick', 'supply'):
                     picked = True
             results[robot.id] = True
         except Cancelled:
