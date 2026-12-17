@@ -13,6 +13,7 @@ import functools
 import os
 from pathlib import Path
 import threading
+import time
 import traceback
 
 import rclpy
@@ -55,8 +56,8 @@ def safe(handler):
     def wrapper(self, req, res):
         try:
             session = getattr(self, 'demo_session', None)
-            if session is not None and handler.__name__ != 'on_estop':
-                if (session / 'stopped').exists() or not (session / 'ready').is_file():
+            if session is not None and not (handler.__name__ == 'on_estop' and req.data):
+                if not self._demo_admission_open():
                     res.message = '시연 초기화 중 · 관제 Ready 대기'
                     if hasattr(res, 'code'):
                         res.code = 'DEMO_NOT_READY'
@@ -80,6 +81,8 @@ class ControlNode(Node):
         self.estop_generation = 0
         demo_session = os.environ.get('REPAIR_DEMO_SESSION')
         self.demo_session = Path(demo_session) if demo_session else None
+        self.demo_distributed = os.environ.get('REPAIR_DEMO_DISTRIBUTED') == '1'
+        self._demo_ready_announced = False
 
         self._db_error_told = False
         self.db, db_warning = open_db(self.declare_parameter('db_path', default_path()).value,
@@ -185,9 +188,27 @@ class ControlNode(Node):
         self.events.info(f'관제 시작 · 로봇 {len(self.robots)}대({",".join(self.robots)}) · 장비 {len(self.equipment.items)}대 · '
                          f'이동 {self.mover.name} · DB {self.db.path}')
 
+    def _demo_admission_open(self):
+        session = self.demo_session
+        if (session / 'stopped').exists() or not (session / 'ready').is_file():
+            return False
+        if not self.demo_distributed:
+            return True
+        from repair_common.demo_session import LEASE_SECONDS
+        try:
+            age = time.time() - (session / 'admit').stat().st_mtime
+        except OSError:
+            return False
+        return 0 <= age < LEASE_SECONDS
+
     def _publish_demo_ready(self):
         session = self.demo_session
-        if (session / 'stopped').exists() or (session / 'ready').exists() or self.db_warning:
+        if (session / 'stopped').exists() or self.db_warning:
+            return
+        if (session / 'ready').exists():
+            if not self._demo_ready_announced and self._demo_admission_open():
+                self._demo_ready_announced = True
+                self.events.info('시연 Ready · 작업 접수 가능')
             return
         if not self.robots or any(
             getattr(robot, 'runtime_preflight', None) is None or robot.runtime_preflight.reasons()
@@ -199,7 +220,6 @@ class ControlNode(Node):
         if self.cooperative_client is not None and not self.cooperative_client.server_is_ready():
             return
         (session / 'ready').touch()
-        self.events.info('시연 Ready · 작업 접수 가능')
 
     def _apply_demo(self):
         """시연 재고 반영 (명시 요청 때만) · 바뀐 품목마다 이벤트."""
@@ -456,8 +476,9 @@ class ControlNode(Node):
             for r in self.robots.values():
                 r.set_estop(self.estop)
             if self.estop:
+                demo_stop = self.demo_session is not None and (self.demo_session / 'stopped').exists()
                 for task in self.tasks.tasks.values():
-                    if task.items == [names.FRONT_BUMPER] and not task.finished():
+                    if (demo_stop or task.items == [names.FRONT_BUMPER]) and not task.finished():
                         task.cancel_event.set()
                 self.equipment.estop()
         res.success = True

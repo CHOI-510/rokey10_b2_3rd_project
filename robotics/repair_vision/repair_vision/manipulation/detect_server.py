@@ -265,10 +265,18 @@ class DetectServer(Node):
         if self.get_parameter('preload_model').value and self._predict_fn is None:
             self._ensure_predictor(preload=True)
 
-        self.create_service(Detect, names.DETECT, self._on_detect, callback_group=self.cb)
-        self.create_service(Detect, names.DETECT_WORKBENCH_TOOLBOX, self._on_workbench_toolbox,
-                            callback_group=self.cb)
-        self.create_service(Detect, names.DETECT_RETAIL_TOP, self._on_retail_top, callback_group=self.cb)
+        demo_session = None
+        if os.environ.get('REPAIR_DEMO_VISION') == '1':
+            from .demo_session import DemoVisionSession
+
+            demo_session = DemoVisionSession(self)
+        for name, handler in (
+            (names.DETECT, self._on_detect),
+            (names.DETECT_WORKBENCH_TOOLBOX, self._on_workbench_toolbox),
+            (names.DETECT_RETAIL_TOP, self._on_retail_top),
+        ):
+            self.create_service(Detect, name, demo_session.guard(handler) if demo_session else handler,
+                                callback_group=self.cb)
         self.get_logger().info(
             f'DetectServer 대기 ({names.DETECT}) · weights={self.get_parameter("weights").value} '
             f'· toolbox={self.get_parameter("toolbox_weights").value} '

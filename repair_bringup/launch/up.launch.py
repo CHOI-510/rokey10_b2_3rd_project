@@ -76,7 +76,7 @@ def setup(context):
 
     demo = bool(os.environ.get('REPAIR_DEMO_SESSION'))
     isaac_only = on('demo_isaac_only')
-    if isaac_only and (not demo or layout != 'solo' or fake or 'sim' not in roles or not on('isaac')):
+    if isaac_only and (not demo or layout not in ('solo', 'three') or fake or 'sim' not in roles or not on('isaac')):
         raise RuntimeError('Invalid demo Isaac launch')
     control = []
 
@@ -160,6 +160,8 @@ def setup(context):
 
     def after(event, _context):
         if event.returncode == 0:
+            if demo and 'sim' in roles and os.environ.get('REPAIR_DEMO_DISTRIBUTED') == '1':
+                (Path(os.environ['REPAIR_DEMO_SESSION']) / 'gpu_ready').touch()
             return [LogInfo(msg=f'[up] Isaac 준비됨 → 주행 · 팔 · 비전 시작 ({len(later)}개)')] + later
         return [LogInfo(msg='[up] Isaac 준비 확인 실패 → 주행 · 팔 · 비전을 켜지 않고 종료 '
                             '(Isaac Play · ROS_DOMAIN_ID · 유선 연결 확인 · 다시 실행)'), Shutdown()]
