@@ -46,6 +46,8 @@ class MoveToServer(Node):
         if self.declare_parameter('drive_gate', False).value or sensor:
             from .drive_gate import DriveGate
             self._gate = DriveGate(self, self._alignment.buffer, sensor)
+        if self.declare_parameter('stock_retreat', False).value and self._gate is not None:
+            self._gate.enable_stock_retreat()
         self._encounter = None
         if self.declare_parameter('encounter_yield', False).value:
             if sensor:

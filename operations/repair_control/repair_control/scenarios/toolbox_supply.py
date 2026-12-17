@@ -2,6 +2,7 @@
 import math
 
 from repair_common.config_loader import ConfigLoader
+from repair_common.stock_approach import offset_xy
 
 from repair_interfaces.msg import RobotState
 
@@ -54,8 +55,7 @@ def _nav2_pick(runner, robot, item, approach, scan, pose, check, lookup):
     # PR #106 standoff goal. Navigation stays on the configured, reservable pickup place.
     point = pose.pose.position
     c, sn = math.cos(scan_yaw), math.sin(scan_yaw)
-    world_x = scan_x + c * point.x - sn * point.y
-    world_y = scan_y + sn * point.x + c * point.y
+    world_x, world_y = offset_xy(scan_x, scan_y, scan_yaw, point.x, point.y)
     standoff = ConfigLoader().load('manipulation/observation_profiles.yaml')['profiles']['toolbox_front']['approach_standoff_m']
     runner.log.info(f'TOOLBOX_APPROACH {item} nominal=({world_x - standoff * c:.3f}, '
                   f'{world_y - standoff * sn:.3f}) reserved={approach}', robot_id=robot.id)

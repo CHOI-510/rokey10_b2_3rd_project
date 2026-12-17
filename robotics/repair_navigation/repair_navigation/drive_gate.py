@@ -71,6 +71,7 @@ class DriveGate:
         self.escape_held = False
         self.escape_lease = None
         self.toolbox_drive = False
+        self.stock_retreat = False
         self.fault = None
         self.last_reason = None
         self.last_motion_command = None
@@ -91,6 +92,43 @@ class DriveGate:
         node.create_service(SetBool, '~/toolbox_drive', self.set_toolbox_drive)
         node.create_service(Trigger, '~/toolbox_drive_ready', self.toolbox_drive_ready)
 
+    def enable_stock_retreat(self):
+        self.node.create_service(SetBool, '~/stock_retreat', self.set_stock_retreat)
+        self.node.create_service(Trigger, '~/stock_retreat_ready', self.stock_retreat_ready)
+        self.node.create_subscription(Twist, 'cmd_vel_stock_monitored', self.stock_command, 1)
+
+    def set_stock_retreat(self, request, response):
+        with self.lock:
+            if request.data and (not self.toolbox_drive or self.active or self.stock_retreat or self._check()
+                                 or self.node.count_publishers('cmd_vel_stock_monitored') != 1):
+                response.message = 'stock retreat drive unavailable'
+                return response
+            self.stock_retreat = request.data
+            self.last_motion_command = None
+            self.publisher.publish(Twist())
+            response.success = True
+            return response
+
+    def stock_retreat_ready(self, _request, response):
+        with self.lock:
+            response.success = bool(self.stock_retreat and self.toolbox_drive and not self.active
+                                    and not self._check()
+                                    and self.node.count_publishers('cmd_vel_stock_monitored') == 1)
+            return response
+
+    def stock_command(self, msg):
+        with self.lock:
+            if (not self.stock_retreat or not self.toolbox_drive or self.active or self._check()
+                    or self.node.count_publishers('cmd_vel_stock_monitored') != 1):
+                return
+            vx = msg.linear.x
+            if not -0.30 <= vx <= 0.0 or any((msg.linear.y, msg.linear.z, *vector(msg.angular))):
+                self.stock_retreat = False
+                self._trip('invalid stock retreat command')
+                return
+            self.last_motion_command = time.monotonic() if vx else None
+            self.publisher.publish(self.vision_slowdown.apply(msg) if self.vision_slowdown else msg)
+
     def set_toolbox_drive(self, request, response):
         with self.lock:
             if request.data and (self.active or self.toolbox_drive or self._check()):
@@ -99,6 +137,7 @@ class DriveGate:
             self.publisher.publish(Twist())
             self.last_motion_command = None
             self.toolbox_drive = request.data
+            self.stock_retreat = False
             response.success = True
             return response
 
@@ -288,13 +327,14 @@ class DriveGate:
         reason = self._reason()
         if (not reason and self.last_motion_command is not None
                 and time.monotonic() - self.last_motion_command >
-                (0.35 if self.sensor else MONITORED_COMMAND_TIMEOUT_SEC)):
+                (0.35 if self.sensor or self.stock_retreat else MONITORED_COMMAND_TIMEOUT_SEC)):
             reason = 'Collision Monitor command stream expired'
         if reason != self.last_reason:
             if reason:
                 self.node.get_logger().warning(f'Drive blocked: {reason}')
             self.last_reason = reason
         if reason or self.fault:
+            self.stock_retreat = False
             self._trip(reason or self.fault)
         return self.fault or reason
 

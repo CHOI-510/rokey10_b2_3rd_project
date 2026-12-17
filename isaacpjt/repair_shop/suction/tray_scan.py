@@ -1,8 +1,12 @@
 """Detect occupied tray locations from calibrated depth, without simulator labels."""
 from __future__ import annotations
 import numpy as np
-from cv_box_geometry import detect_horizontal_box
-from multi_box_plan import BOX, TRAY_X, TRAY_Y
+if __package__:
+    from .cv_box_geometry import detect_horizontal_box
+    from .multi_box_plan import BOX, TRAY_X, TRAY_Y
+else:
+    from cv_box_geometry import detect_horizontal_box
+    from multi_box_plan import BOX, TRAY_X, TRAY_Y
 
 
 def scan_tray(depth, camera_position, camera_rotation, fx, fy,
@@ -56,3 +60,24 @@ def scan_tray(depth, camera_position, camera_rotation, fx, fy,
     for i, d in enumerate(unique):
         d['id'] = f'scan-{i+1}'
     return unique
+
+
+def check_tray_visibility(depth, cpos, cam_rot, fx, fy, pp, pr, floor_local):
+    h, w = depth.shape
+    pts_local = []
+    for x in np.linspace(TRAY_X[0] + 0.03, TRAY_X[1] - 0.03, 5):
+        for y in np.linspace(TRAY_Y[0] + 0.04, TRAY_Y[1] - 0.04, 7):
+            pts_local.append([x, y, floor_local + 0.30])
+    pts_world = pp + np.asarray(pts_local) @ pr.T
+    cam_pts = (pts_world - cpos) @ cam_rot
+    visible = 0
+    for cx, cy, cz in cam_pts:
+        if cz >= -0.2:
+            continue
+        u = int(round((w - 1) / 2 + fx * cx / (-cz)))
+        v = int(round((h - 1) / 2 - fy * cy / (-cz)))
+        if 0 <= u < w and 0 <= v < h and np.isfinite(depth[v, u]):
+            # Ensure arm is not hovering immediately beneath camera occluding tray.
+            if depth[v, u] > 0.55:
+                visible += 1
+    return visible >= int(0.9 * len(pts_local))

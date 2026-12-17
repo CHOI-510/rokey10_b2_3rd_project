@@ -13,6 +13,7 @@ class Capabilities:
         self.legacy_skills = set(c.get('legacy_skills') or [])
         self.skills = dict(c.get('skills') or {})
         self.features = dict(c.get('features') or {})
+        self.stock_pick_items = set(c.get('stock_pick_items') or [])
         self.sensors = dict(c.get('sensors') or {})
         self.live_sensors = set()                 # 토픽 수신이 확인된 센서 (관제가 갱신)
         over = (cfg.get('profiles') or {}).get(profile) or {}
@@ -37,12 +38,16 @@ class Capabilities:
     def sensor_ok(self, name: str) -> bool:
         return bool(self.sensors.get(name)) or name in self.live_sensors
 
-    def check_item_supply(self, item_cfg: dict):
+    def check_item_supply(self, item_cfg: dict, *, item_id=None):
         """공급 요청 → 거절 이유 · 지원하면 None."""
         skill = item_cfg.get('supply_skill')
         if skill == 'coop_transport':
             return None if self.feature_ok('cooperative_transport') else 'UNSUPPORTED: 협동 운반 실행부 미준비'
-        return None if self.skill_ok(skill) else f'UNSUPPORTED: {skill} 실행부 미준비 (capabilities.yaml)'
+        if not self.skill_ok(skill):
+            return f'UNSUPPORTED: {skill} 실행부 미준비 (capabilities.yaml)'
+        if skill == 'stock_pick' and not self.profile.startswith('fake') and item_id not in self.stock_pick_items:
+            return 'UNSUPPORTED: 재고 박스 품목별 공급 경로 미보정'
+        return None
 
     def check_feature(self, name: str):
         return None if self.feature_ok(name) else f'UNSUPPORTED: {name} 실행부 미준비 (capabilities.yaml)'

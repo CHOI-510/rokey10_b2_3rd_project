@@ -66,6 +66,9 @@ workplaces:
 #   어떤 명령이 어떤 구역을 잠그는지는 equipment.yaml 의 routes
 # !! rect 는 임시 (정비구역 앞 대략). 장면 확정 후 상엽 · 우현이 차량 동선 실제 값으로 !!
 zones:
+  # 구역 예약 외곽. 5 cm collision map과 stock → S/L 접근점의 정렬 footprint로 산출.
+  # 선반 앞에서는 기존 footprint 여유 검사로 서쪽 목표를 제한한다. 실제 Nav2 선회·우회 검증은 별도.
+  stock_approach: {label: 재고박스 접근 구역, rect: [-9.55, -2.35, -6.30, 1.45], places: [stock, stock2]}
   # 차량 길 = 로봇 큰 길(2차선) · 차가 움직이는 동안 길 전체 잠금 → 로봇은 진입로 · refuge 에서 대기 (rect = 차 폭/2 + 0.25 m 띠 근사)
   vehicle_entrance: {label: 차량 출입구, rect: [15.5, -4.3, 28.0, -1.7]}      # 두 차량이 주 진입로를 동시에 쓰지 않게 하는 잠금
   vehicle_route_lift1: {label: 정비구역 1 차량 경로 (큰 길), rect: [-3.4, -4.3, 18.2, -1.4]}

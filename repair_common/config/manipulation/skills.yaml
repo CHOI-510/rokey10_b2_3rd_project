@@ -37,20 +37,43 @@ items:
     teleport: true
     pick_offset: [0.63, 0.0, 0.82]
 
-# Robot ID -> stock item -> surveyed physical stock, tray and workbench waypoints.
-# No operating suction sequence is selected until robot/scene calibration is installed.
+# #79 dynamic geometry with survey inputs specific to the final dock and scene.
+# Survey camera clearance and arm sweeps at the current stations before enabling.
+suction_single_box: &suction_single_box
+  arm_path_surveyed: false
+  tray_surface_prim: /World/robot3/mid_mount/arm_pedestal/floor_boxes
+  tray_camera_height_m: 1.0
+  stock_camera_above_top_m: 0.15
+  tool_len_m: 0.137
+  cup_xy_m: 0.045
+  reach_m: 0.72
+  min_lift_m: 0.12
+  position_tolerance_m: 0.04
+  yaw_tolerance_rad: 0.052
+  observation_tolerance_m: 0.065
+  load_drift_m: 0.05
+  surface_tolerance_m: 0.025
+  release_settle_sim_s: 1.0
+  contact_lag_m: 0.004
+  contact_stall_limit_m: 0.10
+  stock_pick: {location: stock, approach_zone: stock_approach, scan_camera_z_m: 0.83}
+  # #79 columns 1.60, 1.92, 1.28 minus the original Tray1 X minimum 0.90.
+  # The planner translates the offsets using each live support's world X edge.
+  workbenches:
+    lift_1_tray: {surface_prim: /World/Tray1/Top, table_z_m: 0.45, column_offsets_x_m: [0.70, 1.02, 0.38]}
+    lift_2_tray: {surface_prim: /World/Tray2/Top, table_z_m: 0.45, column_offsets_x_m: [0.70, 1.02, 0.38]}
+
 suction_transfers:
   robot3:
-    # #67 single large box and #79 first candidate per size. Incomplete motion
-    # profiles remain disabled by stock_pick in capabilities.yaml.
     stock_box_l:
+      <<: *suction_single_box
       object_prim: /World/LargeWarehouse/StockBox_1_1_1_L
-      stock_pick: {location: stock}
-      release_settle_sim_s: 1.0
+      # Canonical USD box center transformed at locations.stock (chassis z=0.0289 m).
+      observation: {center_m: [2.596564, -1.040714, 0.8011]}
     stock_box_s:
+      <<: *suction_single_box
       object_prim: /World/LargeWarehouse/StockBox_1_1_4_S
-      stock_pick: {location: stock}
-      release_settle_sim_s: 1.0
+      observation: {center_m: [2.596564, -2.150714, 0.7261]}
 
 place_targets:
   tray: {offset: [1.06, 0.0, 0.47], above: 0.04}        # 작업자 옆 초록 작업대(Tray1/2 상판 0.45 m · #76) · z = 상판 + 0.02 · 안전 정차 x=2.93 대비 1.87m 지점

@@ -29,15 +29,19 @@ def main():
         sub = commands.add_parser(command)
         sub.add_argument('--robots', type=int)
         sub.add_argument('--domain', type=int, default=int(os.getenv('ROS_DOMAIN_ID', '136')))
+        sub.add_argument('--sensor-odom', action=argparse.BooleanOptionalAction, default=None,
+                         help='Use wheel/IMU odometry (default for real bringup)')
     for command in ('sim', 'system'):
         sub = commands.choices[command]
         sub.add_argument('--headless', action='store_true')
         sub.add_argument('--nav-camera', action='store_true', help='Publish front D455 RGB')
         sub.add_argument('--nav-camera-depth', action='store_true', help='Publish front D455 RGB-D, calibration and TF')
-        sub.add_argument('--no-worker-walk', action='store_true', help='Disable worker walking in Isaac')
+        sub.add_argument('--worker-walk', action=argparse.BooleanOptionalAction, default=None,
+                         help='Enable the Worker1 walking routine in Isaac')
         sub.add_argument('--sensor-config', type=Path, help='Existing Isaac sensor calibration YAML')
     system = commands.choices['system']
     system.add_argument('--wheel-kinematics-file', type=Path, help='Existing ROS wheel calibration YAML')
+    system.add_argument('--wheel-kinematics-dir', type=Path, help='Verified <robot>.yaml wheel calibrations')
     system.add_argument('--lidar-icp', action='store_true')
     system.add_argument('--scan-refine', action='store_true')
     system.add_argument('--terminal-recovery', action='store_true')
@@ -66,6 +70,7 @@ def main():
     system.add_argument('--fake', action='store_true')
     system.add_argument('--db-path', type=Path)
     system.add_argument('--apply-demo-inventory', action='store_true')
+    system.add_argument('--stock-validation', action='store_true')
     system.add_argument('--gui', action=argparse.BooleanOptionalAction, default=None)
     system.add_argument('--web', action=argparse.BooleanOptionalAction, default=None)
     system.add_argument('--play-on-start', action=argparse.BooleanOptionalAction, default=None)
@@ -91,9 +96,9 @@ def main():
 
     validated_forward = args.command == 'system' and args.nav_profile == 'validated_forward'
     if validated_forward:
-        if args.robots not in (None, 1) or args.fake:
+        if args.robots not in (None, 1) or args.fake or args.sensor_odom is False:
             parser.error('validated_forward requires real robot1-only simulation')
-        if any((args.sensor_config, args.wheel_kinematics_file, args.nav2_params_file,
+        if any((args.sensor_config, args.wheel_kinematics_file, args.wheel_kinematics_dir, args.nav2_params_file,
                 args.move_to_params_file, args.isolated_escape_body_bounds)):
             parser.error('validated_forward uses the original validated navigation and sensor settings')
         args.nav_profile = 'baseline'  # The explicit Nav2 file replaces the launch profile.
@@ -110,19 +115,28 @@ def main():
         args.forward_vision = args.vision_slowdown = args.nav_camera_depth = True
         args.play_on_start = args.no_cctv = True
 
-    if args.command == 'system' and (
-            bool(args.sensor_config) != bool(args.wheel_kinematics_file)
-            or (args.lidar_icp and not args.sensor_config)
-            or (args.fake and args.sensor_config)):
-        parser.error('sensor mode requires both calibration files and real navigation')
+    if args.command == 'system':
+        sensor = not args.fake if args.sensor_odom is None else args.sensor_odom
+        if args.wheel_kinematics_file and args.wheel_kinematics_dir:
+            parser.error('select one wheel calibration override')
+        if (args.fake and sensor) or (not sensor and any((
+                args.sensor_config, args.wheel_kinematics_file, args.wheel_kinematics_dir,
+                args.lidar_icp, args.terminal_recovery, args.isolated_local_escape))):
+            parser.error('sensor calibration, ICP and recovery require real sensor navigation')
+    elif args.command == 'sim':
+        sensor = not args.retail_tray_demo if args.sensor_odom is None else args.sensor_odom
+        if (sensor and args.retail_tray_demo) or (args.sensor_config and not sensor):
+            parser.error('Isaac sensor calibration requires sensor mode outside the standalone retail demo')
+        if sensor and args.robots == 4 and not args.sensor_config:
+            parser.error('robot4 requires an explicit Isaac sensor calibration')
     for name in ('sensor_config', 'wheel_kinematics_file'):
         path = getattr(args, name, None)
         if path is not None and not path.is_file():
             parser.error(f'calibration file missing: {path}')
 
     if args.command == 'system':
-        if args.terminal_recovery and not (args.sensor_config and args.scan_refine):
-            parser.error('--terminal-recovery requires sensor mode and --scan-refine')
+        if args.wheel_kinematics_dir and not args.wheel_kinematics_dir.is_dir():
+            parser.error(f'wheel calibration directory missing: {args.wheel_kinematics_dir}')
         for path in (args.nav2_params_file, args.move_to_params_file):
             if path is not None and not path.is_file():
                 parser.error(f'parameter file missing: {path}')
@@ -147,16 +161,18 @@ def main():
     if getattr(args, 'headless', False):
         isaac_args.append('--headless')
     play = getattr(args, 'play_on_start', None)
-    if play is True or (play is None and getattr(args, 'headless', False)):
+    if args.command != 'system' and (play is True or (play is None and getattr(args, 'headless', False))):
         isaac_args.append('--play-on-start')
-    if getattr(args, 'sensor_config', None):
-        isaac_args += ['--physics-lidar', '--sensor-config', str(args.sensor_config.resolve())]
-    if getattr(args, 'nav_camera_depth', False):
+    if args.command == 'sim' and sensor:
+        sensor_config = args.sensor_config or ROOT / 'isaacpjt/repair_shop/config/operational_sensor_input.yaml'
+        isaac_args += ['--sensor-odom', '--physics-lidar', '--sensor-config', str(sensor_config.resolve())]
+    if getattr(args, 'nav_camera_depth', False) or (args.command == 'sim' and sensor):
         isaac_args.append('--nav-camera-depth')
     elif getattr(args, 'nav_camera', False):
         isaac_args.append('--nav-camera')
-    if getattr(args, 'no_worker_walk', False):
-        isaac_args.append('--no-worker-walk')
+    worker_walk = getattr(args, 'worker_walk', None)
+    if worker_walk is not None:
+        isaac_args.append('--worker-walk' if worker_walk else '--no-worker-walk')
     launch = ['ros2', 'launch', 'repair_bringup']
     if args.command == 'standalone':
         argv = [str(ROOT / 'isaacpjt/repair_shop/run_isaac.sh'), '--robots', 'robot1',
@@ -178,10 +194,10 @@ def main():
         if args.tray_profile:
             argv += ['--tray-profile', args.tray_profile]
         argv += isaac_args
-        if args.sensor_config:
-            argv += ['--sensor-odom']
     elif args.command == 'navigation':
         argv = launch + ['pc_a.launch.py', f'robots:={robots}', 'fake_manip:=true', 'equipment:=false', f'nav_profile:={args.nav_profile}']
+        if args.sensor_odom is not None:
+            argv.append(f'sensor_odom:={str(args.sensor_odom).lower()}')
     elif args.command == 'system':
         layout = args.layout or ('two' if args.host else 'solo')
         host = 'ops' if args.host == 'control' else args.host or 'gpu_a'
@@ -191,8 +207,13 @@ def main():
             isaac_args.append('--no-cctv')
         if isaac_args:
             argv += [f'isaac_args:={shlex.join(isaac_args)}']
-        if args.sensor_config:
-            argv += ['sensor_odom:=true', f'wheel_kinematics_file:={args.wheel_kinematics_file.resolve()}']
+        if args.sensor_odom is not None:
+            argv.append(f'sensor_odom:={str(args.sensor_odom).lower()}')
+        if args.play_on_start is not None:
+            argv.append(f'play_on_start:={str(args.play_on_start).lower()}')
+        for name in ('sensor_config', 'wheel_kinematics_dir', 'wheel_kinematics_file'):
+            if path := getattr(args, name):
+                argv.append(f'{name}:={path.resolve()}')
         if args.lidar_icp:
             argv += ['lidar_icp:=true']
         for name in ('nav2_params_file', 'move_to_params_file'):
@@ -226,6 +247,8 @@ def main():
             argv += ['toolbox_supply_only:=true']
         if args.db_path is not None:
             argv.append(f'db_path:={args.db_path.expanduser().resolve()}')
+        if args.stock_validation:
+            argv.append('stock_validation:=true')
         if args.apply_demo_inventory:
             argv.append('apply_demo_inventory:=true')
         if args.fake:
