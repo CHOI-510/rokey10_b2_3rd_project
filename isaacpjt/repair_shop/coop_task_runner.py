@@ -27,7 +27,7 @@ if str(COOP_DIR) not in sys.path:
     sys.path.insert(0, str(COOP_DIR))
 
 from arm_link import q_inv, q_mul, q_rot, resolve_rigid_body_path, world_pose  # noqa: E402
-from shop_config import asset_path, load_common, load_locations, location  # noqa: E402
+from shop_config import asset_path, bumper_route_zones, load_common, load_locations, location  # noqa: E402
 from dual_grasp_planner import (  # noqa: E402
     compute_adaptive_flank_goals,
     compute_optimal_dual_grasp,
@@ -435,17 +435,13 @@ class CoopTaskRunner:
         x, y = self.cfg['unified_env']['bumper_transport']['corridor_xy']
         return float(x), float(y)
 
-    def _resolve_stands(self, receiving_loc: str) -> Tuple[dict, dict]:
-        bcfg = self.cfg['unified_env']['bumper_transport']       # 좌표 기본값을 코드에 두지 않는다 (없으면 바로 실패)
-        pickup = bcfg['pickup_stand']
-        recvs = bcfg['receiving_stands']
-        if receiving_loc in recvs:
-            recv = recvs[receiving_loc]
-        elif 'lift_2' in receiving_loc and 'lift_2_tray' in recvs:
-            recv = recvs['lift_2_tray']
-        else:
-            recv = recvs['lift_1_tray']
-        return pickup, recv
+    def _resolve_stands(self, pickup_loc: str, receiving_loc: str) -> Tuple[dict, dict]:
+        bumper_route_zones(pickup_loc, receiving_loc)
+        bcfg = self.cfg['unified_env']['bumper_transport']
+        try:
+            return bcfg['pickup_stand'], bcfg['receiving_stands'][receiving_loc]
+        except KeyError as exc:
+            raise ValueError(f'Isaac 범퍼 거치대 바인딩 누락: {exc}') from exc
 
     # ── 보조: 범퍼 자세 · IK 주기 · 구간 재계획 · 기록 ─────────────────
     def _bumper_pose(self, ctx: dict):
@@ -657,6 +653,11 @@ class CoopTaskRunner:
                 self._emit_done(cid, False, True, True, True, True, f'없는 로봇 ID: {lid},{fid}')
                 return
             try:
+                pickup_st, recv_st = self._resolve_stands(pickup_loc, recv_loc)
+            except ValueError as exc:
+                self._emit_done(cid, False, True, True, True, True, str(exc))
+                return
+            try:
                 L = self._get_handle(lid)
                 F = self._get_handle(fid)
             except Exception as exc:  # noqa: BLE001
@@ -670,7 +671,6 @@ class CoopTaskRunner:
             if hasattr(self.arms_by_name[fid].motion, 'coop_paused'):
                 self.arms_by_name[fid].motion.coop_paused = True
 
-            pickup_st, recv_st = self._resolve_stands(recv_loc)
             bcfg = ((self.cfg.get('unified_env') or {}).get('bumper_transport') or {})
             bpath = bcfg.get('bumper_rb_prim') or bcfg.get('bumper_prim', '/World/coop_bumper')
             bp_pose = None if self._marker_mode() else world_pose(bpath)

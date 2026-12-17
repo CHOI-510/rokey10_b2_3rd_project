@@ -11,6 +11,7 @@ import time
 from repair_interfaces.msg import QueueEntry, RobotState, SessionState, TaskState
 
 from repair_common import names
+from repair_common.config_loader import bumper_route_zones
 
 from .capabilities import supports_toolbox_cleanup
 from .assist import KINDS, AssistRunner
@@ -433,7 +434,6 @@ class Ops:
         rmf = getattr(n.mover, 'cooperative', None)
         if getattr(n.mover, 'external_traffic', False) and (not rmf or kind not in rmf.get('allow', ['BUMPER_SUPPLY'])):
             return False, '', 'UNSUPPORTED', f'RMF 협동 허용 작업 아님: {kind}'
-        from .cooperative_transport import CooperativeRunner     # rclpy · action_msgs 가 필요해 지연 import
         item = names.FRONT_BUMPER
         wp = n.locs['workplaces'][workplace]
         with n.lock:
@@ -443,11 +443,18 @@ class Ops:
                 return False, '', 'REJECTED', f'재고 부족: {item}'
             pickup = wp['bumper_rack'] if dispose else bumper_pickup(n.locs['items'][item])
             receiving = 'waste' if dispose else n.tasks.tray(type('T', (), {'workplace': workplace})())
+            if not dispose:
+                try:
+                    bumper_route_zones(n.policy, n.locs, pickup, receiving, workplace=workplace)
+                except ValueError as exc:
+                    return False, '', 'UNSUPPORTED', str(exc)
             if getattr(n, 'real_mode', False) and {pickup, receiving} & set(getattr(n, 'provisional', ())):
                 return False, '', 'REJECTED', '임시(provisional) 좌표는 real_mode 에서 이동 불가'
             if (not dispose and (n.locs.get('scenario') or {}).get('require_vehicle')
                     and not n.equipment.bay_vehicle(workplace)):
                 return False, '', 'REJECTED', f'{workplace} 에 차량 없음 · 먼저 입고'
+            from .cooperative_transport import CooperativeRunner
+
             cand = {k: r for k, r in n.robots.items() if r.arm_safe}
             pair = n.allocator.pick(cand, 2, robot_ids, ['gripper', 'gripper'])
             task = n.tasks.create([item], workplace, pair or [])

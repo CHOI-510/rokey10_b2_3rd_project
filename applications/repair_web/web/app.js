@@ -116,13 +116,7 @@ function connect() {
 }
 
 function buildCctv() {
-  const defaults = [
-    ['CCTV_01', '좌측 상단 · 재고창고 / 범퍼', '/cctv/cctv_01/image_raw'],
-    ['CCTV_02', '좌측 하단 · 충전소 / 정비구역 1', '/cctv/cctv_02/image_raw'],
-    ['CCTV_03', '우측 하단 · 판매선반 / 공구정리대 / 정비구역 2', '/cctv/cctv_03/image_raw'],
-    ['CCTV_04', '우측 상단 · 폐기물저장소', '/cctv/cctv_04/image_raw'],
-  ];
-  const cameras = cfg.cctv?.cameras || defaults.map(([id, label, topic]) => ({ id, label, topic }));
+  const cameras = cfg.cctv?.cameras || [];
   $('cctvGrid').innerHTML = cameras.map((camera) => `
     <div class="cctvTile" data-cctv="${esc(camera.id)}" title="클릭하여 확대">
       <canvas aria-label="${esc(camera.label)}"></canvas>
@@ -171,7 +165,8 @@ function subscribeCctv() {
   unsubscribeCctv();
   const cameras = cfg.cctv?.cameras || [];
   document.querySelectorAll('.cctvTile').forEach((tile, i) => {
-    const topicName = cameras[i]?.topic || `/cctv/cctv_0${i + 1}/image_raw`;
+    const topicName = cameras[i]?.topic;
+    if (!topicName) return;
     const topic = new ROSLIB.Topic({ ros, name: topicName, messageType: 'sensor_msgs/msg/Image',
       throttle_rate: 100, queue_size: 1 });
     const callback = (message) => drawCctvFrame(tile, message);
@@ -548,6 +543,12 @@ function progIndex(t) {
 
 // ── 데모 (ROS 없이 화면 확인용)
 const DEMO_CFG = {
+  cctv: { cameras: [
+    { id: 'CCTV_01', label: '좌측 상단 · 재고창고 / 범퍼' },
+    { id: 'CCTV_02', label: '좌측 하단 · 충전소 / 정비구역 1' },
+    { id: 'CCTV_03', label: '우측 하단 · 판매선반 / 공구정리대 / 정비구역 2' },
+    { id: 'CCTV_04', label: '우측 상단 · 폐기물저장소' },
+  ] },
   ws_port: 9090,
   robots: { robot1: { label: 'A', home: 'charge_A', hardware: 'gripper' }, robot2: { label: 'B', home: 'charge_B', hardware: 'gripper' }, robot3: { label: 'C', home: 'charge_C', hardware: 'suction' } },
   locations: {

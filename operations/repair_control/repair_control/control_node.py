@@ -103,6 +103,7 @@ class ControlNode(Node):
         self.toolbox_staged = self.declare_parameter('toolbox_staged', False).value or self.toolbox_supply_only
         self.pick_retry_sec = float(self.declare_parameter('pick_retry_sec', 2.0).value)
 
+        self.get_logger().info(f'Common config: {ConfigLoader().directory}')
         self.locs = load_locations()
         robots_cfg = load_robots()
         # 가동 로봇: PC A 에서 실제로 띄운 로봇만 (pc_a robots:= 와 같은 값) · 비우면 robots.yaml 전부

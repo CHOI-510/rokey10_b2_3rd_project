@@ -15,6 +15,7 @@ from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.logging import get_logger
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
+from repair_common import names
 from sensor_msgs.msg import Image
 from vision_msgs.msg import Detection2D, Detection2DArray, ObjectHypothesisWithPose
 
@@ -42,9 +43,9 @@ def load_model(model_path):
 class PersonDetector(Node):
     node_name = "person_detector"
     default_model_path = "yolo11n.pt"
-    camera_stream = "front_cam"
-    detections_topic = "person_detections"
-    debug_topic = "debug_image"
+    rgb_topic = "front_cam/rgb"
+    detections_topic = "front_cam/person_detections"
+    debug_topic = "front_cam/debug_image"
     classes = {0: ("person", (0, 255, 0))}
     reliable_debug = False
 
@@ -77,8 +78,10 @@ class PersonDetector(Node):
             raise ValueError("image_timeout_sec and max_image_age_sec must be finite and positive")
 
         namespace = self.get_parameter("robot_namespace").value.strip("/")
-        prefix = f"/{namespace}/{self.camera_stream}" if namespace else f"/{self.camera_stream}"
-        rgb_topic = self.declare_parameter("rgb_topic", f"{prefix}/rgb").value
+        def topic(suffix):
+            return names.ns(namespace, suffix) if namespace else f'/{suffix}'
+
+        rgb_topic = self.declare_parameter("rgb_topic", topic(self.rgb_topic)).value
         image_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
         camera_reliable = self.declare_parameter(
             "camera_reliable",
@@ -94,8 +97,8 @@ class PersonDetector(Node):
             )
         )
 
-        self.detections = self.create_publisher(Detection2DArray, f"{prefix}/{self.detections_topic}", 1)
-        self.debug = self.create_publisher(Image, f"{prefix}/{self.debug_topic}", 1 if self.reliable_debug else image_qos)
+        self.detections = self.create_publisher(Detection2DArray, topic(self.detections_topic), 1)
+        self.debug = self.create_publisher(Image, topic(self.debug_topic), 1 if self.reliable_debug else image_qos)
         self.bridge = CvBridge()
 
         self._lock = Lock()

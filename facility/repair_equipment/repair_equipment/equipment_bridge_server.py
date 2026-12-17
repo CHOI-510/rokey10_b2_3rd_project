@@ -36,11 +36,15 @@ class EquipmentBridge(Node):
     def __init__(self):
         super().__init__('equipment_bridge_server')
         self.eid = self.get_namespace().strip('/')
-        cfg = (load_equipment().get('equipment') or {}).get(self.eid)
+        equipment = load_equipment()
+        cfg = (equipment.get('equipment') or {}).get(self.eid)
         if cfg is None:
             raise ValueError(f'equipment.yaml 에 없는 장비 namespace: {self.eid}')
         self.ops = {op: list(t or []) for op, t in (cfg.get('ops') or {}).items()}
-        self.declare_parameter('timeout', 120.0)
+        # Allow the physical deadline to expire and its final result to reach ROS.
+        minimum_timeout = float(equipment['vehicle_execution_timeout_s']) + 5.0 if cfg['kind'] == 'vehicle' else 0.0
+        self.declare_parameter('timeout', minimum_timeout or 120.0)
+        self.minimum_timeout = minimum_timeout
         cb = ReentrantCallbackGroup()
         self._session = f'{(int(time.time()) ^ os.getpid()) & 0xffff:04x}'
         self._ids = itertools.count(1)
@@ -93,7 +97,7 @@ class EquipmentBridge(Node):
             self._waiting[cid] = [ev, '', gh]
         self._pub.publish(String(data=f'{cid} {body}'))
         self.get_logger().info(f'→ Isaac: {cid} {body}')
-        timeout = float(self.get_parameter('timeout').value)
+        timeout = max(self.minimum_timeout, float(self.get_parameter('timeout').value))
         end, stop_sent = time.monotonic() + timeout, False
         while not ev.wait(0.1):
             if gh.is_cancel_requested and not stop_sent:

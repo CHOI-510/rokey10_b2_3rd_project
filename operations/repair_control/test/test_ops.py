@@ -311,3 +311,17 @@ def test_mobile_worker_tray_place_uses_reserved_zone_and_retains_it_on_failure()
     node.robots['robot2'] = object()
     assert not ScenarioRunner._place(runner, robot, 'toolbox_A', 'tray')
     robot.place.assert_not_called()
+
+
+def test_lift_2_bumper_is_rejected_before_stock_or_dispatch():
+    from types import SimpleNamespace
+
+    node = make(profile='real')
+    node.cooperative_client = SimpleNamespace(server_is_ready=lambda: True)
+    before = node.inventory.items['front_bumper']['count']
+    assert before > 0
+    accepted, task_id, code, message = node.ops.command('REQUEST', 'lift_2', ['front_bumper'])
+    assert (accepted, task_id, code) == (False, '', 'UNSUPPORTED')
+    assert '잠금 구역 미검증: lift_2_tray' in message
+    assert node.inventory.items['front_bumper']['count'] == before
+    assert all(not robot.log for robot in node.robots.values())

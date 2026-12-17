@@ -4,6 +4,8 @@ from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 
+from repair_common import names
+
 from .person_detector import PersonDetector, main as run_detector
 
 
@@ -20,9 +22,9 @@ class NavCameraDetector(PersonDetector):
         return default_weights()
 
     node_name = "nav_camera_detector"
-    camera_stream = "nav_cam"
-    detections_topic = "detections"
-    debug_topic = "annotated"
+    rgb_topic = names.NAV_CAM_RGB
+    detections_topic = names.NAV_CAM_DETECTIONS
+    debug_topic = names.NAV_CAM_ANNOTATED
     classes = {0: ("person", (0, 255, 0)), 2: ("car", (255, 0, 0))}
     reliable_debug = True
 

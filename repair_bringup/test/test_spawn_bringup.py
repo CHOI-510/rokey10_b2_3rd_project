@@ -284,15 +284,6 @@ def test_robot_launch_wires_isolated_escape_and_vision(monkeypatch, tmp_path):
     nav = ROOT / 'robotics/repair_navigation'
     monkeypatch.setattr(module, 'get_package_share_directory', lambda package: str(nav))
     monkeypatch.setattr(module, 'Node', lambda **options: options)
-    original_load = module.ConfigLoader.load
-
-    def configured_stream(loader, name):
-        data = original_load(loader, name)
-        if name == 'vision/streams.yaml':
-            data['navigation']['image_suffix'] = 'forward_test/rgb'
-        return data
-
-    monkeypatch.setattr(module.ConfigLoader, 'load', configured_stream)
     monkeypatch.setattr(module.tempfile, 'tempdir', str(tmp_path))
     context = feature_context(
         module, sensor_odom='true', isolated_local_escape='true',
@@ -320,7 +311,7 @@ def test_robot_launch_wires_isolated_escape_and_vision(monkeypatch, tmp_path):
     assert move['isolated_escape_body_bounds'] == [-0.47, -0.4, 0.47, 0.4]
     detector = nodes['nav_camera_detector']['parameters'][0]
     assert detector['robot_namespace'] == 'robot1'
-    assert detector['rgb_topic'] == '/robot1/forward_test/rgb'
+    assert detector['rgb_topic'] == '/robot1/nav_cam/rgb'
     assert detector['model_path'] == '/models/nav.pt'
 
 
@@ -408,3 +399,21 @@ def test_custom_nav2_parameters_require_live_lidar_stop(monkeypatch, tmp_path):
     custom.write_text(yaml.safe_dump(config))
     with pytest.raises(RuntimeError, match='normal LiDAR Stop'):
         robot._params_for('robot1', custom, drive_gate=True)
+
+
+def test_custom_nav2_uses_common_footprint_without_replacing_other_settings(monkeypatch, tmp_path):
+    import json
+
+    robot = load_launch('robot', monkeypatch)
+    source = ROOT / 'robotics/repair_navigation/params/nav2_params.yaml'
+    params = yaml.safe_load(source.read_text())
+    for name in ('local_costmap', 'global_costmap'):
+        params[name][name]['ros__parameters']['footprint'] = '[[1,1],[1,-1],[-1,-1],[-1,1]]'
+    custom = tmp_path / 'custom.yaml'
+    custom.write_text(yaml.safe_dump(params))
+    monkeypatch.setattr(robot.tempfile, 'tempdir', str(tmp_path))
+    generated = yaml.safe_load(Path(robot._params_for('robot2', custom, drive_gate=True)).read_text())
+    common = robot.ConfigLoader().load('safety/navigation.yaml')['footprint_m']
+    for name in ('local_costmap', 'global_costmap'):
+        assert json.loads(generated[name][name]['ros__parameters']['footprint']) == common
+    assert generated['controller_server'] == params['controller_server']

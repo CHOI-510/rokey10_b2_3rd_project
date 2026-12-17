@@ -1,8 +1,6 @@
 """config/*.yaml 읽기.
 
-기본은 설치된 share/repair_common/config 를 읽는다.
-환경변수 REPAIR_CONFIG_DIR 를 주면 그 폴더를 먼저 본다 (빌드 없이 좌표 바꿔보기용).
---symlink-install 로 빌드했다면 src 의 yaml 을 고치는 것만으로 반영된다.
+REPAIR_CONFIG_DIR, 실행 저장소의 소스 설정, 설치 share 순으로 읽는다.
 """
 import os
 from pathlib import Path
@@ -13,8 +11,13 @@ import yaml
 def _config_dir() -> str:
     env = os.environ.get('REPAIR_CONFIG_DIR')
     if env:
-        return env
+        return str(Path(env).expanduser().resolve())
+    repo = os.environ.get('REPAIR_REPO') or os.environ.get('REPAIR_PROJECT_ROOT')
+    if repo:
+        return str((Path(repo).expanduser() / 'repair_common/config').resolve())
     source = Path(__file__).resolve().parents[1] / 'config'
+    if (source / 'system.yaml').is_file():
+        return str(source.resolve())
     try:
         from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
     except ImportError:
@@ -125,3 +128,19 @@ def active_robot_ids(robots_cfg: dict) -> list:
 def load_cooperative_policy() -> dict:
     """cooperative_policy.yaml (RMF · 협동 stage · route_zones)"""
     return _load('cooperative_policy.yaml')
+
+
+def bumper_route_zones(policy, locations, pickup, receiving, *, workplace=None):
+    """Check the operational bumper route before reserving, driving or locking arms."""
+    supply = policy['cooperative']['tasks']['BUMPER_SUPPLY']
+    destinations = {target: workplace for workplace, target in supply['receiving'].items()}
+    if pickup != supply['pickup'] or pickup not in locations['locations']:
+        raise ValueError(f'미등록 범퍼 픽업 지점: {pickup}')
+    if receiving not in destinations or receiving not in locations['locations']:
+        raise ValueError(f'미등록 범퍼 수령 지점: {receiving}')
+    if workplace is not None and destinations[receiving] != workplace:
+        raise ValueError(f'범퍼 수령 지점이 작업장과 다름: {workplace} → {receiving}')
+    zones = supply['route_zones'].get(destinations[receiving])
+    if not zones or not all(zone in locations['zones'] for zone in zones):
+        raise ValueError(f'범퍼 운반 잠금 구역 미검증: {receiving}')
+    return list(zones)

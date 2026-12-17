@@ -15,7 +15,9 @@ sys.path.insert(0, str(Path(HERE).parent))
 
 
 def load_config(tray_profile=None):
-    from shop_config import apply_tray_profile, load_common, load_robot_instances
+    from shop_config import apply_tray_profile, config, load_common, load_robot_instances
+
+    print(f'[Isaac] Common config: {config.directory}', flush=True)
 
     with open(os.path.join(HERE, 'sim_config.yaml'), encoding='utf-8') as f:
         cfg = yaml.safe_load(f)

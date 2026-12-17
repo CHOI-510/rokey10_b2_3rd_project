@@ -22,7 +22,8 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node, PushRosNamespace, SetRemap
 from launch_ros.parameter_descriptions import ParameterValue
 
-from repair_common.nav_profile import apply_profile
+from repair_common import names
+from repair_common.nav_profile import apply_footprint, apply_profile
 from repair_common.config_loader import ConfigLoader, load_locations, load_robots, location_xyyaw
 
 
@@ -30,8 +31,11 @@ def _params_for(ns: str, src: Path, drive_gate=False, collision_map=False, nav_p
     """nav2_params.yaml 의 AMCL 초기 위치를 그 로봇의 충전소(robots.yaml home)로 바꾼 사본.
     파일 하나를 4대가 같이 쓰면 robot2~4 도 robot1 자리(charge_A)에서 시작한다고 믿어 측위가 깨진다."""
     params = yaml.safe_load(src.read_text(encoding='utf-8'))
-    if nav_profile is not None:
-        apply_profile(params, ConfigLoader().load('safety/navigation.yaml'), nav_profile)
+    safety = ConfigLoader().load('safety/navigation.yaml')
+    if nav_profile is None:
+        apply_footprint(params, safety)
+    else:
+        apply_profile(params, safety, nav_profile)
     if drive_gate:
         monitor = params['collision_monitor']['ros__parameters']
         monitor['cmd_vel_out_topic'] = 'cmd_vel_monitored'
@@ -190,7 +194,7 @@ def _setup(context):
             model_path = LaunchConfiguration('nav_vision_weights').perform(context) or os.getenv(stream['model_env'])
             detector_params = {
                 'use_sim_time': sim_time_parameter, 'robot_namespace': ns,
-                'rgb_topic': f"/{ns}/{stream['image_suffix']}",
+                'rgb_topic': names.ns(ns, names.NAV_CAM_RGB),
                 'camera_reliable': False, 'confidence': 0.35, 'cpu_threads': 2,
             }
             if model_path:
