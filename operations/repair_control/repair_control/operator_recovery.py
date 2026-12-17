@@ -14,7 +14,6 @@ PLACE = frozenset(('place', 'retail_place', 'drop'))
 @dataclass
 class Pending:
     message: OperatorRecovery
-    load_after: str
     load_before: str
     recorded_at: float
     decision: str = ''
@@ -29,7 +28,7 @@ class OperatorRecoveries:
         with self.node.lock:
             return [entry.message for entry in self.pending.values() if not entry.decision]
 
-    def _safe(self, robot, entry, load):
+    def _safe(self, robot, entry, decision):
         n = self.node
         message = entry.message
         runtime = robot.runtime_preflight
@@ -43,8 +42,12 @@ class OperatorRecoveries:
             return False
         if robot.control_override not in ('', 'QUARANTINED') or not robot.recovery_idle():
             return False
-        item = message.item if load == 'tray' else ''
-        return runtime.recovery_ready(load, item, entry.recorded_at)
+        if not runtime.recovery_ready(entry.recorded_at):
+            return False
+        if decision == 'retry':
+            item = message.item if entry.load_before == 'tray' else ''
+            return runtime.recovery_load_matches(entry.load_before, item)
+        return True
 
     def decide(self, robot_id, token, decision, confirmed):
         n = self.node
@@ -59,9 +62,11 @@ class OperatorRecoveries:
             if decision == 'retry' and (not confirmed or not entry.message.retry_allowed):
                 return False, '', 'UNSAFE', '이 단계의 재시도가 허용되고 주변 안전을 확인해야 합니다'
             if decision != 'cancel':
-                load = entry.load_after if decision == 'complete' else entry.load_before
-                if not self._safe(n.robots[robot_id], entry, load):
-                    return False, '', 'UNSAFE', '예약, 정지, 팔 수납 또는 적재 상태가 확인되지 않았습니다'
+                if not self._safe(n.robots[robot_id], entry, decision):
+                    reason = '예약, 정지 또는 팔 수납 상태가 확인되지 않았습니다'
+                    if decision == 'retry':
+                        reason += ' · 재시도 전 적재 상태도 확인하세요'
+                    return False, '', 'UNSAFE', reason
             entry.decision = decision
             return True, entry.message.task_id, 'OK', '복구 요청을 접수했습니다'
 
@@ -73,19 +78,19 @@ class OperatorRecoveries:
                 or not robot.location or n.reservations.snapshot().get(robot.location) != robot.id):
             return ''
         if kind in PICK:
-            before, after = 'empty', 'tray'
-            instruction = '지정 품목이 실행부가 확인한 로봇 트레이에 안착했는지 확인하세요.'
+            before = 'empty'
+            instruction = '지정 품목이 로봇 트레이에 안전하게 안착했는지 직접 확인하세요.'
         elif kind in PLACE:
-            before, after = 'tray', 'empty'
+            before = 'tray'
             instruction = '품목이 지정 목적지에 배치되고 로봇에서 분리됐는지 확인하세요.'
         else:
-            before, after, manual = 'empty', 'empty', False
+            before, manual = 'empty', False
             instruction = '시야와 트레이의 장애물을 확인한 후 관측을 다시 시도하세요.'
         entry = Pending(OperatorRecovery(
             token=uuid4().hex, task_id=task.id, robot_id=robot.id, item=item, stage=stage,
             location=robot.location, reason=robot.last_message or '실행부 실패 응답',
             instruction=instruction, manual_allowed=manual, retry_allowed=retry,
-        ), after, before, time.monotonic())
+        ), before, time.monotonic())
         with n.lock:
             robot.state = RobotState.WAIT_OPERATOR
             robot.control_override = 'QUARANTINED'
@@ -102,8 +107,7 @@ class OperatorRecoveries:
                         return 'cancel'
                     decision = entry.decision
                     if decision:
-                        expected = after if decision == 'complete' else before
-                        if self._safe(robot, entry, expected):
+                        if self._safe(robot, entry, decision):
                             robot.arm_safe = True
                             robot.control_override = ''
                             robot.state = RobotState.WAITING

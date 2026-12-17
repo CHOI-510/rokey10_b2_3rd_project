@@ -91,7 +91,7 @@ class RuntimePreflight:
             self._sample('recovery_arm', data['sim_time'],
                          idle_stowed and data.get('recovery_idle') is True)
             if self.samples.get('recovery_arm', (None,))[0] == data['sim_time']:
-                self.recovery_load = (data['sim_time'], data['load'], data.get('item_id', ''))
+                self.recovery_load = (data['sim_time'], data.get('load'), data.get('item_id', ''))
             if identified and data['load'] in ('empty', 'tray', 'gripper', 'unconfirmed'):
                 self._sample('arm_load', data['sim_time'], True)
                 if self.samples.get('arm_load', (None,))[0] == data['sim_time']:
@@ -108,7 +108,7 @@ class RuntimePreflight:
         self._sample(topic, self._stamp(msg.header),
                      speed <= self.recovery_stop_speed and turn <= self.recovery_stop_turn)
 
-    def recovery_ready(self, load, item, since):
+    def recovery_ready(self, since):
         now = time.monotonic()
         for key in ('localization', 'scan', 'recovery_arm'):
             sample = self.samples.get(key)
@@ -119,9 +119,13 @@ class RuntimePreflight:
         if not fresh or any(not sample[2] for sample in fresh):
             return False
         arm = self.samples['recovery_arm']
-        return bool(arm[1] > since and self.recovery_load == (arm[0], load, item)
+        return bool(arm[1] > since
                     and not self.duplicate_move_server and self.drive and self.drive[0]
                     and self.drive[1] > since and now - self.drive[1] <= self.timeout)
+
+    def recovery_load_matches(self, load, item):
+        arm = self.samples.get('recovery_arm')
+        return bool(arm and self.recovery_load == (arm[0], load, item))
 
     def observed_load(self):
         """Recent executor load for operator diagnostics."""
