@@ -69,10 +69,10 @@ class ScenarioRunner:
     # ── 작업 전체
     def _run(self):
         t, tm = self.task, self.node.tasks
-        slot_profile = getattr(getattr(self.node, 'capabilities', None), 'profile', '') == 'fake_slots'
+        caps_profile = getattr(getattr(self.node, 'capabilities', None), 'profile', '')
         retail_delivery = len(t.items) == 1 and retail_supply.uses_retail_pickplace(self.node, t.items[0])
         tracked_delivery = retail_delivery or bool(t.toolbox_slots) or (
-            slot_profile and len(t.items) == 1
+            (caps_profile == 'fake_slots' or not caps_profile.startswith('fake')) and len(t.items) == 1
             and tm.locs['items'][t.items[0]].get('supply_skill') == 'stock_pick')
         supply_only = tracked_delivery or (getattr(self.node, 'toolbox_supply_only', False)
                        and len(t.items) == 1 and t.items[0] in ('toolbox_A', 'toolbox_B'))
@@ -482,6 +482,14 @@ class ScenarioRunner:
                     return False
                 robot.arm_safe = True
                 self._check()
+            elif (self.node.locs['items'].get(item, {}).get('supply_skill') == 'stock_pick'
+                  and not self.node.capabilities.profile.startswith('fake')):
+                from .scenarios.stock_supply import scan_and_pick
+
+                def abort():
+                    raise Aborted('STOCK: 비상정지로 스캔 좌표 폐기')
+
+                return scan_and_pick(self, robot, item, abort)
             else:
                 slot = self.task.toolbox_slots.get(item)
                 if slot and self.node.capabilities.profile == 'isaac_slots':
