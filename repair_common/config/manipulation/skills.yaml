@@ -37,12 +37,13 @@ items:
     teleport: true
     pick_offset: [0.63, 0.0, 0.82]
 
-# Shared #79 calibration. Null entries require a survey at current operating stations.
-# observation.center_m is the expected box center in base_link. A Cartesian waypoint
-# uses position_m (base heading forward/left and absolute height) and orientation_wxyz
-# relative to base yaw. seat is the surveyed vertical descent endpoint after approach.
+# #79 dynamic geometry with survey inputs specific to the final dock and scene.
+# Survey camera clearance and arm sweeps at the current stations before enabling.
 suction_single_box: &suction_single_box
+  arm_path_surveyed: false
   tray_surface_prim: /World/robot3/mid_mount/arm_pedestal/floor_boxes
+  tray_camera_joints_deg: null
+  stock_swing_clearance_z_m: null
   tool_len_m: 0.137
   cup_xy_m: 0.045
   reach_m: 0.72
@@ -55,7 +56,11 @@ suction_single_box: &suction_single_box
   release_settle_sim_s: 1.0
   contact_lag_m: 0.004
   contact_stall_limit_m: 0.10
-  stock_pick: {location: stock, approach: null, lift: null}
+  stock_pick: {location: stock}
+  # Column offsets are measured from the minimum world X edge of each support.
+  workbenches:
+    lift_1_tray: {surface_prim: /World/Tray1/Top, table_z_m: 0.45, column_offsets_x_m: null}
+    lift_2_tray: {surface_prim: /World/Tray2/Top, table_z_m: 0.45, column_offsets_x_m: null}
 
 suction_transfers:
   robot3:
@@ -63,22 +68,10 @@ suction_transfers:
       <<: *suction_single_box
       object_prim: /World/LargeWarehouse/StockBox_1_1_1_L
       observation: {joints_deg: null, center_m: null}
-      # Survey the +J1 transfer and ±90° wrist alignment for the L footprint.
-      tray_load: {approach: null, seat: null, retreat: null}
-      tray_retrieve: {approach: null, lift: null}
-      workbenches:
-        lift_1_tray: {surface_prim: /World/Tray1/Top, table_z_m: 0.45, approach: null, seat: null, retreat: null}
-        lift_2_tray: {surface_prim: /World/Tray2/Top, table_z_m: 0.45, approach: null, seat: null, retreat: null}
     stock_box_s:
       <<: *suction_single_box
       object_prim: /World/LargeWarehouse/StockBox_1_1_4_S
       observation: {joints_deg: null, center_m: null}
-      # Survey a contact-stop descent at S height and the matching Pocket regrasp.
-      tray_load: {approach: null, seat: null, retreat: null}
-      tray_retrieve: {approach: null, lift: null}
-      workbenches:
-        lift_1_tray: {surface_prim: /World/Tray1/Top, table_z_m: 0.45, approach: null, seat: null, retreat: null}
-        lift_2_tray: {surface_prim: /World/Tray2/Top, table_z_m: 0.45, approach: null, seat: null, retreat: null}
 
 place_targets:
   tray: {offset: [1.06, 0.0, 0.47], above: 0.04}        # 작업자 옆 초록 작업대(Tray1/2 상판 0.45 m · #76) · z = 상판 + 0.02 · 안전 정차 x=2.93 대비 1.87m 지점

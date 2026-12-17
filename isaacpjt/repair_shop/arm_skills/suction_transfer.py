@@ -1,12 +1,23 @@
-"""Pocket suction PickPlace using a live SurfaceGripper and surveyed waypoint sequences."""
+"""Pocket suction PickPlace using the #79 tray geometry and the operating arm bridge."""
 
 import math
+from functools import partial
 
 import numpy as np
 
-from arm_link import ArmTask, _live_world_aabb, _quat_to_rotm, q_mul, world_pose
+from arm_link import ArmTask, _live_world_aabb, _quat_to_rotm, _rotm_to_quat, _stage, world_pose
 from shop_config import load_common, location, size_m
+from suction.cv_box_geometry import detect_horizontal_box
 from suction.grip_state import SuctionCommand, is_attached, is_released, read_attachment
+from suction.multi_box_plan import (
+    BOX, CLEARANCE, TRAY_Y, WORKER_TRAY_GAP, plan_compaction, plan_worker_tray_slots,
+)
+from suction.multibox_workflow import gap_moves
+from suction.transfer_geometry import (
+    R_DOWN, arc_parameters, arc_point, compaction_push_y, contact_detected,
+    min_jerk, pocket_entry_y, tray_swing, wrist_quarter_turn,
+)
+from suction.tray_scan import check_tray_visibility, scan_tray
 
 
 def stock_station_matches(base_position, base_quat, key, position_tol, yaw_tol):
@@ -22,6 +33,7 @@ class SuctionTransfer(ArmTask):
 
     def __init__(self, *args, executor, **kwargs):
         self.gripper = executor.surface_gripper
+        self.camera = executor.toolbox_camera
         cfg = executor.cfg
         if self.gripper is None or cfg.get('tray_profile') != 'pocket' or cfg.get('grasp_mode') != 'physics':
             raise ValueError('suction_runtime_unavailable')
@@ -53,19 +65,24 @@ class SuctionTransfer(ArmTask):
                             self.contact_lag, self.contact_stall, self.box_height))):
             raise ValueError('suction_calibration_invalid')
         self.item = item
+        self.kind = item[-1].upper()
+        self.incoming = self.object
+        self.compacted = set()
+        self.expected_occupants = None
+        self.compacting = False
         super().__init__(*args, **kwargs)
 
     def step(self, sim_now):
         self.sim_time = sim_now
         try:
             super().step(sim_now)
-        except (RuntimeError, ValueError, TypeError, IndexError) as exc:
+        except (RuntimeError, ValueError, TypeError, IndexError, KeyError, AttributeError) as exc:
             print(f'[suction] {self.cid}: {exc}', flush=True)
             self.done, self.ok, self.reason = True, False, 'suction_motion_unverifiable'
 
     @property
     def requires_manual_recovery(self):
-        return self.inflight
+        return self.inflight or (self.op == "place" and self.held.get("item") == self.incoming)
 
     def close(self):
         # An unverified attachment stays untouched until the operator reconciles it.
@@ -74,61 +91,40 @@ class SuctionTransfer(ArmTask):
     def _station(self, key):
         return stock_station_matches(self.base_p, self.base_yaw, key, self.position_tol, self.yaw_tol)
 
-    def _cartesian(self, point):
-        offset = np.asarray(point['position_m'], float)
-        quat = np.asarray(point['orientation_wxyz'], float)
-        if (offset.shape != (3,) or not np.isfinite(offset).all() or quat.shape != (4,)
-                or not np.isfinite(quat).all() or not math.isclose(np.linalg.norm(quat), 1, abs_tol=0.01)):
-            raise ValueError('suction_waypoint_invalid')
-        return self._rel(offset), q_mul(self.base_yaw, quat / np.linalg.norm(quat))
+    def _move(self, name, point, orientation, *, attached=False):
+        move = partial(self.m.goto, np.asarray(point, dtype=float), orientation)
+        return name, self._with_load(move) if attached else move
 
-    def _waypoints(self, waypoints, attached=False):
-        if not waypoints:
-            raise ValueError('suction_waypoints_missing')
-        for point in waypoints:
-            if 'joints_deg' in point:
-                joints = np.deg2rad(point['joints_deg'])
-                if joints.shape != (6,) or not np.isfinite(joints).all():
-                    raise ValueError('suction_waypoint_invalid')
-                move = lambda q=joints: self.m.goto_joints(q)
-            else:
-                target, orientation = self._cartesian(point)
-                move = lambda p=target, q=orientation: self.m.goto(p, q)
-            yield ('suction_waypoint', self._with_load(move) if attached else move)
-
-    def _contact_descent(self, target, orientation, surface):
-        """Single-box #79 tray_down/front_down with a live support check before release."""
+    def _timed_path(self, target, orientation, speed, *, contact=False, descent=False, arc=None):
+        """Advance #79 arm-only geometry through the existing joint-drive limits."""
         start = started = duration = None
+        contact_stop = False
 
         def step():
-            nonlocal start, started, duration
+            nonlocal start, started, duration, contact_stop
             tcp = world_pose(self.rcfg['tcp_prim'])
             if tcp is None:
                 return 'fail'
             if start is None:
-                start = tcp[0].copy()
+                start, started = tcp[0].copy(), self.sim_time
                 travel = start - target
-                if travel[2] <= 0 or np.linalg.norm(travel[:2]) > self.contact_lag:
-                    self.reason = 'suction_descent_not_vertical'
+                if descent and (travel[2] <= 0 or np.linalg.norm(travel[:2]) > self.contact_lag):
                     return 'fail'
-                started = self.sim_time
-                duration = 1.875 * np.linalg.norm(travel) / 0.03
+                length = arc[-1] if arc is not None else float(np.linalg.norm(travel))
+                duration = max(0.15, 1.875 * length / speed)
             fraction = min(1., max(0., (self.sim_time - started) / duration))
-            progress = fraction**3 * (10. - 15. * fraction + 6. * fraction**2)
-            command = start + progress * (target - start)
-            contact = progress > 0.15 and np.linalg.norm(tcp[0] - command) > self.contact_lag
-            if not contact:
-                status = self.m.goto(command, orientation)
-                if fraction < 1 or status != 'done':
-                    return 'running' if status == 'done' else status
-            box, support = _live_world_aabb(self.object), _live_world_aabb(surface)
-            if (np.linalg.norm(tcp[0] - target) > self.contact_stall or box is None or support is None
-                    or not self._inside_on_surface(box, support) or not self._upright()):
-                self.reason = 'suction_contact_before_seating_unverifiable'
-                return 'fail'
-            return 'done'
+            progress = min_jerk(fraction)
+            command = (arc_point(self.arm_origin, start, arc, progress) if arc is not None
+                       else start + progress * (target - start))
+            contact_stop = contact_stop or (contact and contact_detected(progress, tcp[0], command, self.contact_lag))
+            if contact_stop:
+                return 'done' if np.linalg.norm(tcp[0] - target) <= self.contact_stall else 'fail'
+            status = self.m.goto(command, orientation)
+            if fraction < 1 and status == 'done':
+                return 'running'
+            return status
 
-        return step
+        return self._with_load(step)
 
     def _upright(self):
         pose = world_pose(self.object)
@@ -190,10 +186,13 @@ class SuctionTransfer(ArmTask):
             self.settle_since = self.sim_time
         if self.sim_time - self.settle_since < self.settle_time:
             return 'running'
-        if seated:
-            self.held.update(item=self.object, item_id=self.item, in_base_tray=True)
-        else:
-            self.held.clear()
+        if self._occupants(surface, (box[0][:2], box[1][:2])):
+            return self._reject('suction_settled_load_overlap_unverifiable')
+        if not self.compacting:
+            if seated:
+                self.held.update(item=self.object, item_id=self.item, in_base_tray=True)
+            else:
+                self.held.clear()
         self.inflight = False
         return 'done'
 
@@ -203,68 +202,382 @@ class SuctionTransfer(ArmTask):
         return bool((bottom[:2] >= lo[:2]).all() and (top[:2] <= hi[:2]).all()
                     and abs(bottom[2] - hi[2]) <= self.surface_tol)
 
+    def _append(self, steps):
+        self.steps[self.i + 1:self.i + 1] = steps
+
+    def _support(self, path):
+        bounds = _live_world_aabb(path)
+        if bounds is None or not np.isfinite(bounds).all():
+            raise ValueError(f'missing suction support: {path}')
+        return bounds
+
+    def _occupants(self, surface, region=None):
+        from pxr import UsdPhysics
+
+        lo, hi = self._support(surface)
+        lo_xy, hi_xy = region if region is not None else (lo[:2], hi[:2])
+        occupants = {}
+        for prim in _stage().Traverse():
+            path = str(prim.GetPath())
+            if (path == self.object or path == surface or surface.startswith(path + '/')
+                    or path.startswith(self.rcfg['prim'] + '/')
+                    or not prim.HasAPI(UsdPhysics.RigidBodyAPI)):
+                continue
+            box = _live_world_aabb(path)
+            if box is None:
+                continue
+            bottom, top = box
+            if ((bottom[:2] < hi_xy).all() and (top[:2] > lo_xy).all()
+                    and hi[2] < top[2] and bottom[2] < hi[2] + max(d[2] for d in BOX.values())):
+                occupants[path] = box
+        return occupants
+
+    def _capture(self, action):
+        settled = None
+
+        def step():
+            nonlocal settled
+            if settled is None:
+                if not self.camera.prepare_capture():
+                    return 'fail'
+                settled = self.sim_time
+                return 'running'
+            if self.sim_time - settled < 40 / 240:
+                return 'running'
+            frame = self.camera.read_rgbd()
+            pose = world_pose(self.camera.cam_prim)
+            if frame is None or pose is None:
+                return 'running'
+            return action(*frame, pose[0], _quat_to_rotm(pose[1]))
+
+        return step
+
+    def _scan_steps(self, consume):
+        def read(rgb, depth, fx, fy, cpos, rotation):
+            if not check_tray_visibility(depth, cpos, rotation, fx, fy, *self.tray_frame):
+                return self._reject('suction_pocket_visibility_unverified')
+            boxes = scan_tray(depth, cpos, rotation, fx, fy, *self.tray_frame, rgb=rgb)
+            return consume(self._match_pocket(boxes))
+
+        return [('suction_scan_home', self.m.home),
+                ('suction_pocket_camera', partial(self.m.goto_joints, self.tray_camera_joints)),
+                ('suction_pocket_scan', self._capture(read))]
+
+    def _match_pocket(self, boxes):
+        bodies = self._occupants(self.tray)
+        incoming_box = _live_world_aabb(self.incoming)
+        if incoming_box is not None and self._inside_on_surface(incoming_box, self._support(self.tray)):
+            bodies[self.incoming] = incoming_box
+        remaining = set(bodies)
+        matches = []
+        for box in boxes:
+            point = self._tray_point(box['x_m'], box['y_m'], box['top_z_m'])
+            candidates = []
+            for path in remaining:
+                if not (path.startswith('/World/LargeWarehouse/') and path.endswith('_' + box['kind'])):
+                    continue
+                lo, hi = bodies[path]
+                if np.linalg.norm(point - np.r_[(lo[:2] + hi[:2]) / 2, hi[2]]) <= self.surface_tol:
+                    candidates.append(path)
+            if len(candidates) != 1:
+                raise ValueError('Pocket RGB-D observation has no unique physical match')
+            path = candidates[0]
+            remaining.remove(path)
+            matches.append({**box, 'id': path})
+        if remaining:
+            raise ValueError('Pocket scan did not resolve all occupancy')
+        return matches
+
+    def _tray_point(self, x, y, z):
+        origin, rotation, _ = self.tray_frame
+        return origin + rotation @ np.array([x, y, z])
+
+    def _reject(self, reason):
+        self.reason = reason
+        return 'fail'
+
+    def _configure_geometry(self):
+        base = world_pose(self.rcfg['prim'] + '/mid_mount')
+        arm_base = world_pose(self.m.base) if self.m._ready() else None
+        if base is None or arm_base is None:
+            return 'fail'
+        origin, quat = base
+        rotation = _quat_to_rotm(quat)
+        if rotation[2, 2] < math.cos(self.yaw_tol):
+            return self._reject('suction_pedestal_not_level')
+        lo, hi = self._support(self.tray)
+        top = np.r_[(lo[:2] + hi[:2]) / 2, hi[2]]
+        self.tray_frame = origin, rotation, float((rotation.T @ (top - origin))[2])
+        self.arm_origin = arm_base[0]
+        self.tray_top = top
+        self.down = _rotm_to_quat(rotation @ R_DOWN)
+        return 'done'
+
+    def _acquire(self, top, lift, *, ordinary):
+        pre = 0.15 if self.op == 'pick' and not self.compacting else 0.12
+        steps = [self._move('suction_pre_grasp', top + (0., 0., pre), self.down),
+                 self._move('suction_grasp_point', top + (0., 0., 0.002), self.down),
+                 ('suction_attach', self._attach),
+                 self._move('suction_lift', top + (0., 0., 0.002 + lift), self.down, attached=True)]
+        if ordinary:
+            steps.append(('suction_verify_lift', self._with_load(self._lifted)))
+        return steps
+
+    def _place_steps(self, top, orientation, surface, *, seated, retreat, speed=0.03):
+        endpoint = top + (0., 0., 0.008)
+
+        def verify_column():
+            tcp = world_pose(self.rcfg['tcp_prim'])
+            box = _live_world_aabb(self.object)
+            if tcp is None or box is None or not self._upright():
+                return self._reject('suction_descent_column_unverified')
+            shift = endpoint[:2] - tcp[0][:2]
+            projected = box[0][:2] + shift, box[1][:2] + shift
+            lo, hi = self._support(surface)
+            if ((projected[0] < lo[:2]).any() or (projected[1] > hi[:2]).any()
+                    or self._occupants(surface, projected)):
+                return self._reject('suction_descent_column_blocked')
+            return 'done'
+
+        def verify():
+            box = _live_world_aabb(self.object)
+            if (box is None or not self._inside_on_surface(box, self._support(surface))
+                    or not self._upright() or self._occupants(surface, (box[0][:2], box[1][:2]))):
+                return self._reject('suction_contact_before_seating_unverifiable')
+            return 'done'
+
+        return [
+            ('suction_descent_column', self._with_load(verify_column)),
+            ('suction_contact_descent', self._timed_path(endpoint, orientation, speed, contact=True, descent=True)),
+            ('suction_seat_clear', self._with_load(verify)),
+            ('suction_release', self._release_suction),
+            self._move('suction_retreat', top + (0., 0., retreat), orientation),
+            ('suction_settle', partial(self._verify_resting, surface, seated=seated)),
+        ]
+
+    def _finish_compaction(self):
+        self.object = self.incoming
+        self.compacting = False
+        self.settle_since = None
+        return 'done'
+
+    def _plan_pocket(self, boxes):
+        occupants = {box['id'] for box in boxes}
+        if self.incoming in occupants or (self.expected_occupants is not None and occupants != self.expected_occupants):
+            return self._reject('suction_pocket_contents_changed_unverifiable')
+        self.expected_occupants = occupants
+        plan = plan_compaction(boxes, (self.incoming, self.kind), position_tolerance_m=0.)
+        pending = [move for move in gap_moves(plan, boxes, 0.003 if self.compacted else 0.008)
+                   if move['id'] not in self.compacted]
+        if pending:
+            move = next((m for m in pending if not m['swept_box_blockers']), None)
+            if move is None:
+                return self._reject('suction_compaction_sweep_blocked')
+            self._append(self._compact(next(b for b in boxes if b['id'] == move['id']), move))
+            return 'done'
+        slot = plan['incoming']
+        for box in boxes:
+            sx, sy, _ = BOX[box['kind']]
+            if (abs(box['x_m'] - slot.center_x_m) < (sx + slot.x_size_m) / 2 + CLEARANCE
+                    and abs(box['y_m'] - slot.center_y_m) < (sy + slot.y_size_m) / 2 + CLEARANCE):
+                return self._reject('suction_incoming_slot_occupied')
+        self.slot, self.pocket_occupied = slot, bool(boxes)
+        self._append([('suction_stock_scan_home', self.m.home),
+                      ('suction_stock_camera', partial(self.m.goto_joints, self.stock_camera_joints)),
+                      ('suction_stock_rescan', self._capture(self._stock_pick_steps))])
+        return 'done'
+
+    def _compact(self, source, move):
+        self.object = source['id']
+        self.compacting = True
+        self.compacted.add(self.object)
+        _, _, floor = self.tray_frame
+        top = self._tray_point(source['x_m'], source['y_m'], source['top_z_m'])
+        push = self._tray_point(source['x_m'], compaction_push_y(source['y_m'], move['target_y_m']),
+                                floor + BOX[source['kind']][2])
+
+        def finish_push():
+            tcp = world_pose(self.rcfg['tcp_prim'])
+            if tcp is None:
+                return 'fail'
+            seat = np.r_[tcp[0][:2], push[2]]
+            self._append([*self._place_steps(seat, self.down, self.tray, seated=True, retreat=0.20, speed=0.02),
+                          ('suction_compaction_done', self._finish_compaction),
+                          *self._scan_steps(self._plan_pocket)])
+            return 'done'
+
+        return [*self._acquire(top, 0.04, ordinary=False),
+                ('suction_compact_push', self._timed_path(push + (0., 0., 0.04), self.down, 0.02, contact=True)),
+                ('suction_compact_seat', self._with_load(finish_push))]
+
+    def _stock_pick_steps(self, rgb, depth, fx, fy, position, rotation):
+        # Pocket compaction can outlast the initial Detect snapshot.
+        candidates = detect_horizontal_box(depth, position, rotation, fx, fy, size_m(self.item),
+                                           tolerance=self.observation_tol, rgb=rgb)
+        box = self._support(self.incoming)
+        expected = np.r_[(box[0][:2] + box[1][:2]) / 2, box[1][2]]
+        matches = [np.asarray(c['center_world_m']) for c in candidates
+                   if np.linalg.norm(np.asarray(c['center_world_m']) - expected) <= self.observation_tol
+                   and np.linalg.norm(np.asarray(c['center_world_m']) - (0., 0., self.box_height / 2)
+                                      - self.seed_center) <= self.observation_tol]
+        if not matches or any(np.linalg.norm(p - matches[0]) > self.observation_tol for p in matches[1:]):
+            return self._reject('suction_stock_rescan_unverified')
+        top = matches[0]
+        if self.stock_clearance < top[2] + 0.15:
+            return self._reject('suction_stock_swing_clearance_unverified')
+        steps = [*self._acquire(top, 0.15, ordinary=True),
+                 self._move('suction_stock_clearance', np.r_[top[:2], self.stock_clearance], self.down, attached=True),
+                 ('suction_tray_swing', self._with_load(self._joint_step(tray_swing)))]
+        if self.kind == 'L':
+            steps.append(('suction_large_quarter_turn', self._with_load(self._joint_step(wrist_quarter_turn))))
+        self._append([*steps, ('suction_insert_pocket', self._with_load(self._insert_pocket))])
+        return 'done'
+
+    def _joint_step(self, choose):
+        target = None
+
+        def step():
+            nonlocal target
+            if target is None:
+                joints = self.m._positions(self.m.arm)
+                limits = self.m.limits[self.m.arm]
+                if choose is tray_swing:
+                    tcp = world_pose(self.rcfg['tcp_prim'])
+                    if tcp is None:
+                        return 'fail'
+                    target = tray_swing(joints, limits, self.arm_origin, tcp[0], self.tray_top)
+                else:
+                    target = choose(joints, limits)
+                if target is None:
+                    return self._reject('suction_joint_limit')
+            return self.m.goto_joints(target)
+
+        return step
+
+    def _insert_pocket(self):
+        tcp = world_pose(self.rcfg['tcp_prim'])
+        if tcp is None:
+            return 'fail'
+        orientation = tcp[1]
+        slot = self.slot
+        _, _, floor = self.tray_frame
+        top = self._tray_point(slot.center_x_m, slot.center_y_m, floor + self.box_height)
+        steps = []
+        if self.pocket_occupied:
+            entry_y = pocket_entry_y(self.kind, slot.center_y_m, slot.y_size_m, TRAY_Y[1])
+            entry = self._tray_point(slot.center_x_m, entry_y, floor + self.box_height)
+            steps.append(self._move('suction_over_pocket_slot', entry + (0., 0., 0.35), orientation, attached=True))
+            if abs(entry_y - slot.center_y_m) > 0.005:
+                steps.append(self._move('suction_pocket_slide_hover', entry + (0., 0., 0.12), orientation, attached=True))
+                steps.append(('suction_small_entry_slide',
+                              self._timed_path(top + (0., 0., 0.12), orientation, 0.03, contact=True)))
+        steps.append(self._move('suction_pocket_hover', top + (0., 0., 0.15), orientation, attached=True))
+        self._append([*steps, *self._place_steps(top, orientation, self.tray, seated=True, retreat=0.25)])
+        return 'done'
+
+    def _worker_target(self):
+        surface = self.bench['surface_prim']
+        lo, hi = self._support(surface)
+        if abs(hi[2] - self.bench['table_z_m']) > self.surface_tol:
+            raise ValueError('worker tray height unverified')
+        box_lo, box_hi = self._support(self.incoming)
+        # The arc preserves wrist orientation. Use the current world footprint at this dock.
+        sx, sy = np.maximum(box_hi[:2] - box_lo[:2], 0.)
+        if min(sx, sy) <= 0.:
+            raise ValueError('missing worker tray load footprint')
+        bounds = lo[0], hi[0], lo[1], hi[1]
+        rows = math.floor((hi[1] - lo[1] - WORKER_TRAY_GAP) / (sy + WORKER_TRAY_GAP))
+        for offset in self.bench['column_offsets_x_m']:
+            x = float(lo[0] + offset)
+            if rows < 1 or not lo[0] + sx / 2 <= x <= hi[0] - sx / 2:
+                continue
+            slots = plan_worker_tray_slots([[self.kind] * rows], bounds=bounds,
+                                           columns=(x,), footprints={self.kind: (sx, sy)})[0]
+            for slot in slots:
+                center = np.array([slot.center_x_m, slot.center_y_m])
+                half = np.array([slot.x_size_m, slot.y_size_m]) / 2
+                target = np.r_[center, hi[2] + self.box_height]
+                if (not self._occupants(surface, (center - half - CLEARANCE, center + half + CLEARANCE))
+                        and self.m.can_reach(target + (0., 0., 0.08), self.down)
+                        and self.m.can_reach(target + (0., 0., 0.008), self.down)):
+                    return target
+        raise ValueError('no unoccupied reachable worker tray slot')
+
+    def _plan_regrasp(self, boxes):
+        source = next((box for box in boxes if box['id'] == self.incoming), None)
+        if source is None:
+            return self._reject('suction_pocket_regrasp_unverified')
+        self.drop_top = self._worker_target()
+        top = self._tray_point(source['x_m'], source['y_m'], source['top_z_m'])
+        self._append([*self._acquire(top, 0.30, ordinary=True),
+                      ('suction_plan_worker_arc', self._with_load(self._worker_arc))])
+        return 'done'
+
+    def _worker_arc(self):
+        tcp = world_pose(self.rcfg['tcp_prim'])
+        if tcp is None:
+            return 'fail'
+        nose = _quat_to_rotm(self.base_yaw)
+        angle = math.atan2(nose[1, 0], nose[0, 0])
+        reach = float(self.calibration['reach_m'])
+        radius = float(np.clip(np.linalg.norm(self.drop_top[:2] - self.arm_origin[:2]), 0.45, reach))
+        arc = arc_parameters(self.arm_origin, tcp[0], angle, radius, self.drop_top[2] + 0.15)
+        end = arc_point(self.arm_origin, tcp[0], arc, 1.)
+        target = self.drop_top
+        orientation = tcp[1]
+        self._append([('suction_worker_continuous_arc', self._timed_path(end, orientation, 0.15, arc=arc)),
+                      self._move('suction_worker_hover', target + (0., 0., 0.08), orientation, attached=True),
+                      *self._place_steps(target, orientation, self.bench['surface_prim'], seated=False, retreat=0.25)])
+        return 'done'
+
     def _plan(self):
         self._command = None
         try:
-            released = is_released(*read_attachment(self.gripper))
+            if not is_released(*read_attachment(self.gripper)):
+                self.inflight = True
+                return self._fail_plan('suction_gripper_not_open_unverifiable')
         except (RuntimeError, IndexError, TypeError, AttributeError):
-            released = False
-        if not released:
             self.inflight = True
             return self._fail_plan('suction_gripper_not_open_unverifiable')
+        if self.camera is None or self.calibration.get('arm_path_surveyed') is not True:
+            return self._fail_plan('suction_station_survey_required')
         try:
-            tray = self.calibration['tray_surface_prim']
-            if not tray.startswith(self.rcfg['prim'] + '/'):
+            self.tray = self.calibration['tray_surface_prim']
+            if not self.tray.startswith(self.rcfg['prim'] + '/'):
                 raise ValueError('wrong robot tray')
+            self._support(self.tray)
+            self.tray_camera_joints = np.deg2rad(self.calibration['tray_camera_joints_deg'])
+            self.stock_camera_joints = np.deg2rad(self.calibration['observation']['joints_deg'])
+            self.stock_clearance = float(self.calibration['stock_swing_clearance_z_m'])
+            reach = float(self.calibration['reach_m'])
+            if not math.isfinite(reach) or reach < 0.45:
+                raise ValueError('invalid suction workspace reach')
+            stations = self.calibration['workbenches']
+            if (not stations or not math.isfinite(self.stock_clearance)
+                    or any(q.shape != (6,) or not np.isfinite(q).all()
+                           for q in (self.tray_camera_joints, self.stock_camera_joints))):
+                raise ValueError('incomplete arm survey')
+            for bench in stations.values():
+                columns = np.asarray(bench['column_offsets_x_m'], dtype=float)
+                if columns.ndim != 1 or not columns.size or not np.isfinite(columns).all():
+                    raise ValueError('worker tray columns uncalibrated')
+                self._support(bench['surface_prim'])
             if self.op == 'pick':
-                # Refuse pickup before every registered receiver has a surveyed path.
-                retrieve = self.calibration['tray_retrieve']
-                list(self._waypoints(retrieve['approach']))
-                list(self._waypoints(retrieve['lift'], attached=True))
-                receivers = self.calibration['workbenches']
-                if not receivers:
-                    raise ValueError('missing workbench profiles')
-                for bench in receivers.values():
-                    if _live_world_aabb(bench['surface_prim']) is None:
-                        raise ValueError('missing workbench support')
-                    list(self._waypoints(bench['approach'], attached=True))
-                    self._cartesian(bench['seat'])
-                    list(self._waypoints(bench['retreat']))
-                source, destination = self.calibration['stock_pick'], self.calibration['tray_load']
                 observed = self._cv_pose_world()
-                obj = _live_world_aabb(self.object)
-                if (self.held or observed is None or obj is None or not self._station(source['location'])
+                obj = self._support(self.object)
+                if (self.held or observed is None or not self._station(self.calibration['stock_pick']['location'])
                         or np.linalg.norm(observed[0] - (obj[0] + obj[1]) / 2) > self.observation_tol
-                        or abs(obj[1][2] - obj[0][2] - self.box_height) > self.surface_tol
-                        or not self._upright()):
+                        or abs(obj[1][2] - obj[0][2] - self.box_height) > self.surface_tol or not self._upright()):
                     return self._fail_plan('suction_observation_or_station_unverified')
-                surface, seated = tray, True
+                self.seed_center = observed[0]
+                consume = self._plan_pocket
             elif self.arg == 'tray' and self.held.get('item') == self.object and self.held.get('in_base_tray'):
-                source = self.calibration['tray_retrieve']
-                box, tray_box = _live_world_aabb(self.object), _live_world_aabb(tray)
-                if box is None or tray_box is None or not self._inside_on_surface(box, tray_box) or not self._upright():
-                    return self._fail_plan('suction_load_not_seated_unverifiable')
-                destination = next((profile for name, profile in self.calibration['workbenches'].items()
-                                    if self._station(name)), None)
-                if destination is None:
+                self.bench = next((profile for name, profile in stations.items() if self._station(name)), None)
+                if self.bench is None:
                     return self._fail_plan('suction_workbench_uncalibrated')
-                surface, seated = destination['surface_prim'], False
+                consume = self._plan_regrasp
             else:
                 return self._fail_plan('suction_operation_unavailable')
-            # Build both paths before motion. Missing waypoints never result in a partial transfer.
-            if _live_world_aabb(surface) is None:
-                raise ValueError('missing destination support')
-            target, orientation = self._cartesian(destination['seat'])
-            return [
-                *self._waypoints(source['approach']),
-                ('suction_attach', self._attach),
-                *self._waypoints(source['lift'], attached=True),
-                ('suction_verify_lift', self._with_load(self._lifted)),
-                *self._waypoints(destination['approach'], attached=True),
-                ('suction_contact_descent', self._with_load(self._contact_descent(target, orientation, surface))),
-                ('suction_release', self._release_suction),
-                *self._waypoints(destination['retreat']),
-                ('suction_verify_surface', lambda: self._verify_resting(surface, seated=seated)),
-            ]
+            return [('suction_geometry', self._configure_geometry), *self._scan_steps(consume)]
         except (KeyError, TypeError, ValueError):
             return self._fail_plan('suction_calibration_invalid')

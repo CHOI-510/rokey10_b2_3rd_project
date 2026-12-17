@@ -161,6 +161,24 @@ class WristCamBridge:
         self._ann_depth.attach(self._rp)
         return True
 
+    def read_rgbd(self):
+        """Read the latest rendered RGB-D frame and intrinsics without publishing."""
+        if not self.prepare_capture():
+            return
+
+        rgb_raw = self._ann_rgb.get_data()
+        depth_raw = self._ann_depth.get_data()
+        if rgb_raw is None or depth_raw is None:
+            return
+        rgb_raw = np.asarray(rgb_raw)
+        if rgb_raw.ndim != 3 or rgb_raw.shape[2] < 3:
+            return None
+        rgb = np.ascontiguousarray(rgb_raw[..., :3], dtype=np.uint8)
+        depth = np.ascontiguousarray(np.asarray(depth_raw), dtype=np.float32)
+        if rgb.ndim != 3 or depth.ndim != 2 or rgb.shape[:2] != depth.shape[:2]:
+            return
+        return rgb, depth, self._fx, self._fy
+
     def publish_capture(self, sim_time_sec: float, *, front: bool):
         if not front and not self.has_subscribers():
             return
@@ -170,17 +188,10 @@ class WristCamBridge:
             return
         self._next_pub = now + self.period
 
-        if not self.prepare_capture():
+        frame = self.read_rgbd()
+        if frame is None:
             return
-
-        rgb_raw = self._ann_rgb.get_data()
-        depth_raw = self._ann_depth.get_data()
-        if rgb_raw is None or depth_raw is None:
-            return
-        rgb = np.ascontiguousarray(np.asarray(rgb_raw)[..., :3], dtype=np.uint8)
-        depth = np.ascontiguousarray(np.asarray(depth_raw), dtype=np.float32)
-        if rgb.ndim != 3 or depth.ndim != 2 or rgb.shape[:2] != depth.shape[:2]:
-            return
+        rgb, depth, _, _ = frame
 
         h, w = rgb.shape[:2]
         sec = int(max(0.0, float(sim_time_sec)))
