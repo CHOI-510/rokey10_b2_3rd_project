@@ -55,6 +55,10 @@ locations:
   charge_B_wait: {x: -6.0, y: -6.8, yaw: 1.571}
 
 # 작업장 → 부품을 두는 트레이 · 정비 중 로봇이 기다리는 대기 칸 (park)
+lift_route_corridors:
+  lift_1_tray: {waypoint: lift_1_wait, entry_x: [0.4, 2.6], exit_x: [0.3, 6.2], entry_y_min: 0.2, exit_y_min: 0.6}
+  lift_2_tray: {waypoint: lift_2_wait, entry_x: [11.5, 13.7], exit_x: [11.4, 15.2], entry_y_min: 0.2, exit_y_min: 0.6}
+
 workplaces:
   # park = 정비 중 로봇이 기다리는 칸 (tray 의 wait 와 달라야 함) · 1 은 공용 범퍼 거치대 앞 두 자리(#85 lift_1_park_1/2 자리) · 2 는 자리 없음 → 운반 후 복귀
   lift_1: {tray: lift_1_tray, park: [bumper_rack_park_1, bumper_rack_park_2], lift: lift_1, bumper_rack: bumper_rack_park_1, bonnet: lift_1_bonnet, pour: lift_1_pour}   # lift = equipment.yaml 의 리프트 · 범퍼 거치대는 1 · 2 공용

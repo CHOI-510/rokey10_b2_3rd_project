@@ -19,7 +19,8 @@ from repair_interfaces.action import MoveTo
 from tf2_ros import TransformException
 
 from .move_to_mode import MOVE_TO_MODES
-from .charge_return import ChargeRoute, charge_waypoint
+from .charge_return import ChargeRoute, route_waypoints
+from repair_common.config_loader import load_locations
 from .terminal_alignment import TerminalAlignment
 
 
@@ -164,17 +165,18 @@ class MoveToServer(Node):
             goal.pose.pose.orientation.w = math.cos(target.yaw / 2.0)
 
             try:
-                waypoint = charge_waypoint(target)
+                waypoints, is_charge = route_waypoints(target, self._alignment.estimated_pose(), load_locations())
             except (KeyError, TypeError, ValueError, OSError) as error:
-                raise RuntimeError(f'Charging route configuration unavailable: {error}') from error
+                raise RuntimeError(f'Waypoint route configuration unavailable: {error}') from error
             route = None
-            if waypoint is not None:
+            if waypoints:
                 if not self.nav_through.wait_for_server(timeout_sec=5.0):
                     raise RuntimeError('Nav2 navigate_through_poses server is unavailable')
-                tree = Path(get_package_share_directory('repair_navigation')) / 'behavior_trees/charge_return.xml'
+                tree_name = 'charge_return.xml' if is_charge else 'lift_corridor.xml'
+                tree = Path(get_package_share_directory('repair_navigation')) / 'behavior_trees' / tree_name
                 if not tree.is_file():
-                    raise RuntimeError('Charging waypoint behavior tree is unavailable')
-                route = ChargeRoute(self, waypoint, goal.pose, str(tree))
+                    raise RuntimeError('Waypoint behavior tree is unavailable')
+                route = ChargeRoute(self, waypoints, goal.pose, str(tree), radius=0.10 if is_charge else 0.25)
                 if self._encounter is not None:
                     self._encounter.approach(goal_handle, goal, route, self.nav_through)
                 elif self._local_escape is not None:
@@ -183,11 +185,11 @@ class MoveToServer(Node):
                     submission = self.nav_through.send_goal_async(route.goal(), feedback_callback=route.feedback)
                     nav_goal = wait_for_result(submission, goal_handle, 5.0, check)
                     if not nav_goal.accepted:
-                        raise RuntimeError('Nav2 rejected charging route')
+                        raise RuntimeError('Nav2 rejected waypoint route')
                     approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 240.0, check)
                     submission = None
                     if approach.status != GoalStatus.STATUS_SUCCEEDED or not route.passed():
-                        raise RuntimeError('Charging route failed or waypoint passage was not observed')
+                        raise RuntimeError('Waypoint route failed or waypoint passage was not observed')
             elif self._encounter is not None:
                 self._encounter.approach(goal_handle, goal)
             elif self._local_escape is not None:

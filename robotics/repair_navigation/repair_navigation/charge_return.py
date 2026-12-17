@@ -14,9 +14,9 @@ YAW_MATCH_RAD = 0.01
 WAYPOINT_RADIUS_M = 0.10
 
 
-def charge_waypoint(target):
+def charge_waypoint(target, locations=None):
     """Match coordinates conservatively; ambiguous registered poses are not charging goals."""
-    locations = load_locations()
+    locations = load_locations() if locations is None else locations
     matches = []
     for name in CHARGERS:
         x, y, yaw = location_xyyaw(locations, name)
@@ -38,19 +38,49 @@ def charge_waypoint(target):
     return waypoint
 
 
-class ChargeRoute:
-    """Never remove the waypoint from a retry without observing the robot there."""
+def route_waypoints(target, current_pose, locations):
+    """Leave the lift corridor before crossing the shop, then align at the destination."""
+    start_x, start_y = current_pose[:2]
+    waypoints = []
+    entry = None
+    for tray, corridor in locations.get('lift_route_corridors', {}).items():
+        waypoint = location_xyyaw(locations, corridor['waypoint'])
+        low, high = corridor['exit_x']
+        exit_y = corridor['exit_y_min']
+        if low <= start_x <= high and start_y > exit_y:
+            if not (low <= target.x <= high and target.y > exit_y):
+                if math.hypot(target.x - waypoint[0], target.y - waypoint[1]) > POSITION_MATCH_M:
+                    waypoints.append((*waypoint[:2], math.remainder(waypoint[2] + math.pi, math.tau)))
+        tray_x, tray_y, _ = location_xyyaw(locations, tray)
+        if math.hypot(target.x - tray_x, target.y - tray_y) <= POSITION_MATCH_M:
+            low, high = corridor['entry_x']
+            if start_y < corridor['entry_y_min'] or not low <= start_x <= high:
+                entry = waypoint
+    if entry is not None:
+        waypoints.append(entry)
+    charge = charge_waypoint(target, locations)
+    if charge is not None:
+        waypoints.append(charge)
+    return waypoints, charge is not None
 
-    def __init__(self, node, waypoint, destination, behavior_tree):
+
+class ChargeRoute:
+    """Retain each remaining waypoint until feedback confirms passage in route order."""
+
+    def __init__(self, node, waypoint, destination, behavior_tree, *, radius=WAYPOINT_RADIUS_M):
         self.node = node
-        self.waypoint = PoseStamped()
-        self.waypoint.header.frame_id = 'map'
-        self.waypoint.pose.position.x, self.waypoint.pose.position.y = waypoint[:2]
-        self.waypoint.pose.orientation.z = math.sin(waypoint[2] / 2)
-        self.waypoint.pose.orientation.w = math.cos(waypoint[2] / 2)
+        self.waypoints = []
+        for x, y, yaw in ([waypoint] if isinstance(waypoint[0], (float, int)) else waypoint):
+            pose = PoseStamped()
+            pose.header.frame_id = 'map'
+            pose.pose.position.x, pose.pose.position.y = x, y
+            pose.pose.orientation.z = math.sin(yaw / 2)
+            pose.pose.orientation.w = math.cos(yaw / 2)
+            self.waypoints.append(pose)
         self.destination = deepcopy(destination)
         self.behavior_tree = behavior_tree
-        self._passed = False
+        self.radius = radius
+        self._next = 0
         self._lock = threading.Lock()
 
     def feedback(self, message):
@@ -61,23 +91,26 @@ class ChargeRoute:
         now = self.node.get_clock().now().nanoseconds
         if not stamp or abs(now - stamp) > 350_000_000:
             return
-        p, w = pose.pose.position, self.waypoint.pose.position
-        if math.isfinite(p.x) and math.isfinite(p.y) and math.hypot(p.x - w.x, p.y - w.y) <= WAYPOINT_RADIUS_M:
-            with self._lock:
-                self._passed = True
+        p = pose.pose.position
+        with self._lock:
+            if self._next < len(self.waypoints):
+                w = self.waypoints[self._next].pose.position
+                if math.hypot(p.x - w.x, p.y - w.y) <= self.radius:
+                    self._next += 1
 
     def passed(self):
         with self._lock:
-            return self._passed
+            return self._next == len(self.waypoints)
 
     def next_pose(self):
-        return deepcopy(self.destination if self.passed() else self.waypoint)
+        with self._lock:
+            return deepcopy(self.waypoints[self._next] if self._next < len(self.waypoints) else self.destination)
 
     def goal(self):
         result = NavigateThroughPoses.Goal()
         result.behavior_tree = self.behavior_tree
-        result.poses = ([deepcopy(self.destination)] if self.passed()
-                        else [deepcopy(self.waypoint), deepcopy(self.destination)])
+        with self._lock:
+            result.poses = deepcopy([*self.waypoints[self._next:], self.destination])
         stamp = self.node.get_clock().now().to_msg()
         for pose in result.poses:
             pose.header.stamp = stamp
