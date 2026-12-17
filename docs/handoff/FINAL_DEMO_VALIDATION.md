@@ -1,0 +1,53 @@
+# 최종 시연 통합 검증
+
+기준은 `af57cc17`, 로봇팔 물리 성공 구현 기준은 `5e99ced`다. 원격 헤드로 #134·#141 ⊂ #143, #135 ⊂ #139, #138 ⊂ #136을 확인했다. #111·#114·#132·#79는 기준선을 재사용했고 #123은 제외했다. `origin/main`은 통합 브랜치의 조상이다.
+
+| 대상 | 이식 커밋 | 검증과 잔여 조건 |
+| --- | --- | --- |
+| #143 / #134·#141 | `1b0b7552` | 충전 경유지, 단건 흡착, 센서 다중 주행 코드 통합. S/L 물리 검증 완료 전 surveyed 게이트 유지 |
+| #137 | `367c8047` | 랜덤 작업대 재배치 서비스와 공구상자 회수 연결. 재검출·반납 물리 미실행 |
+| #139 / #135 | `485d4db4` | 차량 유도선·경로 점유 인터록 통합. 차량 입출고 실물리 미실행 |
+| #140 | `ae0c4bff` | 작업자 복구 상태·서비스 및 메시지 포함 Jazzy 빌드 PASS. 수동 성공 후 재개 미실행 |
+| #136 / #138 | `e61934c2` | private DB 초기 시드·재시드에서 시연 재고 8종 확인. GUI Timeline 및 분산 cold restart 미실행 |
+| 리프트·HMI | `fc60dbdb`, `6426c631`, `ab1efcce`, `6fe2bba7` | 진입·이탈·충전 조합 세 경로 CPU PASS. 리프트 단독 경로 0.25 m, 충전 포함 BT 0.10 m. 실제 침범·충돌 미측정 |
+
+## 시험 결과
+
+| 대상 | 결과 | Run ID |
+| --- | --- | --- |
+| Jazzy V2 빌드 | PASS · 12개 패키지, 47.329초 wall, 종료 0. Open-RMF 선택 확장 제외 | `run_20261217T211703655113Z_jeong_final-demo-build_0b026357` |
+| `./test.sh` | FAIL · 255 통과, 41 실패. 레이아웃 간격·기준 위치 단언, 구형 메시지·테스트 더블에 차량/복구 상태 미반영, Fake 공정·클라이언트 단언 실패 | `run_20261217T211703654602Z_jeong_final-demo-cpu_1ac3a3c2` |
+| 지도 · 물리 인스턴스 | PASS · 두 PGM 차이 각각 0칸. 통일 장면 구성에서 공구정리대 2곳 여덟 슬롯 Prim 확인. 처음 세 실행은 OpenUSD 모듈/링커 경로 문제 | `run_20261217T211859788568Z_jeong_final-demo-map-linker_ae38b2c6` |
+| 경유지·DB·GUI 집중 검사 | 경유지 3조합과 시연 초기 재고·DB 리셋 일치. pytest 31 통과, GUI 상태 사유 호환 1 실패. 수정 후 해당 GUI 파일 6건 PASS | `run_20261217T212052986352Z_jeong_final-demo-focused_dc8e170a`, `run_20261217T212142337227Z_jeong_final-demo-gui-fix_2f38d5c3` |
+| ROS Fake 기본 | FAIL · A/B 접수, robot1 MoveTo 수락 5초 초과, 전체 70초 timeout | `run_20261217T211838712707Z_jeong_final-demo-fake_7c221fc1` |
+| ROS Fake 슬롯 · loopback DDS, 준비 대기 6초 | PASS · A/B 공급·충전 복귀. DB T001 SUCCESS, 각각 재고 4→3, `tool_rack_a1` 및 `tool_rack_2_b1` 예약과 robot1/2 인계 확인. 종료 0, 61.926초 wall | `run_20261217T212150673034Z_jeong_final-demo-fake-slots_e73533aa` |
+| 후속 Jazzy 재빌드 | PASS · 12개 패키지 | `run_20261217T212318257320Z_jeong_final-demo-build-final_5776e601` |
+| Headless Isaac 5.1, robot1, domain 197 | BLOCKED · 장면에서 물리/렌더링 60 Hz 설정 출력, `/clock`과 `/robot1/scan` 준비. Nav2 시작 시 `rtabmap_odom` 누락으로 종료 1. 후속 CLI는 관제 상태 토픽이 없어 요청 전에 종료 | `run_20261217T211805356292Z_jeong_final-demo-isaac-one_8ef10bf0`, `run_20261217T211845939501Z_jeong_final-demo-p0-request_c8071a27` |
+
+Headless 자원 표본은 1초 wall 기준으로 수집했다. 시뮬레이션 실제 주기, 위치·충돌·파지·슬롯 반납 및 복귀 성공 측정은 N/A다. 현재 CPU 테스트의 네 레이아웃 단언을 맞추려고 기준 좌표나 성공 기준을 조정하지 않았다.
+
+## 관제 연결과 다음 판정
+
+| 요청 | 실제 연결 | 물리 E2E 판정 |
+| --- | --- | --- |
+| 공구상자 A/B | GUI/Web `WorkRequest` → 슬롯 할당·재고 DB → `ScenarioRunner` → MoveTo·Detect·PickPlace → 정비구역 인계 | NOT TESTED |
+| 공구상자 회수 | GUI/Web `CLEANUP` → `ToolboxCleanupRunner` → 작업대 재배치 서비스·재검출 → 원래 슬롯·재고 반영 | NOT TESTED |
+| 판매 3종 | 단건 `WorkRequest` → 진열품 공급 FSM → 윗면 관측·PickPlace·트레이 스캔 → DB/복귀 | NOT TESTED |
+| 흡착 S/L | 단건 `WorkRequest` → `stock_validation` 게이트 → 스캔·동적 접근·흡착 → 작업대·복귀·DB | NOT TESTED |
+| 범퍼 | 운영 `REQUEST front_bumper` → 동선 예약·대피 → 협동 브리지의 메카넘 모드 → 결과·재고 | NOT TESTED |
+| 리프트·차량, 작업자 복구, Stop/Play | 장비·복구 서비스 및 세션 감독 → 상태 메시지·DB | NOT TESTED |
+
+협동 운반의 바퀴 제어권 간섭, 복귀 AMCL, 로봇 2·3대 주행, 작업대 재배치, GUI와 분산 실행은 미확인이다. 동시 주행의 교행 기능은 센서 주행과 조합이 제한되고, 격리 탈출은 검증된 차체 조건이 필요하므로 실행 기본값을 바꾸지 않았다.
+
+## 재개
+
+[실행 가이드](FINAL_DEMO_RUNBOOK.md)에서 ROS 의존성 확인 후 단일 로봇 공구상자 공급·회수, 2대·3대 동시 주행과 협동, 이후 GUI·분산 Stop/Play 순으로 수행한다. 지도 검사에는 OpenUSD가 구성된 Python을 사용한다.
+
+```bash
+./run.sh build --packages-skip repair_openrmf
+ros2 pkg prefix rtabmap_odom
+./test.sh
+python3 tools/layout/check_shop.py
+```
+
+[검토된 메타데이터와 요약](../../experiments/final_demo_integration/)을 Git에 보존했다. 원본 로그·스냅샷은 집 데스크탑 `/tmp/final-demo-runs`에 있으며 그 호스트에서 해당 Run ID의 `logs/stdout-stderr.log`를 연다. 공유 스토리지에는 복사하지 않았다.

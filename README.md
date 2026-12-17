@@ -288,6 +288,8 @@ source setup_env.sh a                          # 기본 빌드(repair_openrmf �
 <a id="run"></a>
 ## 8. 🚀 실행 (How to Run)
 
+[최종 시연 실행 가이드](docs/handoff/FINAL_DEMO_RUNBOOK.md)에서 Draft 검증 상태와 단독·분산 기동 절차를 확인하세요.
+
 ### 8-1. 노트북 한 대 · Fake (먼저 권장)
 
 ```bash
