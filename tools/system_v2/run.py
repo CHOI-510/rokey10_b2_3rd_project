@@ -59,7 +59,7 @@ def main():
     commands.choices['sim'].add_argument('--tray-profile', choices=('pocket',))
     commands.choices['sim'].add_argument('--retail-tray-demo', action='store_true')
     commands.choices['navigation'].add_argument('--nav-profile', choices=('baseline', 'anticipatory'), default='baseline')
-    system.add_argument('--nav-profile', choices=('baseline', 'anticipatory'), default='baseline')
+    system.add_argument('--nav-profile', choices=('baseline', 'anticipatory', 'validated_forward'), default='baseline')
     system.add_argument('--tray-profile', choices=('pocket',), default='pocket')
     system.add_argument('--host', choices=('gpu_a', 'gpu_b', 'ops', 'control'))
     system.add_argument('--layout', choices=('solo', 'two', 'three', 'three_nav', 'three_split'))
@@ -88,6 +88,27 @@ def main():
     skill.add_argument('--robot', default='robot1')
     skill.add_argument('--item')
     args = parser.parse_args()
+
+    validated_forward = args.command == 'system' and args.nav_profile == 'validated_forward'
+    if validated_forward:
+        if args.robots not in (None, 1) or args.fake:
+            parser.error('validated_forward requires real robot1-only simulation')
+        if any((args.sensor_config, args.wheel_kinematics_file, args.nav2_params_file,
+                args.move_to_params_file, args.isolated_escape_body_bounds)):
+            parser.error('validated_forward uses the original validated navigation and sensor settings')
+        args.nav_profile = 'baseline'  # The explicit Nav2 file replaces the launch profile.
+        args.sensor_config = ROOT / 'isaacpjt/repair_shop/config/robot1_sensor_input_initial.yaml'
+        params = ROOT / 'robotics/repair_navigation/params'
+        args.wheel_kinematics_file = params / 'robot1_wheel_kinematics_lidar_icp.yaml'
+        args.nav2_params_file = params / 'nav2_validated_forward.yaml'
+        args.move_to_params_file = ROOT / 'tools/experiment/local_escape/final_20261216/move_to.yaml'
+        args.isolated_escape_body_bounds = '[-0.46625378727912903, -0.3965823450766484, 0.46625378727912903, 0.39658234593505254]'
+        args.nav_vision_weights = args.nav_vision_weights or Path.home() / 'robot_models/navigation/yolo11n.pt'
+        if not args.nav_vision_weights.is_file():
+            parser.error(f'navigation weights missing: {args.nav_vision_weights}')
+        args.lidar_icp = args.scan_refine = args.terminal_recovery = args.isolated_local_escape = True
+        args.forward_vision = args.vision_slowdown = args.nav_camera_depth = True
+        args.play_on_start = args.no_cctv = True
 
     if args.command == 'system' and (
             bool(args.sensor_config) != bool(args.wheel_kinematics_file)
@@ -118,7 +139,10 @@ def main():
             parser.error('ROS domain must be 0–232')
         os.environ['ROS_DOMAIN_ID'] = str(args.domain)
     count = getattr(args, 'robots', None)
-    robots = robot_list(count, parser) if count is not None or args.command in ('sim', 'system') else ''
+    if validated_forward:
+        robots = 'robot1'
+    else:
+        robots = robot_list(count, parser) if count is not None or args.command in ('sim', 'system') else ''
     isaac_args = []
     if getattr(args, 'headless', False):
         isaac_args.append('--headless')
