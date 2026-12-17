@@ -3,7 +3,7 @@ import math
 
 from repair_common.config_loader import ConfigLoader, location_xyyaw
 from repair_common.names import base_frame
-from repair_common.stock_approach import offset_xy, stock_dock
+from repair_common.stock_approach import offset_xy, stock_dock, stock_retreat
 from repair_interfaces.msg import RobotState
 
 from ..toolbox_pose import wait_for_pose
@@ -77,7 +77,7 @@ def scan_and_pick(runner, robot, item, abort):
         footprint = ConfigLoader().load('safety/navigation.yaml')['footprint_m']
         margin = max(math.hypot(*point) for point in footprint) + profile['position_tolerance_m']
         if any(not (rect[0] + margin <= p[0] <= rect[2] - margin
-                    and rect[1] + margin <= p[1] <= rect[3] - margin) for p in (scan, goal)):
+                    and rect[1] + margin <= p[1] <= rect[3] - margin) for p in (scan, goal, stock_retreat(goal))):
             return fail('stock_approach_outside_reserved_corridor')
         check()
         moving = True

@@ -88,6 +88,8 @@ class SuctionTransfer(ArmTask):
 
     def __init__(self, *args, executor, **kwargs):
         self.gripper = executor.surface_gripper
+        self.node = executor.link.node
+        self.retreat = None
         self.camera = executor.toolbox_camera
         cfg = executor.cfg
         if self.gripper is None or cfg.get('tray_profile') != 'pocket' or cfg.get('grasp_mode') != 'physics':
@@ -140,8 +142,10 @@ class SuctionTransfer(ArmTask):
         return self.inflight or (self.op == "place" and self.held.get("item") == self.incoming)
 
     def close(self):
+        if self.retreat is not None:
+            self.retreat.close()
+            self.retreat = None
         # An unverified attachment stays untouched until the operator reconciles it.
-        pass
 
     def _station(self, key):
         return stock_station_matches(self.base_p, self.base_yaw, key, self.position_tol, self.yaw_tol)
@@ -520,27 +524,24 @@ class SuctionTransfer(ArmTask):
             return self._reject('suction_stock_tcp_unverified')
         steps = [self._move('suction_raise_clearance', shelf_clearance(tcp[0], top[2]), tcp[1]),
                  *self._acquire(top, 0.15, ordinary=True),
-                 ('suction_confirm_loaded_retreat', self._with_load(self._confirm_loaded_retreat)),
+                 ('suction_loaded_retreat', self._with_load(self._loaded_retreat)),
                  ('suction_tray_swing', self._with_load(self._joint_step(tray_swing)))]
         if self.kind == 'L':
             steps.append(('suction_large_quarter_turn', self._with_load(self._joint_step(wrist_quarter_turn))))
         self._append([*steps, ('suction_insert_pocket', self._with_load(self._insert_pocket))])
         return 'done'
 
-    def _confirm_loaded_retreat(self):
-        from arm_link import robot_base_path
+    def _loaded_retreat(self):
+        from suction import stock_retreat
 
-        base = world_pose(robot_base_path(self.rcfg))
-        # The surveyed reverse uses the dock's heading and must finish before J1 rotates.
-        if base is None:
-            return self._reject('suction_loaded_retreat_unverified')
-        goal = self.retreat_goal
-        rotation = _quat_to_rotm(base[1])
-        yaw = math.atan2(rotation[1, 0], rotation[0, 0])
-        if (np.linalg.norm(base[0][:2] - goal[:2]) > self.position_tol
-                or abs(math.remainder(yaw - goal[2], math.tau)) > self.yaw_tol):
-            return self._reject('suction_loaded_retreat_unverified')
-        return 'done'
+        if self.retreat is None:
+            self.retreat = stock_retreat.StockRetreat(self, self.node)
+        if self.retreat.step() != 'done':
+            return 'running'
+        self.retreat.close()
+        self.retreat = None
+        # The rotation and insertion must use the pedestal frame after withdrawal.
+        return self._configure_geometry()
 
     def _joint_step(self, choose):
         target = None
@@ -681,9 +682,9 @@ class SuctionTransfer(ArmTask):
                 dock = _stock_geometry.stock_dock((obj[0][:2] + obj[1][:2]) / 2, heading,
                                                    robot_model()['arm_forward_m'], reach)
                 self.retreat_goal = _stock_geometry.stock_retreat(dock)
-                # PickPlace holds Drive Gate until the arm has returned. There is no
-                # authorized loaded handoff to Nav2 in this atomic action.
-                return self._fail_plan('suction_loaded_retreat_handoff_required')
+                if self.node is None:
+                    return self._fail_plan('suction_retreat_bridge_unavailable')
+                consume = self._plan_pocket
             elif self.arg == 'tray' and self.held.get('item') == self.object and self.held.get('in_base_tray'):
                 self.bench = next((profile for name, profile in stations.items() if self._station(name)), None)
                 if self.bench is None:

@@ -39,7 +39,7 @@ def _params_for(ns: str, src: Path, drive_gate=False, collision_map=False, nav_p
     if drive_gate:
         monitor = params['collision_monitor']['ros__parameters']
         monitor['cmd_vel_out_topic'] = 'cmd_vel_monitored'
-        if isolated_escape or nav_profile is None:
+        if isolated_escape or nav_profile is None or load_robots()['robots'][ns].get('hardware') == 'suction':
             stop = monitor.get('Stop', {})
             scan = monitor.get('scan', {})
             timeout = monitor.get('source_timeout', 0)
@@ -220,6 +220,22 @@ def _setup(context):
             ns, source,
             drive_gate=True, collision_map=True, isolated_escape=escape,
             nav_profile=profile if not nav2_params and profile != 'baseline' else None)
+        if load_robots()['robots'][ns].get('hardware') == 'suction':
+            with open(params_file, encoding='utf-8') as stream:
+                stock_monitor = yaml.safe_load(stream)['collision_monitor']['ros__parameters']
+            stock_monitor.update(cmd_vel_in_topic='cmd_vel_stock',
+                                 cmd_vel_out_topic='cmd_vel_stock_monitored',
+                                 state_topic='stock_collision_monitor_state')
+            move_to_features['stock_retreat'] = True
+            nodes.extend([
+                Node(package='nav2_collision_monitor', executable='collision_monitor',
+                     name='stock_collision_monitor', remappings=tf_remappings, output='screen',
+                     parameters=[stock_monitor, {'use_sim_time': sim_time_parameter}]),
+                Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
+                     name='lifecycle_manager_stock', output='screen',
+                     parameters=[{'use_sim_time': sim_time_parameter, 'autostart': True,
+                                  'node_names': ['stock_collision_monitor']}]),
+            ])
         collision_map = navigation / 'maps/shop_collision.yaml'
         nodes.extend([
             Node(
