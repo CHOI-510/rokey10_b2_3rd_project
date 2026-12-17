@@ -11,18 +11,12 @@ run_sim 연결 (통합 담당자용 · 3줄):
 """
 import math
 import re
-import sys
 import time
-from pathlib import Path
 
 import numpy as np
 from pxr import Gf, Usd, UsdGeom, UsdPhysics
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parent))
-
-import retail_plan as rp  # noqa: E402
+from . import retail_plan as rp
 from arm_link import (HomeTimer, _quat_to_rotm, _rotm_to_quat, _stage, q_inv, q_mul, q_rot,  # noqa: E402
                       resolve_rigid_body_path, robot_base_path, world_pose, yaw_quat)
 from toolbox_grasp.runtime import GraspFailed, ToolboxPick, finish, log as _log  # noqa: E402
@@ -361,7 +355,7 @@ def sequence(task):
     link_frames = ('forearm_link', 'wrist_1_link', 'wrist_2_link', 'wrist_3_link', 'tool0')
     if not set(link_frames) <= frames_ik:
         finish(f'ik_frames_missing {sorted(set(link_frames) - frames_ik)}')
-    from retail_collision import ArmCollisionModel, box_clearance
+    from .retail_collision import ArmCollisionModel, box_clearance
     cmodel = ArmCollisionModel(stage, rcfg, motion)
     log(f'팔 충돌 메시 점 수 {cmodel.n_points}')
     struct_ = rack_structure_boxes(stage, cfg_r)

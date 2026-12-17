@@ -32,6 +32,8 @@ class Step:
             'toolbox_batch_return': f'{self.target} 홈 재파지 · 정리대 원위치 반환',
             'toolbox_scan_pick': f'{self.target} 정면 스캔·접근·집기',
             'detect_pick': f'{self.target} 인식 · 집기',
+            'retail_pick': f'{self.target} 윗면 관측 · 집기',
+            'retail_place': f'{self.target} 작업대 배치 ({self.arg})',
             'place': f'{self.target} 놓기 ({self.arg})',
             'restock': f'{self.target} 반납 기록',
             'home': '충전소 복귀',
@@ -54,6 +56,7 @@ class Task:
     seq: int = 0
     task_type: str = 'SUPPLY'
     session_id: str = ''
+    toolbox_slots: dict = field(default_factory=dict)
     bid_requires: str = ''     # RMF 입찰 하드웨어 조건 (작업유형 기준 · 비면 품목 requires)
 
     def finished(self) -> bool:
@@ -120,8 +123,10 @@ class TaskManager:
     def plan_deliver(self, task: Task, item: str, robot, park: str = None) -> list:
         """park 를 주면 놓은 뒤 그 대기 칸으로, 없으면 충전소로."""
         c = self.locs['items'][item]
+        slot = task.toolbox_slots.get(item)
+        source = slot.rsplit('_', 1)[0] if slot else c['pick_from']
         return [
-            Step('move', self._from(task, c['pick_from'])),
+            Step('move', self._from(task, source)),
             Step('detect_pick', item),
             Step('move', self.tray(task)),
             Step('place', item, c['place_preset']),
@@ -131,7 +136,8 @@ class TaskManager:
     def plan_toolbox_delivery(self, task, item, robot, park=None):
         """Keep the surveyed scan and reserved approach distinct from arm alignment."""
         config = self.locs['items'][item]
-        approach = self._from(task, config['pick_from'])
+        slot = task.toolbox_slots.get(item)
+        approach = self._from(task, slot.rsplit('_', 1)[0] if slot else config['pick_from'])
         return [
             Step('move', 'toolbox_scan'),
             Step('toolbox_scan_pick', item, approach),
@@ -163,11 +169,12 @@ class TaskManager:
 
     def plan_return(self, task: Task, item: str, robot, *, workbench_toolbox=False) -> list:
         c = self.locs['items'][item]
+        slot = task.toolbox_slots.get(item)
         return [
             Step('move', self.tray(task)),
             Step('toolbox_return_pick' if workbench_toolbox else 'detect_pick', item),
-            Step('move', c['return_to']),
-            Step('place', item, c['return_preset']),
+            Step('move', slot.rsplit('_', 1)[0] if slot else c['return_to']),
+            Step('place', item, f'rack_slot:{slot}' if slot else c['return_preset']),
             Step('restock', item),
             Step('home', robot.home),
         ]

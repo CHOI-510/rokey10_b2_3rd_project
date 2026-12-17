@@ -6,6 +6,7 @@ table_scan 은 fake_scan_items(쉼표 · 기본 빈 목록 = NO_ITEMS 성공) �
 import time
 
 import rclpy
+from rclpy.parameter import Parameter
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
@@ -45,6 +46,11 @@ class FakeManipTask(Node):
             res.items = [i for i in str(self.get_parameter('fake_scan_items').value).split(',') if i]
             code = 'OK' if res.items else 'NO_ITEMS'
         code = code or 'OK'
+        if g.skill == 'cleanup_pick' and code == 'OK':
+            items = str(self.get_parameter('fake_scan_items').value).split(',')
+            if g.item in items:
+                items.remove(g.item)
+                self.set_parameters([Parameter('fake_scan_items', value=','.join(items))])
         res.code, res.stopped = code, True
         res.success = code in ('OK', 'NO_ITEMS')
         (gh.succeed if res.success else gh.abort)()

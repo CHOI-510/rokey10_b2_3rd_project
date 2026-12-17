@@ -1,0 +1,5 @@
+start_at: toolbox_scan
+stages:
+  - skill: front_scan
+  - skill: front_recognize
+    item: toolbox_A

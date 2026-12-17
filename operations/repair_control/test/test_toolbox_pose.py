@@ -39,6 +39,7 @@ def setup_scan(samples):
     pose = NS(pose=NS(position=NS(x=2., y=0.), orientation=NS(z=0., w=1.)))
     robot = NS(id='robot1', arm_safe=True, pick=lambda item, p: calls.append(('pick', p.pose.position.x)) or True)
     runner = ScenarioRunner.__new__(ScenarioRunner)
+    runner.task = NS(toolbox_slots={})
     runner.node = NS(estop=False, toolbox_pose=tf,
                      detector=NS(detect=lambda *a, **k: calls.append('scan') or pose),
                      mover=NS(go=lambda *a: calls.append('approach') or True))

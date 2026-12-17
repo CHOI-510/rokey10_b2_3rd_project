@@ -245,7 +245,7 @@ function buildForms() {
   markSeg();
 
   $('btnRequest').onclick = () => {
-    const checked = [...document.querySelectorAll('#itemList input:checked')].map((i) => i.value);
+    const checked = [...document.querySelectorAll('#itemList input:checked:not(:disabled)')].map((i) => i.value);
     if (!checked.length) { toast('품목을 선택하세요'); return; }
     call('work', {
       items: checked.map((item) => ({ item, count: 1 })),
@@ -513,9 +513,11 @@ function renderOps(s) {
   $('cmdWp').textContent = wpLabel(ui.workplace);
   $('cmdHint').textContent = unsupported.length ? `준비 안 된 기능: ${[...new Set(unsupported)].join(', ')}` : '모든 기능 사용 가능';
   document.querySelectorAll('#itemList .item').forEach((l) => {                  // 품목 공급 기술 준비 여부
-    const c = cfg.locations.items[l.dataset.item] || {}, sk = c.supply_skill && caps[`skill.${c.supply_skill}`];
-    const off = !!(sk && !sk.enabled);
-    l.querySelector('input').disabled = off; l.style.opacity = off ? 0.5 : 1; l.title = off ? `실행부 미준비: ${c.supply_skill}` : '';
+    const c = cfg.locations.items[l.dataset.item] || {};
+    const need = c.supply_skill === 'coop_transport' ? 'feature.cooperative_transport' : `skill.${c.supply_skill}`;
+    const capability = caps[`supply.${l.dataset.item}`] || caps[need];
+    const off = !!(capability && !capability.enabled);
+    l.querySelector('input').disabled = off; l.style.opacity = off ? 0.5 : 1; l.title = off ? (capability.reason || `실행부 미준비: ${c.supply_skill}`) : '';
   });
   const sess = (s.sessions || []).map((x) => `<div class="sess"><div class="t"><b>${esc(wpLabel(x.workplace))}</b>`
     + `<span class="badge" style="color:#1f5fbf;background:#1f5fbf1a">${esc(x.state)}</span>${x.maintenance_done ? '<span class="badge" style="color:#1e8a4c;background:#1e8a4c1a">정비 완료</span>' : ''}</div>`

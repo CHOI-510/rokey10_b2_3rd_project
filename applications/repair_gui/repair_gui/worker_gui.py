@@ -734,7 +734,7 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
         req = WorkRequest.Request()
         req.workplace = self.workplace.currentText()
         for item, chk, rob in self.item_rows:
-            if chk.isChecked():
+            if chk.isEnabled() and chk.isChecked():
                 req.items.append(ItemRequest(item=item, count=1))
                 req.robot_ids.append('' if rob.currentIndex() == 0 else rob.currentText())
         if not req.items:
@@ -894,9 +894,11 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
         self.ops_hint.setText(f'준비 안 된 기능: {", ".join(off)}' if off else '모든 기능 사용 가능')
         for item, chk, rob in self.item_rows:                       # 공급 기술이 꺼진 품목은 선택 불가
             sk = self.locs['items'][item].get('supply_skill')
-            c = caps.get(f'skill.{sk}') if sk else None
-            chk.setEnabled(c is None or c.enabled)
-            chk.setToolTip('' if chk.isEnabled() else f'실행부 미준비: {sk}')
+            need = 'feature.cooperative_transport' if sk == 'coop_transport' else f'skill.{sk}' if sk else ''
+            item_need = f'supply.{item}'
+            ok, why = ops_view.button_state(item_need if item_need in caps else need, caps)
+            chk.setEnabled(ok)
+            chk.setToolTip(why)
         _fill(self.session_table, [
             [_cell(x.workplace, bold=True), _cell(x.state), _cell('예' if x.maintenance_done else '-'),
              _cell(', '.join(x.robots) or '-'), _cell(', '.join(x.handoffs) or '-')] for x in s.sessions])

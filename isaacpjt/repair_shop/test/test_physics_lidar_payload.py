@@ -7,6 +7,28 @@ import numpy as np
 import pytest
 
 
+def test_seated_body_stays_valid_through_chassis_rotation(monkeypatch):
+    path = Path(__file__).resolve().parents[1] / 'arm_link.py'
+    monkeypatch.syspath_prepend(str(path.parent))
+    spec = importlib.util.spec_from_file_location('test_arm_link', path)
+    arm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(arm)
+
+    slot_position = np.array([2., 3., .4])
+    slot_orientation = np.array([2**-.5, 0., 0., 2**-.5])
+    offset = np.array([.1, 0., 0.])
+    body_position = slot_position + arm.q_rot(slot_orientation, offset)
+    poses = {'slot': (slot_position, slot_orientation), 'body': (body_position, slot_orientation)}
+    monkeypatch.setattr(arm, 'world_pose', poses.get)
+    cfg = {'base_tray_slots': {'toolbox_A': 'slot'}}
+    load = {'item_id': 'toolbox_A', 'item_rb': 'body', 'in_base_tray': True,
+            'toolbox_slot_body_offset': offset, 'toolbox_slot_orientation': np.array([1., 0., 0., 0.])}
+
+    assert arm.toolbox_slot_seated(cfg, load)
+    poses['body'] = body_position + np.array([.016, 0., 0.]), slot_orientation
+    assert not arm.toolbox_slot_seated(cfg, load)
+
+
 @pytest.mark.parametrize(
     ('stowed', 'seated', 'extent', 'body', 'batch', 'distance'),
     [
@@ -42,11 +64,12 @@ def test_only_verified_in_footprint_load_is_a_self_return(
     for name, stub in stubs.items():
         monkeypatch.setitem(sys.modules, name, stub)
     path = Path(__file__).resolve().parents[1] / 'physics_lidar.py'
+    monkeypatch.syspath_prepend(str(path.parent))
     spec = importlib.util.spec_from_file_location('payload_lidar_test', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
-    load = {'item': '/World/toolbox_A', 'item_rb': '/World/toolbox_A', 'toolbox_slot_center': (0, 0, 0)}
+    load = {'item': '/World/toolbox_A', 'item_rb': '/World/toolbox_A', 'toolbox_slot_body_offset': (0, 0, 0)}
     arm = SimpleNamespace(
         cfg={'tray_profile': 'pocket'}, rcfg={},
         held={} if batch else load, toolbox_slots={'toolbox_A': load} if batch else {},

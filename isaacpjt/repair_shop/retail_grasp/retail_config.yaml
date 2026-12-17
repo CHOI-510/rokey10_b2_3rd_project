@@ -1,10 +1,7 @@
 # 진열대(PartsRack) 품목 스캔 → 접근 → 위에서 집기 → 로봇 트레이 spare 홈 → 작업자 트레이 시험 설정.
 # 품목 크기·질량은 repair_common/config/assets.yaml, 로봇 정차 자리는 locations.yaml 이 원본이다. 여기에는 적지 않는다.
 
-# ── 스캔 웨이포인트 (임시) ──────────────────────────────────────────────
-# Nav2 담당자가 진열대가 카메라에 모두 보이는 자리를 확정하면 이 값만 교체한다 (map/world, m · rad).
-# 시험 스크립트도 관제 연동 코드도 이 파일의 scan_waypoint 만 읽는다. --scan-waypoint X Y YAW 로 일회성 덮어쓰기도 된다.
-scan_waypoint: {x: 12.3, y: -5.9, yaw: -1.5707963267948966, status: provisional}
+scan_location: retail_shelf_scan
 
 # ── 진열대 장면 ─────────────────────────────────────────────────────────
 rack:
@@ -83,7 +80,8 @@ grasp:
   max_joint_travel_deg: 200         # 한 번의 연속 운반 경로에서 어느 관절도 이 이상 돌지 않는다 (350° 돌기 방지)
   slot: spare                       # 로봇 트레이 별도 홈 이름 (coop/robot_hardware.py TRAY_LAYOUTS['gripper'])
 
-# ── 작업자 트레이 ───────────────────────────────────────────────────────
-# 놓는 동작은 arm_link.ArmTask 'place tray' 를 그대로 쓴다 (공구상자와 같은 경로). PR #114 가 병합되면 그 스캔 · 빈 자리 선택이 자동 적용된다.
 worker_tray:
   preset: tray
+  tray_prim_by_workplace:
+    lift_1: /World/Tray1/Top
+    lift_2: /World/Tray2/Top

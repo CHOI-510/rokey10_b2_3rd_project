@@ -78,9 +78,9 @@ class FakeRobot:
         self.location = loc
         return True
 
-    def pick(self, item, pose):
+    def pick(self, item, pose, *, toolbox_slot=None):
         self.state = RobotState.PICKING
-        self.log.append(('pick', item))
+        self.log.append(('pick', item, toolbox_slot) if toolbox_slot else ('pick', item))
         return ('pick', item) not in self.fail
 
     def manip(self, skill, item='', location='', params='', task_id=''):

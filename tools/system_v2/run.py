@@ -49,6 +49,7 @@ def main():
     system.add_argument('--no-cctv', action='store_true', help='Disable surveillance cameras for sensor-only validation')
     system.add_argument('--vision-slowdown', action='store_true')
     system.add_argument('--nav-vision-weights', type=Path, help='Local YOLO11n weights on the navigation host')
+    system.add_argument('--stock-box-weights', type=Path, help='Local S/L stock segmentation model on the vision host')
     standalone = commands.add_parser('standalone')
     standalone.add_argument('--plan', type=Path, required=True)
     standalone.add_argument('--tray-profile', choices=('pocket',), default='pocket')
@@ -56,8 +57,9 @@ def main():
     standalone.add_argument('--headless', action='store_true')
     standalone.add_argument('--live', action='store_true')
     commands.choices['sim'].add_argument('--tray-profile', choices=('pocket',))
+    commands.choices['sim'].add_argument('--retail-tray-demo', action='store_true')
     commands.choices['navigation'].add_argument('--nav-profile', choices=('baseline', 'anticipatory'), default='baseline')
-    system.add_argument('--nav-profile', choices=('baseline', 'anticipatory'), default='baseline')
+    system.add_argument('--nav-profile', choices=('baseline', 'anticipatory', 'validated_forward'), default='baseline')
     system.add_argument('--tray-profile', choices=('pocket',), default='pocket')
     system.add_argument('--host', choices=('gpu_a', 'gpu_b', 'ops', 'control'))
     system.add_argument('--layout', choices=('solo', 'two', 'three', 'three_nav', 'three_split'))
@@ -69,18 +71,44 @@ def main():
     system.add_argument('--play-on-start', action=argparse.BooleanOptionalAction, default=None)
     system.add_argument('--toolbox-direct-approach', action='store_true')
     system.add_argument('--cooperative-transport', action='store_true')
+    system.add_argument('--toolbox-slots', action='store_true', help='Use slot-aware toolbox integration')
     system.add_argument('--toolbox-supply-only', action='store_true')
     system.add_argument('--toolbox-batch-cleanup', action='store_true')
     vision = commands.add_parser('vision')
     vision.add_argument('--role', required=True, choices=('manipulation', 'navigation', 'surveillance'))
+    vision.add_argument('--robot', default='robot1', help='Robot namespace for the navigation detector')
+    vision.add_argument('--weights', type=Path, help='Model weights for the navigation detector')
     scenario = commands.add_parser('scenario')
-    scenario.add_argument('scenario', choices=('toolbox_supply', 'retail_supply'))
+    scenario.add_argument('scenario', choices=('toolbox_supply', 'retail_supply', 'stock_supply'))
     scenario.add_argument('--item', required=True)
+    scenario.add_argument('--workplace')
+    scenario.add_argument('--robot')
     skill = commands.add_parser('skill')
     skill.add_argument('skill')
     skill.add_argument('--robot', default='robot1')
     skill.add_argument('--item')
     args = parser.parse_args()
+
+    validated_forward = args.command == 'system' and args.nav_profile == 'validated_forward'
+    if validated_forward:
+        if args.robots not in (None, 1) or args.fake:
+            parser.error('validated_forward requires real robot1-only simulation')
+        if any((args.sensor_config, args.wheel_kinematics_file, args.nav2_params_file,
+                args.move_to_params_file, args.isolated_escape_body_bounds)):
+            parser.error('validated_forward uses the original validated navigation and sensor settings')
+        args.nav_profile = 'baseline'  # The explicit Nav2 file replaces the launch profile.
+        args.sensor_config = ROOT / 'isaacpjt/repair_shop/config/robot1_sensor_input_initial.yaml'
+        params = ROOT / 'robotics/repair_navigation/params'
+        args.wheel_kinematics_file = params / 'robot1_wheel_kinematics_lidar_icp.yaml'
+        args.nav2_params_file = params / 'nav2_validated_forward.yaml'
+        args.move_to_params_file = ROOT / 'tools/experiment/local_escape/final_20261216/move_to.yaml'
+        args.isolated_escape_body_bounds = '[-0.46625378727912903, -0.3965823450766484, 0.46625378727912903, 0.39658234593505254]'
+        args.nav_vision_weights = args.nav_vision_weights or Path.home() / 'robot_models/navigation/yolo11n.pt'
+        if not args.nav_vision_weights.is_file():
+            parser.error(f'navigation weights missing: {args.nav_vision_weights}')
+        args.lidar_icp = args.scan_refine = args.terminal_recovery = args.isolated_local_escape = True
+        args.forward_vision = args.vision_slowdown = args.nav_camera_depth = True
+        args.play_on_start = args.no_cctv = True
 
     if args.command == 'system' and (
             bool(args.sensor_config) != bool(args.wheel_kinematics_file)
@@ -111,7 +139,10 @@ def main():
             parser.error('ROS domain must be 0–232')
         os.environ['ROS_DOMAIN_ID'] = str(args.domain)
     count = getattr(args, 'robots', None)
-    robots = robot_list(count, parser) if count is not None or args.command in ('sim', 'system') else ''
+    if validated_forward:
+        robots = 'robot1'
+    else:
+        robots = robot_list(count, parser) if count is not None or args.command in ('sim', 'system') else ''
     isaac_args = []
     if getattr(args, 'headless', False):
         isaac_args.append('--headless')
@@ -137,6 +168,11 @@ def main():
             return run(argv, args.plan.resolve(), ROOT)
     elif args.command == 'sim':
         argv = [str(ROOT / 'isaacpjt/repair_shop/run_isaac.sh'), '--wrist-camera']
+        if args.retail_tray_demo:
+            if args.robots not in (None, 1):
+                parser.error('--retail-tray-demo requires one robot')
+            robots = 'robot1'
+            argv.append('--retail-tray-demo')
         if robots:
             argv += ['--robots', robots]
         if args.tray_profile:
@@ -170,6 +206,14 @@ def main():
             argv.append(f'isolated_escape_body_bounds:={args.isolated_escape_body_bounds}')
         if args.nav_vision_weights:
             argv.append(f'nav_vision_weights:={args.nav_vision_weights.resolve()}')
+        if args.stock_box_weights:
+            if not args.stock_box_weights.is_file():
+                parser.error(f'stock box weights missing: {args.stock_box_weights}')
+            argv.append(f'stock_box_weights:={args.stock_box_weights.resolve()}')
+        if args.toolbox_slots:
+            if args.toolbox_batch_cleanup:
+                parser.error('--toolbox-slots requires the per-slot return path')
+            argv.append('capabilities_profile:=' + ('fake_slots' if args.fake else 'isaac_slots'))
         if args.toolbox_direct_approach:
             if args.fake:
                 parser.error('--toolbox-direct-approach requires the real Pocket simulation')
@@ -195,14 +239,35 @@ def main():
     elif args.command == 'vision':
         if args.role == 'manipulation':
             argv = launch + ['pc_c.launch.py']
+        elif args.role == 'navigation':
+            from repair_common.config_loader import ConfigLoader, load_robots
+            from repair_common import names
+
+            if args.robot not in load_robots()['robots']:
+                parser.error(f'unknown robot: {args.robot}')
+            stream = ConfigLoader().load('vision/streams.yaml')['navigation']
+            model_path = args.weights or os.getenv(stream['model_env'])
+            if model_path and not Path(model_path).is_file():
+                parser.error(f'navigation weights missing: {model_path}')
+            argv = ['ros2', 'run', 'repair_navigation_vision', 'nav_camera_detector', '--ros-args',
+                    '-p', 'use_sim_time:=true', '-p', f'robot_namespace:={args.robot}',
+                    '-p', f'rgb_topic:={names.ns(args.robot, names.NAV_CAM_RGB)}',
+                    '-p', 'camera_reliable:=false', '-p', 'confidence:=0.35', '-p', 'cpu_threads:=2']
+            if model_path:
+                argv += ['-p', f'model_path:={Path(model_path).resolve()}']
         else:
             argv = ['ros2', 'run', 'repair_vision', f'{args.role}_vision']
     elif args.command == 'scenario':
         allowed = {'toolbox_supply': ('toolbox_A', 'toolbox_B'),
-                   'retail_supply': ('bulb_box', 'engine_oil', 'washer_fluid')}
+                   'retail_supply': ('bulb_box', 'engine_oil', 'washer_fluid'),
+                   'stock_supply': ('stock_box_s', 'stock_box_l')}
         if args.item not in allowed[args.scenario]:
             parser.error(f'{args.item}: invalid for {args.scenario}')
         argv = ['ros2', 'run', 'repair_control', 'cli', 'request', args.item]
+        if args.workplace:
+            argv += ['--workplace', args.workplace]
+        if args.robot:
+            argv += ['--robots', args.robot]
     else:
         if args.skill == 'retail.oil_grasp':
             if args.item and args.item != 'engine_oil':

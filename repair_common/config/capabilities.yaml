@@ -6,11 +6,12 @@
 #              legacy_skills(rack_pick · stock_pick)는 기존 PickPlace 흐름으로 실행되므로 manip_task 없이도 허용.
 capabilities:
   manip_task: false
-  legacy_skills: [rack_pick, stock_pick]
+  legacy_skills: [rack_pick, stock_pick, retail_pick]
   skills:                      # ManipTask.skill 별
     rack_pick: true
     stock_pick: false          # 흡착 역학은 독립 시험에 있으며 운영 경로는 미검증
     shelf_search_pick: false
+    retail_pick: false  # Requires dock-specific fitted top observation and receiving coverage
     table_place: false
     table_scan: false
     cleanup_pick: false
@@ -23,7 +24,7 @@ capabilities:
     bumper_dispose: false          # 범퍼 폐기 (bumper_rack → waste)
     cleanup: false
     assist: false
-    evacuation: false
+    evacuation: true
   sensors:
     nav_camera: false              # 주행 카메라 · 토픽 수신이 보이면 관제가 활성으로 표시
     wrist_camera: true
@@ -31,3 +32,7 @@ profiles:
   fake:
     manip_task: true
     all: true
+  fake_slots:
+    manip_task: true
+    all: true
+  isaac_slots: {} # opt-in PickPlace slot bridge, physical calibration pending

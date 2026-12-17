@@ -39,7 +39,18 @@ items:
 
 # Robot ID -> stock item -> surveyed physical stock, tray and workbench waypoints.
 # No operating suction sequence is selected until robot/scene calibration is installed.
-suction_transfers: {}
+suction_transfers:
+  robot3:
+    # #67 single large box and #79 first candidate per size. Incomplete motion
+    # profiles remain disabled by stock_pick in capabilities.yaml.
+    stock_box_l:
+      object_prim: /World/LargeWarehouse/StockBox_1_1_1_L
+      stock_pick: {location: stock}
+      release_settle_sim_s: 1.0
+    stock_box_s:
+      object_prim: /World/LargeWarehouse/StockBox_1_1_4_S
+      stock_pick: {location: stock}
+      release_settle_sim_s: 1.0
 
 place_targets:
   tray: {offset: [1.06, 0.0, 0.47], above: 0.04}        # 작업자 옆 초록 작업대(Tray1/2 상판 0.45 m · #76) · z = 상판 + 0.02 · 안전 정차 x=2.93 대비 1.87m 지점

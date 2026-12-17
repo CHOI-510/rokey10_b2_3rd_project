@@ -54,7 +54,7 @@ class PhysicsLidar:
         if self.arm is None or self.arm.cfg.get('tray_profile') != 'pocket':
             return set()
         loads = [self.arm.held, *self.arm.toolbox_slots.values()]
-        loads = [load for load in loads if load.get('toolbox_slot_center') is not None]
+        loads = [load for load in loads if load.get('toolbox_slot_body_offset') is not None]
         if not loads or not self.arm.readiness()['stowed']:
             return set()
         bodies = set()

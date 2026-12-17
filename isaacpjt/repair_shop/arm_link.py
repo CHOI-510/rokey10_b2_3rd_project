@@ -55,7 +55,7 @@ class ArmLink:
             self._stops.add(parts[0])
             print(f'[arm_link] ← {parts[0]} stop')
             return
-        if len(parts) >= 2 and parts[1] in ('pick_cv', 'toolbox_approach_cv', 'toolbox_batch_pick_cv'):
+        if len(parts) >= 2 and parts[1] in ('pick_cv', 'toolbox_approach_cv', 'toolbox_batch_pick_cv', 'retail_pick_cv'):
             op = parts[1].removesuffix('_cv')
             # main observed_pick: "<id> pick_cv <item> <sec> <nsec> x y z qx qy qz qw" (base_link, 검증 끝난 관측)
             # → #43 실행부의 CV 파지점(cv_pose)으로 넘긴다
@@ -69,12 +69,12 @@ class ArmLink:
                 return
             yaw = float(np.arctan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz)))
             parts = [parts[0], op, parts[2], repr(x), repr(y), repr(z), repr(yaw)]
-        if len(parts) < 3 or parts[1] not in ('pick', 'place', 'toolbox_approach', 'toolbox_batch_pick', 'toolbox_batch_return'):
+        if len(parts) < 3 or parts[1] not in ('pick', 'place', 'toolbox_approach', 'toolbox_batch_pick', 'toolbox_batch_return', 'retail_pick'):
             print(f'[arm_link] 형식 오류 무시: "{msg.data}"')
             return
         cid, op, arg = parts[0], parts[1], parts[2]
         cv_pose = None
-        if op in ('pick', 'toolbox_approach', 'toolbox_batch_pick') and len(parts) >= 6:
+        if op in ('pick', 'toolbox_approach', 'toolbox_batch_pick', 'retail_pick') and len(parts) >= 6:
             try:
                 cx, cy, cz = float(parts[3]), float(parts[4]), float(parts[5])
                 cyaw = float(parts[6]) if len(parts) >= 7 else None
@@ -113,14 +113,16 @@ def toolbox_slot_seated(robot_cfg, payload):
     """Compare the live payload against the settled pose recorded at insertion."""
     slot_prim = robot_cfg.get('base_tray_slots', {}).get(payload.get('item_id'))
     slot = world_pose(slot_prim) if slot_prim else None
-    if slot is None or not payload.get('in_base_tray'):
+    body_offset = payload.get('toolbox_slot_body_offset')
+    if slot is None or body_offset is None or not payload.get('in_base_tray'):
         return False
     slot_pos, slot_q = slot
-    mesh = _mesh_center_and_z_bounds_world(payload['item'])
     body = world_pose(payload['item_rb'])
-    expected = slot_pos + q_rot(slot_q, payload['toolbox_slot_center'])
+    # A coordinate-wise mesh median changes under rotation. The rigid-body origin
+    # is a fixed point on the load and can be compared in the moving pocket frame.
+    expected = slot_pos + q_rot(slot_q, body_offset)
     expected_q = q_mul(slot_q, payload['toolbox_slot_orientation'])
-    return (mesh is not None and body is not None and np.linalg.norm(mesh[0] - expected) <= 0.015
+    return (body is not None and np.linalg.norm(body[0] - expected) <= 0.015
             and abs(float(np.dot(body[1], expected_q))) >= np.cos(np.deg2rad(2.5)))
 
 
@@ -604,7 +606,8 @@ class ArmTask:
                 plan += self._tray_steps(tray, loading=True)
             return plan
 
-        target = self.cfg['place_targets'].get(self.arg)
+        preset = 'rack' if self.arg.startswith('rack_slot:') else self.arg
+        target = self.cfg['place_targets'].get(preset)
         if target is None:
             return self._fail_plan('unknown_preset')
         if not self.held.get('item'):
@@ -1310,8 +1313,13 @@ class ArmTask:
 
     def _apply_scan_slot(self, pos):
         item = self.held.get('item_id')
-        if self.arg == 'rack' and item in TOOLBOX_ITEMS:
-            rack = self.cfg['unified_env']['toolbox_table_items'][item]
+        if (self.arg == 'rack' or self.arg.startswith('rack_slot:')) and item in TOOLBOX_ITEMS:
+            if self.arg.startswith('rack_slot:'):
+                from shop_config import resolve_toolbox_slot
+
+                rack = resolve_toolbox_slot(item, self.arg.partition(':')[2])
+            else:
+                rack = self.cfg['unified_env']['toolbox_table_items'][item]
             pos[:2] = rack['xy']
             surface = top_z('/World/ToolTable/Top')
             if surface is None:

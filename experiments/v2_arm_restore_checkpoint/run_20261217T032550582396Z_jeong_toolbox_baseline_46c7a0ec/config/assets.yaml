@@ -1,0 +1,45 @@
+# 물품 · 장비 에셋 목록 (팔 · 비전 · 환경 · 협동이 모두 이 파일을 본다)
+#
+# 규칙
+#   1. 에셋 파일은 root 폴더에 한 벌만 둔다. 같은 이름의 파일을 다른 폴더에 복사하지 않는다.
+#   2. 코드 · sim_config.yaml 에는 경로 대신 아래 이름을 쓴다.  Isaac: shop_config.asset_path('toolbox_A')
+#   3. 장면 USD 는 레이어를 기준으로 앵커된 상대 경로로 참조한다.
+#   4. 모양이나 크기를 바꾸면 size_m 도 같이 고친다. 아래 검사가 파일 · 장면 · 이 목록을 비교한다.
+#        python3 tools/layout/check_shop.py
+#
+# size_m = 바깥 크기 [x, y, z] (m · 눕히거나 돌리지 않은 원래 방향) · 이름 = locations.yaml items 와 같다
+# scene_prim = 파일 없이 장면 안에 직접 만든 물품 (* 는 아무 글자)
+
+root: isaacpjt/assets
+
+external:                             # 저장소에 없는 옛 시험 공구 (legacy 품목만)
+  seg13: {env: COBOT3_SEG13_ASSET, default: ~/3rd_project_ws/data/seg13/src/asset}
+
+assets:
+  # 공구상자: 손잡이 없음 · 몸통 폭 110 mm (투핑거가 위에서 집는다 · #65). 폭 145 mm 손잡이 버전은 쓰지 않는다
+  toolbox_A: {file: objects/toolbox_A/Toolbox_A_Gripper.usda, size_m: [0.324, 0.137, 0.250], body_width_m: 0.110, mass_kg: 0.8, source_commit: bf15de0670c7ffb86c7c1b901e54c6f467308f40, sha256: e39b34c0aad2bc6a2a5f006d58c0a2845e6e0bd1696d07c495869bc3a44f6bdb, verification: UNVERIFIED}
+  toolbox_B: {file: objects/toolbox_B/Toolbox_B_Gripper.usda, size_m: [0.324, 0.138, 0.250], body_width_m: 0.110, mass_kg: 0.8, source_commit: bf15de0670c7ffb86c7c1b901e54c6f467308f40, sha256: 6af3401548a1834369e05ce81d8356c3d90a4cbf63219036981b43cedb3e427d, verification: UNVERIFIED}
+  # 판매대
+  bulb_box: {scene_prim: '/World/PartsRack/Box_*', size_m: [0.140, 0.140, 0.140]}
+  engine_oil: {file: objects/engine_oil/Oil_Canister.usda, size_m: [0.159, 0.081, 0.258], mass_kg: 1.0, source_commit: 25a6976d8db405b360323b8705afe723b0f188c4, sha256: fa75bae101b985f5b3c761cbdf87377600d57b2c318eeb9d5f0fbc40c50ad6e0, verification: UNVERIFIED}
+  washer_fluid: {file: objects/washer_fluid/WasherFluid_Graspable.usda, size_m: [0.065, 0.105, 0.225], mass_kg: 0.45, source_commit: 25a6976d8db405b360323b8705afe723b0f188c4, sha256: 797d44d8ade679c43fbaa277beae27a77572fb21033a40f0c83714abcab1bf00, verification: UNVERIFIED}
+  # 부품창고 (흡착)
+  stock_box_l: {scene_prim: '/World/LargeWarehouse/StockBox_*_L', size_m: [0.340, 0.260, 0.300], mass_kg: 5.0}
+  stock_box_s: {scene_prim: '/World/LargeWarehouse/StockBox_*_S', size_m: [0.240, 0.180, 0.150], mass_kg: 1.0}
+  # 범퍼 (2대 협동)
+  front_bumper: {file: objects/bumper/Front_Bumper.usd, size_m: [0.431, 1.756, 0.535], mass_kg: 8.0, source_commit: c2cb78d0ea9f6ec686380a3a75a212b3594c77a7, sha256: dacd52a2a992fbd734b64a492dc72c751cc6580cbdc7366d62b2cbc5dd75f193, verification: UNVERIFIED}
+  rear_bumper: {file: objects/bumper/Rear_Bumper.usd, size_m: [0.444, 1.770, 0.590], mass_kg: 6.0, source_commit: 08f062f556110a744d564c8b47b9128893c334ed, sha256: bde76cd101611333e2f1cc6c52c7df6cbe1c0c2748db7f4126684edccbb66c38, verification: UNVERIFIED}
+  # 장비
+  car: {file: equipment/vehicle/Sonata_Maintenance_V5.usda, size_m: [5.024, 2.064, 1.483], source_commit: 2f114a3b8af5e4c4c4ae175ef7785a3927a32476, sha256: d0d6d81892337f9ceb691a9cbc1a5fd1f58b5aa54f86bee4116db56c94abeab8, verification: UNVERIFIED}
+  car_lift: {file: equipment/lift/car-lift.usdc, size_m: [3.502, 3.000, 2.300], source_commit: 2f114a3b8af5e4c4c4ae175ef7785a3927a32476, sha256: 1321fe1cbc9c2c5e9fed400d199c8f9fb40f6ec4c0e4b528eff7114d6ed4a9dc, verification: UNVERIFIED}
+  # 옛 시험 품목 (legacy)
+  wrench: {file: objects/legacy/spanner_Wrench.usda, size_m: [0.328, 0.106, 0.018], mass_kg: 0.45, source_commit: 2f114a3b8af5e4c4c4ae175ef7785a3927a32476, sha256: 4fb56aac18cb837ad15ddae33a5f388cc944de7527fc85cde210f1b8ff262f56, verification: UNVERIFIED}
+  driver: {external: seg13, file: drill.usda, size_m: [0.07, 0.16, 0.22], mass_kg: 1.30, target_max_len: 0.24, yup_to_zup: true}
+  socket_wrench: {external: seg13, file: socket_wrench.usda, size_m: [0.16, 0.035, 0.025], mass_kg: 0.25, target_max_len: 0.16, yup_to_zup: true}
+
+scene_assets:
+  repair_shop: {file: environment/repair_shop/environment_setting_robot1_nav_05.usd, verification: UNVERIFIED, source_commit: 104117589c7d33556b7a2017ec86843304a1951f, sha256: cba74842ca8698ca1439d94a06b396b6dae2bea5e23468a5a3bd0a59f5dd1878}
+  shop_design: {file: environment/repair_shop/shop_design.usda, verification: UNVERIFIED, source_commit: 0942dd033219e08521f3b4e57fdbff97889ec73a, sha256: 0cf102af81d6ea62e09d66b3b425071434eadd254fe7890141bd10a49cf66e4e}
+  pedestal_gripper: {file: robots/mobile_manipulator/tray/pedestal_gripper.usda, verification: UNVERIFIED, source_commit: ddb9538db2e6072fd13756b64babbc5c5bfc2dd5, sha256: 29154d26ba981d163bdcdf15ed24d40fe4fea121d42a7b93815e173dfdc900d5}
+  pedestal_suction: {file: robots/mobile_manipulator/tray/pedestal_suction.usda, verification: UNVERIFIED, source_commit: ddb9538db2e6072fd13756b64babbc5c5bfc2dd5, sha256: 699c160c6c5b26f8bbd4dae63b1a0520cdb098c53931be732dbb6a1b6f07ef1f}
+  lift_demo: {file: equipment/lift/repair_world_12.11.usd, verification: UNVERIFIED, source_commit: 2f114a3b8af5e4c4c4ae175ef7785a3927a32476, sha256: af520a43e2289615ddbb68b6e1569d791a68f453c0736f808b9111f26047968b}

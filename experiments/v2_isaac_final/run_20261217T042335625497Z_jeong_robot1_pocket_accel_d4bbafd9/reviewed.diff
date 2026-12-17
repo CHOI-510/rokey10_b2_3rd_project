@@ -1,0 +1,51 @@
+diff --git a/isaacpjt/repair_shop/physics_lidar.py b/isaacpjt/repair_shop/physics_lidar.py
+index a923ee0..20f4cc8 100644
+--- a/isaacpjt/repair_shop/physics_lidar.py
++++ b/isaacpjt/repair_shop/physics_lidar.py
+@@ -8,7 +8,8 @@ from pxr import Gf
+ from rclpy.qos import qos_profile_sensor_data
+ from sensor_msgs.msg import LaserScan
+
+-from arm_link import _live_mesh_points_world, q_rot, toolbox_slot_seated, world_pose
++from arm_link import (_live_mesh_points_world, _mesh_center_and_z_bounds_world,
++                      q_mul, q_rot, toolbox_slot_seated, world_pose)
+ from physics_lidar_noise import add_distance_noise
+ from shop_config import load_common
+
+@@ -55,14 +56,30 @@ class PhysicsLidar:
+             return set()
+         loads = [self.arm.held, *self.arm.toolbox_slots.values()]
+         loads = [load for load in loads if load.get('toolbox_slot_center') is not None]
+-        if not loads or not self.arm.readiness()['stowed']:
+-            return set()
+         bodies = set()
++        if not loads:
++            return bodies
++        stowed = self.arm.readiness()['stowed']
+         for load in loads:
+-            if toolbox_slot_seated(self.arm.rcfg, load):
+-                vertices = _live_mesh_points_world(load['item'])
+-                if vertices is not None and self._inside_footprint((vertices - chassis_position) @ axes):
+-                    bodies.add(load['item_rb'])
++            is_seated = toolbox_slot_seated(self.arm.rcfg, load)
++            vertices = _live_mesh_points_world(load['item'])
++            xy = None if vertices is None else (vertices - chassis_position) @ axes
++            in_bounds = xy is not None and self._inside_footprint(xy)
++            if stowed and is_seated and in_bounds:
++                bodies.add(load['item_rb'])
++            state = stowed, is_seated, in_bounds
++            if state != getattr(self, '_last_diagnostic_state', None):
++                self._last_diagnostic_state = state
++                slot_pos, slot_q = world_pose(self.arm.rcfg['base_tray_slots'][load['item_id']])
++                observed_center = _mesh_center_and_z_bounds_world(load['item'])[0]
++                expected_center = slot_pos + q_rot(slot_q, load['toolbox_slot_center'])
++                observed_q = world_pose(load['item_rb'])[1]
++                expected_q = q_mul(slot_q, load['toolbox_slot_orientation'])
++                angle = math.degrees(2 * math.acos(min(1.0, abs(float(np.dot(observed_q, expected_q))))))
++                print(f'[payload diagnostic] {self.root} {load["item_rb"]} '
++                      f'stow/seated/bounds={state} center_error_m={np.linalg.norm(observed_center - expected_center):.5f} '
++                      f'delta_xyz_m={observed_center - expected_center} rotation_error_deg={angle:.3f} bounds_m={None if xy is None else (xy.min(0), xy.max(0))}',
++                      flush=True)
+         return bodies
+
+     def step(self, sim_time):

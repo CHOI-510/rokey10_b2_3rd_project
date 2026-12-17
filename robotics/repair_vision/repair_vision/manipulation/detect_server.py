@@ -29,6 +29,8 @@ from tf2_msgs.msg import TFMessage
 import tf2_ros
 
 from repair_common import names
+from repair_common.config_loader import ConfigLoader
+from repair_common.toolbox_slots import slot_specs
 from ..core.frame_buffer import CaptureGate
 from ..core.model_catalog import ITEM_TO_MODEL, ITEM_TO_SEG13, MODEL_GROUPS, resolve_item_model
 
@@ -131,6 +133,24 @@ def quat_rotate_xyzw(q_xyzw, v):
     ], dtype=float)
 
 
+def toolbox_slot_region(depth, info, transform, slot, half_extent):
+    """Project valid RGB-D pixels into the configured slot's map footprint."""
+    fx, fy, cx, cy = (float(info.k[i]) for i in (0, 4, 2, 5))
+    if fx <= 0 or fy <= 0:
+        raise ValueError('invalid camera intrinsics for reserved slot')
+    t, q = transform.translation, transform.rotation
+    rotation = (q.x, q.y, q.z, q.w)
+    rays = np.stack([quat_rotate_xyzw(rotation, axis)[:2] for axis in np.eye(3)])
+    ys, xs = np.nonzero(np.isfinite(depth) & (depth > 0.05) & (depth < 5.0))
+    distances = depth[ys, xs]
+    camera_points = distances[:, None] * np.column_stack(
+        ((xs + 0.5 - cx) / fx, (ys + 0.5 - cy) / fy, np.ones_like(distances)))
+    points = camera_points @ rays + (t.x, t.y)
+    region = np.zeros(depth.shape, dtype=bool)
+    region[ys, xs] = np.all(np.abs(points - slot) <= half_extent, axis=1)
+    return region
+
+
 class _RobotTFChannel:
     """로봇별 namespace(/robotN/tf, /robotN/tf_static) 전용 TF 버퍼."""
 
@@ -186,6 +206,7 @@ class DetectServer(Node):
         self.declare_parameter('weights', DEFAULT_WEIGHTS)
         self.declare_parameter('toolbox_weights', os.environ.get(MODEL_GROUPS['toolbox_AB']['env'], ''))
         self.declare_parameter('retail_weights', os.environ.get(MODEL_GROUPS['retail_3cls']['env'], ''))
+        self.declare_parameter('stock_box_weights', '')
         self.declare_parameter('device', os.environ.get('SEG13_DEVICE', 'cpu'))
         self.declare_parameter('conf', 0.15)
         self.declare_parameter('imgsz', 640)
@@ -374,19 +395,27 @@ class DetectServer(Node):
 
     def _on_detect(self, req, res, *, workbench_toolbox=False):
         robot_id = (req.robot_id or '').strip()
-        item = (req.item or '').strip()
+        item, sep, slot_id = (req.item or '').strip().partition(':')
         res.success = False
         if not robot_id or not item:
             self.get_logger().warn(f'잘못된 Detect 요청: robot_id={robot_id!r}, item={item!r}')
             return res
 
+        slot = None
+        if sep:
+            cfg = ConfigLoader()
+            slot = slot_specs(cfg.load('toolbox_slots.yaml')).get(slot_id)
+            if workbench_toolbox or slot is None or slot['item'] != item:
+                self.get_logger().warn(f'잘못된 공구상자 슬롯 요청: {req.item!r}')
+                return res
         weights = str(self.get_parameter('weights').value) or DEFAULT_WEIGHTS
         target = resolve_item_model(
             item,
             legacy_weights=weights,
             toolbox_weights=self.get_parameter('toolbox_weights').value or os.environ.get(MODEL_GROUPS['toolbox_AB']['env'], ''),
             retail_weights=self.get_parameter('retail_weights').value or os.environ.get(MODEL_GROUPS['retail_3cls']['env'], ''),
-            stock_weights=os.environ.get(MODEL_GROUPS.get('stock_boxes', {}).get('env', ''), ''),
+            stock_weights=self.get_parameter('stock_box_weights').value
+            or os.environ.get(MODEL_GROUPS.get('stock_boxes', {}).get('env', ''), ''),
         )
         if target is None:
             supported = sorted(set(ITEM_TO_MODEL) | set(ITEM_TO_SEG13))
@@ -427,10 +456,18 @@ class DetectServer(Node):
             det_mode = 'yolo-seg'
             mask = None
             conf = 0.0
+            selection = {}
+            if slot is not None:
+                tf_map = tf_ch.lookup('map', cam_frame, timeout_sec=min(2.0, timeout_sec),
+                                      stamp=rgb_msg.header.stamp)
+                dimensions = np.asarray(cfg.load('assets.yaml')['assets'][item]['size_m'][:2])
+                margin = cfg.load('manipulation/observation_profiles.yaml')['profiles']['toolbox_front']['slot_observation_margin_m']
+                selection['region'] = toolbox_slot_region(depth, info_msg, tf_map.transform, slot['xy'],
+                                                          dimensions / 2 + margin)
             try:
                 predict_fn = self._ensure_predictor()
                 mask_pred, conf, _meta = predict_fn(
-                    rgb, seg_cls, weights=weights, conf=conf_floor, imgsz=imgsz, device=device,
+                    rgb, seg_cls, weights=weights, conf=conf_floor, imgsz=imgsz, device=device, **selection,
                 )
                 mask = np.asarray(mask_pred, dtype=bool)
             except (ValueError, FileNotFoundError, ModuleNotFoundError, ImportError) as y_exc:

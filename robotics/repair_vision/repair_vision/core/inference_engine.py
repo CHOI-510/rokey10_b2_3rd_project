@@ -28,7 +28,7 @@ def _get(weights, device):
     return _MODEL[k]
 
 
-def predict(rgb, cls, weights=DEFAULT_W, conf=0.1, imgsz=640, device='cpu', select='conf'):
+def predict(rgb, cls, weights=DEFAULT_W, conf=0.1, imgsz=640, device='cpu', select='conf', *, region=None):
     m = _get(weights, device)
     names = m.names
     cid = next((i for i, n in names.items() if n == cls), None)
@@ -44,7 +44,18 @@ def predict(rgb, cls, weights=DEFAULT_W, conf=0.1, imgsz=640, device='cpu', sele
     confs = res.boxes.conf.cpu().numpy()
     meta['n_candidates'] = int(len(confs))
     meta['candidates'] = [{'conf': round(float(c), 3), 'px': int(mk.sum())} for c, mk in zip(confs, masks)]
-    i = int(np.argmax(confs)) if select == 'conf' else int(np.argmax([mk.sum() for mk in masks]))
+    if region is not None:
+        if region.shape != masks.shape[1:]:
+            import cv2
+            region = cv2.resize(region.astype(np.uint8), (masks.shape[2], masks.shape[1]),
+                                interpolation=cv2.INTER_NEAREST) > 0
+        support = (masks & region).sum(axis=(1, 2))
+        eligible = (support > 0) & (2 * support > masks.sum(axis=(1, 2)))
+        if not eligible.any():
+            return np.zeros((h, w), bool), 0.0, meta
+        i = int(np.argmax(np.where(eligible, confs, -np.inf)))
+    else:
+        i = int(np.argmax(confs)) if select == 'conf' else int(np.argmax([mk.sum() for mk in masks]))
     mk = masks[i]
     if mk.shape != (h, w):
         import cv2

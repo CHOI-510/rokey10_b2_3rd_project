@@ -25,7 +25,8 @@ def scan_and_pick(runner, robot, item, approach, check_estop):
         runner.log.warn('TOOLBOX_SCAN: current map → base_link TF unavailable', robot_id=robot.id)
         return False
     robot.arm_safe = False
-    pose = runner.node.detector.detect(robot.id, item, timeout=70.0)
+    slot = runner.task.toolbox_slots.get(item)
+    pose = runner.node.detector.detect(robot.id, f'{item}:{slot}' if slot else item, timeout=70.0)
     if pose is None:
         runner.log.warn('TOOLBOX_DETECT: result or arm stow unconfirmed', robot_id=robot.id)
         return False
@@ -39,7 +40,7 @@ def scan_and_pick(runner, robot, item, approach, check_estop):
         check()
         if location != approach or robot.location != 'toolbox_scan':
             return False
-        ok = robot.pick(item, pose, toolbox_approach=True)
+        ok = robot.pick(item, pose, toolbox_approach=True, toolbox_slot=slot)
         if ok:
             robot.location = location
         return ok

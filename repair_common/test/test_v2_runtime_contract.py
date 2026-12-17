@@ -1,6 +1,9 @@
 """CPU contracts for selectable V2 runtime stages and unchanged operating defaults."""
 
 from pathlib import Path
+import os
+import runpy
+import sys
 
 import pytest
 import yaml
@@ -9,6 +12,22 @@ from repair_common.config_loader import ConfigLoader
 from repair_common.nav_profile import apply_profile
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_navigation_vision_dispatches_d455_for_requested_robot(monkeypatch, tmp_path):
+    weights = tmp_path / 'nav.pt'
+    weights.touch()
+    script = str(ROOT / 'tools/system_v2/run.py')
+    monkeypatch.setattr(sys, 'argv', [script, 'vision', '--role', 'navigation',
+                                     '--robot', 'robot2', '--weights', str(weights)])
+    launched = []
+    monkeypatch.setattr(os, 'execvp', lambda _, argv: launched.extend(argv))
+    with pytest.raises(SystemExit) as result:
+        runpy.run_path(script, run_name='__main__')
+    assert result.value.code is None
+    assert launched[:4] == ['ros2', 'run', 'repair_navigation_vision', 'nav_camera_detector']
+    assert 'rgb_topic:=/robot2/nav_cam/rgb' in launched
+    assert f'model_path:={weights}' in launched
 
 
 def test_anticipatory_profile_keeps_stop_and_matches_smoother():

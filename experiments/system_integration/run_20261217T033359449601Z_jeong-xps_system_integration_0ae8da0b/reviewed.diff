@@ -1,0 +1,38 @@
+diff --git a/operations/repair_control/repair_control/ops.py b/operations/repair_control/repair_control/ops.py
+index e6fdc9e..b5beb98 100644
+--- a/operations/repair_control/repair_control/ops.py
++++ b/operations/repair_control/repair_control/ops.py
+@@ -348,7 +348,10 @@ class Ops:
+     def _cleanup(self, workplace, robot_ids):
+         n = self.node
+         if supports_toolbox_cleanup(n):
+-            return self._cleanup_toolboxes(workplace, robot_ids)
++            with n.lock:
++                items = n.sessions.open_items(workplace)
++                if items and all(item in ('toolbox_A', 'toolbox_B') for item in items):
++                    return self._cleanup_toolboxes(workplace, robot_ids)
+         why = n.capabilities.check_feature('cleanup')
+         if why:
+             n.events.warn(f'정리 거절: {why}', category='task')
+diff --git a/operations/repair_control/test/test_ops.py b/operations/repair_control/test/test_ops.py
+index 42a2e2a..2fec1a8 100644
+--- a/operations/repair_control/test/test_ops.py
++++ b/operations/repair_control/test/test_ops.py
+@@ -126,6 +126,17 @@ def test_cleanup_sends_found_items_to_cleanup_to_and_confirms_no_items():
+     assert node.sessions.open_items(WP) == [] and robot.state == RobotState.CHARGING
+
+
++def test_staged_toolbox_mode_does_not_intercept_retail_cleanup(monkeypatch):
++    monkeypatch.setattr('repair_control.ops.supports_toolbox_cleanup', lambda node: True)
++    node = _supply_then_cleanup_node('bulb_box')
++    robot = node.sessions.waiting(WP)[0]
++    robot.script['table_scan'] = [('OK', ['bulb_box'], True)]
++    ok, tid, _, msg = node.ops.command('CLEANUP', WP)
++    assert ok and finished(node, tid) and node.tasks.get(tid).state == TaskState.SUCCESS, msg
++    assert ('move', 'waste') in robot.log
++    assert node.sessions.open_items(WP) == []
++
++
+ def test_cleanup_toolbox_goes_back_to_rack_and_adds_stock():
+     node = _supply_then_cleanup_node('toolbox_A')
+     robot = node.sessions.waiting(WP)[0]

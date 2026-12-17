@@ -11,7 +11,8 @@ import time
 from repair_interfaces.msg import QueueEntry, RobotState, SessionState, TaskState
 
 from repair_common import names
-from repair_common.config_loader import bumper_route_zones
+from repair_common.config_loader import ConfigLoader, bumper_route_zones
+from repair_common.toolbox_slots import slot_specs
 
 from .capabilities import supports_toolbox_cleanup
 from .assist import KINDS, AssistRunner
@@ -129,6 +130,20 @@ class Ops:
         self.node = node
         self.queue = {}                    # task_id → {'command', 'workplace', 'reason', 'since'}
         self._qlock = threading.Lock()
+        self.slots = (slot_specs(ConfigLoader().load('toolbox_slots.yaml'))
+                      if getattr(getattr(node, 'capabilities', None), 'profile', '') in ('fake_slots', 'isaac_slots')
+                      else {})
+        self.slot_owners = node.db.load_toolbox_reservations() if self.slots else {}
+
+    def release_slot(self, task, item):
+        slot = task.toolbox_slots.get(item)
+        with self.node.lock:
+            if slot:
+                self.node.inventory.put(item, persist=lambda stock:
+                                        self.node.db.release_toolbox_reservation(slot, stock))
+                self.slot_owners.pop(slot)
+            else:
+                self.node.inventory.put(item)
 
     # ── 제어권 (실제 베이스 명령 상호 배제 + 실행부 ACK)
     def stop_confirmed(self, robot) -> bool:
@@ -270,8 +285,9 @@ class Ops:
                 self.queue.pop(task.id, None)
             if robots is None:
                 if task.task_type in ('SUPPLY', 'BUMPER_SUPPLY', 'ASSIST'):
-                    for i in task.items:
-                        self.node.inventory.put(i)
+                    with self.node.lock:
+                        for i in task.items:
+                            self.release_slot(task, i)
                 ScenarioRunner(self.node, task, [])._finish(TaskState.CANCELED, '대기열에서 취소')
                 return
             start(robots)
@@ -319,16 +335,32 @@ class Ops:
             if len(items) != 1:
                 return False, '', 'REJECTED', 'REQUEST 는 품목 1종씩'
             item = items[0]
+            slot = None
+            if self.slots and item in ('toolbox_A', 'toolbox_B'):
+                if any(owner == (workplace, item) for owner in self.slot_owners.values()):
+                    return False, '', 'REJECTED', '같은 작업장에 같은 품목의 공구상자가 이미 배정됨'
+                candidates = [key for key, spec in self.slots.items()
+                              if spec['item'] == item and key not in self.slot_owners]
+                rack_load = {spec['rack']: 0 for spec in self.slots.values()}
+                for key in self.slot_owners:
+                    rack_load[self.slots[key]['rack']] += 1
+                slot = min(candidates, key=lambda key: rack_load[self.slots[key]['rack']], default=None)
+                if slot is None:
+                    return False, '', 'REJECTED', '가용 공구상자 슬롯 없음'
             req = n.locs['items'][item].get('requires')
             bid = self._bid(req, robot_ids)
             robots = [] if bid else self.pick(workplace, req, robot_ids[0] if robot_ids else None)
             task = n.tasks.create(items, workplace, robots or [])
             task.task_type, task.bid_requires = 'SUPPLY', req or ''
+            if slot:
+                task.toolbox_slots[item] = slot
             try:
                 n.inventory.take_all(items, persist=lambda c: n.db.task_created(task, task.seq, stock=c))
             except Exception:
                 n.tasks.discard(task.id)
                 raise
+            if slot:
+                self.slot_owners[slot] = (workplace, item)
             n.db.task_meta(task.id, 'SUPPLY', '', None)
             n.notify_low_stock(items)
             if bid:
@@ -347,8 +379,11 @@ class Ops:
 
     def _cleanup(self, workplace, robot_ids):
         n = self.node
-        if supports_toolbox_cleanup(n):
-            return self._cleanup_toolboxes(workplace, robot_ids)
+        if self.slots or supports_toolbox_cleanup(n):
+            with n.lock:
+                items = n.sessions.open_items(workplace)
+                if items and all(item in ('toolbox_A', 'toolbox_B') for item in items):
+                    return self._cleanup_toolboxes(workplace, robot_ids)
         why = n.capabilities.check_feature('cleanup')
         if why:
             n.events.warn(f'정리 거절: {why}', category='task')
@@ -393,6 +428,8 @@ class Ops:
                 return False, '', 'REJECTED', '가용 투핑거 로봇 없음'
             task = n.tasks.create(items, workplace, robots)
             task.task_type = 'CLEANUP'
+            task.toolbox_slots.update({item: key for key, (wp, item) in self.slot_owners.items()
+                                       if wp == workplace and item in items})
             robots[0].task_id = task.id
             n.db.task_created(task, task.seq)
             n.db.task_meta(task.id, 'CLEANUP', '', None)
@@ -641,6 +678,19 @@ class CleanupRunner(ScenarioRunner):
     def _clean_one(self, robot, item, tray):
         n, t = self.node, self.task
         spec = n.locs['items'][item]
+        with n.lock:
+            slot = next((key for key, owner in n.ops.slot_owners.items()
+                         if owner == (t.workplace, item)), None)
+        if slot and item in n.sessions.open_items(t.workplace):
+            t.toolbox_slots[item] = slot
+            steps = n.tasks.plan_return(t, item, robot, workbench_toolbox=True)
+            for step in steps[:-2]:
+                self._exec(robot, step)
+            with n.lock:
+                n.ops.release_slot(t, item)
+                n.sessions.mark_cleaned(t.workplace, item, t.id, robot.id)
+            self._exec(robot, Step('move', tray))
+            return
         dest = spec.get('cleanup_to')
         if not dest or spec.get('cleanup_requires') not in (None, robot.hardware):
             n.events.warn(f'{item}: 정리 대상 아님 (cleanup_to 없음 · 장착 불일치)', robot_id=robot.id, task_id=t.id,
@@ -700,6 +750,7 @@ class ToolboxCleanupRunner(CleanupRunner):
         robot.guard = task.cancel_event.is_set
         try:
             batch = (getattr(n, 'toolbox_batch_cleanup', False)
+                     and not task.toolbox_slots
                      and len(task.items) == 2 and set(task.items) == {'toolbox_A', 'toolbox_B'}
                      and n.locs['items']['toolbox_A']['return_to'] == n.locs['items']['toolbox_B']['return_to']
                      and all(n.locs['items'][item]['return_preset'] == 'rack' for item in task.items))
@@ -711,8 +762,9 @@ class ToolboxCleanupRunner(CleanupRunner):
                     steps = n.tasks.plan_return(task, item, robot, workbench_toolbox=True)
                     for step in steps[:-2]:
                         self._exec(robot, step)
-                    n.inventory.put(item)
-                    n.sessions.mark_cleaned(task.workplace, item, task.id, robot.id)
+                    with n.lock:
+                        n.ops.release_slot(task, item)
+                        n.sessions.mark_cleaned(task.workplace, item, task.id, robot.id)
             self._exec(robot, Step('home', robot.home))
             n.sessions.leave(robot)
             self._finish(TaskState.SUCCESS, '등록된 공구상자 반환 완료')

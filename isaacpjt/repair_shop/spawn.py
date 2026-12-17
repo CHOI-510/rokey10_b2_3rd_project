@@ -94,14 +94,22 @@ def spawn_world(cfg):
         # copies of the shared scene as well, while keeping odom and laser TF.
         stage = get_current_stage()
         if 'standalone_spawn' in cfg:
-            from pxr import UsdGeom
+            import math
+            from pxr import Gf, UsdGeom
+            from arm_link import robot_base_path
             from clone_spawn import _spawn_matrix
 
             robot, = cfg['robots']
             root = UsdGeom.Xformable(stage.GetPrimAtPath(robot['prim']))
             if not root:
                 raise ValueError('standalone robot prim is missing')
-            start = _spawn_matrix(robot['spawn'])
+            base = stage.GetPrimAtPath(robot_base_path(robot, stage))
+            if not base or not base.IsValid():
+                raise ValueError('standalone robot base prim is missing')
+            base_world = UsdGeom.Xformable(base).ComputeLocalToWorldTransform(0)
+            position = base_world.ExtractTranslation()
+            forward = base_world.TransformDir(Gf.Vec3d(1, 0, 0))
+            start = _spawn_matrix((position[0], position[1], math.atan2(forward[1], forward[0])))
             destination = _spawn_matrix(cfg['standalone_spawn'])
             transform = root.GetLocalTransformation() * start.GetInverse() * destination
             with Usd.EditContext(stage, stage.GetSessionLayer()):
@@ -168,4 +176,7 @@ def spawn_world(cfg):
             set_tray_surface_height(stage, cfg.get('tray_surface_height', 0.45))
         from customer_setup import add_customer
         add_customer(stage, cfg.get('customer', {}))
+    if cfg.get('worker_tablet'):
+        from worker_motion import restore_tablet_pose
+        restore_tablet_pose(get_current_stage(), cfg['worker_tablet'])
     return create_world(float(cfg.get('rendering_hz', 30.0)))
