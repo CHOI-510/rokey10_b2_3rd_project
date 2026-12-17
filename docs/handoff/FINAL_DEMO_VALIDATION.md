@@ -51,3 +51,9 @@ python3 tools/layout/check_shop.py
 ```
 
 [검토된 메타데이터와 요약](../../experiments/final_demo_integration/)을 Git에 보존했다. 원본 로그·스냅샷은 집 데스크탑 `/tmp/final-demo-runs`에 있으며 그 호스트에서 해당 Run ID의 `logs/stdout-stderr.log`를 연다. 공유 스토리지에는 복사하지 않았다.
+
+## 추가 재현
+
+- Jazzy 액션 메시지로 순서 외·오래된 피드백 거절, 충전 반경 0.10 m, 통과 지점 재요청 제외를 확인했다. 종료 0. `run_20261217T212705656451Z_jeong_final-demo-route-feedback_f9cf7b1d`
+- 첫 DB 오프라인 검사는 파일 복사본에서 WAL이 빠져 백업 내용 확인에 실패했다. SQLite backup으로 다시 복제한 뒤 초기 A/B 4개씩·작업 0건으로 복원됐고, 별도 백업에 공급 후 A/B 3개씩 및 작업 1건이 남았다. 종료 0. `run_20261217T212616305523Z_jeong_final-demo-db-reset_c812c60a`, `run_20261217T212628738697Z_jeong_final-demo-db-reset-wal_dfef9037`
+- `rtabmap_odom`과 라이브러리는 시스템 설치 없이 `/tmp/final-demo-rtabmap-stage`에 임시 추출했다. 최초 라이브러리 경로 검사에서 `not found`가 출력됐고, 재시도 스크립트에서 아키텍처별 경로를 추가한 후 실제 ICP·Drive Gate 준비와 P0 요청 수락을 확인했다. `run_20261217T212404197383Z_jeong_final-demo-rtabmap-stage_872a9c66`
