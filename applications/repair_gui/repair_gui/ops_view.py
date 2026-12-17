@@ -77,18 +77,18 @@ TOOLBOX_CLEANUP_REASON = '등록된 Pocket 공구상자 회수'
 
 
 def item_selection_gate(item_id: str, checked_items) -> tuple[bool, str]:
-    """Return (enabled, reason) enforcing single-item vs multi-toolbox backend limits."""
+    """Return (enabled, reason) enforcing retail single-item, max-1 suction box + toolboxes gating."""
     checked = set(checked_items or ())
     if not checked or item_id in checked:
         return True, ''
     if checked & RETAIL_SINGLE_ITEMS:
         return False, '진열물품은 1회 1품목 단건 요청만 지원됩니다'
-    if checked & SUCTION_SINGLE_ITEMS:
-        return False, '흡착 재고박스는 관제에서 1회 1개 단건 요청만 지원됩니다 (다중 로봇 병렬 시연은 단건 연속 요청)'
-    if checked <= MULTI_PICK_ITEMS:
-        if item_id in MULTI_PICK_ITEMS:
-            return True, '공구상자 A·B 동시 요청 지원'
-        return False, '공구상자와 단건 전용 품목은 한 작업에 혼합 요청할 수 없습니다 (별도 연속 요청)'
+    if item_id in RETAIL_SINGLE_ITEMS:
+        return False, '진열물품은 다른 품목과 한 작업에 혼합 요청할 수 없습니다 (별도 연속 요청)'
+    if item_id in SUCTION_SINGLE_ITEMS and (checked & SUCTION_SINGLE_ITEMS):
+        return False, '흡착 재고박스는 한 요청에 1개만 담을 수 있습니다 (다른 박스는 연속 요청 · 공구상자 동시 요청 가능)'
+    if checked <= (MULTI_PICK_ITEMS | SUCTION_SINGLE_ITEMS) and item_id in (MULTI_PICK_ITEMS | SUCTION_SINGLE_ITEMS):
+        return True, '공구상자 A·B 및 재고박스(최대 1개) 동시 작업 지원'
     return False, '선택된 품목은 1회 1품목 단건 요청만 지원됩니다'
 
 

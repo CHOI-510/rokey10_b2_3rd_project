@@ -47,6 +47,9 @@ class Equipment:
         self.sweep = None
         self.interlock_stop = False
         self.evacuated = False     # 이 장비 때문에 대피시킨 로봇이 있음 (구역을 풀 때 되돌린다)
+        self.pending_evac = False
+        self.pending_evac_robots = ()
+        self.pending_evac_sweep = None
 
     def busy(self) -> bool:
         return self.state == EquipmentState.BUSY
@@ -165,7 +168,29 @@ class EquipmentManager:
                 return False, f'{e.label}: {why}'
             why = self._lock_route(e, op, target)
             pending = False
-            if why and why.startswith('로봇이 동선에') and self._evac_ok(e, op, target):
+            pending_robots, pending_sweep = (), None
+            auto_evac_why = (why and (why.startswith('로봇이 동선에')
+                                      or (e.kind == 'vehicle' and (why.startswith('차량 이동 예상 경로에')
+                                                                  or why.startswith('로봇 이동 중')))))
+            if auto_evac_why and self._evac_on():
+                candidates, sweep, unknown = self._evac_candidates(e, op, target)
+                zones = self.route_zones(e, op, target)
+                if unknown:
+                    why = f'{why} · 자동 대피 불가: 로봇 위치 정보 없음 [{", ".join(sorted(unknown))}]'
+                elif candidates and all(
+                    self.node.evac.movable(r)[0]
+                    and self.node.evac._refuge_for(r, zones, sweep=sweep, interlock=self.interlock) is not None
+                    for r in candidates
+                ):
+                    why, pending = None, True
+                    pending_robots, pending_sweep = tuple(candidates), sweep
+                elif candidates:
+                    bad = [f'{r.id}({self.node.evac.movable(r)[1] or "대피 자리 없음"})'
+                           for r in candidates
+                           if not self.node.evac.movable(r)[0]
+                           or self.node.evac._refuge_for(r, zones, sweep=sweep, interlock=self.interlock) is None]
+                    why = f'{why} · 자동 대피 불가: {", ".join(bad)}'
+            elif why and why.startswith('로봇이 동선에') and self._evac_ok(e, op, target):
                 why, pending = None, True                      # 구역 안 로봇은 자동 대피 뒤 잠근다 (스레드에서)
             elif why and why.startswith('로봇이 동선에') and self._evac_on():
                 why = f'{why} · 자동 대피 불가: {self._evac_reason(e, op, target)}'
@@ -175,6 +200,8 @@ class EquipmentManager:
                     return False, why
                 return False, f'{e.label}: {why}'
             e.pending_evac = pending
+            e.pending_evac_robots = pending_robots
+            e.pending_evac_sweep = pending_sweep
             e.state, e.op, e.target = EquipmentState.BUSY, op, target
             getattr(e.client, 'begin', lambda: None)()   # 이 순간부터 들어온 정지는 이 명령의 것
             e.command = f'{op} {target}'.strip()
@@ -296,11 +323,44 @@ class EquipmentManager:
     def _evac_ok(self, e, op, target) -> bool:
         return self._evac_on() and self.node.evac.check(self.route_zones(e, op, target))[0]
 
+    def _evac_candidates(self, e, op, target) -> tuple:
+        res = getattr(self.node, 'reservations', None)
+        zones = self.route_zones(e, op, target)
+        by_id = {r.id: r for r, _ in self.node.evac.targets(zones)}
+        sweep = None
+        unknown = []
+        if e.kind == 'vehicle' and self.interlock is not None:
+            lift = target if op == 'enter' else e.position
+            try:
+                _, sweep = self.interlock.route(e.id, lift, op)
+            except (KeyError, TypeError, ValueError):
+                sweep = None
+            if sweep is not None:
+                occupied, unknown = self.interlock.occupied_robots(sweep)
+                for r in occupied:
+                    by_id.setdefault(r.id, r)
+            if res is not None:
+                moving_ids = (set(getattr(res, 'local_moves', ()))
+                              | set(getattr(res, 'unconfirmed_moves', ()))
+                              | set(getattr(res, 'transit', ())))
+                robots = getattr(self.node, 'robots', {})
+                for rid in moving_ids:
+                    if rid in robots:
+                        by_id.setdefault(rid, robots[rid])
+        return list(by_id.values()), sweep, unknown
+
     def _evacuate_and_lock(self, e, op, target, on_phase) -> tuple:
         """자동 대피 → 이탈 · 정지 확인 → 구역 잠금. 실패하면 대피시킨 로봇을 되돌린다."""
         on_phase('로봇 대피 중')
         zones = self.route_zones(e, op, target)
-        ok, why = self.node.evac.clear(zones, e.id, on_phase)
+        extra = getattr(e, 'pending_evac_robots', ())
+        sweep = getattr(e, 'pending_evac_sweep', None)
+        e.pending_evac_robots = ()
+        e.pending_evac_sweep = None
+        ok, why = self.node.evac.clear(
+            zones, e.id, on_phase,
+            extra_robots=extra, sweep=sweep, interlock=self.interlock,
+        )
         if ok:
             with self.lock:
                 why = self._lock_route(e, op, target)

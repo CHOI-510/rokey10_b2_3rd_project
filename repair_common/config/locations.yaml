@@ -82,7 +82,9 @@ zones:
   # 협동 범퍼 운반 (보관대 → 서쪽 통로 → 큰 길 → 공용 거치대 · 2대 옆걸음 · 로봇 좌우 1.24 m) · 잠그기 전에 구역 안 로봇은 refuge 로 자동 대피
   bumper_route_west: {label: 범퍼 운반 경로 (서쪽 통로), rect: [-9.2, -5.0, -4.9, 2.8], places: [coop_stage_leader, coop_stage_follower]}
   bumper_route_road: {label: 범퍼 운반 경로 (큰 길), rect: [-9.2, -5.0, 6.3, -0.4]}
+  bumper_route_road_east: {label: 범퍼 운반 경로 (큰 길 동쪽), rect: [6.0, -5.0, 17.2, -0.4]}
   bumper_route_rack: {label: 범퍼 운반 경로 (공용 거치대), rect: [2.3, -5.0, 6.3, 2.0], places: [bumper_rack_park_1, bumper_rack_park_2]}
+  bumper_route_rack_2: {label: 범퍼 운반 경로 (리프트 2 거치대), rect: [13.5, -5.0, 17.2, 3.2], places: [lift_2_tray]}
   waste_route: {label: 폐기 경로 (waste), rect: [16.0, 2.9, 17.8, 4.7], places: [waste]}
   lane_lift_1: {label: 정비구역 1 진입로, rect: [2.0, 1.6, 6.3, 3.5], places: [lift_1_tray, bumper_rack_park_1, bumper_rack_park_2]}
   lane_lift_2: {label: 정비구역 2 진입로, rect: [12.9, 1.6, 14.9, 3.5], places: [lift_2_tray]}

@@ -237,13 +237,16 @@ function itemSelectionGate(itemId, checkedSet) {
   if (!checkedSet.size || checkedSet.has(itemId)) return [true, ''];
   for (const id of checkedSet) {
     if (RETAIL_SINGLE_ITEMS.has(id)) return [false, '진열물품은 1회 1품목 단건 요청만 지원됩니다'];
-    if (SUCTION_SINGLE_ITEMS.has(id)) return [false, '흡착 재고박스는 관제에서 1회 1개 단건 요청만 지원됩니다 (다중 로봇 병렬 시연은 단건 연속 요청)'];
   }
-  const allMulti = [...checkedSet].every((id) => MULTI_PICK_ITEMS.has(id));
-  if (allMulti) {
-    return MULTI_PICK_ITEMS.has(itemId)
-      ? [true, '공구상자 A·B 동시 요청 지원']
-      : [false, '공구상자와 단건 전용 품목은 한 작업에 혼합 요청할 수 없습니다 (별도 연속 요청)'];
+  if (RETAIL_SINGLE_ITEMS.has(itemId)) {
+    return [false, '진열물품은 다른 품목과 한 작업에 혼합 요청할 수 없습니다 (별도 연속 요청)'];
+  }
+  if (SUCTION_SINGLE_ITEMS.has(itemId) && [...checkedSet].some((id) => SUCTION_SINGLE_ITEMS.has(id))) {
+    return [false, '흡착 재고박스는 한 요청에 1개만 담을 수 있습니다 (다른 박스는 연속 요청 · 공구상자 동시 요청 가능)'];
+  }
+  const allowed = new Set([...MULTI_PICK_ITEMS, ...SUCTION_SINGLE_ITEMS]);
+  if ([...checkedSet].every((id) => allowed.has(id)) && allowed.has(itemId)) {
+    return [true, '공구상자 A·B 및 재고박스(최대 1개) 동시 작업 지원'];
   }
   return [false, '선택된 품목은 1회 1품목 단건 요청만 지원됩니다'];
 }

@@ -54,20 +54,27 @@ def test_event_text_search_matches_message_or_task():
     assert [e.task_id for e in v.filter_events(events, text='t2')] == ['T2']
 
 
-def test_item_selection_gate_allows_dual_toolboxes_and_locks_single_items():
+def test_item_selection_gate_allows_dual_toolboxes_and_one_suction_box():
     all_items = ('toolbox_A', 'toolbox_B', 'engine_oil', 'washer_fluid', 'bulb_box', 'stock_box_s', 'stock_box_l')
     for item in all_items:
         assert v.item_selection_gate(item, ())[0] is True
 
-    # Dual toolbox selection allowed, mixed single-only items blocked
+    # Dual toolbox and toolbox + single suction box allowed, retail items blocked
     assert v.item_selection_gate('toolbox_A', ('toolbox_A',))[0] is True
     assert v.item_selection_gate('toolbox_B', ('toolbox_A',))[0] is True
-    for single in ('engine_oil', 'washer_fluid', 'bulb_box', 'stock_box_s', 'stock_box_l'):
-        ok, why = v.item_selection_gate(single, ('toolbox_A',))
+    assert v.item_selection_gate('stock_box_l', ('toolbox_A',))[0] is True
+    assert v.item_selection_gate('toolbox_A', ('stock_box_l',))[0] is True
+    assert v.item_selection_gate('toolbox_B', ('stock_box_l', 'toolbox_A'))[0] is True
+    for retail in ('engine_oil', 'washer_fluid', 'bulb_box'):
+        ok, why = v.item_selection_gate(retail, ('toolbox_A',))
         assert ok is False and '혼합' in why
 
-    # Retail or suction selection locks out every other item
-    for chosen in ('engine_oil', 'bulb_box', 'stock_box_s', 'stock_box_l'):
+    # Second suction box is blocked once one suction box is selected
+    ok_s, why_s = v.item_selection_gate('stock_box_s', ('stock_box_l',))
+    assert ok_s is False and '1개만' in why_s
+
+    # Retail selection locks out every other item
+    for chosen in ('engine_oil', 'bulb_box', 'washer_fluid'):
         assert v.item_selection_gate(chosen, (chosen,))[0] is True
         for other in all_items:
             if other != chosen:

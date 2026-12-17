@@ -39,8 +39,9 @@ class Evacuation:
         """안전하게 옮길 수 있는가 → (ok, 이유)."""
         if r.control_override:
             return False, f'제어권 {r.control_override}'
-        if getattr(r, 'holding', ''):
-            return False, f'{r.holding} 파지 · 유지 중'
+        holding = getattr(r, 'holding', '')
+        if holding in ('front_bumper', 'bonnet'):
+            return False, f'{holding} 파지 · 유지 중'
         if r.state in (RobotState.PICKING, RobotState.PLACING, RobotState.DETECTING):
             return False, '팔 동작 중'
         if r.state in (RobotState.ESTOP, RobotState.FAILED, RobotState.OFFLINE, RobotState.WAIT_OPERATOR):
@@ -54,10 +55,18 @@ class Evacuation:
         bad = [f'{r.id}({self.movable(r)[1]})' for r, _ in self.targets(zones, exclude) if not self.movable(r)[0]]
         return (not bad), ', '.join(bad)
 
-    def _refuge_for(self, r, zones):
+    def _refuge_for(self, r, zones, *, sweep=None, interlock=None):
         res = self.node.reservations
         here = (r.x, r.y) if hasattr(r, 'x') else location_xyyaw(self.node.locs, r.location)[:2]
-        free = [n for n in self.refuges() if res.owner.get(n) in (None, r.id) and not self._in_zones(n, zones)]
+        free = []
+        for n in self.refuges():
+            if res.owner.get(n) not in (None, r.id) or self._in_zones(n, zones):
+                continue
+            if sweep and interlock is not None:
+                rx, ry, ryaw = location_xyyaw(self.node.locs, n)
+                if interlock.pose_in_regions(rx, ry, ryaw, sweep):
+                    continue
+            free.append(n)
         free.sort(key=lambda n: math.dist(here, location_xyyaw(self.node.locs, n)[:2]))
         return free[0] if free else None
 
@@ -81,23 +90,34 @@ class Evacuation:
             return [f'{r.id}: {origin} → {r.location} ({holder})'
                     for holder, items in self.moved.items() for r, origin, _ in items]
 
-    def clear(self, zones, holder, on_phase=None, exclude=(), stationary_sec=EVAC_STATIONARY_SEC):
+    def clear(self, zones, holder, on_phase=None, exclude=(), stationary_sec=EVAC_STATIONARY_SEC,
+              *, extra_robots=(), sweep=None, interlock=None):
         """구역 안 로봇을 refuge 로 → (ok, 이유). 일부만 옮긴 채 실패하면 호출자가 restore(holder) 한다."""
         n = self.node
-        targets = self.targets(zones, exclude)
+        res = n.reservations
+        by_id = {r.id: r for r, _ in self.targets(zones, exclude)}
+        for r in extra_robots:
+            if r.id not in exclude:
+                by_id.setdefault(r.id, r)
+        targets = [(r, '') for r in by_id.values()]
         if not targets:
             return True, ''
-        ok, why = self.check(zones, exclude)
-        if not ok:
+        bad = [f'{r.id}({self.movable(r)[1]})' for r, _ in targets if not self.movable(r)[0]]
+        if bad:
+            why = ', '.join(bad)
             n.events.warn(f'대피 불가 → 이동 보류: {why}', category='evacuation')
             return False, f'대피 불가: {why}'
         robots = [r for r, _ in targets]
         for r in robots:
             r.yield_req = True
+            if r.state == RobotState.MOVING and hasattr(r, 'cancel'):
+                r.cancel()
         end = time.monotonic() + stationary_sec
-        while any(r.in_step for r in robots) and time.monotonic() < end and not n.estop:
+        local_moves = getattr(res, 'local_moves', ())
+        while (any(getattr(r, 'in_step', False) for r in robots)
+               or any(r.id in local_moves for r in robots)) and time.monotonic() < end and not n.estop:
             time.sleep(POLL)
-        busy = [r.id for r in robots if r.in_step]
+        busy = [r.id for r in robots if getattr(r, 'in_step', False) or r.id in local_moves]
         if busy or n.estop:
             for r in robots:
                 r.yield_req = False
@@ -106,7 +126,7 @@ class Evacuation:
 
         def one(r):
             ok_, _ = self.movable(r)                       # 대기 중에 상태가 바뀌었을 수 있다
-            refuge = self._refuge_for(r, zones) if ok_ else None
+            refuge = self._refuge_for(r, zones, sweep=sweep, interlock=interlock) if ok_ else None
             if refuge is None:
                 results[r.id] = False
                 return
@@ -116,6 +136,11 @@ class Evacuation:
             r.state = RobotState.YIELDING
             n.events.info(f'동선 대피 {origin} → {refuge}', robot_id=r.id, category='evacuation')
             moved = n.mover.go(r, refuge)
+            if not moved and getattr(r, 'last_message', '') == 'not_sent':
+                retry_end = time.monotonic() + 5.0
+                while not moved and getattr(r, 'last_message', '') == 'not_sent' and time.monotonic() < retry_end and not n.estop:
+                    time.sleep(0.25)
+                    moved = n.mover.go(r, refuge)
             stopped = moved and n.ops.stop_confirmed(r)
             r.state = RobotState.YIELDING
             results[r.id] = bool(stopped)
@@ -138,6 +163,11 @@ class Evacuation:
         threads = []
 
         def one(r, origin, before):
+            if getattr(r, 'task_id', ''):
+                r.state = RobotState.WAITING
+                n.events.info('동선 대피 해제 · 작업 재개', robot_id=r.id, task_id=r.task_id, category='evacuation')
+                r.yield_req = False
+                return
             ok = bool(origin) and n.mover.go(r, origin)
             if ok and n.ops.stop_confirmed(r):
                 r.state = RobotState.CHARGING if origin == r.home else (

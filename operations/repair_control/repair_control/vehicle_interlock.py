@@ -126,14 +126,26 @@ class VehicleInterlock:
         return (sample is not None and time.monotonic() - sample[0] <= self.max_route_age
                 and sample[1] == payload)
 
-    def occupancy(self, regions):
+    def pose_in_regions(self, x: float, y: float, yaw: float, regions) -> bool:
+        if not regions or not all(math.isfinite(v) for v in (x, y, yaw)):
+            return False
+        c, s = math.cos(yaw), math.sin(yaw)
+        footprint = [(x + c * u - s * v, y + s * u + c * v) for u, v in self.footprint]
+        return any(_overlap(footprint, area) for area in regions)
+
+    def _clock_now(self, now: float):
+        if not self.pose_sim_time:
+            return time.time_ns(), ''
+        sample = self.clock_sample
+        if sample is None or now - sample[0] > self.max_pose_age:
+            return None, f'로봇 위치 시간 기준 없음 또는 만료 [{", ".join(sorted(self.node.robots))}]'
+        return sample[1], ''
+
+    def occupied_robots(self, regions) -> tuple[list, list]:
         now = time.monotonic()
-        clock_now = time.time_ns()
-        if self.pose_sim_time:
-            sample = self.clock_sample
-            if sample is None or now - sample[0] > self.max_pose_age:
-                return f'로봇 위치 시간 기준 없음 또는 만료 [{", ".join(sorted(self.node.robots))}]'
-            clock_now = sample[1]
+        clock_now, err = self._clock_now(now)
+        if err:
+            return [], sorted(self.node.robots)
         occupied, unknown = [], []
         for rid, robot in self.node.robots.items():
             sample = getattr(robot, 'map_pose_sample', None)
@@ -145,10 +157,17 @@ class VehicleInterlock:
             if now - received > self.max_pose_age or not -0.25 <= source_age <= self.max_pose_age:
                 unknown.append(rid)
                 continue
-            c, s = math.cos(yaw), math.sin(yaw)
-            footprint = [(x + c * u - s * v, y + s * u + c * v) for u, v in self.footprint]
-            if any(_overlap(footprint, area) for area in regions):
-                occupied.append(rid)
+            if self.pose_in_regions(x, y, yaw, regions):
+                occupied.append(robot)
+        return occupied, unknown
+
+    def occupancy(self, regions):
+        clock_now, err = self._clock_now(time.monotonic())
+        if err:
+            return err
+        del clock_now
+        occupied_objs, unknown = self.occupied_robots(regions)
+        occupied = [r.id for r in occupied_objs]
         reasons = []
         if occupied:
             reasons.append(f'차량 이동 예상 경로에 {", ".join(sorted(occupied))}이 있습니다.\n'

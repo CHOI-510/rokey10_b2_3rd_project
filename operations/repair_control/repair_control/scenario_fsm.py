@@ -71,11 +71,16 @@ class ScenarioRunner:
         t, tm = self.task, self.node.tasks
         caps_profile = getattr(getattr(self.node, 'capabilities', None), 'profile', '')
         retail_delivery = len(t.items) == 1 and retail_supply.uses_retail_pickplace(self.node, t.items[0])
+        has_stock = any(tm.locs['items'][i].get('supply_skill') == 'stock_pick' for i in t.items)
+        only_stock_and_toolbox = has_stock and all(
+            tm.locs['items'][i].get('supply_skill') == 'stock_pick' or i in ('toolbox_A', 'toolbox_B')
+            for i in t.items
+        )
         tracked_delivery = retail_delivery or bool(t.toolbox_slots) or (
-            (caps_profile == 'fake_slots' or not caps_profile.startswith('fake')) and len(t.items) == 1
-            and tm.locs['items'][t.items[0]].get('supply_skill') == 'stock_pick')
-        supply_only = tracked_delivery or (getattr(self.node, 'toolbox_supply_only', False)
-                       and len(t.items) == 1 and t.items[0] in ('toolbox_A', 'toolbox_B'))
+            (caps_profile == 'fake_slots' or not caps_profile.startswith('fake')) and only_stock_and_toolbox
+        )
+        all_toolbox = bool(t.items) and all(i in ('toolbox_A', 'toolbox_B') for i in t.items)
+        supply_only = tracked_delivery or (getattr(self.node, 'toolbox_supply_only', False) and all_toolbox)
         stay = tm.after_deliver() == 'stay' and not supply_only
         # 다른 작업 로봇이 쓰고 있는 대기 칸은 빼고 배정 (못 받은 로봇은 복귀 → 회수 때 재배정).
         # 접수 단계에서 정비구역당 1건으로 막지만, 막힌 경로로 들어와도 교착하지 않게 한 번 더.
@@ -85,6 +90,7 @@ class ScenarioRunner:
         session_robots = []
         jobs, stayers, rest = [], [], []         # stayers: (로봇, 회수 품목) · rest: 새로 배정할 회수 품목
         staged = (getattr(self.node, 'toolbox_staged', supply_only)
+                  and getattr(self.node, 'toolbox_pose', None) is not None
                   and getattr(self.node.mover, 'name', '') == 'reservations'
                   and (getattr(getattr(self.node, 'capabilities', None), 'profile', '') == 'real'
                        or (bool(t.toolbox_slots) and getattr(self.node, 'toolbox_direct_approach', False))))
@@ -365,6 +371,8 @@ class ScenarioRunner:
                                  'toolbox_batch_pick', 'toolbox_batch_return', 'retail_pick', 'retail_place', 'place', 'supply', 'manip')
         if self.node.estop and robot.arm_safe and not robot.holding and not arm_step:
             raise _Retry()                           # 비상정지로 끊김 → 해제 후 같은 단계
+        if getattr(robot, 'yield_req', False) and robot.arm_safe and not arm_step:
+            raise _Retry()                           # 차량/협동 자동 대피로 이동 중단 → 대피 해제 후 재개
         if arm_step and generation == getattr(self.node, 'estop_generation', 0):
             decision = self._recover_step(robot, step)
             if decision == 'cancel':
