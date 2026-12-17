@@ -27,9 +27,9 @@ from repair_common import deploy
 from repair_common.config_loader import _config_dir, load_robots
 
 PASS_NAV = ('scan_refine', 'terminal_recovery', 'nav2_params_file', 'move_to_params_file',
-            'lidar_icp', 'sensor_odom', 'manip_task', 'require_sim_mode', 'nav_profile',
-            'wheel_kinematics_file', 'isolated_local_escape', 'isolated_escape_body_bounds',
-            'forward_vision', 'vision_slowdown', 'nav_vision_weights')
+            'lidar_icp', 'manip_task', 'require_sim_mode', 'nav_profile',
+            'isolated_local_escape', 'isolated_escape_body_bounds',
+            'nav_vision_weights')
 
 
 def _repo_root():
@@ -56,14 +56,15 @@ def setup(context):
     cfg = deploy.load()
     layout = arg('layout') or cfg.get('default_layout', 'two')
     robots = [r.strip() for r in arg('robots').split(',') if r.strip()] or list(load_robots().get('active') or [])
-    if on('isolated_local_escape') and (robots != ['robot1'] or not on('sensor_odom')):
-        raise RuntimeError('isolated_local_escape requires robots:=robot1 sensor_odom:=true')
     fake = on('use_fake')
+    sensor_odom = (arg('sensor_odom') or str(not fake)).lower() == 'true'
+    if on('isolated_local_escape') and (robots != ['robot1'] or not sensor_odom):
+        raise RuntimeError('isolated_local_escape requires robots:=robot1 sensor_odom:=true')
     forward_vision = (arg('forward_vision') or str(not fake)).lower() == 'true'
     vision_slowdown = (arg('vision_slowdown') or str(forward_vision)).lower() == 'true'
     if vision_slowdown and not forward_vision:
         raise RuntimeError('vision_slowdown requires forward_vision')
-    if fake and (on('sensor_odom') or forward_vision):
+    if fake and (sensor_odom or forward_vision):
         raise RuntimeError('sensor_odom and forward_vision require real navigation')
     host = arg('host') or deploy.guess_host(layout, cfg)
     if not host:
@@ -71,7 +72,6 @@ def setup(context):
                            '(deploy.yaml hosts 의 IP 와 이 PC 주소가 안 맞음)')
     p = deploy.plan(layout, host, robots, cfg)
     roles, mine = p['roles'], p['robots']
-    sensor_odom = on('sensor_odom')
     wheel_files = {}
     if sensor_odom:
         wheel_dir = arg('wheel_kinematics_dir')
@@ -126,6 +126,8 @@ def setup(context):
                 if any(x.split('=')[0] == '--tray-profile' for x in isaac_args):
                     raise RuntimeError('Specify the tray profile using tray_profile:=')
                 isaac_args += ['--tray-profile', arg('tray_profile')]
+            if on('play_on_start') and '--play-on-start' not in isaac_args:
+                isaac_args += ['--play-on-start']
             if sensor_odom:
                 isaac_args += ['--sensor-odom', '--sensor-config', sensor_config]
                 if '--physics-lidar' not in isaac_args:
@@ -163,17 +165,11 @@ def setup(context):
         for rid in mine:
             la = {'ns': rid, 'nav': str(nav).lower(), 'manip': str(arm).lower(), 'use_fake': arg('use_fake')}
             la.update({k: arg(k) for k in PASS_NAV})
-            la.update(forward_vision=str(forward_vision).lower(),
-                      vision_slowdown=str(vision_slowdown).lower())
+            la.update(sensor_odom=str(nav and sensor_odom).lower(),
+                      forward_vision=str(nav and forward_vision).lower(),
+                      vision_slowdown=str(nav and vision_slowdown).lower())
             if nav and sensor_odom:
-                la.update(wheel_kinematics_file=wheel_files[rid],
-                          lidar_icp=arg('lidar_icp') or 'true',
-                          scan_refine=arg('scan_refine') or 'true')
-                if not arg('terminal_recovery') and la['scan_refine'] == 'true':
-                    la['terminal_recovery'] = 'true'
-            else:
-                la.update(lidar_icp=arg('lidar_icp') or 'false',
-                          scan_refine=arg('scan_refine') or 'false')
+                la['wheel_kinematics_file'] = wheel_files[rid]
             la['toolbox_slot_execution'] = str(capabilities_profile == 'isaac_slots').lower()
             la['toolbox_seed'] = str(arg('tray_profile') == 'pocket').lower()
             later.append(_launch('repair_bringup', 'robot.launch.py', la))
@@ -209,6 +205,7 @@ def generate_launch_description():
         d('isaac', default_value='true', description='sim 역할 PC 에서 Isaac 도 이 launch 로 띄움 (false = 따로 실행)'),
         d('tray_profile', default_value='pocket', choices=['pocket']),
         d('nav_profile', default_value='baseline', choices=['baseline', 'anticipatory']),
+        d('play_on_start', default_value='true', choices=['true', 'false']),
         d('isaac_args', default_value='', description='run_isaac.sh 에 넘길 인자 (예: --headless)'),
         d('wait_ready', default_value='true', description='/clock · scan 확인 뒤 주행 · 팔 · 비전 시작'),
         d('ready_timeout', default_value='600', description='Isaac 로딩 기다리는 최대 초'),
@@ -236,7 +233,7 @@ def generate_launch_description():
         d('nav2_params_file', default_value=''),
         d('move_to_params_file', default_value=''),
         d('lidar_icp', default_value='', choices=['', 'true', 'false']),
-        d('sensor_odom', default_value='false'),
+        d('sensor_odom', default_value='', choices=['', 'true', 'false']),
         d('isolated_local_escape', default_value='false', choices=['true', 'false']),
         d('isolated_escape_body_bounds', default_value=''),
         d('forward_vision', default_value='', choices=['', 'true', 'false']),

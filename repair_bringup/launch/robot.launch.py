@@ -80,22 +80,24 @@ def _setup(context):
         v = LaunchConfiguration(name).perform(context).lower()
         return fake if v == '' else v == 'true'
 
-    sensor_mode = LaunchConfiguration('sensor_odom').perform(context).lower()
-    if sensor_mode not in ('true', 'false'):
-        raise RuntimeError('sensor_odom must be true or false')
-    sensor_odom = sensor_mode == 'true'
-    lidar_icp = LaunchConfiguration('lidar_icp').perform(context) == 'true'
-    if lidar_icp and not sensor_odom:
-        raise RuntimeError('lidar_icp requires sensor_odom')
-    if sensor_odom and flag('fake_nav'):
-        raise RuntimeError('sensor_odom requires real navigation')
+    def setting(name, default=False):
+        value = LaunchConfiguration(name).perform(context)
+        return default if value == '' else value.lower() == 'true'
+
     actions = []
     nodes = []
-    run_nav = LaunchConfiguration('nav').perform(context).lower() != 'false'      # up.launch.py 가 PC 별로 나눠 켤 때
+    run_nav = LaunchConfiguration('nav').perform(context).lower() != 'false'
     run_manip = LaunchConfiguration('manip').perform(context).lower() != 'false'
-    escape = LaunchConfiguration('isolated_local_escape', default='false').perform(context) == 'true'
-    forward_vision = LaunchConfiguration('forward_vision', default='false').perform(context) == 'true'
-    slowdown = LaunchConfiguration('vision_slowdown', default='false').perform(context) == 'true'
+    real_nav = run_nav and not flag('fake_nav')
+    sensor_odom = setting('sensor_odom', real_nav)
+    lidar_icp = setting('lidar_icp', sensor_odom)
+    if run_nav and lidar_icp and not sensor_odom:
+        raise RuntimeError('lidar_icp requires sensor_odom')
+    if run_nav and sensor_odom and not real_nav:
+        raise RuntimeError('sensor_odom requires real navigation')
+    escape = setting('isolated_local_escape')
+    forward_vision = setting('forward_vision', real_nav)
+    slowdown = setting('vision_slowdown', forward_vision)
     if run_nav and escape and (not sensor_odom or ns != 'robot1' or flag('encounter_yield')):
         raise RuntimeError('isolated_local_escape requires isolated robot1 sensor drive')
     if run_nav and slowdown and not forward_vision:
@@ -115,7 +117,11 @@ def _setup(context):
         if sensor_odom:
             actions.append(LogInfo(msg=f'[{ns}] sensor_odom requires matching Isaac --sensor-odom '
                                        'and fresh IMU, wheels, EKF and TF.'))
-            wheel_config_path = Path(LaunchConfiguration('wheel_kinematics_file').perform(context))
+            wheel_config = LaunchConfiguration('wheel_kinematics_file').perform(context)
+            if not wheel_config and ns not in ('robot1', 'robot2', 'robot3'):
+                raise RuntimeError(f'{ns}: explicit wheel calibration required')
+            wheel_config_path = (Path(wheel_config).expanduser() if wheel_config else
+                                 navigation / 'params/robot1_wheel_kinematics_lidar_icp.yaml')
             wheel_document = yaml.safe_load(wheel_config_path.read_text(encoding='utf-8')) or {}
             wheel_params = (wheel_document.get('/**') or {}).get('ros__parameters') or {}
             wheel_names = wheel_params.get('wheel_names') or []
@@ -251,14 +257,13 @@ def _setup(context):
             ),
         ]))
         move_to_params = LaunchConfiguration('move_to_params_file').perform(context)
-        scan_refine = LaunchConfiguration('scan_refine')
-        move_to_overrides = [{'scan_boundary_inset_m': 0.05}] if sensor_odom and (
-            scan_refine.perform(context) == 'true') else []
+        scan_refine = setting('scan_refine', sensor_odom)
+        move_to_overrides = [{'scan_boundary_inset_m': 0.05}] if sensor_odom and scan_refine else []
         if move_to_params:
             move_to_overrides.append(move_to_params)
         terminal_recovery = LaunchConfiguration('terminal_recovery').perform(context)
-        if terminal_recovery:
-            move_to_features['terminal_recovery'] = terminal_recovery == 'true'
+        if terminal_recovery or not move_to_params or not sensor_odom:
+            move_to_features['terminal_recovery'] = setting('terminal_recovery', sensor_odom and scan_refine)
         nodes.extend([
             Node(
                 package='robot_localization', executable='ekf_node', name='ekf',
@@ -276,7 +281,7 @@ def _setup(context):
                     'sensor_wheel_names': wheel_names,
                     'sensor_freshness_sec': ParameterValue(
                         LaunchConfiguration('sensor_freshness_sec'), value_type=float),
-                    'scan_refine': ParameterValue(scan_refine, value_type=bool),
+                    'scan_refine': scan_refine,
                     'encounter_yield': ParameterValue(LaunchConfiguration('encounter_yield'), value_type=bool),
                 }],
                 remappings=tf_remappings,
@@ -316,8 +321,8 @@ def generate_launch_description():
         DeclareLaunchArgument('fake_nav', default_value=''),
         DeclareLaunchArgument('fake_manip', default_value=''),
         DeclareLaunchArgument('manip_task', default_value='false', description='ManipTask 번역 서버 실행 (capabilities.yaml manip_task 와 함께 켠다)'),
-        DeclareLaunchArgument('lidar_icp', default_value='false', choices=['true', 'false']),
-        DeclareLaunchArgument('scan_refine', default_value='false'),
+        DeclareLaunchArgument('lidar_icp', default_value='', choices=['', 'true', 'false']),
+        DeclareLaunchArgument('scan_refine', default_value='', choices=['', 'true', 'false']),
         DeclareLaunchArgument('terminal_recovery', default_value='', choices=['', 'true', 'false']),
         DeclareLaunchArgument('nav_profile', default_value='baseline', choices=['baseline', 'anticipatory']),
         DeclareLaunchArgument('nav2_params_file', default_value=''),
@@ -325,15 +330,12 @@ def generate_launch_description():
         DeclareLaunchArgument('encounter_yield', default_value='false'),
         DeclareLaunchArgument('require_sim_mode', default_value='true'),
         DeclareLaunchArgument('sensor_freshness_sec', default_value='0.35'),
-        DeclareLaunchArgument('sensor_odom', default_value='false'),
+        DeclareLaunchArgument('sensor_odom', default_value='', choices=['', 'true', 'false']),
         DeclareLaunchArgument('isolated_local_escape', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('isolated_escape_body_bounds', default_value=''),
-        DeclareLaunchArgument('forward_vision', default_value='false', choices=['true', 'false']),
-        DeclareLaunchArgument('vision_slowdown', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('forward_vision', default_value='', choices=['', 'true', 'false']),
+        DeclareLaunchArgument('vision_slowdown', default_value='', choices=['', 'true', 'false']),
         DeclareLaunchArgument('nav_vision_weights', default_value=''),
-        DeclareLaunchArgument(
-            'wheel_kinematics_file',
-            default_value=os.path.join(get_package_share_directory('repair_navigation'),
-                                       'params/wheel_kinematics.yaml')),
+        DeclareLaunchArgument('wheel_kinematics_file', default_value=''),
         OpaqueFunction(function=_setup),
     ])
