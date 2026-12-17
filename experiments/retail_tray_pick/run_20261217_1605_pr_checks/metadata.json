@@ -1,0 +1,46 @@
+{
+  "run_id": "run_20261217_1605_pr_checks",
+  "experiment": "retail_tray_pick",
+  "issue": "#122",
+  "host": "IsaacSim01",
+  "git_sha": "b27c505",
+  "git_branch": "feat-122-retail-tray-demo",
+  "git_dirty": false,
+  "time_window_local": "2026-12-17 16:05–16:07 Asia/Seoul (approximate)",
+  "timebase": "wall time",
+  "software": {
+    "python": "3.12",
+    "usd_core": "26.11"
+  },
+  "commands": [
+    {
+      "command": "./test.sh",
+      "exit_code": 0,
+      "result": "264 passed"
+    },
+    {
+      "command": "python3 tools/layout/check_shop.py",
+      "exit_code": 1,
+      "result": "pxr module unavailable in system Python"
+    },
+    {
+      "command": "/tmp/retail-pr123-venv/bin/python tools/layout/check_shop.py",
+      "exit_code": 0,
+      "result": "모두 통과"
+    }
+  ],
+  "conditions": "CPU tests on branch prior to latest main integration; not Isaac physics",
+  "outcome": "PASS on branch only; latest main merge conflict BLOCKED",
+  "local_artifacts": [
+    "/tmp/retail-pr123-test.log",
+    "/tmp/retail-pr123-layout.log",
+    "/tmp/retail-pr123-layout-venv.log"
+  ],
+  "missing_measurements": [
+    "latest main integration",
+    "latest HEAD Isaac physics",
+    "robot camera/tray clearance",
+    "real robot"
+  ],
+  "access": "local files on IsaacSim01 only"
+}
