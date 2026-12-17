@@ -28,6 +28,7 @@ DEFAULT_WEIGHTS = Path(
     '/home/dbwlghks321/3rd_project_ws/data/seg13/local_root/runs/local/'
     'final_yolo26s-seg_640_e55_color/weights/best.pt'
 )
+DEFAULT_NAV2_PARAMS = REPO_ROOT / 'robotics/repair_navigation/params/nav2_omni_60hz.yaml'
 
 LIFT1_BAY = (-3.5, 0.8, -0.2, 5.5)
 LIFT2_BAY = (7.2, 0.8, 10.8, 5.5)
@@ -114,6 +115,9 @@ def resolve_runtime_paths(args: argparse.Namespace, *, need_launch_assets: bool 
         args.retail_weights, None, DEFAULT_RETAIL_WEIGHTS, 'retail_weights', required=need_launch_assets
     )
     weights = _resolve_existing(args.weights, None, DEFAULT_WEIGHTS, 'weights', required=need_launch_assets)
+    nav2_params_file = _resolve_existing(
+        args.nav2_params_file, None, DEFAULT_NAV2_PARAMS, 'nav2_params_file', required=need_launch_assets
+    )
 
     out: dict[str, Path] = {
         'db_path': db_path,
@@ -125,6 +129,7 @@ def resolve_runtime_paths(args: argparse.Namespace, *, need_launch_assets: bool 
         'toolbox_weights': toolbox_weights,
         'retail_weights': retail_weights,
         'weights': weights,
+        'nav2_params_file': nav2_params_file,
     }
     if measurements_csv is not None:
         out['measurements_csv'] = measurements_csv
@@ -139,6 +144,7 @@ def build_launch_command(
     toolbox_weights: Path,
     retail_weights: Path,
     weights: Path,
+    nav2_params_file: Path = DEFAULT_NAV2_PARAMS,
 ) -> list[str]:
     """Build the verified `ros2 launch repair_bringup up.launch.py` argv for 60 Hz solo GUI/headless demo."""
     isaac_flags = ['--no-cctv', '--physics-lidar', '--sim-telemetry-file', str(telemetry_file)]
@@ -164,6 +170,7 @@ def build_launch_command(
         f'web:={str(bool(args.web)).lower()}',
         'play_on_start:=true',
         'device:=cpu',
+        f'nav2_params_file:={nav2_params_file}',
         f'toolbox_weights:={toolbox_weights}',
         f'retail_weights:={retail_weights}',
         f'weights:={weights}',
@@ -233,6 +240,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument('--toolbox-weights', type=Path, help='공구상자 YOLO-seg 가중치 경로')
     parser.add_argument('--retail-weights', type=Path, help='진열물품 YOLO-seg 가중치 경로')
     parser.add_argument('--weights', type=Path, help='기본 비전 YOLO-seg 가중치 경로')
+    parser.add_argument('--nav2-params-file', type=Path, help='Nav2 YAML 경로 (기본: nav2_omni_60hz.yaml)')
     return parser
 
 
@@ -622,6 +630,7 @@ def run_orchestration(args: argparse.Namespace) -> int:
             toolbox_weights=paths['toolbox_weights'],
             retail_weights=paths['retail_weights'],
             weights=paths['weights'],
+            nav2_params_file=paths['nav2_params_file'],
         )
         launch_env = build_launch_env(
             args,

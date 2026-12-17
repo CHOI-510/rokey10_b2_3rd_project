@@ -40,11 +40,15 @@ def test_build_launch_command_defaults_and_options(tmp_path):
     assert kv['gui'] == 'true'
     assert kv['web'] == 'false'
     assert kv['stock_validation'] == 'true'
+    assert kv['nav2_params_file'] == str(ROOT / 'robotics/repair_navigation/params/nav2_omni_60hz.yaml')
     assert '--physics-lidar' in kv['isaac_args']
     assert '--headless' not in kv['isaac_args']
     assert args.keep_open is True
 
-    args_hl = parser.parse_args(['--headless', '--web', '--no-gui', '--no-stock-validation', '--exit-on-complete'])
+    args_hl = parser.parse_args([
+        '--headless', '--web', '--no-gui', '--no-stock-validation', '--exit-on-complete',
+        '--nav2-params-file', str(tmp_path / 'custom_nav2.yaml'),
+    ])
     cmd_hl = runner.build_launch_command(
         args_hl,
         db_path=tmp_path / 'demo2.db',
@@ -52,11 +56,13 @@ def test_build_launch_command_defaults_and_options(tmp_path):
         toolbox_weights=tmp_path / 'tb.pt',
         retail_weights=tmp_path / 'rt.pt',
         weights=tmp_path / 'base.pt',
+        nav2_params_file=args_hl.nav2_params_file,
     )
     kv_hl = dict(item.split(':=', 1) for item in cmd_hl[4:])
     assert kv_hl['gui'] == 'false'
     assert kv_hl['web'] == 'true'
     assert kv_hl['stock_validation'] == 'false'
+    assert kv_hl['nav2_params_file'] == str(tmp_path / 'custom_nav2.yaml')
     assert '--headless' in kv_hl['isaac_args']
     assert args_hl.keep_open is False
 

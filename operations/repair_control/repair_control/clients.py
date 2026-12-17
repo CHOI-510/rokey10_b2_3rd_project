@@ -125,10 +125,10 @@ class RobotHandle:
         return 'wrist_cam' if self.state in self.MANIP_STATES else ''
 
     # ── 명령 (블로킹)
-    def move_to(self, location: str, timeout: float = 600.0) -> bool:
+    def move_to(self, location: str, timeout: float = 660.0) -> bool:
         return self.move_to_pose(location, location_xyyaw(self.locs, location), timeout)
 
-    def move_to_pose(self, location: str, pose, timeout: float = 600.0) -> bool:
+    def move_to_pose(self, location: str, pose, timeout: float = 660.0) -> bool:
         # The caller must hold the reservation for this pose's operating area.
         self.last_message = 'not_sent'
         if self.control_override in ('MANIPULATION', 'QUARANTINED'):    # 베이스 명령 상호 배제
