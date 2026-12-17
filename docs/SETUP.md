@@ -125,6 +125,8 @@ PC A 는 장비 bridge(`lift_1,lift_2,car_1,car_2`)를 기본 포함한다. 따�
 
 세 PC 가 같은 커밋인지 먼저: `git rev-parse --short HEAD`. **PC A 와 PC B 의 `robots:=` 는 같게** — 관제는 그 로봇에만 작업을 보낸다 (안 띄운 로봇에 배정되는 걸 막음). 안 되는 파트는 그 launch 만 fake 로 바꿔 계속 (`fake_nav:=true` · `fake_manip:=true` · `use_fake:=true`).
 
+시뮬레이션을 Stop 후 초기 상태로 다시 시연하려면 [수동 재시작 절차](SIM_RESTART_RUNBOOK.md)를 따른다.
+
 ## 4. 자주 막히는 것
 
 | 증상 | 확인 |

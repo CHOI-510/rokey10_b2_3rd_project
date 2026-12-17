@@ -419,6 +419,34 @@ def main(resources):
 
     print(f'[run_sim] 로봇 {[r["name"] for r in cfg["robots"]]} · grasp_mode={cfg.get("grasp_mode", "attach")}')
 
+    demo_session = os.environ.get('REPAIR_DEMO_SESSION')
+    demo_subscription = None
+    demo_restarting = False
+    demo_stopped = False
+    if demo_session:
+        import omni.timeline
+
+        session = Path(demo_session)
+        demo_played = False
+
+        def demo_timeline_event(event):
+            nonlocal demo_played, demo_stopped, demo_restarting
+            if event.type == int(omni.timeline.TimelineEventType.STOP) and demo_played and not demo_stopped:
+                demo_stopped = True
+                (session / 'stopped').touch()
+            elif event.type == int(omni.timeline.TimelineEventType.PLAY):
+                if demo_stopped:
+                    demo_restarting = True
+                    (session / 'restart').touch()
+                elif not demo_played:
+                    demo_played = True
+                    (session / 'playing').touch()
+
+        timeline = omni.timeline.get_timeline_interface()
+        demo_subscription = timeline.get_timeline_event_stream().create_subscription_to_pop(
+            demo_timeline_event, name='repair_demo_timeline')
+        resources.callback(demo_subscription.unsubscribe)
+
     if args.play_on_start or standalone is not None:
         world.play()
 
@@ -456,6 +484,10 @@ def main(resources):
             ((cfg.get('unified_env') or {}).get('bumper_transport') or {}).get('bumper_rb_prim')
             or '/World/coop_bumper')
     for _ in simulation_steps(simulation_app, world, no_render=args.no_render):
+        if demo_restarting:
+            return
+        if demo_stopped:
+            continue
         wall = time.monotonic()
         if wall >= next_gt_pose:
             next_gt_pose = wall + 0.04
@@ -499,7 +531,6 @@ def main(resources):
                 tmp_p = f'{args.sim_telemetry_file}.tmp'
                 with open(tmp_p, 'w', encoding='utf-8') as tf:
                     json.dump(snap, tf)
-                import os
                 os.replace(tmp_p, args.sim_telemetry_file)
             except Exception:  # noqa: BLE001
                 pass

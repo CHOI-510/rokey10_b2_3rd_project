@@ -43,14 +43,15 @@ def _setup(context):
     ws_port = LaunchConfiguration('ws_port').perform(context)
 
     src = os.path.join(get_package_share_directory('repair_web'), 'web')
-    out = os.path.join(tempfile.gettempdir(), 'repair_web')
+    demo_session = os.environ.get('REPAIR_DEMO_SESSION')
+    out = os.path.join(demo_session or tempfile.gettempdir(), 'repair_web')
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(src, out)
     map_json = LaunchConfiguration('map_json').perform(context)
     cfg = {'locations': load_locations(), 'robots': load_robots()['robots'], 'ws_port': int(ws_port),
            'equipment': load_equipment().get('equipment') or {},
            'routes': load_equipment().get('routes') or {},
-           'cctv': load_cctv(),
+           'cctv': load_cctv(), 'timeline_demo': bool(demo_session),
            'map': json.loads(map_json) if map_json else map_layout.build()}            # 지도: RMF lane · 구역 · 닫힌 lane 계산용 (repair_common/map_layout.py)
     with open(os.path.join(out, 'config.json'), 'w', encoding='utf-8') as f:
         json.dump(cfg, f, ensure_ascii=False)
