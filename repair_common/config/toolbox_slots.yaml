@@ -1,0 +1,13 @@
+# 두 정차 위치가 공유하는 긴 상판. 좌표 단위 m, Isaac 파지 미검증.
+surface: /World/ToolTable/Top
+racks:
+  tool_rack:
+    a1: {item: toolbox_A, xy: [5.183466, -8.08]}
+    b1: {item: toolbox_B, xy: [6.183466, -8.08]}
+    a2: {item: toolbox_A, xy: [5.183466, -8.45]}
+    b2: {item: toolbox_B, xy: [6.183466, -8.45]}
+  tool_rack_2:
+    a1: {item: toolbox_A, xy: [6.72, -8.08]}
+    b1: {item: toolbox_B, xy: [7.56, -8.08]}
+    a2: {item: toolbox_A, xy: [6.72, -8.45]}
+    b2: {item: toolbox_B, xy: [7.56, -8.45]}

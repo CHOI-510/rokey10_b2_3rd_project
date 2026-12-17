@@ -99,3 +99,15 @@ def with_asset(spec: dict) -> dict:
         if k in a:
             out[k] = a[k]
     return {**out, **spec}
+
+
+def toolbox_slots():
+    return _load_module('toolbox_slots').slot_specs(load_common('toolbox_slots.yaml'))
+
+
+def resolve_toolbox_slot(item, slot_id):
+    """Resolve the reserved instance before any scan, pick or return motion."""
+    spec = toolbox_slots().get(slot_id)
+    if spec is None or spec['item'] != item:
+        raise ValueError(f'Invalid toolbox item/slot: {item!r}/{slot_id!r}')
+    return spec

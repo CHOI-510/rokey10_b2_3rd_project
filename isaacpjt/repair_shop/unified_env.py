@@ -38,7 +38,7 @@ for _p in (str(HERE), str(COOP_DIR), str(TOOLS_DIR)):
         sys.path.insert(0, _p)
 
 import robot_hardware  # noqa: E402
-from shop_config import asset_path, load_common, robot_model, with_asset  # noqa: E402
+from shop_config import asset_path, load_common, robot_model, toolbox_slots, with_asset  # noqa: E402
 
 SEG13_ASSET_DIR = Path(
     os.path.expanduser(os.environ.get('COBOT3_SEG13_ASSET', '~/3rd_project_ws/data/seg13/src/asset'))
@@ -785,7 +785,7 @@ def _selected_tool_table_items(ucfg: dict) -> dict:
     if table_set == 'tools':
         return ucfg.get('tool_table_items') or {}
     if table_set == 'toolbox':
-        return ucfg.get('toolbox_table_items') or {}
+        return toolbox_slots() if ucfg.get('spawn_toolbox_slots') else (ucfg.get('toolbox_table_items') or {})
     raise ValueError(f'unified_env.tool_table_set={table_set!r}: tools 또는 toolbox 필요')
 
 
