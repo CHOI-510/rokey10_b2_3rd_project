@@ -47,6 +47,9 @@ ap.add_argument('--scan-pose', type=float, nargs=3, metavar=('TILT_DEG', 'CAM_H'
 ap.add_argument('--no-close-scan', action='store_true')
 ap.add_argument('--shot-camera', action='store_true', help='GUI 뷰포트를 진열대/작업자 트레이 추적 카메라로 전환 (화면 녹화용)')
 ap.add_argument('--no-place', action='store_true', help='spare 홈까지만 (작업자 트레이 단계 생략)')
+ap.add_argument('--no-tray-scan', action='store_true', help='작업자 트레이 빈 자리 깊이 스캔(PR #114) 비활성화')
+ap.add_argument('--preoccupy-tray', choices=['none', 'front'], default='none',
+                help='front: 작업자 트레이 로봇 쪽 기본 자리에 공구상자 장애물을 미리 올려 빈 자리 스캔 회피를 검증')
 ap.add_argument('--scan-only', action='store_true', help='스캔 · 검출 · 위치 추정까지만 (주행 · 파지 없음)')
 ap.add_argument('--timeout', type=float, default=600.0, help='전체 시뮬 시간 상한 (s)')
 args, kit_args = ap.parse_known_args()
@@ -552,8 +555,26 @@ _p2_ = motion.robot.get_world_poses()[0]
 _p2_ = np.asarray(_p2_.numpy() if hasattr(_p2_, 'numpy') else _p2_, float).reshape(-1, 3)[0]
 _it_ = world_pose(held['item_rb'])[0]
 log(f'[진단] 순간이동 후 팔 관절(°) {np.round(np.rad2deg(motion._positions(motion.arm))).astype(int).tolist()} · 루트 {np.round(_p2_, 3).tolist()} · 품목 {np.round(_it_, 3).tolist()}')
-cfg['arm'].setdefault('tray_scan', True)
+cfg['arm']['tray_scan'] = not bool(args.no_tray_scan)
 from retail_grasp import retail_place as rpl  # noqa: E402
+
+if args.preoccupy_tray == 'front':
+    from shop_config import asset_path as _asset_path
+    from unified_env import spawn_dynamic_item as _spawn_dyn
+    _tb_pre = _live_world_aabb(tray_prim)
+    if _tb_pre is not None:
+        _yaw_loc = float(loc['yaw'])
+        _fwd_loc = np.array([math.cos(_yaw_loc), math.sin(_yaw_loc)])
+        _ctr_pre = 0.5 * (np.asarray(_tb_pre[0][:2]) + np.asarray(_tb_pre[1][:2]))
+        _half_pre = 0.5 * (np.asarray(_tb_pre[1][:2]) - np.asarray(_tb_pre[0][:2]))
+        _hfwd_pre = float(abs(_fwd_loc[0]) * _half_pre[0] + abs(_fwd_loc[1]) * _half_pre[1])
+        _obst_xy = _ctr_pre - _fwd_loc * max(0.0, _hfwd_pre - float(st.get('near_edge_inset_m', 0.16)))
+        _obst_prim = '/World/items/tray_preoccupy_toolbox_A'
+        _spawn_dyn(stage, _obst_prim, str(_asset_path('toolbox_A')),
+                   (float(_obst_xy[0]), float(_obst_xy[1])), float(_tb_pre[1][2]), yaw_deg=0.0, mass_kg=1.2)
+        step(20)
+        result['stages']['preoccupy_tray'] = {'prim': _obst_prim, 'xy': _obst_xy.tolist()}
+        log(f'작업자 트레이 선점 장애물 배치: {_obst_prim} @ {np.round(_obst_xy, 3).tolist()}')
 
 pt = rpl.RetailTrayPlace('retail-2', 'place', st.get('preset', 'tray'), motion, rcfg, cfg, held,
                          tray_prim=tray_prim, world=world, camera=None, config=cfg_r, cam_path=cam_path)
@@ -572,15 +593,30 @@ while not pt.done and sim_t[0] - t_pl < 300:
     pt.step(sim_t[0])
     if pt.obs_request and pt.obs_result is None:                     # CV 관측 요청 처리 (관제에서는 ROS 비전 노드가 맡는 자리)
         req = pt.obs_request
-        _, depth_t, Rc_t, cp_t = shoot('tray')
-        pts_t = rs.depth_world_points(depth_t, fx, fy, 320., 240., Rc_t, cp_t)
-        try:
-            fit_t = rp.fit_tray_item(pts_t, req['surface_z'], req['region_center_xy'], req['region_half_xy'], min_height_m=req.get('min_height_m', 0.02))
-            pt.obs_result = {'center_xy': np.asarray(fit_t['center_xy']), 'yaw_long': fit_t['yaw_long'], 'top_z': fit_t['top_z']}
-            result['stages']['tray_cv'] = {k: (np.asarray(v).tolist() if hasattr(v, '__len__') else v) for k, v in fit_t.items()}
-        except ValueError as exc:
-            log(f'트레이 CV 실패: {exc}')
-            pt.obs_result = {}
+        if req.get('name') == 'worker_tray_scan':
+            _, depth_w, Rc_w_usd, cp_w = shoot('worker_tray_scan')
+            Rc_w_cv = Rc_w_usd @ np.diag([1.0, -1.0, -1.0])
+            try:
+                pt.obs_result = rpl.occupancy_from_camera(
+                    depth_w, fx, fy, cp_w, Rc_w_cv,
+                    tray_bounds=req['tray_bounds'],
+                    surface_z=req['surface_z'],
+                    cx=320.0, cy=240.0,
+                    min_height_m=req.get('min_height_m', 0.02),
+                )
+            except ValueError as exc:
+                log(f'작업자 트레이 깊이 스캔 실패: {exc}')
+                pt.obs_result = {}
+        else:
+            _, depth_t, Rc_t, cp_t = shoot('tray')
+            pts_t = rs.depth_world_points(depth_t, fx, fy, 320., 240., Rc_t, cp_t)
+            try:
+                fit_t = rp.fit_tray_item(pts_t, req['surface_z'], req['region_center_xy'], req['region_half_xy'], min_height_m=req.get('min_height_m', 0.02))
+                pt.obs_result = {'center_xy': np.asarray(fit_t['center_xy']), 'yaw_long': fit_t['yaw_long'], 'top_z': fit_t['top_z']}
+                result['stages']['tray_cv'] = {k: (np.asarray(v).tolist() if hasattr(v, '__len__') else v) for k, v in fit_t.items()}
+            except ValueError as exc:
+                log(f'트레이 CV 실패: {exc}')
+                pt.obs_result = {}
         pt.obs_result = pt.obs_result or {}
 result['stages']['place'] = {'ok': bool(pt.ok), 'reason': pt.reason, 'sim_s': round(sim_t[0] - t_pl, 2), 'info': pt.place_info, 'collisions': list(pt.collisions)}
 log(f'place(작업자 트레이) 종료 ok={pt.ok} reason={pt.reason!r} · {sim_t[0] - t_pl:.1f}s · 충돌 {pt.collisions[:3]}')

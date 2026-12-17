@@ -22,7 +22,42 @@ from . import retail_plan as rp
 from arm_link import (_BASE_TRAY_VIA_Q, _TABLE_CLEAR_Q, HomeTimer, _live_world_aabb, _quat_to_rotm, _rotm_to_quat, q_inv, q_mul, q_rot,
                       resolve_rigid_body_path, robot_base_path, world_pose, yaw_quat)
 from .retail_runtime import RetailPick, pad_center, pad_geometry, rubber_cap_m
+from shop_config import load_common, load_motion
 from toolbox_grasp.runtime import finish, log
+import worker_tray_layout as wtl
+
+
+def occupancy_from_camera(depth, fx, fy, cam_pos, cam_rot_cv, *, tray_bounds, surface_z,
+                          cx=None, cy=None, min_height_m=0.02):
+    """손목 D455 깊이 영상으로부터 작업자 트레이 점유 격자(occupied, seen)를 계산한다."""
+    occ, seen = wtl.occupancy_from_depth(
+        depth, cam_pos, cam_rot_cv, fx, fy,
+        surface_z_m=float(surface_z),
+        bounds=tuple(float(v) for v in tray_bounds),
+        min_height_m=float(min_height_m),
+        cx=cx, cy=cy,
+    )
+    return {'occupied': occ, 'seen': seen}
+
+
+def plan_worker_tray_slot_from_occupancy(occupied, seen, *, tray_bounds, footprint_xy,
+                                         reference_xy, reach_xy, reach_radius_m,
+                                         gap_m=None, accept_slot=None):
+    """PR #114 worker_tray_layout.plan_slot 으로 로봇 쪽 기준점(reference_xy)에 가장 가까운 빈 자리를 찾는다."""
+    if gap_m is None:
+        m_wt = (load_motion().get('worker_tray') or {})
+        gap_m = float(m_wt.get('item_gap_m', wtl.ITEM_GAP_M))
+    return wtl.plan_slot(
+        occupied, seen,
+        (float(footprint_xy[0]), float(footprint_xy[1])),
+        bounds=tuple(float(v) for v in tray_bounds),
+        gap_m=float(gap_m),
+        reference_xy=(float(reference_xy[0]), float(reference_xy[1])),
+        allow_rotate=False,
+        reach_xy=(float(reach_xy[0]), float(reach_xy[1])),
+        reach_radius_m=float(reach_radius_m),
+        accept_slot=accept_slot,
+    )
 
 
 class RetailTrayPlace(RetailPick):
@@ -62,13 +97,29 @@ class RetailReplayPlace(RetailTrayPlace):
         image = self.scanner.poll()
         if image is None:
             if self.scanner.error:
+                self.scanner = None
                 self.obs_result = {}
             return
+        self.scanner = None
         depth = image['depth']
-        points = depth_world_points(
-            depth, image['fx'], image['fy'], depth.shape[1] / 2, depth.shape[0] / 2,
-            image['camera_rotation'], image['camera_position'])
         req = self.obs_request
+        if req.get('name') == 'worker_tray_scan':
+            try:
+                self.obs_result = occupancy_from_camera(
+                    depth, image['fx'], image['fy'],
+                    image['camera_position'], image['camera_rotation'],
+                    tray_bounds=req['tray_bounds'],
+                    surface_z=req['surface_z'],
+                    min_height_m=req.get('min_height_m', 0.02),
+                )
+            except ValueError:
+                self.obs_result = {}
+            return
+        # TrayScanner returns OpenCV camera_rotation (+Z forward, +Y down), whereas depth_world_points expects USD (-Z forward, +Y up)
+        cam_rot_usd = np.asarray(image['camera_rotation'], float) @ np.diag([1.0, -1.0, -1.0])
+        points = depth_world_points(
+            depth, image['fx'], image['fy'], (depth.shape[1] - 1) / 2.0, (depth.shape[0] - 1) / 2.0,
+            cam_rot_usd, image['camera_position'])
         try:
             self.obs_result = rp.fit_tray_item(
                 points, req['surface_z'], req['region_center_xy'], req['region_half_xy'],
@@ -161,8 +212,102 @@ def place_sequence(task):
     fwd = np.array([math.cos(base_yaw), math.sin(base_yaw)])
     left = np.array([-fwd[1], fwd[0]])
 
-    # ── 1) 홈을 내려다보는 자세 → CV 관측 ──
+    # ── 0) 작업자 트레이 확인 및 빈 자리 깊이 스캔 (PR #114 연동 · 빈 손일 때 촬영) ──
     cam_path = task.cam_path
+    tray_prim = task.tray_prim
+    if not isinstance(tray_prim, str) or not tray_prim.startswith('/World/'):
+        finish('worker_tray_prim_not_given')
+    tray_box = _live_world_aabb(tray_prim)
+    if tray_box is None:
+        finish('worker_tray_not_found')
+    tray_name = tray_prim.rstrip('/').split('/')[-2] if tray_prim.endswith('/Top') else tray_prim.rstrip('/').split('/')[-1]
+    tray_bounds = (float(tray_box[0][0]), float(tray_box[1][0]), float(tray_box[0][1]), float(tray_box[1][1]))
+    tray_top = float(tray_box[1][2])
+    offs = wt.get('slot_offsets_left_m', [0.0])
+    idx = int(held.get('worker_tray_index', 0)) % len(offs)
+    ctr = 0.5 * (np.asarray(tray_box[0][:2]) + np.asarray(tray_box[1][:2]))
+    half_xy = 0.5 * (np.asarray(tray_box[1][:2]) - np.asarray(tray_box[0][:2]))
+    half_fwd = float(abs(fwd[0]) * half_xy[0] + abs(fwd[1]) * half_xy[1])
+    inset = max(float(wt.get('near_edge_inset_m', 0.16)), 0.5 * max(L, W) + 0.06)
+    near_off = max(0.0, half_fwd - inset)
+    default_near_xy = ctr - fwd * near_off + left * float(offs[idx])
+    place_cy = base_yaw + math.pi / 2
+    rel_gap = float(wt.get('release_gap_m', 0.0))
+
+    scanned_slot_xy = None
+    scan_enabled = (task.slot_provider is None
+                    and bool((getattr(task, 'cfg', {}) or {}).get('arm', {}).get('tray_scan', True))
+                    and bool(wt.get('scan_enabled', True)))
+    if scan_enabled:
+        from arm_skills.worker_tray import oblique_goal
+        scan_profile = load_common('manipulation/observation_profiles.yaml')['profiles']['workbench_empty_slot']
+        scan_home_q = np.deg2rad(scan_profile['home_deg'])
+        if not (yield from run('tray_scan_home', lambda: motion.goto_joints(scan_home_q), 35)):
+            finish('tray_scan_home_failed')
+        try:
+            scan_pos, scan_quat = oblique_goal(
+                motion, bp, cam_path, rcfg['tcp_prim'], (tray_bounds, tray_top), scan_profile)
+        except ValueError as exc:
+            finish(str(exc))
+        if not (yield from run('tray_scan_pose', lambda: motion.goto(scan_pos, scan_quat), 30)):
+            finish('tray_scan_pose_failed')
+        yield from frames(8)
+        task.obs_result = None
+        task.obs_request = {
+            'name': 'worker_tray_scan',
+            'tray_bounds': list(tray_bounds),
+            'surface_z': tray_top,
+            'min_height_m': 0.02,
+        }
+        t_scan_wait = sim_t[0]
+        while task.obs_result is None and sim_t[0] - t_scan_wait < 20.0:
+            yield
+        scan_obs, task.obs_request = task.obs_result, None
+        if not scan_obs or 'occupied' not in scan_obs:
+            finish('worker_tray_scan_failed')
+        occ_grid, seen_grid = scan_obs['occupied'], scan_obs['seen']
+        # 놓을 때 손 닫힘축은 로봇 좌우(left)이므로 닫힘 방향에 손가락 열림 여유(+3 cm)를 더한 월드 발자국 사용
+        narrow_with_fingers = min(L, W) + 0.03
+        long_axis = max(L, W)
+        placed_fp_xy = ((narrow_with_fingers, long_axis) if abs(fwd[1]) >= abs(fwd[0])
+                        else (long_axis, narrow_with_fingers))
+        est_grasp_h = min(max(float(g['height_frac']) * H, H - float(wt.get('max_item_above_pad_mid_m', 0.06))), H - 0.02)
+        above_m_cfg = float(wt.get('above_m', 0.22))
+        ik_checks = [0]
+
+        def _slot_reachable(cand):
+            if ik_checks[0] >= 12:
+                return None
+            ik_checks[0] += 1
+            pa, qa = hand_pose(np.array([cand.x_m, cand.y_m, tray_top + est_grasp_h + above_m_cfg]), place_cy, mid_open)
+            pd, qd = hand_pose(np.array([cand.x_m, cand.y_m, tray_top + est_grasp_h + rel_gap]), place_cy, mid_open)
+            return motion.can_reach(pa, qa) and motion.can_reach(pd, qd)
+
+        planned_slot = plan_worker_tray_slot_from_occupancy(
+            occ_grid, seen_grid,
+            tray_bounds=tray_bounds,
+            footprint_xy=placed_fp_xy,
+            reference_xy=default_near_xy,
+            reach_xy=(float(bp[0]), float(bp[1])),
+            reach_radius_m=float(scan_profile.get('reach_m', 1.15)),
+            accept_slot=_slot_reachable,
+        )
+        if planned_slot is None:
+            finish('worker_tray_no_reachable_slot' if ik_checks[0] else 'worker_tray_no_free_space')
+        scanned_slot_xy = np.array([planned_slot.x_m, planned_slot.y_m], float)
+        task.place_info['worker_tray_scan'] = {
+            'ok': True,
+            'slot_xy': scanned_slot_xy.tolist(),
+            'default_near_xy': default_near_xy.tolist(),
+            'occupied_cells': int(occ_grid.sum()),
+            'seen_cells': int(seen_grid.sum()),
+            'total_cells': int(occ_grid.size),
+        }
+        log(f'작업자 트레이 깊이 스캔: 점유 {int(occ_grid.sum())}칸 · 관측 {int(seen_grid.sum())}/{int(occ_grid.size)}칸 → 빈 자리 {np.round(scanned_slot_xy, 3).tolist()} (기준 {np.round(default_near_xy, 3).tolist()})')
+        if not (yield from run('tray_scan_return', lambda: motion.goto_joints(_TABLE_CLEAR_Q), 30)):
+            finish('tray_scan_return_failed')
+
+    # ── 1) 홈을 내려다보는 자세 → CV 관측 ──
     cp0, cq0 = world_pose(cam_path)
     R_t0 = _quat_to_rotm(q_tcp)
     rel_p = R_t0.T @ (np.asarray(cp0) - np.asarray(p_tcp))
@@ -266,34 +411,17 @@ def place_sequence(task):
     log(f'실측 패드-바닥 높이 {live_grasp_h:.3f} m (계획 {grasp_h:.3f} m, 원점오프셋 {origin_above_floor:.3f} m)')
     held['in_base_tray'] = False
 
-    # ── 3) 작업자 트레이 위치 (관제 작업장 → 명시 prim · PR #114 연결점) ──
-    tray_prim = task.tray_prim
-    if not isinstance(tray_prim, str) or not tray_prim.startswith('/World/'):
-        finish('worker_tray_prim_not_given')
-    tray_box = _live_world_aabb(tray_prim)
-    if tray_box is None:
-        finish('worker_tray_not_found')
-    tray_name = tray_prim.rstrip('/').split('/')[-2] if tray_prim.endswith('/Top') else tray_prim.rstrip('/').split('/')[-1]
-    tray_top = float(tray_box[1][2])
+    # ── 3) 작업자 트레이 위치 (slot_provider 오버라이드 → PR #114 깊이 스캔 결과 → 근접 가장자리 기본값) ──
     slot_xy = None
     if task.slot_provider is not None:
         slot_xy = task.slot_provider(tray_box)
+    if slot_xy is None and scanned_slot_xy is not None:
+        slot_xy = scanned_slot_xy
     if slot_xy is None:
-        offs = wt.get('slot_offsets_left_m', [0.0])
-        idx = int(held.get('worker_tray_index', 0)) % len(offs)
-        ctr = 0.5 * (np.asarray(tray_box[0][:2]) + np.asarray(tray_box[1][:2]))
-        half_xy = 0.5 * (np.asarray(tray_box[1][:2]) - np.asarray(tray_box[0][:2]))
-        half_fwd = float(abs(fwd[0]) * half_xy[0] + abs(fwd[1]) * half_xy[1])
-        inset = max(float(wt.get('near_edge_inset_m', 0.16)), 0.5 * max(L, W) + 0.06)
-        near_off = max(0.0, half_fwd - inset)
-        slot_xy = ctr - fwd * near_off + left * float(offs[idx])
+        slot_xy = default_near_xy
     slot_xy = np.asarray(slot_xy, float)
     log(f'작업자 트레이 {tray_name} 윗면 z {tray_top:.3f} · 놓을 자리 {np.round(slot_xy, 3).tolist()}')
     task.place_info['worker_tray'] = {'name': tray_name, 'prim': tray_prim, 'top_z': tray_top, 'xy': slot_xy.tolist()}
-
-    # 손 닫힘축은 로봇 좌우에 맞춰 놓는다 (평평한 트레이이므로 품목 방향은 상관없음)
-    place_cy = base_yaw + math.pi / 2
-    rel_gap = float(wt.get('release_gap_m', 0.0))
     P_place = np.array([slot_xy[0], slot_xy[1], tray_top + live_grasp_h + rel_gap - 0.004])
     pos_pa, q_pa = hand_pose(np.array([slot_xy[0], slot_xy[1], tray_top + live_grasp_h + float(wt.get('above_m', 0.22))]), place_cy, mid_closed)
     pos_pd, q_pd = hand_pose(P_place, place_cy, mid_closed)

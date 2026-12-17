@@ -79,6 +79,33 @@ class TrayLayoutTest(unittest.TestCase):
             slots.append(s)
             occ = mark_placed(occ, s)
 
+    def test_retail_near_edge_empty_and_front_occupied(self):
+        v2_bounds = (0.9, 2.1, 2.2, 3.0)
+        cam = np.array([1.5, 2.6, CAM_Z])
+        v, u = np.mgrid[0:480, 0:640]
+        d_empty = np.full((480, 640), CAM_Z - SURFACE)
+        occ0, seen0 = occupancy_from_depth(d_empty, cam, ROT, 300.0, 300.0, surface_z_m=SURFACE, bounds=v2_bounds)
+        near_ref = (1.50, 2.36)
+        s0 = plan_slot(occ0, seen0, (0.11, 0.16), bounds=v2_bounds, reference_xy=near_ref,
+                       allow_rotate=False, reach_xy=(1.539, 1.515), reach_radius_m=1.15)
+        self.assertIsNotNone(s0)
+        self.assertAlmostEqual(s0.x_m, 1.50, delta=0.03)
+        self.assertAlmostEqual(s0.y_m, 2.36, delta=0.03)
+
+        # Front near-edge occupied by toolbox_A (x=1.33..1.67, y=2.28..2.44)
+        d_occ = d_empty.copy()
+        d_box = CAM_Z - (SURFACE + 0.25)
+        wx = cam[0] + (u - 319.5) * d_box / 300.0
+        wy = cam[1] + (v - 239.5) * d_box / 300.0
+        d_occ[(wx >= 1.33) & (wx <= 1.67) & (wy >= 2.28) & (wy <= 2.44)] = d_box
+        occ1, seen1 = occupancy_from_depth(d_occ, cam, ROT, 300.0, 300.0, surface_z_m=SURFACE, bounds=v2_bounds)
+        s1 = plan_slot(occ1, seen1, (0.11, 0.16), bounds=v2_bounds, reference_xy=near_ref,
+                       allow_rotate=False, reach_xy=(1.539, 1.515), reach_radius_m=1.15)
+        self.assertIsNotNone(s1)
+        gap_x = max(1.33 - (s1.x_m + s1.size_x_m / 2), (s1.x_m - s1.size_x_m / 2) - 1.67)
+        gap_y = max(2.28 - (s1.y_m + s1.size_y_m / 2), (s1.y_m - s1.size_y_m / 2) - 2.44)
+        self.assertGreaterEqual(max(gap_x, gap_y), ITEM_GAP_M - 1e-6)
+
 
 if __name__ == '__main__':
     unittest.main()
