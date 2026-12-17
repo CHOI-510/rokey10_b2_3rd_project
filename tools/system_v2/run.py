@@ -172,8 +172,8 @@ def main():
         if args.nav_vision_weights:
             argv.append(f'nav_vision_weights:={args.nav_vision_weights.resolve()}')
         if args.toolbox_slots:
-            if args.toolbox_direct_approach or args.toolbox_batch_cleanup:
-                parser.error('--toolbox-slots requires the per-slot pick/return path')
+            if args.toolbox_batch_cleanup:
+                parser.error('--toolbox-slots requires the per-slot return path')
             argv.append('capabilities_profile:=' + ('fake_slots' if args.fake else 'isaac_slots'))
         if args.toolbox_direct_approach:
             if args.fake:

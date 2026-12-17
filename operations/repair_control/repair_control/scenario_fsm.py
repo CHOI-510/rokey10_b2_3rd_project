@@ -84,7 +84,8 @@ class ScenarioRunner:
         jobs, stayers, rest = [], [], []         # stayers: (로봇, 회수 품목) · rest: 새로 배정할 회수 품목
         staged = (getattr(self.node, 'toolbox_staged', supply_only)
                   and getattr(self.node.mover, 'name', '') == 'reservations'
-                  and getattr(getattr(self.node, 'capabilities', None), 'profile', '') == 'real')
+                  and (getattr(getattr(self.node, 'capabilities', None), 'profile', '') == 'real'
+                       or (bool(t.toolbox_slots) and getattr(self.node, 'toolbox_direct_approach', False))))
         toolbox_items = {'toolbox_A', 'toolbox_B'} if staged else set()
         manip = [item not in toolbox_items and not supply_only and self._manip_item(item) for item in t.items]
         for (r, item), use_manip in zip(zip(self.robots, t.items), manip):

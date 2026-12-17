@@ -147,7 +147,8 @@ class RobotHandle:
         goal.item = item
         goal.pose = pose
         if toolbox_slot:
-            goal.preset = f'toolbox_slot:{toolbox_slot}'
+            preset = 'toolbox_slot_approach' if toolbox_approach else 'toolbox_slot'
+            goal.preset = f'{preset}:{toolbox_slot}'
         elif toolbox_approach:
             goal.preset = "toolbox_approach"
         elif toolbox_batch:

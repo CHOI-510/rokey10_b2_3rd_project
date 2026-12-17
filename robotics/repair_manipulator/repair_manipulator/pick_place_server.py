@@ -77,9 +77,9 @@ class PickPlaceServer(Node):
         res = PickPlace.Result()
         try:
             slot_kind, _, slot_id = g.preset.partition(':')
-            slot_pick = slot_kind == 'toolbox_slot' and g.mode == PickPlace.Goal.PICK
+            slot_pick = slot_kind in ('toolbox_slot', 'toolbox_slot_approach') and g.mode == PickPlace.Goal.PICK
             slot_return = slot_kind == 'rack_slot' and g.mode == PickPlace.Goal.PLACE
-            if slot_kind in ('toolbox_slot', 'rack_slot') and (
+            if slot_kind in ('toolbox_slot', 'toolbox_slot_approach', 'rack_slot') and (
                     not (slot_pick or slot_return) or g.item not in ('toolbox_A', 'toolbox_B')
                     or not slot_id.isidentifier() or not self.get_parameter('toolbox_slot_execution').value):
                 res.message = 'toolbox_slot_executor_unavailable'
@@ -112,7 +112,8 @@ class PickPlaceServer(Node):
                         yaw = 2.0 * math.atan2(q.z, q.w) if (q.z * q.z + q.w * q.w) > 1e-6 else 0.0
                         body = f'pick {g.item} {p.x:.4f} {p.y:.4f} {p.z:.4f} {yaw:.4f}'
                 if slot_pick:
-                    body = body.replace(f'pick_cv {g.item} ', f'pick_cv {g.item}:{slot_id} ', 1)
+                    command = 'toolbox_approach_cv' if slot_kind == 'toolbox_slot_approach' else 'pick_cv'
+                    body = body.replace(f'pick_cv {g.item} ', f'{command} {g.item}:{slot_id} ', 1)
                     ok, res.message = self._send_with_drive_held(gh, body)
                 elif g.preset == 'toolbox_approach':
                     if not body.startswith('pick_cv ') or seed_max_age <= 0.0:

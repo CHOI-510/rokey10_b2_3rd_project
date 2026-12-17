@@ -12,14 +12,15 @@ def create_task(executor, cid, operation, item, pose, *, held=None, occupied_slo
         if load_common('locations.yaml')['items'].get(item, {}).get('legacy'):
             raise ValueError('retired_item')
     cfg = executor.cfg
-    if operation == 'pick' and ':' in item:
+    if operation in ('pick', 'toolbox_approach') and ':' in item:
         from shop_config import resolve_toolbox_slot
 
         item, _, slot_id = item.partition(':')
         slot = resolve_toolbox_slot(item, slot_id)
         if executor.rcfg.get('hardware') != 'gripper':
             raise ValueError('toolbox_slot_requires_gripper')
-        spec = {**cfg['items'][item], 'prim': slot['prim'], 'reserved_slot': slot_id}
+        spec = {**cfg['items'][item], 'prim': slot['prim'], 'reserved_slot': slot_id,
+                'reserved_xy': slot['xy']}
         spec.pop('prim_by_robot', None)
         cfg = {**cfg, 'items': {**cfg['items'], item: spec}}
     if operation == 'place' and item.startswith('rack_slot:'):

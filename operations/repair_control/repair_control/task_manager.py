@@ -134,7 +134,8 @@ class TaskManager:
     def plan_toolbox_delivery(self, task, item, robot, park=None):
         """Keep the surveyed scan and reserved approach distinct from arm alignment."""
         config = self.locs['items'][item]
-        approach = self._from(task, config['pick_from'])
+        slot = task.toolbox_slots.get(item)
+        approach = self._from(task, slot.rsplit('_', 1)[0] if slot else config['pick_from'])
         return [
             Step('move', 'toolbox_scan'),
             Step('toolbox_scan_pick', item, approach),
