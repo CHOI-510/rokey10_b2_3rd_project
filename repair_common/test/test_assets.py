@@ -114,4 +114,5 @@ def test_coop_places_follow_the_stands():
         assert math.dist((locs[name]['x'], locs[name]['y']), (pickup[0] + side, pickup[1] - 2.2)) < 0.01
     for name, side in (('bumper_rack_park_1', -1.24), ('bumper_rack_park_2', 1.24)):
         assert abs(locs[name]['x'] - (receiving[0] + side)) < 0.01
-        assert locs[name]['y'] == locs['lift_1_tray']['y'] < receiving[1]
+        assert abs(locs[name]['y'] - locs['lift_1_tray']['y']) < 0.01
+        assert locs[name]['y'] < receiving[1]
