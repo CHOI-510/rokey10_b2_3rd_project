@@ -1,3 +1,23 @@
+def _run_vision_subproc(cmd, *, timeout=120, env=None):
+    if not getattr(args, 'gui', False):
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=True, env=env)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+    t0_p = time.monotonic()
+    while proc.poll() is None:
+        if time.monotonic() - t0_p > timeout:
+            proc.kill()
+            raise subprocess.TimeoutExpired(cmd, timeout)
+        try:
+            world.render()
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(0.03)
+    out_s, err_s = proc.communicate()
+    if proc.returncode != 0:
+        raise subprocess.CalledProcessError(proc.returncode, cmd, output=out_s, stderr=err_s)
+    return subprocess.CompletedProcess(cmd, 0, out_s, err_s)
+
+
 # ── 1) 관찰 자세 · 손목 카메라 ───────────────────────────────────────────
 if not run('open', lambda: motion.gripper(False), 10):
     finish('gripper_open_failed')
@@ -56,9 +76,9 @@ if getattr(args, 'return_to_shelf', False):
     for key in ('PYTHONPATH', 'PYTHONHOME', 'LD_LIBRARY_PATH', 'LD_PRELOAD', 'PYTHONNOUSERSITE'):
         clean_env.pop(key, None)
     try:
-        subprocess.run([args.vision_python, str(HERE / 'scan_inference.py'), '--image', str(scan_img),
-                        '--weights', args.vision_weights, '--weights', args.retail_weights, '--output', str(scan_dir)],
-                       capture_output=True, text=True, timeout=120, check=True, env=clean_env)
+        _run_vision_subproc([args.vision_python, str(HERE / 'scan_inference.py'), '--image', str(scan_img),
+                                      '--weights', args.vision_weights, '--weights', args.retail_weights, '--output', str(scan_dir)],
+                                     timeout=120, env=clean_env)
         records = json.loads((scan_dir / 'detections.json').read_text())
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         log(f'트레이 스캔 추론 오류: {exc}; stderr={getattr(exc, "stderr", "")}')
@@ -161,9 +181,9 @@ if args.current_scene:
             for key in ('PYTHONPATH', 'PYTHONHOME', 'LD_LIBRARY_PATH', 'LD_PRELOAD', 'PYTHONNOUSERSITE'):
                 clean_env.pop(key, None)
             try:
-                subprocess.run([args.vision_python, str(HERE / 'scan_inference.py'), '--image', str(image_path),
-                                '--weights', args.vision_weights, '--output', str(scan_dir)],
-                               capture_output=True, text=True, timeout=60, check=True, env=clean_env)
+                _run_vision_subproc([args.vision_python, str(HERE / 'scan_inference.py'), '--image', str(image_path),
+                                     '--weights', args.vision_weights, '--output', str(scan_dir)],
+                                    timeout=60, env=clean_env)
             except (OSError, subprocess.SubprocessError, ValueError) as exc:
                 log(f'웨이포인트 추론 오류: {exc}; stderr={getattr(exc, "stderr", "")}')
                 finish('scan_inference_error')
@@ -204,8 +224,8 @@ if args.current_scene:
         clean_env = os.environ.copy()
         for key in ('PYTHONPATH', 'PYTHONHOME', 'LD_LIBRARY_PATH', 'LD_PRELOAD', 'PYTHONNOUSERSITE'):
             clean_env.pop(key, None)
-        proc = subprocess.run([args.vision_python, '-c', script, args.vision_weights, str(image_path)],
-                              capture_output=True, text=True, timeout=60, check=True, env=clean_env)
+        proc = _run_vision_subproc([args.vision_python, '-c', script, args.vision_weights, str(image_path)],
+                                          timeout=60, env=clean_env)
         classes = json.loads(proc.stdout.strip().splitlines()[-1])
      except (OSError, subprocess.SubprocessError, ValueError, IndexError) as exc:
         log(f'정면 인식 오류: {exc}')

@@ -254,7 +254,9 @@ def place_sequence(task):
                 motion, bp, cam_path, rcfg['tcp_prim'], (tray_bounds, tray_top), scan_profile)
         except ValueError as exc:
             finish(str(exc))
-        if not (yield from run('tray_scan_pose', lambda: motion.goto(scan_pos, scan_quat), 30)):
+        scan_q = motion.solve_ik(scan_pos, scan_quat) if hasattr(motion, 'solve_ik') else None
+        scan_move_fn = (lambda: motion.goto_joints(scan_q)) if scan_q is not None else (lambda: motion.goto(scan_pos, scan_quat))
+        if not (yield from run('tray_scan_pose', scan_move_fn, 30)):
             finish('tray_scan_pose_failed')
         yield from frames(8)
         task.obs_result = None
@@ -312,10 +314,15 @@ def place_sequence(task):
         if not (yield from run('tray_scan_return', lambda: motion.goto_joints(_TABLE_CLEAR_Q), 30)):
             finish('tray_scan_return_failed')
 
-    # ── 1) 홈을 내려다보는 자세 → CV 관측 ──
+    # ── 1) 홈을 내려다보는 자세 → CV 관측 (0단계 팔 이동 후 현재 TCP·슬롯 자세를 다시 읽는다) ──
+    sp_live, sq_live = world_pose(rcfg['base_tray_slots'][slot_name])
+    sp = np.asarray(sp_live, float)
+    Rs = _quat_to_rotm(sq_live)
+    surface_z = float(sp[2])
+    p_tcp_now, q_tcp_now = world_pose(rcfg['tcp_prim'])
     cp0, cq0 = world_pose(cam_path)
-    R_t0 = _quat_to_rotm(q_tcp)
-    rel_p = R_t0.T @ (np.asarray(cp0) - np.asarray(p_tcp))
+    R_t0 = _quat_to_rotm(q_tcp_now)
+    rel_p = R_t0.T @ (np.asarray(cp0) - np.asarray(p_tcp_now))
     rel_r = R_t0.T @ _quat_to_rotm(cq0)
     cam_h = float(wt.get('observe_cam_height_m', 0.62))                    # 홈 바닥 위 카메라 높이
     R_cam = np.column_stack((fwd.tolist() + [0.0], left.tolist() + [0.0], [0.0, 0.0, 1.0]))     # 시선(-Z) = 아래, 영상 위쪽 = 왼쪽

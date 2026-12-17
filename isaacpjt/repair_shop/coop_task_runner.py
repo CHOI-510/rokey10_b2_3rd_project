@@ -441,7 +441,8 @@ class CoopTaskRunner:
         return float(x), float(y)
 
     def _resolve_stands(self, pickup_loc: str, receiving_loc: str) -> Tuple[dict, dict]:
-        bumper_route_zones(pickup_loc, receiving_loc)
+        eff_pickup = 'coop_stage_leader' if pickup_loc == 'bumper_pickup' else pickup_loc
+        bumper_route_zones(eff_pickup, receiving_loc)
         bcfg = self.cfg['unified_env']['bumper_transport']
         try:
             return bcfg['pickup_stand'], bcfg['receiving_stands'][receiving_loc]
@@ -1217,23 +1218,31 @@ class CoopTaskRunner:
             c = np.asarray(det[info[slot]['side']]['corners_px']).mean(axis=0)
             px_off[slot] = [round(float(c[0]), 1), round(float(c[1]), 1)]
         if not ctx.get('obs_refined'):
-            # 2단계: 찾은 마커를 화면 중앙에 오게 다시 겨냥해 재측정 (화면 가장자리일수록 카메라 모델 오차가 커짐)
             ctx['obs_refined'] = True
             self.diag['marker_detect_pass1'] = {'per_cam': info, 'marker_center_px': px_off,
                                                 'centers_w': {s: [round(float(v), 4) for v in det[s]['center_w']] for s in det}}
+            need_recenter = False
             for slot in ('L', 'F'):
-                side = info[slot]['side']
-                o = self._observe_pose(ctx[slot], np.asarray(det[side]['center_w'], float), ctx['obs_R0'], ctx['obs_D0'])
-                o['side'] = side
-                obs[slot] = o
-            obs.pop('settled', None)
-            obs.pop('settle_t0', None)
-            ctx['obs_try'] = 0
-            print(f'[coop_runner] 마커 1차 인식 (화면 위치 {px_off}) → 중앙 겨냥 재측정', flush=True)
-            ctx['stage_name'] = 'observe_move'
-            ctx['obs_phase'] = 0
-            ctx['sim_t0'] = float(self.world.current_time)
-            return False
+                h_px, w_px = info[slot]['img_shape'][:2]
+                cx_px, cy_px = px_off[slot]
+                if abs(cx_px - 0.5 * w_px) > 0.20 * w_px or abs(cy_px - 0.5 * h_px) > 0.22 * h_px:
+                    need_recenter = True
+            if need_recenter:
+                # 마커가 화면 가장자리일 때만 수평 재겨냥 (이미 범퍼 위 관측 높이에 있으므로 +30cm q_hi 상하 왕복 생략)
+                for slot in ('L', 'F'):
+                    side = info[slot]['side']
+                    o = self._observe_pose(ctx[slot], np.asarray(det[side]['center_w'], float), ctx['obs_R0'], ctx['obs_D0'])
+                    o['q_hi'] = None
+                    o['side'] = side
+                    obs[slot] = o
+                obs.pop('settled', None)
+                obs.pop('settle_t0', None)
+                ctx['obs_try'] = 0
+                print(f'[coop_runner] 마커 1차 인식 가장자리 ({px_off}) → 수평 중앙 재겨냥', flush=True)
+                ctx['stage_name'] = 'observe_move'
+                ctx['obs_phase'] = 1
+                ctx['sim_t0'] = float(self.world.current_time)
+                return False
         info['marker_center_px'] = px_off
         del obs['rp']
         est = estimate_bumper(det, lay)
@@ -1749,17 +1758,37 @@ class CoopTaskRunner:
             return
 
         if st == 'leader_slide':
+            # 양팔 동시 수직 하강 (1.20m 이격된 양쪽 손잡이로 불필요한 순차 대기 없이 동시에 진입)
             L.stop_wheels()
             F.stop_wheels()
             s = min_jerk(min(1.0, (sim_now - ctx['sim_t0']) / 1.4))
-            p_cur = (1.0 - s) * ctx['pL_pre'] + s * ctx['pL_grasp']
-            qL, ok = self._ik(ctx, 'L', L, p_cur, ctx['RL_grasp'])
-            if ok:
+            pL_cur = (1.0 - s) * ctx['pL_pre'] + s * ctx['pL_grasp']
+            pF_cur = (1.0 - s) * ctx['pF_pre'] + s * ctx['pF_grasp']
+            qL, okL = self._ik(ctx, 'L', L, pL_cur, ctx['RL_grasp'])
+            qF, okF = self._ik(ctx, 'F', F, pF_cur, ctx['RF_grasp'])
+            if okL:
                 ctx['qL_hold'] = qL
+            if okF:
+                ctx['qF_hold'] = qF
             L.set_arm_q_smooth(ctx['qL_hold'], 1.15, dt)
-            F.set_arm_q_smooth(ctx['qF_pre'], 0.9, dt)
-            if sim_now - ctx['sim_t0'] >= 1.55:
-                ctx['stage_name'] = 'follower_slide'
+            F.set_arm_q_smooth(ctx['qF_hold'], 1.15, dt)
+            if sim_now - ctx['sim_t0'] >= 1.65:
+                pLm, _ = L.tcp_pose_world()
+                pFm, _ = F.tcp_pose_world()
+                err_L = float(np.linalg.norm(pLm - ctx['pL_grasp']))
+                err_F = float(np.linalg.norm(pFm - ctx['pF_grasp']))
+                self.diag['slide_end'] = {
+                    'err_L_mm': round(err_L * 1000, 1), 'err_F_mm': round(err_F * 1000, 1),
+                    'tcpL_uvw': self._in_plan_frame(ctx, pLm), 'tcpF_uvw': self._in_plan_frame(ctx, pFm),
+                }
+                print(f'[coop_runner] 날개 진입 오차 L={err_L*1000:.1f}mm F={err_F*1000:.1f}mm '
+                      f'tcpL_uvw={self.diag["slide_end"]["tcpL_uvw"]} tcpF_uvw={self.diag["slide_end"]["tcpF_uvw"]}',
+                      flush=True)
+                if err_L > 0.055 or err_F > 0.055:
+                    raise RuntimeError(
+                        f'범퍼 날개 진입 위치 오차 초과 (L={err_L*1000:.1f}mm, F={err_F*1000:.1f}mm)'
+                    )
+                ctx['stage_name'] = 'grasp_close'
                 ctx['sim_t0'] = sim_now
             return
 
@@ -1798,8 +1827,14 @@ class CoopTaskRunner:
             L.stop_wheels()
             F.stop_wheels()
             dt_c = sim_now - ctx['sim_t0']
-            search_cap = min(L.finger_close_rad - 0.080, 0.620)
-            hold_cap = min(L.finger_close_rad - 0.065, 0.630)
+            pad_cap = str((((self.cfg.get('unified_env') or {}).get('robot_hardware') or {}).get('pad_cap', 'taper')))
+            if pad_cap == 'flat':
+                # 2mm 평면 패드(빈손 자기접촉 ≈0.680 rad): 35mm 손잡이 목 정지각(≈0.620 rad)에서 과압착(수박씨 이탈) 없이 탄성 예압 확보
+                search_cap = min(L.finger_close_rad - 0.070, 0.625)
+                hold_cap = min(L.finger_close_rad - 0.050, 0.648)
+            else:
+                search_cap = min(L.finger_close_rad - 0.080, 0.620)
+                hold_cap = min(L.finger_close_rad - 0.065, 0.630)
             L.set_arm_q_smooth(ctx['qL_hold'], 0.85, dt)
             F.set_arm_q_smooth(ctx['qF_hold'], 0.85, dt)
             if dt_c < 1.35:

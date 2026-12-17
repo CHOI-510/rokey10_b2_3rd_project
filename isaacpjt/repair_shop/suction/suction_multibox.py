@@ -916,7 +916,8 @@ trace_rows = []
 
 
 def handle_observe(phase):
-    for _ in range(40):
+    _n_obs = max(10, int(round(0.17 / max(1e-4, PHYS_DT))))
+    for _ in range(_n_obs):
         world.step(render=True)
     image = np.asarray(rgb_ann.get_data())
     d = np.asarray(depth_ann.get_data())
@@ -967,10 +968,12 @@ def handle_observe(phase):
 def run_steps(steps):
     global step_counter, gif_t, gif_n
     seq.load(steps)
+    _render_every = max(1, int(round(1.0 / (30.0 * max(1e-4, PHYS_DT)))))
+    _cam_every = max(10, int(round(0.5 / max(1e-4, PHYS_DT))))
     while app.is_running() and not seq.done and not seq.fail and seq.t < args.max_sim:
-        world.step(render=(not args.no_render and step_counter % 8 == 0))
+        world.step(render=(not args.no_render and step_counter % _render_every == 0))
         step_counter += 1
-        if not args.headless and step_counter % 120 == 0:
+        if not args.headless and step_counter % _cam_every == 0:
             position, _ = body_pose(f'{ROBOT}/chassis_link')
             set_camera_view(eye=position + np.array([1.8, 2.4, 1.8]), target=position + np.array([0.0, 0.0, 0.7]))
         if seq.st is not None and 0 <= seq.i < len(seq.steps) and seq.steps[seq.i]['kind'] == 'observe' and not seq.st['observed']:

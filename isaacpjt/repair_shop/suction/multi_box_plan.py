@@ -145,7 +145,7 @@ def plan_compaction(observed: list[dict], next_box: tuple[str, str], position_to
 
 
 WORKER_TRAY_BOUNDS = (0.9, 2.1, 5.2, 6.0)
-WORKER_TRAY_COLUMNS = (1.60, 1.92, 1.28)
+WORKER_TRAY_COLUMNS = (1.68, 1.96, 1.38)
 WORKER_TRAY_GAP = 0.025
 
 

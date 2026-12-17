@@ -184,33 +184,59 @@ class ArmMotion:
         self._command(self.arm, target)
         return 'running'
 
-    def can_reach(self, pos, quat) -> bool:
-        """주어진 월드 TCP 목표(pos, quat)에 대해 유효 관절 한계 내 IK 해가 존재하는지 사전 검사한다."""
+    def solve_ik(self, pos, quat) -> np.ndarray | None:
+        """주어진 월드 TCP 목표(pos, quat)에 대해 현재 관절 자세를 우선 시드로 유효 IK 해를 반환한다."""
         if not self._ready():
-            return False
+            return None
         pos, quat = np.asarray(pos, dtype=float), np.asarray(quat, dtype=float)
+        if pos.shape != (3,) or quat.shape != (4,) or not np.isfinite(pos).all() or not np.isfinite(quat).all():
+            return None
         quat = quat / max(1e-9, float(np.linalg.norm(quat)))
         base = world_pose(self.base)
         if base is None:
-            return False
+            return None
         tool_quat = q_mul(quat, q_inv(self.tcp_rotation))
         tool_pos = pos - q_rot(tool_quat, self.tcp_offset)
         self.ik.set_robot_base_pose(*base)
         rel_in_base = q_rot(q_inv(base[1]), pos - base[0])
-        is_rear = rel_in_base[0] < -0.05
+        is_rear = rel_in_base[0] < -0.18
         app_world = q_rot(quat, np.array([0.0, 0.0, 1.0]))
         is_side = abs(float(app_world[2])) < 0.55
         seed0 = (_SIDE_REAR_SEED if is_rear else _SIDE_FRONT_SEED) if is_side else (_REAR_TRAY_SEED if is_rear else _GRASP_SEED)
+        cur_q = np.asarray(self._positions(self.arm), dtype=float)
+        seeds = [cur_q]
         for w3_deg in (0.0, -45.0, 45.0, -90.0, 90.0, 180.0):
             sd = seed0.copy()
             sd[5] = np.deg2rad(w3_deg)
+            seeds.append(sd)
+        if -0.25 <= rel_in_base[0] <= 0.05:
+            alt0 = _SIDE_FRONT_SEED if is_side else _GRASP_SEED
+            seeds.append(alt0.copy())
+        arm_lim = self.limits[self.arm]
+        for sd in seeds:
             sol, ok = self.ik.compute_inverse_kinematics(
                 'tool0', tool_pos, tool_quat, warm_start=sd,
                 position_tolerance=0.003, orientation_tolerance=0.03,
             )
-            if ok and self._within_limits(self.arm, sol):
-                return True
-        return False
+            if not ok:
+                continue
+            sol_u = np.asarray(sol, dtype=float).copy()
+            for i in range(len(sol_u)):
+                best = sol_u[i]
+                best_d = abs(best - cur_q[i])
+                for k in (-2, -1, 1, 2):
+                    cand = sol_u[i] + k * (2.0 * np.pi)
+                    if arm_lim[i, 0] <= cand <= arm_lim[i, 1] and abs(cand - cur_q[i]) < best_d:
+                        best = cand
+                        best_d = abs(cand - cur_q[i])
+                sol_u[i] = best
+            if self._within_limits(self.arm, sol_u):
+                return sol_u
+        return None
+
+    def can_reach(self, pos, quat) -> bool:
+        """주어진 월드 TCP 목표(pos, quat)에 대해 유효 관절 한계 내 IK 해가 존재하는지 사전 검사한다."""
+        return self.solve_ik(pos, quat) is not None
 
     def _within_limits(self, indices, target):
         limits = self.limits[indices]
@@ -425,7 +451,7 @@ class SmoothArmMotion(ArmMotion):
     def _plan_to(self, q_next: np.ndarray):
         cur = self._current_cmd().copy()
         la = self._lookahead()
-        lim = 2.4 * la
+        lim = 1.5 * la
         q_next = cur + np.clip(np.asarray(q_next, dtype=float) - cur, -lim, lim)
         self._interp = (self.phys_t, self.phys_t + la, cur, q_next)
 
@@ -441,7 +467,21 @@ class SmoothArmMotion(ArmMotion):
             qe = -qe
         return np.concatenate([p_des - p, 2.0 * qe[1:]]), p, r
 
-    def _solve_local(self, q: np.ndarray, p_des: np.ndarray, r_des: np.ndarray, iters: int = 3, lam: float = 0.01):
+    def _unwrap_near(self, sol: np.ndarray, ref: np.ndarray) -> np.ndarray:
+        out = np.asarray(sol, dtype=float).copy()
+        arm_lim = self.limits[self.arm]
+        for i in range(len(out)):
+            best = out[i]
+            best_d = abs(best - ref[i])
+            for k in (-2, -1, 1, 2):
+                cand = out[i] + k * (2.0 * np.pi)
+                if arm_lim[i, 0] <= cand <= arm_lim[i, 1] and abs(cand - ref[i]) < best_d:
+                    best = cand
+                    best_d = abs(cand - ref[i])
+            out[i] = best
+        return out
+
+    def _solve_local(self, q: np.ndarray, p_des: np.ndarray, r_des: np.ndarray, iters: int = 15, lam: float = 0.01):
         q = np.array(q, dtype=float)
         for _ in range(iters):
             e, p0, r0 = self._pose_error(q, p_des, r_des)
@@ -488,7 +528,7 @@ class SmoothArmMotion(ArmMotion):
                 self.carry_cart_speed if (self._gripping and not self.attach) else self.empty_cart_speed
             )
             a_spd = min(self.ang_speed, 2.2 * c_spd) if (self._gripping and not self.attach) else self.ang_speed
-            T = max(0.32, 1.875 * dist / max(0.03, c_spd), 1.875 * ang / max(0.1, a_spd))
+            T = max(0.60, 1.875 * dist / max(0.03, c_spd), 1.875 * ang / max(0.1, a_spd))
             self._seg = {'kind': 'cart', 'key': key, 't0': self.phys_t, 'T': T, 'p0': p0, 'r0': r0, 'p1': pos, 'r1': quat}
             self._ik_prev = q0.copy()
 
@@ -500,6 +540,9 @@ class SmoothArmMotion(ArmMotion):
 
         target, res = self._solve_local(self._ik_prev, p, r)
         if res[0] > 0.0015 or res[1] > 0.015 or not self._within_limits(self.arm, target):
+            # 60Hz 스텝에서 스텝당 이동량이 커질 때 전역 Lula 분기 점프(손목 180° 뒤집힘) 전에 감쇠 국소 IK 우선 시도
+            target, res = self._solve_local(self._ik_prev, p, r, iters=60, lam=0.08)
+        if res[0] > 0.0015 or res[1] > 0.015 or not self._within_limits(self.arm, target):
             tool_quat = q_mul(r, q_inv(self.tcp_rotation))
             tool_pos = p - q_rot(tool_quat, self.tcp_offset)
             rel_in_base = q_rot(q_inv(self._seg_base[1]), p - self._seg_base[0])
@@ -507,16 +550,24 @@ class SmoothArmMotion(ArmMotion):
             app_world = q_rot(r, np.array([0.0, 0.0, 1.0]))
             is_side = abs(float(app_world[2])) < 0.55
             branch_seed = (_SIDE_REAR_SEED if is_rear else _SIDE_FRONT_SEED) if is_side else (_REAR_TRAY_SEED if is_rear else _GRASP_SEED)
+            holding_phys = bool(self._gripping and not self.attach)
+            seeds = (self._ik_prev,) if holding_phys else (self._ik_prev, branch_seed)
             ok_ik = False
-            for sd in (self._ik_prev, branch_seed):
+            for sd in seeds:
                 sol, success = self.ik.compute_inverse_kinematics(
                     'tool0', tool_pos, tool_quat, warm_start=sd,
                     position_tolerance=0.002, orientation_tolerance=0.02,
                 )
-                if success and self._within_limits(self.arm, sol):
-                    target = np.asarray(sol, dtype=float)
-                    ok_ik = True
-                    break
+                if not success:
+                    continue
+                sol_u = self._unwrap_near(np.asarray(sol, dtype=float), self._ik_prev)
+                if not self._within_limits(self.arm, sol_u):
+                    continue
+                if holding_phys and float(np.max(np.abs(sol_u - self._ik_prev))) > np.deg2rad(45.0):
+                    continue
+                target = sol_u
+                ok_ik = True
+                break
             if not ok_ik:
                 return 'fail'
 
@@ -540,7 +591,7 @@ class SmoothArmMotion(ArmMotion):
         if self._seg is None or self._seg['key'] != key:
             q0 = self._current_cmd().copy()
             j_spd = self.carry_joint_speed if (self._gripping and not self.attach) else self.empty_joint_speed
-            T = max(0.35, 1.875 * float(np.max(np.abs(qt - q0))) / max(0.1, j_spd))
+            T = max(0.60, 1.875 * float(np.max(np.abs(qt - q0))) / max(0.1, j_spd))
             self._seg = {'kind': 'joint', 'key': key, 't0': self.phys_t, 'T': T, 'q0': q0}
         sg = self._seg
         s = _min_jerk((self.phys_t + self._lookahead() - sg['t0']) / sg['T'])

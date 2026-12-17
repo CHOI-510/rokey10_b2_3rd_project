@@ -42,9 +42,10 @@ class CooperativeBridgeServer(Node):
         super().__init__('cooperative_bridge_server')
         self.declare_parameter('timeout', 600.0)
         self.declare_parameter('stop_timeout', 25.0)
-        self.declare_parameter('use_nav2', True)
-        # 관제 연동: Nav2 MoveTo 서버가 안 보이면 단독 모드로 몰래 바꾸지 않고 실패로 돌려준다 (격리 시험만 true)
-        self.declare_parameter('allow_standalone_fallback', False)
+        default_use_nav2 = bool((load_cooperative_policy().get('cooperative') or {}).get('use_nav2', False))
+        self.declare_parameter('use_nav2', default_use_nav2)
+        # 1차 시연 기본값(use_nav2=false): Nav2 를 거치지 않고 Isaac 직접 메카넘 구동(start 모드)으로 전 구간 수행
+        self.declare_parameter('allow_standalone_fallback', True)
         self.declare_parameter('move_server_wait_s', 3.0)
         self._cb = ReentrantCallbackGroup()
         self._session = f'{(int(time.time()) ^ os.getpid()) & 0xffff:04x}'

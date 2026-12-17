@@ -314,7 +314,8 @@ def detect_and_fit(tag, expect_xy=None):
     det_dir = OUT / f'{tag}_detections'
     try:
         records = rs.run_inference(args.vision_python, args.vision_weights, OUT / f'{tag}_rgb.png', det_dir,
-                                   confidence=float(cfg_r['vision']['confidence']) * 0.5)
+                                   confidence=float(cfg_r['vision']['confidence']) * 0.5,
+                                   pump_fn=(world.render if args.gui else None))
     except Exception as exc:  # noqa: BLE001
         log(f'추론 오류: {exc} {getattr(exc, "stderr", "")}')
         finish('scan_inference_error')
@@ -333,7 +334,6 @@ def detect_and_fit(tag, expect_xy=None):
     z_lo = min(l['top'] for l in lv_ok)
     z_hi = max(l['top'] for l in lv_ok) + H + 0.05
     base_xy = np.asarray(world_pose(robot_base_path(rcfg))[0][:2])
-    ref_xy = base_xy if expect_xy is None else np.asarray(expect_xy)
     # 선반 앞턱 평면(수직 몸통 점 부족) 오검출이 실제 품목을 가리거나 선택되지 않도록 먼저 제외
     valid_cands = []
     for r_, p_ in cands:
@@ -345,11 +345,15 @@ def detect_and_fit(tag, expect_xy=None):
             continue
         valid_cands.append((r_, p_))
     try:
-        ranked = rp.choose_detection([r for r, _ in valid_cands], args.item, ref_xy, min_conf=float(cfg_r['vision']['confidence']),
+        # 앞줄 가림 판정(blocked_by_front)은 항상 실제 로봇 위치(base_xy) 기준 시선으로 계산해야 앞·뒷줄 상호 오차단이 생기지 않는다
+        ranked = rp.choose_detection([r for r, _ in valid_cands], args.item, base_xy, min_conf=float(cfg_r['vision']['confidence']),
                                      z_range=(z_lo, z_hi), lateral_m=float(cfg_r['rack'].get('block_lateral_m', 0.12)),
                                      return_all=True)
     except ValueError:
         finish(f'{tag}_target_not_detected')
+    if expect_xy is not None:
+        exp_xy = np.asarray(expect_xy, float)[:2]
+        ranked.sort(key=lambda d: float(np.linalg.norm(np.asarray(d['world'][:2]) - exp_xy)))
     out = None
     for sel in ranked:
         pts = next(p for r, p in valid_cands if r is sel)
@@ -488,17 +492,18 @@ step(16)
 fit = far
 if cfg_r['vision']['close_scan'] and not args.no_close_scan:
     z_mid = far['shelf_z'] + 0.5 * H
-    cam_h = float(np.clip(z_mid + 0.35, 0.60, 1.20))
-    tilt = math.degrees(math.atan2(cam_h - z_mid, float(cfg_r['vision']['close_scan_dist_m'])))
+    # 카메라를 너무 높이(1.20 m) 올리면 팔뚝(ur_forearm_link)이 렌즈 중앙을 가로막으므로 시야가 트인 정면 높이(0.95~1.06 m)로 관측
+    cam_h = float(np.clip(z_mid + 0.08, 0.95, 1.06))
+    tilt = float(np.clip(math.degrees(math.atan2(cam_h - z_mid, float(cfg_r['vision']['close_scan_dist_m']))), 3.0, 12.0))
     try:
-        q_close = rs.observe_joints(motion, rcfg, cam_path, tilt_deg=max(8.0, tilt), cam_height=cam_h)
+        q_close = rs.observe_joints(motion, rcfg, cam_path, tilt_deg=tilt, cam_height=cam_h)
         if not run('close_scan_pose', lambda: motion.goto_joints(q_close), 25):
             raise ValueError('close_scan_pose_unreachable')
         step(30)
         fit = detect_and_fit('close', expect_xy=far['center'])
         report_gt('close', fit)
-        if np.linalg.norm(fit['center'] - far['center']) > 0.15:
-            log('WARN 근접 재관측 중심이 원거리 추정과 15 cm 넘게 다름 → 원거리 값 사용')
+        if np.linalg.norm(fit['center'] - far['center']) > 0.15 or abs(fit['top_z'] - (fit['shelf_z'] + H)) > 0.09:
+            log('WARN 근접 재관측 중심/높이가 원거리 추정과 크게 다름 → 원거리 값 사용')
             fit = far
     except (ValueError, SystemExit) as exc:
         log(f'WARN 근접 재관측 생략: {exc}')

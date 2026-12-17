@@ -117,9 +117,9 @@ def _default_mecanum_params() -> Tuple[float, float, float]:
     try:
         from shop_config import load_motion
         md = (load_motion().get('mecanum_drive') or {})
-        return (float(md.get('kp_xy', 0.95)), float(md.get('kp_yaw', 1.40)), float(md.get('min_speed_mps', 0.095)))
+        return (float(md.get('kp_xy', 0.95)), float(md.get('kp_yaw', 1.40)), float(md.get('min_speed_mps', 0.135)))
     except Exception:  # noqa: BLE001
-        return (0.95, 1.40, 0.095)
+        return (0.95, 1.40, 0.135)
 
 
 class MecanumFormationDriver:
@@ -162,8 +162,9 @@ class MecanumFormationDriver:
         if pos_err > self.pos_tol_m and self.min_speed_mps > 0.0:
             v_mag = float(np.linalg.norm(v_w))
             if v_mag > 1e-9:
-                taper = min(1.0, max(0.68, pos_err / max(1e-4, 1.6 * self.pos_tol_m)))
-                v_floor = min(self.v_max, self.min_speed_mps * taper)
+                # 60Hz 메카넘 횡방향 롤러 정지마찰 임계값(실측 ≈0.084 m/s) 아래로 감쇠하면 멈추므로
+                # 허용 오차(pos_tol_m) 진입 직전까지 최소 속도(0.135 m/s = 스텝당 2.2mm)를 유지한다.
+                v_floor = min(self.v_max, self.min_speed_mps)
                 if v_mag < v_floor:
                     v_w = v_w * (v_floor / v_mag)
         wz = self.kp_yaw * yaw_err

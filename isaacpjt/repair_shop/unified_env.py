@@ -53,6 +53,17 @@ OFFICIAL_ARM_DRIVES = {
     'ur_wrist_3_joint': (238.061279296875, 0.007935375906527042, 56.0),
 }
 
+# 60Hz(dt=1/60s)에서는 240Hz 기준 과강성·저감쇠(elbow 471k, wrist_1 182k, ζ=0.005)가
+# maxForce(56 N·m) bang-bang 포화 진동과 하강 중 역방향 손목 튕김을 일으키므로 (60/240)^2 스케일 및 감쇠를 적용한다.
+OFFICIAL_ARM_DRIVES_60HZ = {
+    'ur_shoulder_pan_joint': (17226.220703125, 45.0, 330.0),
+    'ur_shoulder_lift_joint': (21281.20703125, 55.0, 330.0),
+    'ur_elbow_joint': (29443.423828125, 40.0, 150.0),
+    'ur_wrist_1_joint': (11413.6748046875, 18.0, 56.0),
+    'ur_wrist_2_joint': (4802.0947265625, 12.0, 56.0),
+    'ur_wrist_3_joint': (1200.0, 4.0, 56.0),
+}
+
 INITIAL_HOME_DEG = (0.0, -95.0, 130.0, 55.0, 90.0, 0.0)
 
 
@@ -120,16 +131,59 @@ def ensure_front_arm_usd(base_usd_path: str, arm_forward: float = 0.25, *, versi
     return str(front_usd)
 
 
+def condition_mecanum_base_60hz(stage: Usd.Stage, robot_prim: str, physics_hz: float = 60.0):
+    """60Hz 물리 주기에서 Ridgeback 48개 경량(70g) 메카넘 롤러의 관성비(71만:1)·접촉여유(2mm)·앞차축 유격(±5°)으로 인한 주행 덜컹거림을 완화한다."""
+    if float(physics_hz) > 90.0:
+        return
+    with Usd.EditContext(stage, stage.GetSessionLayer()):
+        ch = stage.GetPrimAtPath(f'{robot_prim}/chassis_link')
+        if ch and ch.IsValid():
+            ap_pos = ch.GetAttribute('physxArticulation:solverPositionIterationCount')
+            ap_vel = ch.GetAttribute('physxArticulation:solverVelocityIterationCount')
+            if ap_pos and ap_pos.IsValid():
+                ap_pos.Set(64)
+            if ap_vel and ap_vel.IsValid():
+                ap_vel.Set(8)
+        rk = stage.GetPrimAtPath(f'{robot_prim}/joints/front_rocker')
+        if rk and rk.IsValid():
+            for attr_nm, val in (
+                ('physics:lowerLimit', -0.05),
+                ('physics:upperLimit', 0.05),
+                ('drive:angular:physics:stiffness', 5000.0),
+                ('drive:angular:physics:damping', 500.0),
+            ):
+                at = rk.GetAttribute(attr_nm)
+                if at and at.IsValid():
+                    at.Set(float(val))
+        rollers = stage.GetPrimAtPath(f'{robot_prim}/Rollers')
+        if rollers and rollers.IsValid():
+            for rbody in rollers.GetChildren():
+                if rbody.HasAPI(UsdPhysics.MassAPI):
+                    m_at = rbody.GetAttribute('physics:mass')
+                    i_at = rbody.GetAttribute('physics:diagonalInertia')
+                    if m_at and m_at.IsValid():
+                        m_at.Set(0.55)
+                    if i_at and i_at.IsValid():
+                        i_at.Set(Gf.Vec3f(0.0006, 0.0008, 0.0008))
+                mesh_col = stage.GetPrimAtPath(f'{rbody.GetPath()}/Collider')
+                if mesh_col and mesh_col.IsValid():
+                    co = mesh_col.GetAttribute('physxCollision:contactOffset')
+                    if co and co.IsValid():
+                        co.Set(0.012)
+
+
 def configure_robot_drives(
     stage: Usd.Stage,
     robot_prim: str,
     finger_stiff: float = 1500.0,
     finger_damp: float = 12.0,
     finger_max_f: float = 55.0,
+    physics_hz: float = 60.0,
 ):
-    """UR10e 공식 팔 게인, 초기 홈 관절 상태(start_home), 2F-140 force drive를 세션 레이어에 적용한다."""
+    """UR10e 공식 팔 게인(60Hz 감쇠 보정 지원), 초기 홈 관절 상태(start_home), 2F-140 force drive를 세션 레이어에 적용한다."""
+    arm_drives = OFFICIAL_ARM_DRIVES_60HZ if float(physics_hz) <= 90.0 else OFFICIAL_ARM_DRIVES
     with Usd.EditContext(stage, stage.GetSessionLayer()):
-        for (jname, (stiff, damp, max_f)), home_deg in zip(OFFICIAL_ARM_DRIVES.items(), INITIAL_HOME_DEG):
+        for (jname, (stiff, damp, max_f)), home_deg in zip(arm_drives.items(), INITIAL_HOME_DEG):
             jp = stage.GetPrimAtPath(f'{robot_prim}/joints/{jname}')
             if jp and jp.IsValid():
                 d = UsdPhysics.DriveAPI.Apply(jp, 'angular')
@@ -866,7 +920,8 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
                 for body in Usd.PrimRange(stage.GetPrimAtPath(rprim)):
                     if body.HasAPI(UsdPhysics.RigidBodyAPI) and body.GetName().startswith(('ur_', 'gripper_', 'd455_')):
                         PhysxSchema.PhysxRigidBodyAPI.Apply(body).CreateEnableSpeculativeCCDAttr().Set(True)
-        configure_robot_drives(stage, rprim, finger_max_f=finger_max_f)
+        condition_mecanum_base_60hz(stage, rprim, physics_hz=float(cfg.get('physics_hz', 60.0)))
+        configure_robot_drives(stage, rprim, finger_max_f=finger_max_f, physics_hz=float(cfg.get('physics_hz', 60.0)))
         if ped and (ped.get('pedestal') or {}).get('slots'):                   # 일체형 트레이: 첫 홈을 기본 놓는 곳으로
             slots = ped['pedestal']['slots']
             default_slot = robot_hardware.POCKET['default_slots'][kind]

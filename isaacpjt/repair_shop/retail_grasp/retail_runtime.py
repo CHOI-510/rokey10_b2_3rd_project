@@ -449,7 +449,14 @@ def sequence(task):
                 curated_.append(sd_)
         dbg_ = {'lula': 0, 'ok': 0, 'lim': 0, 'sane': 0}
         seed_solutions.dbg = dbg_
+        _last_pump = [time.monotonic()]
         for k_ in range(int(g.get('lula_seeds', 120))):
+            if _w_obj is not None and hasattr(_w_obj, 'render') and time.monotonic() - _last_pump[0] > 0.04:
+                try:
+                    _w_obj.render()
+                except Exception:  # noqa: BLE001
+                    pass
+                _last_pump[0] = time.monotonic()
             if k_ < len(curated_):
                 warm = curated_[k_].copy()                                    # arm_motion.can_reach 가 쓰는 검증된 시드
             else:
@@ -506,6 +513,7 @@ def sequence(task):
 
     def plan_chain(poses, aw, theta_deg, q_start):
         """pre_out → … → out 까지 연속(앞 해를 시드) 관절해 열과 최소 간격. 분기 점프 · 관절 한계 · 간격 부족이면 None."""
+        cmodel.refresh_base()
         seeds_ = seed_solutions(*poses[0], theta_deg, q_start)
         diag = {'seeds': len(seeds_), 'chain_fail': 0, 'min_clr': math.inf, 'dbg': dict(getattr(seed_solutions, 'dbg', {}))}
         plan_chain.last = diag
@@ -513,7 +521,14 @@ def sequence(task):
         # 워셔액(C7, 진열대 오른쪽 끝)은 J3>0 가지가 운반 중 선반 판에 닿고, 엔진오일(C4)은 J3<=0 가지가 운반 시작 때 팔뚝이 쥔 병에 닿는다.
         q3_max = (g.get('q3_max_deg_by_item') or {}).get(item_id, g.get('q3_max_deg'))
         q3_min = (g.get('q3_min_deg_by_item') or {}).get(item_id, g.get('q3_min_deg'))
+        _last_cpump = [time.monotonic()]
         for q0 in seeds_[:int(g.get('ik_chains', 40))]:
+            if _w_obj is not None and hasattr(_w_obj, 'render') and time.monotonic() - _last_cpump[0] > 0.04:
+                try:
+                    _w_obj.render()
+                except Exception:  # noqa: BLE001
+                    pass
+                _last_cpump[0] = time.monotonic()
             if q3_max is not None and q0[2] > math.radians(float(q3_max)):
                 diag['elbow_skip'] = diag.get('elbow_skip', 0) + 1
                 continue
@@ -631,10 +646,44 @@ def sequence(task):
     if bad:
         finish(f'approach_joint_jump {bad}')
 
-    # 검증된 관절해를 그대로 재생: 진열대 밖(pre_out) → 같은 높이로 수평 진입(pre) → 접근선을 따라 하강(mid, open)
-    for name, q_ in list(zip([f'pre_via{i}' for i in range(len(via_choice_))], via_choice_)) + list(zip(('pre_out', 'pre', 'down_mid', 'down'), Q_path[:4])):
-        if not (yield from run(name, lambda q_=q_: motion.goto_joints(q_), 30)):
-            finish(f'{name}_failed')
+    def run_joint_polyline(stage_name, q_waypoints, vmax_rad, min_T=1.0):
+        qs_ = [np.asarray(motion._positions(motion.arm), float)] + [np.asarray(w_, float) for w_ in q_waypoints]
+        segs_ = [float(np.max(np.abs(qs_[i + 1] - qs_[i]))) for i in range(len(qs_) - 1)]
+        L_ = sum(segs_)
+        if L_ > 1e-6:
+            T_ = max(float(min_T), 1.875 * L_ / max(0.1, float(vmax_rad)))
+            cum_ = np.concatenate([[0.0], np.cumsum(segs_)])
+            t0_ = sim_t[0]
+            while sim_t[0] - t0_ < T_:
+                if task.collisions:
+                    dump_links()
+                    finish(f'collision: {task.collisions[0]} (단계 {stage_name})')
+                u_ = (sim_t[0] - t0_) / T_
+                d_ = L_ * (u_ * u_ * u_ * (10.0 + u_ * (-15.0 + 6.0 * u_)))
+                i_ = min(max(int(np.searchsorted(cum_, d_, side='right')) - 1, 0), len(segs_) - 1)
+                f_ = 0.0 if segs_[i_] <= 1e-9 else (d_ - cum_[i_]) / segs_[i_]
+                q_cmd_ = qs_[i_] + (qs_[i_ + 1] - qs_[i_]) * min(max(f_, 0.0), 1.0)
+                motion._plan_to(q_cmd_)
+                motion._ik_prev = q_cmd_.copy()
+                yield
+        t1_ = sim_t[0]
+        while sim_t[0] - t1_ < 2.0 and float(np.max(np.abs(np.asarray(motion._positions(motion.arm), float) - qs_[-1]))) > math.radians(0.9):
+            if task.collisions:
+                dump_links()
+                finish(f'collision: {task.collisions[0]} (단계 {stage_name})')
+            motion._plan_to(qs_[-1])
+            motion._ik_prev = qs_[-1].copy()
+            yield
+        motion._seg = None
+
+    # 중간 경유점마다 급정지-재출발하면 모바일 베이스가 반동으로 휘청이므로,
+    # 1) 홈 → via → pre_out → pre 까지 하나의 연속 C2 5차 다항 궤적으로 부드럽게 뻗고,
+    # 2) pre 에서 잠깐 진동을 가라앉힌 뒤 pre → down_mid → down 을 한 번에 차분히 내려간다.
+    reach_spd = 0.85 * float(getattr(motion, 'empty_joint_speed', 0.72))
+    down_spd = float(getattr(motion, 'carry_joint_speed', 0.38))
+    yield from run_joint_polyline('approach_reach', list(via_choice_) + [Q_path[0], Q_path[1]], reach_spd, min_T=1.25)
+    yield from frames(36)
+    yield from run_joint_polyline('approach_down', [Q_path[2], Q_path[3]], down_spd, min_T=0.85)
     p0_item, _, _ = item_state()
     yield from frames(8)
 
@@ -752,6 +801,12 @@ def sequence(task):
     )
 
     def build_carry(q_begin, poses_try):
+        cmodel.refresh_base()
+        if _w_obj is not None and hasattr(_w_obj, 'render'):
+            try:
+                _w_obj.render()
+            except Exception:  # noqa: BLE001
+                pass
         qp_ = np.asarray(q_begin, float).copy()
         ch_ = [qp_.copy()]
         for pos_, quat_ in poses_try:
@@ -850,29 +905,45 @@ def sequence(task):
     if p_c[2] < z_carry - plan['grasp_h_m'] - 0.25:
         finish('dropped_during_carry')
 
-    # 쥔 품목 중심이 패드 중심과 다를 수 있다(CV 오차 · 미끄러짐) → 실측 어긋남만큼 손 목표를 보정해 품목 중심을 홈 중심에 맞춘다
-    p_item_c, _, _ = item_state()
+    # 쥔 품목 중심·높이가 패드 중심과 다를 수 있다(CV 오차 · 핑거 원호 하강 · 미세 미끄러짐) → 실측 어긋남만큼 xy와 높이를 모두 보정한다
+    origin_off = float(p0_item[2] - z_bottom)
+    p_item_c, _, tilt_orbit = item_state()
     pad_mid_now = 0.5 * (pad_center(gl) + pad_center(gr))
     held_off = np.array([p_item_c[0] - pad_mid_now[0], p_item_c[1] - pad_mid_now[1], 0.0])
-    log(f'쥔 품목 중심 − 패드 중심 (월드 xy) {np.round(held_off[:2], 3).tolist()} → 홈 위치 보정')
-    P_slot = P_slot - held_off
+    live_grasp_h = float(np.clip(
+        pad_mid_now[2] - (float(p_item_c[2]) - origin_off),
+        plan['grasp_h_m'] - 0.04,
+        plan['grasp_h_m'] + 0.05,
+    ))
+    log(f'쥔 품목 중심 − 패드 중심 (월드 xy) {np.round(held_off[:2], 3).tolist()} · 실측 파지높이 {live_grasp_h:.3f} m (계획 {plan["grasp_h_m"]:.3f} m, 공전후 기울기 {tilt_orbit:.1f}°) → 홈 위치 보정')
+    P_slot = np.array([sp[0] - held_off[0], sp[1] - held_off[1], sp[2] + live_grasp_h])
     off = [np.zeros(3)]
-    for name, P, to in (('slot_above', P_slot + np.array([0, 0, slot_depth + 0.05]), 20), ('slot_down', P_slot + np.array([0, 0, 0.005]), 8)):
+    for name, P, to in (('slot_above', P_slot + np.array([0, 0, slot_depth + 0.05]), 20), ('slot_down', P_slot + np.array([0, 0, 0.002]), 12)):
         started = [False]
 
-        def slot_fn(P=P, started=started):
+        def slot_fn(name=name, P=P, started=started):
             if not started[0]:                    # 홈 실시간 위치 보정은 단계 시작에 한 번 (toolbox 시험의 알려진 사항)
                 off[0] = np.array(world_pose(slots[slot_name])[0], float) - sp
                 off[0][2] = 0.0
                 started[0] = True
+            if name == 'slot_down':
+                p_now, _, _ = item_state()
+                bottom_z = float(p_now[2]) - origin_off
+                slot_z_now = float(world_pose(slots[slot_name])[0][2])
+                if bottom_z <= slot_z_now + 0.003:
+                    motion._plan_to(motion._positions(motion.arm))
+                    motion._seg = None
+                    log(f'{item_id}: spare 홈 바닥 접촉 감지 (바닥 z={bottom_z:.4f}, 홈 {slot_z_now:.4f})')
+                    return 'done'
             pos_, q_ = tl_tcp(P + off[0], psi0 + dphi + dyaw, theta, s_lean, mid_closed)
-            return motion.goto(pos_, q_)
+            c_spd = getattr(motion, 'touchdown_cart_speed', None) if name == 'slot_down' else None
+            return motion.goto(pos_, q_, cart_speed=c_spd)
 
         if not (yield from run(name, slot_fn, to)):
             finish(f'{name}_failed')
-        yield from frames(10)
+        yield from frames(24 if name == 'slot_above' else 12)
         p_c, _, t_c = item_state()
-        if p_c[2] < P[2] - plan['grasp_h_m'] - 0.25:
+        if p_c[2] < P[2] - live_grasp_h - 0.25:
             finish(f'dropped_during_{name}')
     yield from frames(10)
     sep_before = float(np.linalg.norm(pad_center(gr) - pad_center(gl)))
