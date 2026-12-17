@@ -56,14 +56,14 @@ class StockRetreat:
         target_yaw = task.retreat_goal[2]
         forward = np.array([math.cos(target_yaw), math.sin(target_yaw)])
         begun = None
-        timeout = time.monotonic() + 120.
+        timeout = time.monotonic() + 240.
         future = sent = healthy = None
         still_since = still_pose = still_yaw = None
 
         while time.monotonic() < timeout:
             now = time.monotonic()
             if future is not None and future.done():
-                if now - sent > 0.35 or not future.result().success:
+                if now - sent > 2.5 or not future.result().success:
                     raise RuntimeError('suction_retreat_drive_unverifiable')
                 healthy = sent
                 future = None
@@ -73,7 +73,7 @@ class StockRetreat:
             if healthy is None:
                 yield
                 continue
-            if now - healthy > 0.35:
+            if now - healthy > 2.5:
                 raise RuntimeError('suction_retreat_drive_unverifiable')
             pos, quat = world_pose(self.path)
             rot = _quat_to_rotm(quat)

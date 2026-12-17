@@ -27,7 +27,7 @@ def scan_and_pick(runner, robot, item, approach, check_estop):
         return False
     robot.arm_safe = False
     slot = runner.task.toolbox_slots.get(item)
-    pose = runner.node.detector.detect(robot.id, f'{item}:{slot}' if slot else item, timeout=70.0)
+    pose = runner.node.detector.detect(robot.id, f'{item}:{slot}' if slot else item, timeout=120.0)
     if pose is None:
         runner.log.warn('TOOLBOX_DETECT: result or arm stow unconfirmed', robot_id=robot.id)
         return False

@@ -166,7 +166,7 @@ class DriveGate:
     def receive_mode(self, msg):
         with self.lock:
             wall = time.monotonic()
-            heartbeat_timeout = 1.0 if self.sensor else 3.0
+            heartbeat_timeout = max(1.0, self.timeout) if self.sensor else 3.0
             if self.mode is not None and (msg.data != self.mode[0] or wall - self.mode[1] > heartbeat_timeout):
                 self.samples.clear()
                 self.stamps.clear()
@@ -287,7 +287,7 @@ class DriveGate:
             return 'multiple Isaac drive_mode publishers detected'
         elif (actual := self.mode[0].partition(':')[0]) != self.expected_mode:
             return f'Isaac drive_mode={actual}, ROS expects {self.expected_mode}'
-        elif wall - self.mode[1] > (1.0 if self.sensor else 3.0):
+        elif wall - self.mode[1] > (max(1.0, self.timeout) if self.sensor else 3.0):
             return 'Isaac drive_mode heartbeat expired'
         if self.node.count_publishers('cmd_vel') > 1:
             return 'multiple final cmd_vel publishers detected'
@@ -327,7 +327,7 @@ class DriveGate:
         reason = self._reason()
         if (not reason and self.last_motion_command is not None
                 and time.monotonic() - self.last_motion_command >
-                (0.35 if self.sensor or self.stock_retreat else MONITORED_COMMAND_TIMEOUT_SEC)):
+                (max(0.35, self.timeout) if self.sensor or self.stock_retreat else MONITORED_COMMAND_TIMEOUT_SEC)):
             reason = 'Collision Monitor command stream expired'
         if reason != self.last_reason:
             if reason:

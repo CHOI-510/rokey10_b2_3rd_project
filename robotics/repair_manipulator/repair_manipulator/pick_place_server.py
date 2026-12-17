@@ -41,8 +41,8 @@ class PickPlaceServer(Node):
     def __init__(self):
         super().__init__('pick_place_server')
         self.declare_parameter('toolbox_slot_execution', False)
-        self.declare_parameter('timeout', 240.0)       # 팔 동작 하나 최대 시간 (s · 관제 pick/place 270 s 보다 짧게)
-        self.declare_parameter('stop_timeout', 95.0)   # 취소 후 Isaac 이 접고 응답할 때까지 (Isaac 접기 wall 상한 90 s 보다 길게)
+        self.declare_parameter('timeout', 360.0)       # 팔 동작 하나 최대 시간 (s · 관제 pick/place 420 s 보다 짧게)
+        self.declare_parameter('stop_timeout', 185.0)  # 취소 후 Isaac 이 접고 응답할 때까지 (Isaac 접기 wall 상한 180 s 보다 길게)
         self.declare_parameter('observed_pick', False)
         self.declare_parameter('toolbox_seed_max_age_s', 0.0)
         self.declare_parameter('retail_observation_max_age_s', 0.0)   # 판매품: 관측 뒤 팔 접기까지 포함 (0 = 일반 제한)

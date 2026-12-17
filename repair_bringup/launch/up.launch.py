@@ -28,7 +28,7 @@ from repair_common.config_loader import _config_dir, load_robots
 
 PASS_NAV = ('scan_refine', 'terminal_recovery', 'nav2_params_file', 'move_to_params_file',
             'lidar_icp', 'manip_task', 'require_sim_mode', 'nav_profile',
-            'isolated_local_escape', 'isolated_escape_body_bounds',
+            'sensor_freshness_sec', 'isolated_local_escape', 'isolated_escape_body_bounds',
             'nav_vision_weights')
 
 
@@ -275,5 +275,6 @@ def generate_launch_description():
         d('wheel_kinematics_dir', default_value='', description='Directory of verified <robot>.yaml wheel calibrations'),
         d('wheel_kinematics_file', default_value='', description='Wheel calibration override for one robot'),
         d('require_sim_mode', default_value='true'),
+        d('sensor_freshness_sec', default_value='2.0'),
         OpaqueFunction(function=setup),
     ])

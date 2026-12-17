@@ -264,7 +264,7 @@ class DetectServer(Node):
         self.declare_parameter('device', os.environ.get('SEG13_DEVICE', 'cpu'))
         self.declare_parameter('conf', 0.15)
         self.declare_parameter('imgsz', 640)
-        self.declare_parameter('snapshot_timeout', 28.0)
+        self.declare_parameter('snapshot_timeout', 60.0)
         self.declare_parameter('min_mask_pixels', 25)
         self.declare_parameter('preload_model', False)
         # Depth 테이블탑 폴백: all = #43 동작(모델 없음 + YOLO 미검출 둘 다) · model_missing = 모델 없을 때만 · off = 품목 식별 필수
@@ -387,7 +387,7 @@ class DetectServer(Node):
             self.destroy_subscription(sub_info)
             try:
                 observe.publish(String(data=f'{token} home'))
-                stow_timeout = 25.0 if toolbox else 15.0
+                stow_timeout = 50.0 if toolbox else 45.0
                 if not folded.wait(stow_timeout) or result[-1] != 'done':
                     raise TimeoutError('observation home unconfirmed')
             finally:

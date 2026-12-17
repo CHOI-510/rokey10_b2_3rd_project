@@ -198,7 +198,7 @@ class MoveToServer(Node):
                     nav_goal = wait_for_result(submission, goal_handle, 5.0, check)
                     if not nav_goal.accepted:
                         raise RuntimeError('Nav2 rejected waypoint route')
-                    approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 240.0, check)
+                    approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 360.0, check)
                     submission = None
                     if not route.passed():
                         try:
@@ -217,7 +217,7 @@ class MoveToServer(Node):
                 nav_goal = wait_for_result(submission, goal_handle, 5.0, check)
                 if not nav_goal.accepted:
                     raise RuntimeError("Nav2 rejected the approach goal")
-                approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 240.0, check)
+                approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 360.0, check)
                 submission = None
                 if approach.status != GoalStatus.STATUS_SUCCEEDED:
                     raise RuntimeError(f"Nav2 approach ended with status {approach.status}")

@@ -16,6 +16,7 @@ grasp_mode (sim_config.yaml)
   attach  : 그리퍼를 닫는 순간 공구 물리를 끄고(kinematic) 그리퍼 끝을 따라오게 함 → 놓을 때 해제 (0.5차)
   physics : 실제 마찰 파지. 들고 나서 물체가 올라왔는지로 성공 판정 (나중 · 지환)
 """
+import os
 import time
 
 import numpy as np
@@ -135,19 +136,23 @@ def home_result(pending, r):
 
 
 class HomeTimer:
-    """접기 · ArmTask 단계 시간 제한. sim 초(접기 20 s) 또는 wall 90 s 중 먼저 (GPU 가 느려도 동작이 잘리지 않고, sim 이 멈춰도 끝난다)."""
+    """접기 · ArmTask 단계 시간 제한. sim 초(접기 20 s) 또는 wall 상한 중 먼저 (GPU 가 느려도 동작이 잘리지 않고, sim 이 멈춰도 끝난다)."""
 
     SIM_TIMEOUT = 20.0
-    WALL_TIMEOUT = 90.0                   # pick_place_server 의 stop_timeout(95 s) 보다 짧게 유지
+    WALL_TIMEOUT = 90.0                   # pick_place_server 의 stop_timeout 보다 짧게 유지 (단일 PC 환경에선 REPAIR_ARM_WALL_TIMEOUT 로 확장 가능)
 
-    def __init__(self, sim_now, wall_now, sim_timeout=SIM_TIMEOUT):
+    def __init__(self, sim_now, wall_now, sim_timeout=SIM_TIMEOUT, wall_timeout=None):
         self.sim0, self.wall0 = sim_now, wall_now
         self.sim_timeout = sim_timeout
+        if wall_timeout is None:
+            env = os.environ.get('REPAIR_ARM_WALL_TIMEOUT', '').strip()
+            wall_timeout = float(env) if env else self.WALL_TIMEOUT
+        self.wall_timeout = wall_timeout
 
     def remaining(self, sim_now, wall_now):
         self.sim0 = min(self.sim0, sim_now)          # Stop → Play 로 sim 시간이 되감기면 다시 셈
         return min(self.sim_timeout - (sim_now - self.sim0),
-                   self.WALL_TIMEOUT - (wall_now - self.wall0))
+                   self.wall_timeout - (wall_now - self.wall0))
 
 
 # ── 장면 prim 위치 읽기 · 쓰기 ─────────────────────────────────────
