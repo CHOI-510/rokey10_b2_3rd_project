@@ -143,7 +143,7 @@ def condition_mecanum_base_60hz(stage: Usd.Stage, robot_prim: str, physics_hz: f
             if ap_pos and ap_pos.IsValid():
                 ap_pos.Set(64)
             if ap_vel and ap_vel.IsValid():
-                ap_vel.Set(8)
+                ap_vel.Set(4)
         rk = stage.GetPrimAtPath(f'{robot_prim}/joints/front_rocker')
         if rk and rk.IsValid():
             for attr_nm, val in (
