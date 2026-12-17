@@ -485,7 +485,7 @@ class EquipmentManager:
 class EquipmentClient:
     """/<장비>/equipment_task 액션 클라이언트 (블로킹 send · 관제 MultiThreadedExecutor 전제)."""
 
-    def __init__(self, node, eid: str, cb, timeout: float = 300.0, accept_timeout: float = 5.0):
+    def __init__(self, node, eid: str, cb, timeout: float = 420.0, accept_timeout: float = 5.0):
         from rclpy.action import ActionClient
         from repair_interfaces.action import EquipmentTask
 

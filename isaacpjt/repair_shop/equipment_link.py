@@ -92,7 +92,7 @@ class LiftMotion:
     SPEED_TOL = 0.01
     TRAVEL_SPEED = 0.18
     SETTLE_TIME = 0.2
-    TIMEOUT = 30.0
+    TIMEOUT = 60.0
 
     def __init__(self, cfg: dict):
         self.joint_path = cfg['joint']

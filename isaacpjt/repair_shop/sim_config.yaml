@@ -217,7 +217,7 @@ vehicle_defaults: &vehicle_defaults
   turn_exit_distance_m: 1.0
   stop_tolerance_m: 0.08
   settle_time_s: 0.3
-  timeout_s: 180.0
+  timeout_s: 360.0
   lifts:
     lift_1:
       max_speed_mps: 2.0
