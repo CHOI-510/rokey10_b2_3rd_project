@@ -65,13 +65,30 @@ def observe_joints(motion, rcfg, cam_path, *, tilt_deg=8.0, cam_height=1.05, for
     return min(sols, key=lambda q: 4.0 * abs(q[1] - home[1]) + np.linalg.norm(q[2:] - home[2:]))
 
 
-def run_inference(vision_python, weights, image_path, out_dir, classes='bulb_box,engine_oil,washer_fluid', confidence=0.15):
+def run_inference(vision_python, weights, image_path, out_dir, classes='bulb_box,engine_oil,washer_fluid', confidence=0.15, pump_fn=None):
+    import time
     env = os.environ.copy()
     for key in ('PYTHONPATH', 'PYTHONHOME', 'LD_LIBRARY_PATH', 'LD_PRELOAD', 'PYTHONNOUSERSITE'):
         env.pop(key, None)
-    subprocess.run([vision_python, str(HERE / 'retail_inference.py'), '--image', str(image_path), '--weights', str(weights),
-                    '--output', str(out_dir), '--classes', classes, '--confidence', str(confidence)],
-                   capture_output=True, text=True, timeout=120, check=True, env=env)
+    cmd = [vision_python, str(HERE / 'retail_inference.py'), '--image', str(image_path), '--weights', str(weights),
+           '--output', str(out_dir), '--classes', classes, '--confidence', str(confidence)]
+    if pump_fn is None:
+        subprocess.run(cmd, capture_output=True, text=True, timeout=120, check=True, env=env)
+    else:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        t0 = time.monotonic()
+        while proc.poll() is None:
+            if time.monotonic() - t0 > 120.0:
+                proc.kill()
+                raise subprocess.TimeoutExpired(cmd, 120.0)
+            try:
+                pump_fn()
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(0.03)
+        out_s, err_s = proc.communicate()
+        if proc.returncode != 0:
+            raise subprocess.CalledProcessError(proc.returncode, cmd, output=out_s, stderr=err_s)
     return json.loads((Path(out_dir) / 'detections.json').read_text())
 
 

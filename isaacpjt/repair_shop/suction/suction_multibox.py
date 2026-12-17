@@ -38,12 +38,15 @@ ap.add_argument('--table-z', type=float, default=0.45, help='worker tray (Tray1)
 ap.add_argument('--lower-tray1', action='store_true', help='test only: move the Tray1 prim down so its top is at --table-z')
 ap.add_argument('--no-render', action='store_true')
 ap.add_argument('--out', default='/tmp/suction_multibox_run')
+from shop_config import load_motion as _load_motion
+_suc_m = (_load_motion().get('suction') or {})
 ap.add_argument('--coaxial-limit', type=float, default=900.0)
 ap.add_argument('--shear-limit', type=float, default=450.0)
-ap.add_argument('--speed', type=float, default=4.0)
-ap.add_argument('--contact-speed', type=float, default=4.0)
-ap.add_argument('--base-v', type=float, default=0.30)
-ap.add_argument('--base-w', type=float, default=0.40)
+ap.add_argument('--speed', type=float, default=float(_suc_m.get('speed_scale', 1.8)))
+ap.add_argument('--contact-speed', type=float, default=float(_suc_m.get('contact_speed_scale', 1.2)))
+ap.add_argument('--base-v', type=float, default=float(_suc_m.get('base_v_mps', 0.30)))
+ap.add_argument('--base-w', type=float, default=float(_suc_m.get('base_w_rad_s', 0.40)))
+ap.add_argument('--physics-hz', type=float, default=None, help='선택: 물리 주파수 수동 덮어쓰기 (기본=공용 sim_config 60Hz)')
 ap.add_argument('--reach', type=float, default=0.72)
 ap.add_argument('--max-sim', type=float, default=600.0)
 ap.add_argument('--gif-dir', default='')
@@ -90,9 +93,9 @@ CUP_XY = 0.045
 TOOL_LEN = 0.137
 TABLE_Z = args.table_z
 TRAY1 = WORKER_TRAY_BOUNDS
-CORRIDOR_Y = 2.93
-DROP_X, DROP_Y = 2.9, 5.6
-CLOSE_X = 2.62
+CORRIDOR_Y = -2.80
+DROP_X, DROP_Y = 2.90, 2.60
+CLOSE_X = 2.64
 DELIVER_X = CLOSE_X
 ATTACH = [(sx * CUP_XY, sy * CUP_XY) for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1))]
 
@@ -150,9 +153,20 @@ cfg = load_config()
 cfg.setdefault('unified_env', {}).setdefault('robot_hardware', {})['pedestal'] = 'tray'
 select_robots(cfg, 'robot1,robot3')
 world = spawn_world(cfg)
-world.set_simulation_dt(physics_dt=1.0 / 240.0, rendering_dt=1.0 / 240.0)
+if args.physics_hz:
+    _dt_ov = 1.0 / float(args.physics_hz)
+    world.set_simulation_dt(physics_dt=_dt_ov, rendering_dt=_dt_ov)
 stage = omni.usd.get_context().get_stage()
 bbc = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
+_t1_prim = stage.GetPrimAtPath('/World/Tray1/Top')
+if _t1_prim and _t1_prim.IsValid():
+    _t1_rng = bbc.ComputeWorldBound(_t1_prim).ComputeAlignedRange()
+    _t1_lo, _t1_hi = _t1_rng.GetMin(), _t1_rng.GetMax()
+    TRAY1 = (float(_t1_lo[0]), float(_t1_hi[0]), float(_t1_lo[1]), float(_t1_hi[1]))
+    DROP_Y = 0.5 * (TRAY1[2] + TRAY1[3])
+    if not args.lower_tray1:
+        TABLE_Z = float(_t1_hi[2])
+    worker_slots_by_trip = plan_worker_tray_slots(planned_batches, bounds=TRAY1)
 
 if args.lower_tray1:
     _t1 = next((p for p in stage.Traverse() if p.GetName() == 'Tray1'), None)
@@ -902,7 +916,8 @@ trace_rows = []
 
 
 def handle_observe(phase):
-    for _ in range(40):
+    _n_obs = max(10, int(round(0.17 / max(1e-4, PHYS_DT))))
+    for _ in range(_n_obs):
         world.step(render=True)
     image = np.asarray(rgb_ann.get_data())
     d = np.asarray(depth_ann.get_data())
@@ -953,10 +968,12 @@ def handle_observe(phase):
 def run_steps(steps):
     global step_counter, gif_t, gif_n
     seq.load(steps)
+    _render_every = max(1, int(round(1.0 / (30.0 * max(1e-4, PHYS_DT)))))
+    _cam_every = max(10, int(round(0.5 / max(1e-4, PHYS_DT))))
     while app.is_running() and not seq.done and not seq.fail and seq.t < args.max_sim:
-        world.step(render=(not args.no_render and step_counter % 8 == 0))
+        world.step(render=(not args.no_render and step_counter % _render_every == 0))
         step_counter += 1
-        if not args.headless and step_counter % 120 == 0:
+        if not args.headless and step_counter % _cam_every == 0:
             position, _ = body_pose(f'{ROBOT}/chassis_link')
             set_camera_view(eye=position + np.array([1.8, 2.4, 1.8]), target=position + np.array([0.0, 0.0, 0.7]))
         if seq.st is not None and 0 <= seq.i < len(seq.steps) and seq.steps[seq.i]['kind'] == 'observe' and not seq.st['observed']:
@@ -1139,7 +1156,8 @@ class IsaacBackend:
         dock_x = float(self.last_dock[0])
         run_steps([
             {'name': 'arm_home_drive', 'kind': 'joint', 'q': HOME, 'w': 0.8},
-            {'name': 'bypass_lift', 'kind': 'drive', 'goal': lambda: (dock_x + 4.0, CORRIDOR_Y, YAW_W), 'timeout': 180, 'corridor_tray': True},
+            {'name': 'pull_clear_shelf', 'kind': 'drive', 'goal': lambda: (dock_x + 1.5, float(self.last_dock[1]), YAW_W), 'timeout': 90, 'corridor_tray': True},
+            {'name': 'bypass_lift', 'kind': 'drive', 'goal': lambda: (dock_x + 1.5, CORRIDOR_Y, YAW_W), 'timeout': 180, 'corridor_tray': True},
             {'name': 'cross_lift_corridor', 'kind': 'drive', 'goal': lambda: (DROP_X, CORRIDOR_Y, YAW_W), 'timeout': 240, 'corridor_tray': True},
             {'name': 'go_tray1', 'kind': 'drive', 'goal': lambda: (DROP_X, DROP_Y, YAW_W), 'timeout': 150, 'corridor_tray': True},
         ])
@@ -1202,7 +1220,7 @@ class IsaacBackend:
         steps.extend([
             {'name': 'leave_tray1', 'kind': 'drive', 'goal': lambda: (DROP_X, DROP_Y, YAW_W), 'timeout': 60},
             {'name': 'return_corridor_tray1', 'kind': 'drive', 'goal': lambda: (DROP_X, CORRIDOR_Y, YAW_W), 'timeout': 120},
-            {'name': 'return_bypass_lift', 'kind': 'drive', 'goal': lambda: (dock_x + 4.0, CORRIDOR_Y, YAW_W), 'timeout': 180},
+            {'name': 'return_bypass_lift', 'kind': 'drive', 'goal': lambda: (dock_x + 1.5, CORRIDOR_Y, YAW_W), 'timeout': 180},
         ])
         run_steps(steps)
         self.arm_in_front = True

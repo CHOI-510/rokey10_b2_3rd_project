@@ -49,7 +49,8 @@ def grasp_plan(item, yaw_long, *, open_width_m, cfg):
     if open_width_m < need:
         raise ValueError(f'item_wider_than_gripper_opening: 폭 {width * 1000:.0f} mm + 여유 > 열린 폭 {open_width_m * 1000:.0f} mm')
     h = float((g.get('height_frac_by_item') or {}).get(item, g['height_frac'])) * H
-    h = min(h, H - float(g['pad_half_len_m']) - 0.01)         # 패드가 윗면 밖으로 나가지 않게
+    top_m = float((g.get('grasp_top_margin_by_item') or {}).get(item, 0.01))
+    h = min(h, H - float(g['pad_half_len_m']) - top_m)        # 패드가 윗면 밖으로 나가지 않게 (100mm 박스는 기울기 투영 고려)
     h = max(h, float(g['pad_half_len_m']) + 0.005)            # 패드가 바닥판을 파지 않게
     closing = (yaw_long + math.pi / 2) % math.pi
     return {'closing_yaw': closing, 'width_m': width, 'grasp_h_m': h, 'item_h_m': H, 'long_m': L}

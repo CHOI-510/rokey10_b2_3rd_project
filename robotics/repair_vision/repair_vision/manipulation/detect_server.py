@@ -162,16 +162,27 @@ def retail_top_pose(instances, item, depth, info, transform, dims):
         points = np.column_stack(((xs[keep] + 0.5 - cx) * d / fx, (ys[keep] + 0.5 - cy) * d / fy, d)) @ matrix + origin
         detections.append({'class': cls, 'confidence': conf, 'world': np.median(points, axis=0).tolist()})
         clouds.append(points)
-    # 앞줄에 가려지지 않은 가장 가까운 대상 (로봇 = base_link 원점)
-    chosen = choose_detection(detections, item, (0.0, 0.0), min_conf=RETAIL_MIN_CONF, z_range=(-1.0, 2.0))
-    points = clouds[next(i for i, d in enumerate(detections) if d is chosen)]
-    top_z = float(np.percentile(points[:, 2], 98))
+    # 수평 선반 앞턱(높이 두께 < 3 cm) 오검출이 앞줄 가림으로 오판되지 않도록 먼저 제외
+    valid_pairs = [(d, p) for d, p in zip(detections, clouds)
+                   if float(np.percentile(p[:, 2], 98) - np.percentile(p[:, 2], 2)) >= 0.03]
+    if not valid_pairs:
+        raise ValueError('target not detected')
+    v_dets, v_clouds = [d for d, _ in valid_pairs], [p for _, p in valid_pairs]
     height = dims[2]
-    band = points[(points[:, 2] > top_z - 0.65 * height) & (points[:, 2] < top_z - 0.15 * height)]
-    if len(band) < RETAIL_MIN_BAND_POINTS:
-        raise ValueError('not enough points to fit the footprint')
-    fit = fit_footprint(band[:, :2], origin[:2], dims[:2])
-    return float(fit['center'][0]), float(fit['center'][1]), top_z, float(fit['yaw_long'])
+    last_err = None
+    for chosen in choose_detection(v_dets, item, (0.0, 0.0), min_conf=RETAIL_MIN_CONF, z_range=(-1.0, 2.0), return_all=True):
+        points = v_clouds[next(i for i, d in enumerate(v_dets) if d is chosen)]
+        top_z = float(np.percentile(points[:, 2], 98))
+        band = points[(points[:, 2] > top_z - 0.65 * height) & (points[:, 2] < top_z - 0.15 * height)]
+        if len(band) < RETAIL_MIN_BAND_POINTS:
+            last_err = ValueError('not enough points to fit the footprint')
+            continue
+        try:
+            fit = fit_footprint(band[:, :2], origin[:2], dims[:2])
+            return float(fit['center'][0]), float(fit['center'][1]), top_z, float(fit['yaw_long'])
+        except ValueError as exc:
+            last_err = exc
+    raise last_err or ValueError('not enough points to fit the footprint')
 
 
 def toolbox_slot_region(depth, info, transform, slot, half_extent):

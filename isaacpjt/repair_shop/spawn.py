@@ -22,6 +22,18 @@ def load_config(tray_profile=None):
     with open(os.path.join(HERE, 'sim_config.yaml'), encoding='utf-8') as f:
         cfg = yaml.safe_load(f)
     cfg.update(load_common('manipulation/skills.yaml'))
+    motion_cfg = load_common('manipulation/motion.yaml')
+    cfg['motion'] = motion_cfg
+    sim_rates = motion_cfg.get('simulation') or {}
+    for k_hz in ('physics_hz', 'rendering_hz'):
+        if k_hz in sim_rates and k_hz not in cfg:
+            cfg[k_hz] = sim_rates[k_hz]
+    g_hw = motion_cfg.get('gripper_2f140') or {}
+    if g_hw and isinstance(cfg.get('unified_env'), dict):
+        rh = cfg['unified_env'].setdefault('robot_hardware', {})
+        for k_g in ('pad_cap', 'cap_layer_m', 'cap_taper_m', 'pad_mu', 'pad_torsion_m', 'finger_max_force'):
+            if k_g in g_hw:
+                rh[k_g] = g_hw[k_g]
     cfg['robots'] = load_robot_instances()
     return apply_tray_profile(cfg, tray_profile)
 
@@ -179,4 +191,7 @@ def spawn_world(cfg):
     if cfg.get('worker_tablet'):
         from worker_motion import restore_tablet_pose
         restore_tablet_pose(get_current_stage(), cfg['worker_tablet'])
-    return create_world(float(cfg.get('rendering_hz', 30.0)))
+    from simulation.core.physics_config import simulation_rates
+
+    physics_hz, rendering_hz = simulation_rates(cfg)
+    return create_world(rendering_hz, physics_hz=physics_hz)

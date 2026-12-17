@@ -36,20 +36,42 @@ ap.add_argument('--item', default='toolbox_A', choices=['toolbox_A', 'toolbox_B'
 ap.add_argument('--slot', default=None, help='넣을 홈 이름 (기본 = item 과 같은 이름)')
 ap.add_argument('--gui', action='store_true')
 ap.add_argument('--items', default=None, help='A+B 연속 시험: 예 toolbox_A,toolbox_B (waypoint-scan 전용)')
+from shop_config import load_motion, location as _shop_location
+_default_tray_pose = list(_shop_location('lift_1_tray'))
+_default_orbit_spd = float((load_motion().get('arm') or {}).get('orbit_joint_speed_rad_s', 0.95))
+_default_tb_w = str(Path.home() / 'Downloads/toolbox_AB_seg_v2_best.pt') if (Path.home() / 'Downloads/toolbox_AB_seg_v2_best.pt').exists() else str(Path.home() / '3rd_project_ws/data/models/toolbox_AB_seg_best.pt')
+_default_rt_w = str(Path.home() / 'Downloads/retail_3cls_seg_v2_best.pt') if (Path.home() / 'Downloads/retail_3cls_seg_v2_best.pt').exists() else str(Path.home() / '3rd_project_ws/data/models/retail_3cls_seg_best.pt')
+
 ap.add_argument('--current-scene', action='store_true', help='현재 GPU 장면의 실제 공구상자와 책상 배치 사용')
 ap.add_argument('--waypoint-scan', action='store_true', help='임시 웨이포인트 스캔과 바퀴 주행을 포함한 시험')
+ap.add_argument('--return-to-shelf', action='store_true',
+                help='정리/반환 시험(PR #111): 작업자 트레이(Tray1)에 놓인 상자를 사선 AI 스캔 후 집어 책상 보관 위치로 반환')
+ap.add_argument('--tray-base-pose', type=float, nargs=3, default=_default_tray_pose, metavar=('X', 'Y', 'YAW'))
+ap.add_argument('--tray-standoff', type=float, default=0.85)
+ap.add_argument('--desk-yaw', type=float, default=-math.pi / 2)
+ap.add_argument('--desk-standoff', type=float, default=0.80)
+ap.add_argument('--table-z', type=float, default=None)
+ap.add_argument('--desk-z', type=float, default=0.45)
+ap.add_argument('--scan-tilt-deg', type=float, default=45.0)
+ap.add_argument('--recover-tries', type=int, default=2)
+ap.add_argument('--regrasp-shift', type=float, default=0.08)
+ap.add_argument('--regrasp-lift', type=float, default=0.05)
+ap.add_argument('--reseat-tries', type=int, default=2)
+ap.add_argument('--reseat-lift', type=float, default=0.03)
+ap.add_argument('--inject-jam-mm', type=float, default=0.0)
 ap.add_argument('--capture-front', action='store_true', help='정면 RGB-D와 카메라 변환만 저장')
 ap.add_argument('--approach-goal', type=float, nargs=3, metavar=('X', 'Y', 'YAW'),
                 help='정면 인식이 계산한 world 접근 목표만 단독 실행 (--current-scene --waypoint-scan 필요)')
 ap.add_argument('--attempt-pick', action='store_true', help='정면 검출 이후 기존 상공 파지 시험도 시도')
-ap.add_argument('--vision-python', default=os.environ.get('REPAIR_TOOLBOX_VISION_PYTHON'))
-ap.add_argument('--vision-weights', default=os.environ.get('REPAIR_TOOLBOX_WEIGHTS'))
+ap.add_argument('--vision-python', default=os.environ.get('REPAIR_TOOLBOX_VISION_PYTHON') or str(Path.home() / '3rd_project_ws/envs/seg13/bin/python'))
+ap.add_argument('--vision-weights', default=os.environ.get('REPAIR_TOOLBOX_WEIGHTS') or _default_tb_w)
+ap.add_argument('--retail-weights', default=_default_rt_w)
 ap.add_argument('--standoff', type=float, default=None, help='로봇 차체 중심 ↔ 상자 중심 앞뒤 거리 (m). 기본: 걸기 0.95 · 위에서 집기 0.80 (더 가까이 서서 팔꿈치가 위로 접히게)')
 ap.add_argument('--lateral', type=float, default=0.0, help='상자가 로봇 기준 왼쪽(+)으로 치우친 양 (m)')
 ap.add_argument('--hook-frac', type=float, default=0.40, help='구멍 높이 비율 (0=몸통 윗면, 1=바 윗면)')
 ap.add_argument('--insert', type=float, default=0.035, help='패드 중심이 바 중심을 지나 더 들어갈 거리 (m)')
 ap.add_argument('--tilt-deg', type=float, default=8.0, help='손끝을 위로 드는 각 (상자가 손끝으로 미끄러지지 않게)')
-ap.add_argument('--carry-speed', type=float, default=1.2, help='공전(J1) 구간 관절 최대 속도 rad/s (min-jerk 한 번에 재생)')
+ap.add_argument('--carry-speed', type=float, default=_default_orbit_spd, help='공전(J1) 구간 관절 최대 속도 rad/s (motion.yaml 동기화)')
 ap.add_argument('--carry-blend-m', type=float, default=0.06, help='운반 경유점이 이 거리 안이면 멈추지 않고 다음 점으로 (m)')
 ap.add_argument('--lift', type=float, default=0.12, help='걸고 들어올리는 높이 (m)')
 ap.add_argument('--carry-z', type=float, default=0.40, help='운반 고도: 페데스탈 윗면 위 상자 바닥 높이 (m)')
@@ -123,7 +145,13 @@ if (args.capture_front or args.approach_goal is not None) and (
     ap.error('independent front/approach stage requires --current-scene --waypoint-scan and a single item')
 if args.capture_front and args.approach_goal is not None:
     ap.error('select one independent stage')
-if args.current_scene:
+if args.return_to_shelf:
+    args.search_mm = 0.0
+    args.reseat_tries = 0
+    if not args.items:
+        args.items = 'toolbox_A,toolbox_B'
+    args.item = args.items.split(',')[0]
+if args.body_grasp or args.current_scene or args.return_to_shelf:
     args.contact_log = True
 if args.body_grasp:
     args.topdown = True
@@ -170,19 +198,56 @@ for v in cfg.values():
         break
 if item_cfg is None:
     raise SystemExit(f'sim_config 에서 {args.item} 항목을 찾지 못함')
+if not args.current_scene:
+    for _v in cfg.values():
+        if isinstance(_v, dict) and 'spawn_toolbox_slots' in _v:
+            _v['spawn_toolbox_slots'] = False
 store_xy = np.array(item_cfg['xy'], float)                      # 관제가 주는 '보관 위치'
+desk_xy = None
+if args.return_to_shelf:
+    if args.waypoint_scan or args.current_scene:
+        raise SystemExit('--return-to-shelf 는 --waypoint-scan / --current-scene 과 함께 쓸 수 없음')
+    DESK_XY = {
+        'toolbox_A': np.array(cfg['unified_env']['toolbox_table_items']['toolbox_A']['xy'], float),
+        'toolbox_B': np.array(cfg['unified_env']['toolbox_table_items']['toolbox_B']['xy'], float),
+    }
+    _ty = float(args.tray_base_pose[2])
+    _tf = np.array([math.cos(_ty), math.sin(_ty)])
+    _tl = np.array([-_tf[1], _tf[0]])
+    _tb = np.array(args.tray_base_pose[:2], float)
+    TRAY_XY = {
+        'toolbox_A': _tb + _tf * args.tray_standoff - _tl * 0.22,
+        'toolbox_B': _tb + _tf * (args.tray_standoff + 0.16) + _tl * 0.22,
+    }
+    TRAY_CENTER = _tb + _tf * (args.tray_standoff + 0.08)
+    desk_xy = DESK_XY[args.item]
+    store_xy = TRAY_XY[args.item].copy()
+    args.standoff = args.tray_standoff
+    if args.table_z is None:
+        args.table_z = 0.45
 log(f'관제 보관 위치 {args.item}: xy={store_xy.tolist()}')
-# 교란은 실제 물체만 옮긴다 (CV 가 찾아야 함 · 로봇 정차 위치는 보관 위치 기준 그대로)
 for v in cfg.values():
     if isinstance(v, dict) and ITEMS_KEY in v and args.item in v[ITEMS_KEY]:
         ti = v[ITEMS_KEY][args.item]
         ti['xy'] = [float(store_xy[0] + args.xy_noise[0]), float(store_xy[1] + args.xy_noise[1])]
         ti['yaw_deg'] = float(ti.get('yaw_deg', 0.0)) + args.yaw_noise_deg
-# 테이블은 상자보다 -y 쪽 · 로봇은 +y 쪽에서 -y 를 바라봄
-yaw_r = -math.pi / 2
+yaw_r = float(args.tray_base_pose[2]) if args.return_to_shelf else -math.pi / 2
 fwd = np.array([math.cos(yaw_r), math.sin(yaw_r)])
 left = np.array([-fwd[1], fwd[0]])
-base_xy = store_xy - fwd * args.standoff - left * args.lateral
+base_xy = np.array(args.tray_base_pose[:2], float) if args.return_to_shelf else (store_xy - fwd * args.standoff - left * args.lateral)
+if args.return_to_shelf:
+    ITEM_CFGS = {}
+    for v in cfg.values():
+        if isinstance(v, dict):
+            for _k in ('toolbox_table_items', 'tool_table_items'):
+                for _nm, _c in (v.get(_k) or {}).items():
+                    if _nm.startswith('toolbox_'):
+                        ITEM_CFGS[_nm] = dict(_c)
+    for v in cfg.values():
+        if isinstance(v, dict) and 'toolbox_table_items' in v:
+            v['tool_table_set'] = 'toolbox'
+            v['spawn_toolbox_slots'] = False
+            v['toolbox_table_items'] = {}
 if args.waypoint_scan:
     if not args.current_scene:
         raise SystemExit('--waypoint-scan requires --current-scene')
@@ -198,7 +263,7 @@ if args.waypoint_scan:
     base_xy = np.array([wp['scan_waypoint']['x'], wp['scan_waypoint']['y']], float)
 r1 = next(r for r in cfg['robots'] if r['name'] == 'robot1')
 orig_spawn = list(r1['spawn'])                                # 장면 USD 안 robot1 위치 (clone_spawn 기준)
-if args.current_scene:
+if args.current_scene or args.return_to_shelf:
     from shop_config import scene_path
     source = Usd.Stage.Open(str(scene_path(cfg)))
     source_matrix = UsdGeom.Xformable(source.GetPrimAtPath(r1['prim'])).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
@@ -365,6 +430,28 @@ def add_handle_wedge(top_w, half_y):
 
 occptr = None
 occ_prim = None
+occ_prim = None
+if args.return_to_shelf:
+    args.occupied = None
+    from unified_env import spawn_dynamic_item
+    from shop_config import size_m as _size_m
+    ITEM_PRIMS = {}
+    _names = args.items.split(',') if args.items else [args.item]
+    for _nm in _names:
+        for _n in ('1', '2'):
+            _orig = stage.GetPrimAtPath(f'/World/Toolboxes/ToolBox_{_nm[-1]}{_n}')
+            if _orig.IsValid():
+                _orig.SetActive(False)
+        ITEM_PRIMS[_nm] = f'/World/items/tray_{_nm}'
+        _icfg = ITEM_CFGS[_nm]
+        _icfg['fallback_size'] = list(_size_m(_nm))
+        _xy = TRAY_XY[_nm]
+        _info = spawn_dynamic_item(stage, ITEM_PRIMS[_nm], str(asset_path(_nm)), (float(_xy[0]), float(_xy[1])),
+                                   float(args.table_z), yaw_deg=math.degrees(float(args.tray_base_pose[2])) + 90.0,
+                                   mass_kg=float(_icfg.get('mass_kg', 0.8)))
+        log(f'상자 생성 {_nm}: {_info}')
+    item_prim = ITEM_PRIMS[args.item]
+    log(f'정리 시험: {_names} 를 Tray1 위에 올림 → 스캔(AI) 후 하나씩 책상 원위치로 반환 (책상 z {args.desk_z})')
 if args.occupied:
     from pxr import UsdPhysics  # noqa: F401
     m_s = UsdGeom.Xformable(stage.GetPrimAtPath(slots[args.occupied])).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
@@ -422,8 +509,12 @@ if args.contact_log:
     from omni.physx import get_physx_simulation_interface
     from pxr import PhysicsSchemaTools, PhysxSchema
     with Usd.EditContext(stage, stage.GetSessionLayer()):
-        contact_items = ([cfg['items'][item]['prim'] for item in ('toolbox_A', 'toolbox_B')]
-                         if args.waypoint_scan else [item_prim])
+        if args.return_to_shelf:
+            contact_items = list(ITEM_PRIMS.values())
+        elif args.waypoint_scan:
+            contact_items = [cfg['items'][item]['prim'] for item in ('toolbox_A', 'toolbox_B')]
+        else:
+            contact_items = [item_prim]
         for p in contact_items:
             PhysxSchema.PhysxContactReportAPI.Apply(stage.GetPrimAtPath(resolve_rigid_body_path(p))).CreateThresholdAttr().Set(0.0)
         for _b in Usd.PrimRange(stage.GetPrimAtPath(RP)):
@@ -445,7 +536,7 @@ if args.contact_log:
                     cs = data[h.contact_data_offset:h.contact_data_offset + h.num_contact_data]
                     imp = sum(_sqrt(sum(float(v) ** 2 for v in c.impulse)) for c in cs)
                     key = 'env:' + other.split('/')[-1] + '<-' + it.split('/')[-1]
-                    CF['f'][key] = CF['f'].get(key, 0.0) + imp * 240.0
+                    CF['f'][key] = CF['f'].get(key, 0.0) + imp / max(1e-6, float(world.get_physics_dt() or PHYS_DT))
                     if imp > 0.0:                                   # 접촉점(월드) 평균 → 로그에서 홈 로컬로 변환
                         CF.setdefault('pt', {})[key] = np.mean([[float(v) for v in c.position] for c in cs], axis=0)
                     continue
@@ -453,7 +544,7 @@ if args.contact_log:
                 imp = sum(_sqrt(sum(float(v) ** 2 for v in c.impulse)) for c in cs)
                 nm = ('L' if 'left' in other else 'R' if 'right' in other else other.split('/')[-1]) + ('pad' if 'finger_pad' in other else '')
                 key = f'{nm}:{it.split("/")[-1]}'
-                CF['f'][key] = CF['f'].get(key, 0.0) + imp * 240.0
+                CF['f'][key] = CF['f'].get(key, 0.0) + imp / max(1e-6, float(world.get_physics_dt() or PHYS_DT))
         except Exception:  # noqa: BLE001
             pass
 
@@ -498,7 +589,7 @@ if args.carry_scale != 1.0:
 world.reset()
 
 rb_item = resolve_rigid_body_path(item_prim)
-PHYS_DT = 1.0 / 240.0
+PHYS_DT = float(world.get_physics_dt() or (1.0 / 60.0))
 sim_t = [0.0]
 
 
@@ -538,7 +629,8 @@ def step(n=1, render=None):
         if args.gui and render is None:      # GUI: 물리는 render=False, 화면은 8스텝(≈30Hz)마다 따로 갱신
             world.step(render=False)
             _GUI_N[0] += 1
-            if _GUI_N[0] % 8 == 0:
+            _gui_every = max(1, int(round(0.033 / max(1e-4, PHYS_DT))))
+            if _GUI_N[0] % _gui_every == 0:
                 world.render()
         else:
             world.step(render=bool(args.gui) if render is None else render)
@@ -576,7 +668,7 @@ if args.gui:                                                # 내 시점: 로봇
     _t = [float(base_xy[0]), float(base_xy[1]) - 0.4, 0.8]
     _scv(eye=[_t[0] + 1.8, _t[1] + 2.3, 2.1], target=_t)
     world.render()
-step(120, render=False)                                    # 안착
+step(max(20, int(round(0.50 / PHYS_DT))), render=False)    # 안착
 p0_item, q0_item, _ = item_state()
 log(f'GT(판정용) 상자 초기 위치 {np.round(p0_item, 3).tolist()}')
 if args.holder:
@@ -618,6 +710,20 @@ class _TargetDone(BaseException):
     pass
 
 
+class _PhaseDone(BaseException):
+    pass
+
+
+class _NothingToLoad(BaseException):
+    pass
+
+
+class _PlacementBad(BaseException):
+    def __init__(self, reason):
+        self.reason = reason
+
+
+PHASE = 'load'
 TARGETS = []      # 이번 실행에서 순서대로 집을 품목
 TARGET_RESULTS = {}
 
@@ -712,10 +818,152 @@ if args.approach_goal is not None:
     finish()
 
 
+def teleport_base(goal_xy, goal_yaw, carry_rbs=None):
+    bp, bq = world_pose(f'{rprim}/base_link')
+    Rb = _quat_to_rotm(bq)
+    dth = goal_yaw - math.atan2(Rb[1, 0], Rb[0, 0])
+    cs_, sn_ = math.cos(dth), math.sin(dth)
+    rot_xy = lambda v: np.array([cs_ * v[0] - sn_ * v[1], sn_ * v[0] + cs_ * v[1]])  # noqa: E731
+    rp_, ro_ = motion.robot.get_world_poses()
+    rp_ = np.asarray(rp_.numpy() if hasattr(rp_, 'numpy') else rp_, float).reshape(-1, 3)[0]
+    ro_ = np.asarray(ro_.numpy() if hasattr(ro_, 'numpy') else ro_, float).reshape(-1, 4)[0]
+    new_xy = np.asarray(goal_xy, float) + rot_xy(rp_[:2] - np.asarray(bp[:2]))
+    yaw_root = 2 * math.atan2(ro_[3], ro_[0]) + dth
+    q_dz = np.array([math.cos(dth / 2), 0.0, 0.0, math.sin(dth / 2)])
+    moved = []
+    for rb_ in (carry_rbs or []):
+        p0_, q0_ = world_pose(rb_)
+        moved.append((rb_, np.append(np.asarray(goal_xy, float) + rot_xy(np.asarray(p0_[:2]) - np.asarray(bp[:2])), p0_[2]),
+                      q_mul(q_dz, np.asarray(q0_, float))))
+    q_dof_ = np.asarray(motion.robot.get_dof_positions(), float).reshape(1, -1)
+    motion.robot.set_world_poses(positions=np.array([[new_xy[0], new_xy[1], rp_[2]]]),
+                                 orientations=np.array([[math.cos(yaw_root / 2), 0.0, 0.0, math.sin(yaw_root / 2)]]))
+    motion.robot.set_dof_positions(q_dof_)
+    motion.robot.set_dof_position_targets(q_dof_)
+    motion.robot.set_dof_velocities(np.zeros((1, len(list(motion.robot.dof_names)))))
+    if moved:
+        from arm_link import set_world_pose as _swp
+        for rb_, p1_, q1_ in moved:
+            _swp(rb_, p1_, q1_)
+    motion.reset_interpolation()
+    return [m[1] for m in moved]
+
+
+def drive_base(goal_xy, goal_yaw):
+    from toolbox_grasp.desk_drive import MecanumDeskDrive
+
+    def base_pose_():
+        bp_, bq_ = world_pose(f'{rprim}/base_link')
+        R_ = _quat_to_rotm(bq_)
+        return np.asarray(bp_[:2], float), math.atan2(R_[1, 0], R_[0, 0])
+
+    drv = MecanumDeskDrive(motion.robot, base_pose_, goal_xy, goal_yaw)
+    while True:
+        r_ = drv.step(sim_t[0])
+        if r_ != 'running':
+            break
+        step()
+    step(max(6, int(round(0.25 / PHYS_DT))))
+    log(f'  메카넘 구동 이동: {r_} · 남은 거리 {drv.dist:.3f} m · yaw 오차 {math.degrees(drv.dyaw):.1f}°')
+    return r_ == 'done'
+
+
+def stow_before_move(item):
+    qr_ = SLOT_READY_Q.get(item)
+    if qr_ is None:
+        return
+    q_now_ = np.array(motion._positions(motion.arm), float)
+    dj1_ = abs((q_now_[0] - qr_[0] + math.pi) % (2 * math.pi) - math.pi)
+    if dj1_ <= math.radians(60):
+        return
+    motion.gripper(False)
+    if not run('stow_fold', lambda: motion.goto_joints(np.deg2rad([0, -95, 130, 55, 90, 0])), 25):
+        _finish_real('stow_fold_failed')
+    if not run('stow_ready', lambda: motion.goto_joints(qr_), 25):
+        _finish_real('stow_ready_failed')
+
+
 # ── 대상별 순차 실행 (같은 시뮬 안에서 A → 평행이동 → B) ─────────────────
 TARGETS[:] = args.items.split(',') if args.items else [args.item]
 _seq_path = HERE / 'toolbox_grasp_sequence.py'
-_seq_code = compile('\n' * 667 + _seq_path.read_text(), str(_seq_path), 'exec')
+_seq_text = _seq_path.read_text()
+_seq_code = compile('\n' * 667 + _seq_text, str(_seq_path), 'exec')
+if args.return_to_shelf:
+    _marker = '# ── 5) 판정'
+    _head, _tail = _seq_text.split(_marker, 1)
+    _pre_path = HERE / 'toolbox_unload_prelude.py'
+    _unload_code = compile(_pre_path.read_text() + '\n' + '\n' * _head.count('\n') + _marker + _tail, str(_seq_path), 'exec')
+    _finish_real = finish
+
+    def finish(reason=None, _real=_finish_real):
+        if reason is None:
+            raise _PhaseDone()
+        _real(reason)
+
+    PENDING = list(TARGETS)
+    LOADED = []
+    LOADED_REMAINING = []
+    SLOT_READY_Q = {}
+    PER_ITEM = {}
+    LOAD_IDX = 0
+    _iter = 0
+    while PENDING:
+        PHASE = 'load'
+        args.elbow_up = True
+        result['stages'] = {}
+        result['verdict'] = 'FAIL'
+        result['reason'] = None
+        try:
+            exec(_seq_code, globals())
+        except _NothingToLoad:
+            log('  스캔 결과 더 실을 수 있는 품목 없음 → 적재 종료')
+            break
+        except _PhaseDone:
+            pass
+        LOADED.append(args.item)
+        LOADED_REMAINING.append(args.item)
+        SLOT_READY_Q[args.item] = np.array(motion._positions(motion.arm), float).copy()
+        PENDING.remove(args.item)
+        PER_ITEM[args.item] = {'load': json.loads(json.dumps({k: v for k, v in result.items() if k in ('final', 'stages')}, default=float))}
+        LOAD_IDX += 1
+        log(f'── 적재 완료: {args.item} (실린 것 {LOADED}, 남은 후보 {PENDING}) ──')
+    if not LOADED:
+        _finish_real('scan_target_not_detected')
+    log(f'── 적재 종료 {LOADED} → 한 번에 책상 앞으로 운송 후 하역 ──')
+    for _idx, _it in enumerate(list(LOADED)):
+        if _idx > 0:
+            stow_before_move(_it)
+        UNLOAD_IDX = _idx
+        args.item = _it
+        slot_name = _it
+        item_prim = ITEM_PRIMS[_it]
+        rb_item = resolve_rigid_body_path(item_prim)
+        item_cfg = ITEM_CFGS[_it]
+        result['item'] = _it
+        result['slot'] = slot_name
+        result['stages'] = {}
+        result['verdict'] = 'FAIL'
+        result['reason'] = None
+        PHASE = 'unload'
+        if args.gui:
+            from isaacsim.core.utils.viewports import set_camera_view as _scv2
+            _dt = DESK_XY[_it]
+            _scv2(eye=[float(_dt[0]) + 1.8, float(_dt[1]) + 2.5, 2.0], target=[float(_dt[0]), float(_dt[1]), 0.65])
+        try:
+            exec(_unload_code, globals())
+        except _PhaseDone:
+            pass
+        LOADED_REMAINING.remove(_it)
+        PER_ITEM[_it]['unload'] = json.loads(json.dumps({k: v for k, v in result.items() if k in ('final', 'stages')}, default=float))
+        log(f'── 하역 완료: {_it} ──')
+    finish = _finish_real
+    result['loaded_order'] = LOADED
+    result['per_item'] = PER_ITEM
+    TARGETS[:] = [LOADED[0]]
+    _iter = 0
+    finish(None)
+    sys.exit(0)
+
 for _iter, _it in enumerate(TARGETS):
     args.item = _it
     if not args.slot or _iter:
@@ -723,6 +971,8 @@ for _iter, _it in enumerate(TARGETS):
     result['item'] = _it
     result['slot'] = slot_name
     result['stages'] = {}
+    result['verdict'] = 'FAIL'
+    result['reason'] = None
     try:
         exec(_seq_code, globals())
     except _TargetDone:

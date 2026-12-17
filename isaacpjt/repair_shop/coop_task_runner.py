@@ -332,7 +332,8 @@ class CoopTaskRunner:
         env = os.environ
         self.pose_source = env.get('COOP_POSE_SOURCE', str(ccfg.get('pose_source', 'physics')))
         ik_hz = float(env.get('COOP_IK_HZ', ccfg.get('ik_hz', 120.0)))
-        self.ik_div = max(1, int(round(240.0 / max(ik_hz, 1.0))))
+        self.physics_hz = 1.0 / float(world.get_physics_dt())
+        self.ik_div = max(1, math.ceil(self.physics_hz / max(ik_hz, 1.0)))
         self.profile = env.get('COOP_PROFILE', str(ccfg.get('profile', 'ramp')))
         self.ramp_s = float(env.get('COOP_RAMP_S', ccfg.get('ramp_s', 1.5)))
         self.merge_collinear = str(env.get('COOP_MERGE', ccfg.get('merge_collinear', True))).lower() in ('1', 'true', 'yes')
@@ -343,7 +344,8 @@ class CoopTaskRunner:
         # 대형 추종 지연이 이 값(mm)을 넘으면 기준 궤적 진행을 멈춰 로봇이 따라잡게 한다 (0 = 끔)
         self.track_gov_mm = float(env.get('COOP_TRACK_GOV_MM', ccfg.get('track_governor_mm', 150.0)))
         # 속도: 빈 손 이동 구간만 팔 속도를 배율로 올리고, 운반 속도는 따로 지정 (접촉·운반 구간 팔 속도는 그대로)
-        self.free_scale = float(env.get('COOP_FREE_SCALE', ccfg.get('free_arm_scale', 1.6)))
+        arm_m = ((cfg.get('motion') or {}).get('arm') or {})
+        self.free_scale = float(env.get('COOP_FREE_SCALE', arm_m.get('coop_free_arm_scale', ccfg.get('free_arm_scale', 1.25)))) * float(arm_m.get('speed_scale', 1.0))
         self.carry_v = float(env.get('COOP_CARRY_V', ccfg.get('carry_v_mps', 0.34)))
         self.carry_w = float(env.get('COOP_CARRY_W', ccfg.get('carry_w_rad_s', 0.20)))
         self.free_gather_v = float(env.get('COOP_GATHER_V', ccfg.get('gather_v_mps', 1.15)))
@@ -357,7 +359,7 @@ class CoopTaskRunner:
         # 범퍼 대략 위치: seg = 손목 카메라 + seg13 AI 분할(front_bumper)로 포착, stand = 거치대 설정값만 사용
         self.bumper_detect = str(env.get('COOP_BUMPER_DETECT', ccfg.get('bumper_detect', 'stand'))).lower()
         self.gather_half_flank = float(env.get('COOP_HALF_FLANK_M', ccfg.get('gather_half_flank_m', 1.24)))
-        self.observe_descent_speed = float(env.get('COOP_OBS_DESCENT_SPEED', ccfg.get('observe_descent_speed', 0.7)))
+        self.observe_descent_speed = float(env.get('COOP_OBS_DESCENT_SPEED', arm_m.get('coop_observe_descent_rad_s', ccfg.get('observe_descent_speed', 0.55))))
         self.seg_python = os.path.expanduser(os.environ.get(
             'COBOT3_SEG13_PYTHON', str(ccfg.get('seg_python', '~/3rd_project_ws/envs/seg13/bin/python'))))
         self.snap_dir = env.get('COOP_SNAP_DIR', '')
@@ -367,7 +369,7 @@ class CoopTaskRunner:
         self._snap_ann = None
         # 운반 과정 GIF 프레임 (COOP_GIF_DIR 지정 시, 파지~손가락 빼기 구간)
         self.gif_dir = env.get('COOP_GIF_DIR', '')
-        self.gif_every = int(env.get('COOP_GIF_EVERY_TICKS', '120'))
+        self.gif_every = max(1, int(env.get('COOP_GIF_EVERY_TICKS', self._ticks(0.5))))
         self._gif_rp = None
         self._gif_ann = None
         self._gif_n = 0
@@ -378,14 +380,17 @@ class CoopTaskRunner:
         self._trace_w = None
         self._wall0 = time.monotonic()
         print(
-            f'[coop_runner] 제어 설정: pose={self.pose_source} ik={240.0/self.ik_div:.0f}Hz '
+            f'[coop_runner] 제어 설정: pose={self.pose_source} ik={self.physics_hz/self.ik_div:.0f}Hz '
             f'profile={self.profile} ramp={self.ramp_s}s merge={self.merge_collinear} '
             f'drop_guard={self.drop_guard_dz}m trace={self.trace_path or "-"}',
             flush=True,
         )
 
         self._homes = {name: location(name) for name in load_locations() if name.startswith('charge_')}
-        print(f'[coop_runner] {COOP_CMD} 대기 (240Hz 물리 콜백 지원)', flush=True)
+        print(f'[coop_runner] {COOP_CMD} 대기 ({self.physics_hz:g}Hz 물리 콜백 지원)', flush=True)
+
+    def _ticks(self, seconds):
+        return max(1, int(round(seconds * self.physics_hz)))
 
     def attach_physics(self, world):
         if self._physics_attached:
@@ -436,7 +441,8 @@ class CoopTaskRunner:
         return float(x), float(y)
 
     def _resolve_stands(self, pickup_loc: str, receiving_loc: str) -> Tuple[dict, dict]:
-        bumper_route_zones(pickup_loc, receiving_loc)
+        eff_pickup = 'coop_stage_leader' if pickup_loc == 'bumper_pickup' else pickup_loc
+        bumper_route_zones(eff_pickup, receiving_loc)
         bcfg = self.cfg['unified_env']['bumper_transport']
         try:
             return bcfg['pickup_stand'], bcfg['receiving_stands'][receiving_loc]
@@ -499,7 +505,7 @@ class CoopTaskRunner:
         return segs
 
     def _trace(self, ctx: dict, L, F, sim_now: float, extra: Optional[dict] = None):
-        if not self.trace_path or self._tick % 4:
+        if not self.trace_path or self._tick % self._ticks(1.0 / 60.0):
             return
         try:
             bp, bq = self._bumper_pose(ctx)
@@ -537,7 +543,7 @@ class CoopTaskRunner:
                 self._trace_w.writeheader()
             self._trace_w.writerow(row)
             ctx['_ik_ms'] = 0.0
-            if self._tick % 240 == 0:
+            if self._tick % self._ticks(1.0) == 0:
                 self._trace_f.flush()
         except Exception as exc:  # noqa: BLE001 - 기록 실패가 운반을 멈추면 안 된다
             if not getattr(self, '_trace_warned', False):
@@ -729,7 +735,7 @@ class CoopTaskRunner:
                 gL, gF = gather_wps[-1]
                 self._active['drv_L'] = MecanumFormationDriver(gL[:2], gL[2], v_max=0.45, w_max=0.85, pos_tol_m=0.025)
                 self._active['drv_F'] = MecanumFormationDriver(gF[:2], gF[2], v_max=0.45, w_max=0.85, pos_tol_m=0.025)
-                self._active['_fast_wait'] = 120     # 순간 이동 후 텐서 자세가 갱신될 때까지 대기할 물리 스텝
+                self._active['_fast_wait'] = self._ticks(0.5)     # 순간 이동 후 텐서 자세가 갱신될 때까지 대기할 물리 스텝
                 print('[coop_runner] COOP_FAST_START: 주행 생략, 집결 최종 자세로 이동', flush=True)
             if not use_nav2:
                 self._emit_phase(cid, PHASE_GATHERING)
@@ -739,7 +745,7 @@ class CoopTaskRunner:
             self.step_physics(float(self.world.get_physics_dt()))
 
     def step_physics(self, dt: float):
-        """매 1/240s 물리 서브스텝마다 호출되어 무진동 관절 보간·폐쇄사슬 IK·메카넘 제어를 수행한다."""
+        """매 물리 서브스텝마다 호출되어 무진동 관절 보간·폐쇄사슬 IK·메카넘 제어를 수행한다."""
         ctx = self._active
         if ctx is None:
             return
@@ -823,7 +829,7 @@ class CoopTaskRunner:
                     self._snap_ann = rep.AnnotatorRegistry.get_annotator('rgb')
                     self._snap_ann.attach(self._snap_rp)
                 job['t'] = self._tick
-            elif self._tick - job['t'] >= 240:          # 렌더 30Hz 기준 약 30프레임 뒤 (RTX 수렴)
+            elif self._tick - job['t'] >= self._ticks(1.0):  # RTX 수렴
                 from PIL import Image
                 data = np.asarray(self._snap_ann.get_data())
                 if data.size:
@@ -946,7 +952,7 @@ class CoopTaskRunner:
             sv['tick'] = self._tick
             return None
         if 'proc' not in sv:
-            if self._tick - sv['tick'] < 240:
+            if self._tick - sv['tick'] < self._ticks(1.0):
                 return None
             import cv2
             rgb = np.asarray(sv['a_rgb'].get_data())[:, :, :3].astype(np.uint8)
@@ -955,11 +961,14 @@ class CoopTaskRunner:
             d = self.snap_dir or tempfile.mkdtemp(prefix='coop_seg_')
             os.makedirs(d, exist_ok=True)
             sv['rgb_path'] = os.path.join(d, '0_survey_rgb.png')
+            sv['depth_path'] = os.path.join(d, '0_survey_depth.npy')
             sv['mask_path'] = os.path.join(d, '0_survey_mask.npz')
             cv2.imwrite(sv['rgb_path'], cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+            np.save(sv['depth_path'], sv['depth'])
             env = {k: v for k, v in os.environ.items() if k not in ('PYTHONPATH', 'PYTHONHOME', 'LD_LIBRARY_PATH')}
             sv['proc'] = subprocess.Popen(
-                [self.seg_python, str(COOP_DIR / 'seg_bumper_infer.py'), '--rgb', sv['rgb_path'], '--out', sv['mask_path']],
+                [self.seg_python, str(COOP_DIR / 'seg_bumper_infer.py'),
+                 '--rgb', sv['rgb_path'], '--depth', sv['depth_path'], '--out', sv['mask_path']],
                 env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             sv['t_proc'] = time.monotonic()
             return None
@@ -1150,7 +1159,7 @@ class CoopTaskRunner:
             err = max(float(np.max(np.abs(ctx['L'].get_arm_q() - obs['L']['q']))),
                       float(np.max(np.abs(ctx['F'].get_arm_q() - obs['F']['q']))))
             obs.setdefault('settle_t0', self._tick)
-            waited = (self._tick - obs['settle_t0']) / 240.0
+            waited = (self._tick - obs['settle_t0']) / self.physics_hz
             if err > 0.002 and waited < 5.0:
                 return False
             obs['settled'] = {'joint_err_rad': round(err, 5), 'wait_s': round(waited, 2)}
@@ -1160,7 +1169,7 @@ class CoopTaskRunner:
             obs['rp'] = {slot: self._cam_rp(ctx[slot]) for slot in ('L', 'F')}
             ctx['obs_tick'] = self._tick
             return False
-        if self._tick - ctx['obs_tick'] < 240:          # 렌더 30Hz 기준 약 30프레임 (RTX 수렴)
+        if self._tick - ctx['obs_tick'] < self._ticks(1.0):  # RTX 수렴
             return False
         det, info = {}, {}
         for slot in ('L', 'F'):
@@ -1202,30 +1211,38 @@ class CoopTaskRunner:
                 self.diag['marker_detect'] = info
                 self._write_diag()
                 raise RuntimeError(f'손잡이 마커 인식 실패: {info}')
-            ctx['obs_tick'] = self._tick - 120
+            ctx['obs_tick'] = self._tick - self._ticks(0.5)
             return False
         px_off = {}
         for slot in ('L', 'F'):
             c = np.asarray(det[info[slot]['side']]['corners_px']).mean(axis=0)
             px_off[slot] = [round(float(c[0]), 1), round(float(c[1]), 1)]
         if not ctx.get('obs_refined'):
-            # 2단계: 찾은 마커를 화면 중앙에 오게 다시 겨냥해 재측정 (화면 가장자리일수록 카메라 모델 오차가 커짐)
             ctx['obs_refined'] = True
             self.diag['marker_detect_pass1'] = {'per_cam': info, 'marker_center_px': px_off,
                                                 'centers_w': {s: [round(float(v), 4) for v in det[s]['center_w']] for s in det}}
+            need_recenter = False
             for slot in ('L', 'F'):
-                side = info[slot]['side']
-                o = self._observe_pose(ctx[slot], np.asarray(det[side]['center_w'], float), ctx['obs_R0'], ctx['obs_D0'])
-                o['side'] = side
-                obs[slot] = o
-            obs.pop('settled', None)
-            obs.pop('settle_t0', None)
-            ctx['obs_try'] = 0
-            print(f'[coop_runner] 마커 1차 인식 (화면 위치 {px_off}) → 중앙 겨냥 재측정', flush=True)
-            ctx['stage_name'] = 'observe_move'
-            ctx['obs_phase'] = 0
-            ctx['sim_t0'] = float(self.world.current_time)
-            return False
+                h_px, w_px = info[slot]['img_shape'][:2]
+                cx_px, cy_px = px_off[slot]
+                if abs(cx_px - 0.5 * w_px) > 0.20 * w_px or abs(cy_px - 0.5 * h_px) > 0.22 * h_px:
+                    need_recenter = True
+            if need_recenter:
+                # 마커가 화면 가장자리일 때만 수평 재겨냥 (이미 범퍼 위 관측 높이에 있으므로 +30cm q_hi 상하 왕복 생략)
+                for slot in ('L', 'F'):
+                    side = info[slot]['side']
+                    o = self._observe_pose(ctx[slot], np.asarray(det[side]['center_w'], float), ctx['obs_R0'], ctx['obs_D0'])
+                    o['q_hi'] = None
+                    o['side'] = side
+                    obs[slot] = o
+                obs.pop('settled', None)
+                obs.pop('settle_t0', None)
+                ctx['obs_try'] = 0
+                print(f'[coop_runner] 마커 1차 인식 가장자리 ({px_off}) → 수평 중앙 재겨냥', flush=True)
+                ctx['stage_name'] = 'observe_move'
+                ctx['obs_phase'] = 1
+                ctx['sim_t0'] = float(self.world.current_time)
+                return False
         info['marker_center_px'] = px_off
         del obs['rp']
         est = estimate_bumper(det, lay)
@@ -1301,7 +1318,7 @@ class CoopTaskRunner:
                 cam.CreateVerticalApertureAttr(20.955 * 400 / 640)
                 cam.CreateClippingRangeAttr(Gf.Vec2f(0.05, 100.0))
                 UsdGeom.Xformable(cam.GetPrim()).AddTransformOp()
-            if self._tick % 8 == 0:   # 렌더 30Hz 에 맞춰 카메라 갱신
+            if self._tick % self._ticks(1.0 / 30.0) == 0:  # 기존 카메라 갱신 주기 유지
                 m = Gf.Matrix4d().SetLookAt(Gf.Vec3d(*map(float, self._gif_eye)), Gf.Vec3d(*map(float, at)),
                                             Gf.Vec3d(0, 0, 1)).GetInverse()
                 UsdGeom.Xformable(cam.GetPrim()).GetOrderedXformOps()[0].Set(m)
@@ -1554,7 +1571,7 @@ class CoopTaskRunner:
         e['end_p'] = [round(float(v), 4) for v in p]
         e['end_tilt_deg'] = round(tilt, 3)
         # 시계열(약 20 Hz): 범퍼 변위 · 두 로봇 몸통 변위 · 팔 관절 속도 → 누가 언제 범퍼를 흔드는지 대조
-        if self._tick % 12 == 0:
+        if self._tick % self._ticks(1.0 / 20.0) == 0:
             try:
                 bl, _ = ctx['L'].base_xy_yaw()
                 bf, _ = ctx['F'].base_xy_yaw()
@@ -1741,17 +1758,37 @@ class CoopTaskRunner:
             return
 
         if st == 'leader_slide':
+            # 양팔 동시 수직 하강 (1.20m 이격된 양쪽 손잡이로 불필요한 순차 대기 없이 동시에 진입)
             L.stop_wheels()
             F.stop_wheels()
             s = min_jerk(min(1.0, (sim_now - ctx['sim_t0']) / 1.4))
-            p_cur = (1.0 - s) * ctx['pL_pre'] + s * ctx['pL_grasp']
-            qL, ok = self._ik(ctx, 'L', L, p_cur, ctx['RL_grasp'])
-            if ok:
+            pL_cur = (1.0 - s) * ctx['pL_pre'] + s * ctx['pL_grasp']
+            pF_cur = (1.0 - s) * ctx['pF_pre'] + s * ctx['pF_grasp']
+            qL, okL = self._ik(ctx, 'L', L, pL_cur, ctx['RL_grasp'])
+            qF, okF = self._ik(ctx, 'F', F, pF_cur, ctx['RF_grasp'])
+            if okL:
                 ctx['qL_hold'] = qL
+            if okF:
+                ctx['qF_hold'] = qF
             L.set_arm_q_smooth(ctx['qL_hold'], 1.15, dt)
-            F.set_arm_q_smooth(ctx['qF_pre'], 0.9, dt)
-            if sim_now - ctx['sim_t0'] >= 1.55:
-                ctx['stage_name'] = 'follower_slide'
+            F.set_arm_q_smooth(ctx['qF_hold'], 1.15, dt)
+            if sim_now - ctx['sim_t0'] >= 1.65:
+                pLm, _ = L.tcp_pose_world()
+                pFm, _ = F.tcp_pose_world()
+                err_L = float(np.linalg.norm(pLm - ctx['pL_grasp']))
+                err_F = float(np.linalg.norm(pFm - ctx['pF_grasp']))
+                self.diag['slide_end'] = {
+                    'err_L_mm': round(err_L * 1000, 1), 'err_F_mm': round(err_F * 1000, 1),
+                    'tcpL_uvw': self._in_plan_frame(ctx, pLm), 'tcpF_uvw': self._in_plan_frame(ctx, pFm),
+                }
+                print(f'[coop_runner] 날개 진입 오차 L={err_L*1000:.1f}mm F={err_F*1000:.1f}mm '
+                      f'tcpL_uvw={self.diag["slide_end"]["tcpL_uvw"]} tcpF_uvw={self.diag["slide_end"]["tcpF_uvw"]}',
+                      flush=True)
+                if err_L > 0.055 or err_F > 0.055:
+                    raise RuntimeError(
+                        f'범퍼 날개 진입 위치 오차 초과 (L={err_L*1000:.1f}mm, F={err_F*1000:.1f}mm)'
+                    )
+                ctx['stage_name'] = 'grasp_close'
                 ctx['sim_t0'] = sim_now
             return
 
@@ -1790,8 +1827,14 @@ class CoopTaskRunner:
             L.stop_wheels()
             F.stop_wheels()
             dt_c = sim_now - ctx['sim_t0']
-            search_cap = min(L.finger_close_rad - 0.080, 0.620)
-            hold_cap = min(L.finger_close_rad - 0.065, 0.630)
+            pad_cap = str((((self.cfg.get('unified_env') or {}).get('robot_hardware') or {}).get('pad_cap', 'taper')))
+            if pad_cap == 'flat':
+                # 2mm 평면 패드(빈손 자기접촉 ≈0.680 rad): 35mm 손잡이 목 정지각(≈0.620 rad)에서 과압착(수박씨 이탈) 없이 탄성 예압 확보
+                search_cap = min(L.finger_close_rad - 0.070, 0.625)
+                hold_cap = min(L.finger_close_rad - 0.050, 0.648)
+            else:
+                search_cap = min(L.finger_close_rad - 0.080, 0.620)
+                hold_cap = min(L.finger_close_rad - 0.065, 0.630)
             L.set_arm_q_smooth(ctx['qL_hold'], 0.85, dt)
             F.set_arm_q_smooth(ctx['qF_hold'], 0.85, dt)
             if dt_c < 1.35:
@@ -1820,7 +1863,7 @@ class CoopTaskRunner:
                 pLm, RLm = L.tcp_pose_world()
                 pFm, RFm = F.tcp_pose_world()
                 coord = LeaderFollowerCoordinator(
-                    AdmittanceConfig(enabled=True, kp_xy=0.35, lpf_alpha=0.12, max_comp_xy_m=0.015, stiff_z=True)
+                    AdmittanceConfig(enabled=True, kp_xy=0.35, lpf_alpha=float(1.0 - (1.0 - 0.12) ** (120.0 / max(1.0, self.physics_hz / self.ik_div))), max_comp_xy_m=0.015, stiff_z=True)
                 )
                 coord.lock_grasp_relation(pLm, RLm, pFm, RFm)
                 ctx['coord'] = coord

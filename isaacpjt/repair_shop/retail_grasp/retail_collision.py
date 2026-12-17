@@ -4,6 +4,7 @@
 후보 관절해 q 마다 FK 로 옮겨 장면 상자(판 · 기둥 · 이웃 품목 AABB)와의 최소 거리를 잰다.
 음수 = 겹침. 접촉 보고(RetailPick.collisions)가 마지막 안전망이고, 이 검사는 실행 전에 거르는 용도다.
 """
+import math
 import numpy as np
 from pxr import Usd, UsdGeom
 
@@ -44,22 +45,25 @@ def _link_mesh_points(stage, link_prim):
     return np.vstack(pts) if pts else np.zeros((0, 3))
 
 
-def hull_surface_samples(P, rng, n=3000):
-    """정점만 쓰면 얇은 판을 가로지르는 긴 링크를 놓친다 → 볼록 껍질 표면을 촘촘히 표본으로 채운다."""
+def hull_surface_samples(P, rng, n=1200, voxel_m=0.0045):
+    """볼록 껍질 표면을 표본으로 채운 뒤 4.5 mm 격자로 중복 정점을 줄여 GUI 멈춤 없이 정밀 간격을 계산한다."""
     try:
         from scipy.spatial import ConvexHull
         hull = ConvexHull(P)
+        tri = P[hull.simplices]                                          # (F,3,3)
+        area = 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+        idx = rng.choice(len(tri), n, p=area / area.sum())
+        u, v = rng.random(n), rng.random(n)
+        flip = u + v > 1
+        u, v = np.where(flip, 1 - u, u), np.where(flip, 1 - v, v)
+        t = tri[idx]
+        pts = np.vstack([P[hull.vertices], t[:, 0] + u[:, None] * (t[:, 1] - t[:, 0]) + v[:, None] * (t[:, 2] - t[:, 0])])
     except Exception:
-        return P
-    tri = P[hull.simplices]                                              # (F,3,3)
-    area = 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
-    idx = rng.choice(len(tri), n, p=area / area.sum())
-    u, v = rng.random(n), rng.random(n)
-    flip = u + v > 1
-    u, v = np.where(flip, 1 - u, u), np.where(flip, 1 - v, v)
-    t = tri[idx]
-    pts = t[:, 0] + u[:, None] * (t[:, 1] - t[:, 0]) + v[:, None] * (t[:, 2] - t[:, 0])
-    return np.vstack([P[hull.vertices], pts])
+        pts = P
+    if voxel_m and len(pts) > 200:
+        _, keep = np.unique(np.round(pts / voxel_m).astype(np.int32), axis=0, return_index=True)
+        pts = pts[np.sort(keep)]
+    return pts
 
 
 class ArmCollisionModel:
@@ -67,7 +71,7 @@ class ArmCollisionModel:
         self.motion = motion
         root = stage.GetPrimAtPath(rcfg['prim'])
         rng = np.random.default_rng(seed)
-        motion.ik.set_robot_base_pose(*world_pose(motion.base))
+        self.refresh_base()
         q_now = np.asarray(motion._positions(motion.arm), float)
         self.groups = []
         links = [p for p in Usd.PrimRange(root) if p.GetName() != 'collisions']
@@ -100,12 +104,17 @@ class ArmCollisionModel:
             self.groups.append((frame, hull_surface_samples(local, rng)))
         self.n_points = {f: len(p) for f, p in self.groups}
 
+    def refresh_base(self):
+        bp = world_pose(self.motion.base)
+        if bp is not None:
+            self.motion.ik.set_robot_base_pose(*bp)
+
     def world_points(self, q):
         motion = self.motion
-        motion.ik.set_robot_base_pose(*world_pose(motion.base))
+        q_arr = np.asarray(q, float)
         out = []
         for frame, local in self.groups:
-            p_f, R_f = motion.ik.compute_forward_kinematics(frame, np.asarray(q, float))
+            p_f, R_f = motion.ik.compute_forward_kinematics(frame, q_arr)
             out.append(local @ np.asarray(R_f, float).reshape(3, 3).T + np.asarray(p_f, float))
         return np.vstack(out)
 
@@ -120,10 +129,13 @@ def box_clearance(P, boxes):
     hi = np.array([b[1] for b in boxes], float)[None, :, :]
     Pn = P[:, None, :]
     outside = np.maximum(np.maximum(lo - Pn, Pn - hi), 0.0)
-    d_out = np.linalg.norm(outside, axis=2)                          # (N,M)
-    inside = (outside.max(axis=2) == 0.0)
-    pen = np.minimum(Pn - lo, hi - Pn).min(axis=2)                   # 안쪽 깊이
-    d = np.where(inside, -pen, d_out)
-    flat = int(np.argmin(d))
-    i, j = divmod(flat, d.shape[1])
-    return float(d[i, j]), j
+    d_sq = np.einsum('ijk,ijk->ij', outside, outside)               # (N,M) 제곱 거리 (전 점 sqrt 생략)
+    if np.any(d_sq == 0.0):
+        pen = np.minimum(Pn - lo, hi - Pn).min(axis=2)
+        d = np.where(d_sq == 0.0, -pen, np.sqrt(d_sq))
+        flat = int(np.argmin(d))
+        i, j = divmod(flat, d.shape[1])
+        return float(d[i, j]), j
+    flat = int(np.argmin(d_sq))
+    i, j = divmod(flat, d_sq.shape[1])
+    return math.sqrt(float(d_sq[i, j])), j
