@@ -61,8 +61,8 @@ def setup(context):
     if stock_validation and (fake or on('real_mode')):
         raise RuntimeError('stock_validation requires the Isaac simulation backend')
     sensor_odom = (arg('sensor_odom') or str(not fake)).lower() == 'true'
-    if on('isolated_local_escape') and (robots != ['robot1'] or not sensor_odom):
-        raise RuntimeError('isolated_local_escape requires robots:=robot1 sensor_odom:=true')
+    if on('isolated_local_escape') and (not robots or any(r not in ('robot1', 'robot2', 'robot3') for r in robots) or not sensor_odom):
+        raise RuntimeError('isolated_local_escape requires robot1, robot2 or robot3 with sensor_odom:=true')
     forward_vision = (arg('forward_vision') or str(not fake)).lower() == 'true'
     vision_slowdown = (arg('vision_slowdown') or str(forward_vision)).lower() == 'true'
     if vision_slowdown and not forward_vision:
@@ -124,7 +124,13 @@ def setup(context):
             if any(x.split('=')[0] == '--scene-usd' for x in isaac_args):
                 raise RuntimeError('Operational launch requires the Common scene matched to the Nav2 map')
             if robots:
-                isaac_args += ['--robots', ','.join(robots)]
+                spawned_robots = list(robots)
+                if 'robot1' not in spawned_robots and any(
+                        r in ('robot2', 'robot3') for r in spawned_robots):
+                    spawned_robots.insert(0, 'robot1')
+                isaac_args += ['--robots', ','.join(spawned_robots)]
+                if spawned_robots != robots:
+                    isaac_args += ['--navigation-robots', ','.join(robots)]
             if arg('tray_profile'):
                 if any(x.split('=')[0] == '--tray-profile' for x in isaac_args):
                     raise RuntimeError('Specify the tray profile using tray_profile:=')

@@ -9,9 +9,10 @@ setup(
     version='0.1.0',
     packages=find_packages(exclude=['test']),
     data_files=[
+        ('share/repair_navigation/params/multi_robot', glob('params/multi_robot/*.yaml')),
         ('share/ament_index/resource_index/packages', ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
-        ('share/' + package_name + '/params', glob('params/*')),
+        ('share/' + package_name + '/params', [f for f in glob('params/*') if not __import__('os').path.isdir(f)]),
         ('share/' + package_name + '/maps', glob('maps/*.yaml') + glob('maps/*.pgm')),
     ],
     install_requires=['setuptools'],

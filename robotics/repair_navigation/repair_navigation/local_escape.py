@@ -38,9 +38,10 @@ def require_protected_body(bounds):
 
 
 class LocalEscape:
-    def __init__(self, node, alignment, gate, nav, wait_result, authorize, callback_group):
+    def __init__(self, node, alignment, gate, nav, wait_result, authorize, callback_group, front_extension=0.0):
         self.node, self.alignment, self.gate = node, alignment, gate
         self.nav, self.wait_result, self.authorize = nav, wait_result, authorize
+        self.front_extension = front_extension
         self.pending = None
         self.path_client = ActionClient(
             node, ComputePathToPose, 'compute_path_to_pose', callback_group=callback_group
@@ -164,7 +165,7 @@ class LocalEscape:
         dx, dy = direction
         # Preserve the normal Stop envelope on the advancing face. The
         # receding front face retains the body and the original rear margin.
-        front = .66 if not any(direction) else .56
+        front = (.66 if not any(direction) else .56) + self.front_extension
         rear = .56 if dx == 0 else .66
         shift = (front - rear) / 2
         rect = Rectangle(x + shift * math.cos(angle), y + shift * math.sin(angle), angle,
@@ -395,11 +396,13 @@ class LocalEscape:
         def clear_at(px, py):
             # 기존 Stop 영역 유지
             # 전방 0.66m / 후방 0.56m / 좌우 0.50m
-            cx = px + .05 * fx
-            cy = py + .05 * fy
+            offset = .05 + self.front_extension / 2
+            half_length = .61 + self.front_extension / 2
+            cx = px + offset * fx
+            cy = py + offset * fy
 
             rect = Rectangle(
-                cx, cy, angle, .61, .50
+                cx, cy, angle, half_length, .50
             )
 
             if not grid.clear(rect):
@@ -410,7 +413,7 @@ class LocalEscape:
                 forward = dx * fx + dy * fy
                 lateral = -dx * fy + dy * fx
 
-                if abs(forward) <= .61 and abs(lateral) <= .50:
+                if abs(forward) <= half_length and abs(lateral) <= .50:
                     return False
 
             return True

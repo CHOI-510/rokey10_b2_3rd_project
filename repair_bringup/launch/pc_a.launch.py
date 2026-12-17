@@ -41,8 +41,8 @@ def generate_launch_description():
         if len(want) != len(set(want)):
             raise RuntimeError(f'중복 로봇 ID: {want}')
         selected = want or list(load_robots().get('active') or all_ids)
-        if LaunchConfiguration('isolated_local_escape', default='false').perform(context) == 'true' and selected != ['robot1']:
-            raise RuntimeError('isolated_local_escape requires robots:=robot1')
+        if LaunchConfiguration('isolated_local_escape', default='false').perform(context) == 'true' and (not selected or any(r not in ('robot1', 'robot2', 'robot3') for r in selected)):
+            raise RuntimeError('isolated_local_escape supports robot1, robot2 and robot3')
         out = []
         if LaunchConfiguration('encounter_yield').perform(context).lower() == 'true':
             verified = LaunchConfiguration('encounter_safety_verified').perform(context).lower() == 'true'

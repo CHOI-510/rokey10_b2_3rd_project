@@ -36,6 +36,13 @@ def _params_for(ns: str, src: Path, drive_gate=False, collision_map=False, nav_p
         apply_footprint(params, safety)
     else:
         apply_profile(params, safety, nav_profile)
+    if ns == 'robot3':
+        robot3_safety_path = src.parent / 'multi_robot/robot3_safety.yaml'
+        if not robot3_safety_path.is_file():
+            robot3_safety_path = Path(get_package_share_directory('repair_navigation')) / 'params/multi_robot/robot3_safety.yaml'
+        robot3_safety = yaml.safe_load(robot3_safety_path.read_text(encoding='utf-8'))
+        apply_footprint(params, robot3_safety)
+        params['collision_monitor']['ros__parameters']['Stop']['points'] = str(robot3_safety['stop_polygon_m'])
     if drive_gate:
         monitor = params['collision_monitor']['ros__parameters']
         monitor['cmd_vel_out_topic'] = 'cmd_vel_monitored'
@@ -98,8 +105,8 @@ def _setup(context):
     escape = setting('isolated_local_escape')
     forward_vision = setting('forward_vision', real_nav)
     slowdown = setting('vision_slowdown', forward_vision)
-    if run_nav and escape and (not sensor_odom or ns != 'robot1' or flag('encounter_yield')):
-        raise RuntimeError('isolated_local_escape requires isolated robot1 sensor drive')
+    if run_nav and escape and (not sensor_odom or ns not in ('robot1', 'robot2', 'robot3') or flag('encounter_yield')):
+        raise RuntimeError('isolated_local_escape requires sensor drive on robot1, robot2 or robot3 without encounter_yield')
     if run_nav and slowdown and not forward_vision:
         raise RuntimeError('vision_slowdown requires forward_vision')
     if run_nav and flag('fake_nav') and forward_vision:
@@ -185,10 +192,17 @@ def _setup(context):
             bounds = [float(value) for value in bounds]
             require_protected_body(bounds)
             move_to_features['isolated_escape_body_bounds'] = bounds
+            escape_overrides = {}
+            if ns == 'robot3':
+                robot3_safety = yaml.safe_load((navigation / 'params/multi_robot/robot3_safety.yaml').read_text(encoding='utf-8'))
+                move_to_features['escape_forward_extension_m'] = robot3_safety['escape_forward_extension_m']
+                escape_overrides = {f'EscapeStop.{key}.points': str(value)
+                                    for key, value in robot3_safety['escape_polygons'].items()}
             nodes.extend([
                 Node(package='nav2_collision_monitor', executable='collision_monitor',
                      name='escape_collision_monitor', remappings=tf_remappings, output='screen',
                      parameters=[str(navigation / 'params/escape_collision_monitor.yaml'),
+                                 *([escape_overrides] if escape_overrides else []),
                                  {'use_sim_time': sim_time_parameter}]),
                 Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
                      name='lifecycle_manager_escape', output='screen',
@@ -268,7 +282,7 @@ def _setup(context):
                     'params_file': params_file,
                     'use_sim_time': sim_time,
                     'autostart': 'true',
-                    'use_composition': 'True',
+                    'use_composition': LaunchConfiguration('nav_composition').perform(context),
                 }.items(),
             ),
         ]))
@@ -349,6 +363,7 @@ def generate_launch_description():
         DeclareLaunchArgument('sensor_odom', default_value='', choices=['', 'true', 'false']),
         DeclareLaunchArgument('isolated_local_escape', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('isolated_escape_body_bounds', default_value=''),
+        DeclareLaunchArgument('nav_composition', default_value='True'),
         DeclareLaunchArgument('forward_vision', default_value='', choices=['', 'true', 'false']),
         DeclareLaunchArgument('vision_slowdown', default_value='', choices=['', 'true', 'false']),
         DeclareLaunchArgument('nav_vision_weights', default_value=''),
