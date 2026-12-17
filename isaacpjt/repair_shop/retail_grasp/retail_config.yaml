@@ -3,6 +3,15 @@
 
 scan_location: retail_shelf_scan
 
+# ── 그리퍼 (진열대 시험 전용) ─────────────────────────────────────────────
+# 100 mm 전구박스를 기존 12 mm/쪽 안전 여유 그대로 잡기 위해 패드 캡을 2 mm 평면으로 바꾼다.
+# 2F-140 패드 사이 순개구 128.5 mm - 캡 2×2 mm = 124.5 mm ≥ 100 + 2×12 = 124 mm.
+# (기본 sim_config 의 taper 캡 5 mm 는 순개구를 118.5 mm 로 줄여 100 mm 박스를 거부한다.)
+retail_hardware:
+  pad_cap: flat
+  cap_layer_m: 0.002
+  cap_taper_m: 0.0
+
 # ── 진열대 장면 ─────────────────────────────────────────────────────────
 rack:
   root: /World/PartsRack
@@ -13,8 +22,8 @@ rack:
     bulb_box:     '^Box_(?P<level>\d)_(?P<col>\d)(?P<row>_Depth3)?$'
     engine_oil:   '^EngineOil_L(?P<level>\d)_C(?P<col>\d)_(?P<row>Front|Rear)$'
     washer_fluid: '^WasherFluid_L(?P<level>\d)_C(?P<col>\d)_(?P<row>Front|Rear)$'
-  # 대상 층 = 1·2·3층 (index 0·1·2). 4층(index 3)은 팔이 닿기 어려워 인식 · 파지에서 제외한다 (에셋은 그대로 둠, 환경 담당자와 협의 예정).
-  levels: [0, 1, 2]
+  # 2층 단일 선반 환경: Shelf1(index 1)만 남긴다. 1·3·4층 판과 물품은 장면에서 제거했다.
+  levels: [1]
   # 앞줄(로봇에 가까운 줄)이 같은 층 · 같은 열에 남아 있으면 뒷줄 품목은 잡지 않는다 (앞줄이 비면 잡는다).
   block_lateral_m: 0.12             # 이 가로 거리 안에 더 가까운 품목이 있으면 가려진 것으로 본다 (품목 반폭 + 손 여유)
   # 로봇이 서는 쪽 = 진열대 +y (locations.yaml retail_shelf yaw -1.571). 진열대 앞 가장자리 y (장면 Shelf 판의 y 최댓값)는 실행 때 읽는다.
@@ -28,8 +37,8 @@ scan_pose: {tilt_deg: 0.0, cam_height_m: 1.05, forward_m: 0.30}
 approach:
   standoff_by_level: {0: 1.0, 1: 1.0, 2: 0.9}   # 층(index)별 차체-품목 거리. 없으면 standoff_m
   standoff_m: 1.00          # 로봇 차체 중심 ↔ 품목 중심 앞뒤 거리 (공구상자와 같은 값)
-  v_max: 0.25
-  w_max: 0.35
+  v_max: 0.60
+  w_max: 0.85
   pos_tol_m: 0.04
   drive_timeout_s: 90
   # 진열대 앞 가장자리와 차체 앞면 사이 최소 여유 (이보다 가까우면 주행 거부)
@@ -48,7 +57,7 @@ vision:
 grasp:
   # 닫힌 패드 중심 높이 = 품목 바닥 + frac × 높이. 윗면에서 pad_top_margin 보다 가까우면 윗면 아래로 내린다.
   height_frac: 0.60
-  height_frac_by_item: {engine_oil: 0.72}   # 손바닥이 병 윗면에 닿지 않게 윗쪽을 잡는다 (캐니스터 0.258 m)
+  height_frac_by_item: {engine_oil: 0.72, washer_fluid: 0.76}   # 손바닥이 병 윗면에 닿지 않게 윗쪽을 잡는다 (캐니스터 0.258 m)
   pad_half_len_m: 0.030             # 패드 길이 절반 (실행 때 패드 충돌 상자에서 읽은 값으로 덮어쓴다)
   hand_radius_margin_m: 0.07        # 손목 · 카메라 마운트 반지름 여유 (손 윗끝 = 가장 높은 링크 원점 + 이 값)
   # 링크 캡슐 반지름(m): 후보 자세마다 FK 로 팔뚝~그리퍼를 캡슐로 만들어 위 · 아래 판과 간격을 잰다 (실측 충돌 로그로 정함)
@@ -59,7 +68,7 @@ grasp:
   open_margin_m: 0.012              # 한쪽 손가락 여유 (열린 폭 − 품목 폭 ≥ 2 × margin 이어야 내려간다)
   ceiling_margin_m: 0.025           # 손(손목 포함) 윗끝 ↔ 위층 판 아래면 여유
   # 손 기울기 후보(deg): 수직(0)이 천장 틈에 안 들어가면 로봇 쪽으로 기울여 손목 윗부분을 판 앞 가장자리 밖으로 뺀다. 앞에서부터 처음 통과하는 값을 쓴다.
-  tilt_candidates_deg: [0, 35, 50, 55, 60, 63, 66, 69, 72, 75, 78, 81]
+  tilt_candidates_deg: [35, 0, 50, 55, 60, 63, 66, 69, 72, 75, 78, 81]
   approach_out_candidates_m: [0.30, 0.15, 0.08, 0.04]   # 먼 것부터, 팔이 닿는 첫 값 사용
   pre_dist_max_m: 0.18              # 하강(접근축) 시작 거리 상한
   approach_out_m: 0.30              # 판 아래로 들어가기 전에 거치는 진열대 밖 중간 자세 (하강 시작점에서 로봇 쪽으로 수평 거리)
@@ -70,18 +79,28 @@ grasp:
   retreat_mode: up                  # 슬롯 방출 뒤 후퇴: side(수평으로 먼저) | axis(접근축 반대로)
   # 층별 덮어쓰기 (index): 3층(2)은 팔이 닿는 한계라 하강 시작 · 진열대 밖 경유 거리를 짧게
   level_overrides:
-    2: {pre_dist_max_m: 0.08, approach_out_candidates_m: [0.04], link_clearance_margin_m: 0.05, q3_max_deg: 0.0}
+    # 2층(1) 단일 선반: 어깨를 뒤로 꺾는 팔꿈치 아래 가지(J3<0)는 lift 시 작업반경 끝에 걸리므로 팔꿈치 위 가지(J3>=0)만 사용
+    1: {q3_min_deg: 0.0, lift_m: 0.055}
+    # 품목별 팔꿈치 가지 제한: 워셔액은 J3<=0, 엔진오일은 J3>=0 해만 쓴다.
+    # 엔진오일은 J3<=0 해가 운반 시작 때 팔뚝-쥔 품목에 닿고, 워셔액은 J3>0 해가 선반 판에 닿는다.
+    2: {pre_dist_max_m: 0.08, approach_out_candidates_m: [0.04], link_clearance_margin_m: 0.05, q3_min_deg_by_item: {engine_oil: 0.0}, q3_max_deg_by_item: {washer_fluid: 0.0}}
   # 닫힘축 후보: 짧은 변 수직(0°) 먼저, 막히면 이만큼 비튼 축도 (그 방향 품목 폭이 열린 폭에 들어올 때만). 모서리 접촉 파지가 되므로 작은 각만.
   closing_yaw_offsets_deg: [0, 15, -15]
   search_budget_s: 150
   ik_seeds: 400
   lift_check_m: 0.02                # 쥐고 올린 뒤 품목이 이만큼 올라와야 파지 성공
   carry_clear_m: 0.20               # 운반 중 품목 바닥 ↔ 로봇 트레이 윗면 최소 높이
+  carry_drop: false                 # 2층 단일 선반은 들고 당긴 높이를 유지한 채 그대로 공전 (불필요한 하강 제거)
   max_joint_travel_deg: 200         # 한 번의 연속 운반 경로에서 어느 관절도 이 이상 돌지 않는다 (350° 돌기 방지)
   slot: spare                       # 로봇 트레이 별도 홈 이름 (coop/robot_hardware.py TRAY_LAYOUTS['gripper'])
 
+# ── 작업자 트레이 ───────────────────────────────────────────────────────
+# 관제 workplaces.<workplace>.tray 정차 위치 → 장면 작업자 트레이 prim 을 명시적으로 대응시킨다.
+# Tray1/Tray2 를 로봇 앞 위치로 탐색하지 않는다 (공구상자 · 박스의 main 배치 계약과 같은 방향).
 worker_tray:
   preset: tray
+  near_edge_inset_m: 0.16            # slot_provider 미연동 기본값: 테이블 중앙 대신 로봇 쪽 가장자리에서 이만큼 안쪽에 배치
+  release_gap_m: 0.0               # 내려놓을 때 낙하 충격을 줄여 키 큰 병이 쓰러지지 않게 함
   tray_prim_by_workplace:
     lift_1: /World/Tray1/Top
     lift_2: /World/Tray2/Top

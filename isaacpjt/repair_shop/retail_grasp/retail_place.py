@@ -8,8 +8,10 @@ RetailPick 이 끝난 뒤 held = {item, item_rb, item_id, in_base_tray=True, ...
   2. 구동 쪽(시험 스크립트 · 관제 비전 노드)이 촬영해 `task.obs_result = {'center_xy', 'yaw_long', 'top_z'}` 를 넣는다 (retail_plan.fit_tray_item 이 만드는 형식).
   3. 작업이 그 값으로 위에서 재파지 → 작업자 트레이로 운반 → 놓기 → 홈 복귀.
 
-PR #114 (작업자 트레이 스캔 + 빈 자리) 연결점: `task.slot_provider(tray_box) -> (x, y) | None`. 병합 뒤 그 쪽 함수를 넣으면 되고,
-없으면 설정 worker_tray.slot_offsets_left_m 의 순번 위치(기본 중앙)를 쓴다.
+작업자 트레이 prim 은 관제 작업장(workplaces.<workplace>.tray)에 대응하는 `task.tray_prim` 으로 명시적으로 받는다.
+Tray1/Tray2 를 이름으로 찾아 고르지 않는다. PR #114 (작업자 트레이 스캔 + 빈 자리) 연결점:
+`task.slot_provider(tray_box) -> (x, y) | None`. 병합 뒤 그 쪽 함수를 넣으면 되고, 없으면 설정
+worker_tray.slot_offsets_left_m 의 순번 위치(기본 중앙)를 쓴다.
 """
 import math
 import time
@@ -19,14 +21,14 @@ import numpy as np
 from . import retail_plan as rp
 from arm_link import (_BASE_TRAY_VIA_Q, _TABLE_CLEAR_Q, HomeTimer, _live_world_aabb, _quat_to_rotm, _rotm_to_quat, q_inv, q_mul, q_rot,
                       resolve_rigid_body_path, robot_base_path, world_pose, yaw_quat)
-from .retail_runtime import RUBBER_CAP_M, RetailPick, pad_center, pad_geometry
+from .retail_runtime import RetailPick, pad_center, pad_geometry, rubber_cap_m
 from toolbox_grasp.runtime import finish, log
 
 
 class RetailTrayPlace(RetailPick):
     """로봇 트레이 spare 홈 품목 한 개를 작업자 트레이에 올린다."""
 
-    def __init__(self, *args, slot_provider=None, cam_path=None, tray_prim=None, **kwargs):
+    def __init__(self, *args, tray_prim=None, slot_provider=None, cam_path=None, **kwargs):
         self.cam_path = cam_path
         self.tray_prim = tray_prim
         self.obs_request = None
@@ -40,7 +42,11 @@ class RetailTrayPlace(RetailPick):
 
 
 class RetailReplayPlace(RetailTrayPlace):
-    """Drive the original depth fit from the common render-product scanner."""
+    """Drive the original depth fit from the common render-product scanner.
+
+    main(system-v2) 의 guarded retail replay가 쓰는 진입점이다. 시험 스크립트의
+    RetailTrayPlace 와 달리 관측 결과를 공용 TrayScanner 로 채운다.
+    """
 
     scanner = None
 
@@ -65,7 +71,8 @@ class RetailReplayPlace(RetailTrayPlace):
         req = self.obs_request
         try:
             self.obs_result = rp.fit_tray_item(
-                points, req['surface_z'], req['region_center_xy'], req['region_half_xy'])
+                points, req['surface_z'], req['region_center_xy'], req['region_half_xy'],
+                min_height_m=req.get('min_height_m', 0.02))
         except ValueError:
             self.obs_result = {}
 
@@ -95,6 +102,7 @@ def place_sequence(task):
     from coop import robot_hardware as _rh
     lay = _rh.TRAY_LAYOUTS['gripper'][slot_name]
     slot_half = (0.5 * abs(lay[1] - lay[0]), 0.5 * abs(lay[3] - lay[2]))
+    slot_depth = float(lay[4])
     sp = np.array(slot_p, float)
     surface_z = float(sp[2])
     task._subscribe_contacts()
@@ -128,7 +136,7 @@ def place_sequence(task):
     # ── 그리퍼 기하 (RetailPick 과 같은 방법) ──
     gl, gr = pad_geometry(stage, rprim, 'left'), pad_geometry(stage, rprim, 'right')
     pl, pr = pad_center(gl), pad_center(gr)
-    open_width = float(np.linalg.norm(pr - pl)) - 0.5 * (gl['L_in'] + gr['L_in']) - 2 * RUBBER_CAP_M
+    open_width = float(np.linalg.norm(pr - pl)) - 0.5 * (gl['L_in'] + gr['L_in']) - 2 * rubber_cap_m(getattr(task, 'cfg', {}))
     pad_half = 0.5 * max(gl['L_tip'], gr['L_tip'])
     p_tcp, q_tcp = world_pose(rcfg['tcp_prim'])
     R_tcp = _quat_to_rotm(q_tcp)
@@ -171,10 +179,12 @@ def place_sequence(task):
         finish('tray_via_failed')
     if not (yield from run('tray_observe', lambda: motion.goto(tcp_obs_pos, tcp_obs_q), 30)):
         finish('tray_observe_failed')
-    yield from frames(40)
+    yield from frames(8)
     task.obs_result = None
+    half_w = np.abs(Rs[:2, 0]) * slot_half[0] + np.abs(Rs[:2, 1]) * slot_half[1]
     task.obs_request = {'name': 'tray_slot', 'surface_z': surface_z, 'region_center_xy': sp[:2].tolist(),
-                        'region_half_xy': [slot_half[0] + 0.04, slot_half[1] + 0.04]}
+                        'region_half_xy': [float(half_w[0]) + 0.01, float(half_w[1]) + 0.01],
+                        'min_height_m': slot_depth + 0.015}
     t_wait = sim_t[0]
     while task.obs_result is None and sim_t[0] - t_wait < 20.0:
         yield
@@ -236,7 +246,7 @@ def place_sequence(task):
 
     if not (yield from run('regrasp_clamp', clamp_fn, 10)):
         finish('regrasp_clamp_failed')
-    yield from frames(60)
+    yield from frames(15)
     motion._gripping = True
     pl2, pr2 = pad_center(gl), pad_center(gr)
     p_t, q_t = world_pose(rcfg['tcp_prim'])
@@ -245,25 +255,25 @@ def place_sequence(task):
     pos_l, q_l = hand_pose(P_grasp + [0, 0, lift_dz], cy_, mid_closed)
     if not (yield from run('regrasp_lift', lambda: motion.goto(pos_l, q_l), 20)):
         finish('regrasp_lift_failed')
-    yield from frames(60)
+    yield from frames(15)
     p_after, tilt = item_state()
     log(f'재파지 들기: 상승 {p_after[2] - p_before[2]:.3f} m · 기울기 {tilt:.1f}°')
     if p_after[2] - p_before[2] < 0.5 * lift_dz:
         finish('regrasp_lift_failed_item_slipped')
+    origin_above_floor = max(0.0, float(p_before[2] - surface_z))
+    pad_mid_after = 0.5 * (pad_center(gl) + pad_center(gr))
+    live_grasp_h = float(np.clip(pad_mid_after[2] - (float(p_after[2]) - origin_above_floor), grasp_h - 0.04, grasp_h + 0.04))
+    log(f'실측 패드-바닥 높이 {live_grasp_h:.3f} m (계획 {grasp_h:.3f} m, 원점오프셋 {origin_above_floor:.3f} m)')
     held['in_base_tray'] = False
 
-    # ── 3) 작업자 트레이 위치 (PR #114 연결점) ──
-    tray_name = task.tray_prim
-    tray_box = _live_world_aabb(tray_name) if tray_name else None
-    if tray_name is None:
-        ahead = np.asarray(bp[:2]) + fwd * 1.06
-        for name in wt.get('prims', ['Tray1', 'Tray2']):
-            box = _live_world_aabb(f'/World/{name}/Top')
-            if box is not None and box[0][0] - 0.3 <= ahead[0] <= box[1][0] + 0.3 and box[0][1] - 0.3 <= ahead[1] <= box[1][1] + 0.3:
-                tray_box, tray_name = box, name
-                break
+    # ── 3) 작업자 트레이 위치 (관제 작업장 → 명시 prim · PR #114 연결점) ──
+    tray_prim = task.tray_prim
+    if not isinstance(tray_prim, str) or not tray_prim.startswith('/World/'):
+        finish('worker_tray_prim_not_given')
+    tray_box = _live_world_aabb(tray_prim)
     if tray_box is None:
         finish('worker_tray_not_found')
+    tray_name = tray_prim.rstrip('/').split('/')[-2] if tray_prim.endswith('/Top') else tray_prim.rstrip('/').split('/')[-1]
     tray_top = float(tray_box[1][2])
     slot_xy = None
     if task.slot_provider is not None:
@@ -272,42 +282,62 @@ def place_sequence(task):
         offs = wt.get('slot_offsets_left_m', [0.0])
         idx = int(held.get('worker_tray_index', 0)) % len(offs)
         ctr = 0.5 * (np.asarray(tray_box[0][:2]) + np.asarray(tray_box[1][:2]))
-        slot_xy = ctr + left * float(offs[idx])
-        slot_xy = ctr + (np.asarray(slot_xy) - ctr)
+        half_xy = 0.5 * (np.asarray(tray_box[1][:2]) - np.asarray(tray_box[0][:2]))
+        half_fwd = float(abs(fwd[0]) * half_xy[0] + abs(fwd[1]) * half_xy[1])
+        inset = max(float(wt.get('near_edge_inset_m', 0.16)), 0.5 * max(L, W) + 0.06)
+        near_off = max(0.0, half_fwd - inset)
+        slot_xy = ctr - fwd * near_off + left * float(offs[idx])
     slot_xy = np.asarray(slot_xy, float)
     log(f'작업자 트레이 {tray_name} 윗면 z {tray_top:.3f} · 놓을 자리 {np.round(slot_xy, 3).tolist()}')
-    task.place_info['worker_tray'] = {'name': tray_name, 'top_z': tray_top, 'xy': slot_xy.tolist()}
+    task.place_info['worker_tray'] = {'name': tray_name, 'prim': tray_prim, 'top_z': tray_top, 'xy': slot_xy.tolist()}
 
     # 손 닫힘축은 로봇 좌우에 맞춰 놓는다 (평평한 트레이이므로 품목 방향은 상관없음)
     place_cy = base_yaw + math.pi / 2
-    P_place = np.array([slot_xy[0], slot_xy[1], tray_top + grasp_h + float(wt.get('release_gap_m', 0.012))])
-    pos_pa, q_pa = hand_pose(P_place + [0, 0, float(wt.get('above_m', 0.22))], place_cy, mid_closed)
+    rel_gap = float(wt.get('release_gap_m', 0.0))
+    P_place = np.array([slot_xy[0], slot_xy[1], tray_top + live_grasp_h + rel_gap - 0.004])
+    pos_pa, q_pa = hand_pose(np.array([slot_xy[0], slot_xy[1], tray_top + live_grasp_h + float(wt.get('above_m', 0.22))]), place_cy, mid_closed)
     pos_pd, q_pd = hand_pose(P_place, place_cy, mid_closed)
     if not (motion.can_reach(pos_pa, q_pa) and motion.can_reach(pos_pd, q_pd)):
         finish('worker_tray_unreachable')
 
     # ── 4) 운반: 들어올린 채 기존 경유 자세로 팔을 돌려 작업자 트레이 위로 ──
+    log(f'{item_id}: 운반 시작 (작업자 트레이 위로)')
     if not (yield from run('carry_via', lambda: motion.goto_joints(_BASE_TRAY_VIA_Q), 30)):
         finish('carry_via_failed')
     if not (yield from run('carry_clear', lambda: motion.goto_joints(_TABLE_CLEAR_Q), 30)):
         finish('carry_clear_failed')
-    for name, (pp, qq) in (('place_above', (pos_pa, q_pa)), ('place_down', (pos_pd, q_pd))):
-        if not (yield from run(name, lambda pp=pp, qq=qq: motion.goto(pp, qq), 30)):
-            finish(f'{name}_failed')
-    yield from frames(30)
+    log(f'{item_id}: place_above 시작')
+    if not (yield from run('place_above', lambda: motion.goto(pos_pa, q_pa), 30)):
+        finish('place_above_failed')
+    log(f'{item_id}: place_down 시작 (바닥 접촉 안착)')
+
+    def place_down_touch():
+        p_now, _ = item_state()
+        bottom_z = float(p_now[2]) - origin_above_floor
+        if bottom_z <= tray_top + rel_gap + 0.002:
+            motion._plan_to(motion._positions(motion.arm))
+            motion._seg = None
+            log(f'{item_id}: 테이블 바닥 접촉 감지 (바닥 z={bottom_z:.4f}, 테이블 {tray_top:.4f})')
+            return 'done'
+        return motion.goto(pos_pd, q_pd)
+
+    if not (yield from run('place_down', place_down_touch, 30)):
+        finish('place_down_failed')
+    yield from frames(25)
+    log(f'{item_id}: release 시작')
     if not (yield from run('release', lambda: motion.gripper(False), 10)):
         finish('release_failed')
     motion._gripping = False
     held.clear()
-    yield from frames(60)
+    yield from frames(30)
     p_rel, q_rel = world_pose(rcfg['tcp_prim'])
     if not (yield from run('place_up', lambda: motion.goto(np.array(p_rel, float) + np.array([0, 0, 0.25]), np.array(q_rel, float)), 20)):
         finish('place_up_failed')
-    yield from frames(120)
+    yield from frames(24)
 
     # ── 5) 안착 확인 + 홈 복귀 ──
     pf, tilt = item_state()
-    box = _live_world_aabb(f'/World/{tray_name}/Top')
+    box = _live_world_aabb(tray_prim)
     on_tray = (box is not None and box[0][0] - 0.02 <= pf[0] <= box[1][0] + 0.02 and box[0][1] - 0.02 <= pf[1] <= box[1][1] + 0.02
                and abs(pf[2] - tray_top) < 0.08 and tilt < 15.0)
     log(f'{item_id}: 작업자 트레이 안착 {"OK" if on_tray else "실패"} · 위치 {np.round(pf, 3).tolist()} 기울기 {tilt:.1f}°')
