@@ -1,6 +1,6 @@
 <!--
   Behavior Tree for corridor avoidance waypoints (Lift 1 / Lift 2 non-intrusion).
-  Uses a 0.25 m passage radius so robots transit corridor portals smoothly without stalling.
+  Uses a 0.75 m passage radius and 0.5 Hz replanning so MPPI tracks cleanly at reduced RTF.
 -->
 <root BTCPP_format="4" main_tree_to_execute="MainTree">
   <BehaviorTree ID="MainTree">
@@ -8,10 +8,10 @@
       <PipelineSequence name="NavigateWithReplanning">
         <ControllerSelector selected_controller="{selected_controller}" default_controller="FollowPath" topic_name="controller_selector"/>
         <PlannerSelector selected_planner="{selected_planner}" default_planner="GridBased" topic_name="planner_selector"/>
-        <RateController hz="5.0">
+        <RateController hz="0.5">
           <RecoveryNode number_of_retries="1" name="ComputePathThroughPoses">
             <ReactiveSequence>
-              <RemovePassedGoals input_goals="{goals}" output_goals="{goals}" radius="0.25"/>
+              <RemovePassedGoals input_goals="{goals}" output_goals="{goals}" radius="0.75"/>
               <ComputePathThroughPoses goals="{goals}" path="{path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}"/>
             </ReactiveSequence>
             <Sequence>

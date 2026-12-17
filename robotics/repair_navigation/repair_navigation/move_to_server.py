@@ -37,6 +37,48 @@ def wait_for_result(future, goal, timeout, check=None):
     raise RuntimeError("Canceled or timed out while waiting for Nav2")
 
 
+def _make_nav_goal(node, x: float, y: float, yaw: float) -> NavigateToPose.Goal:
+    """Construct a map-frame NavigateToPose goal at the given coordinates."""
+    goal = NavigateToPose.Goal()
+    goal.pose.header.frame_id = 'map'
+    goal.pose.header.stamp = node.get_clock().now().to_msg()
+    goal.pose.pose.position.x = float(x)
+    goal.pose.pose.position.y = float(y)
+    goal.pose.pose.orientation.z = math.sin(float(yaw) / 2.0)
+    goal.pose.pose.orientation.w = math.cos(float(yaw) / 2.0)
+    return goal
+
+
+def _run_nav_goal(nav, nav_goal, goal_handle, timeout, check, holder, rejected_msg, failed_prefix):
+    """Send a single NavigateToPose goal and verify completion within timeout."""
+    holder[0] = nav.send_goal_async(nav_goal)
+    nav_goal_handle = wait_for_result(holder[0], goal_handle, 5.0, check)
+    if not nav_goal_handle.accepted:
+        raise RuntimeError(rejected_msg)
+    approach = wait_for_result(nav_goal_handle.get_result_async(), goal_handle, timeout, check)
+    holder[0] = None
+    if approach.status != GoalStatus.STATUS_SUCCEEDED:
+        raise RuntimeError(f"{failed_prefix} {approach.status}")
+
+
+def _run_waypoint_route(server, route, goal_handle, timeout, check, holder):
+    """Execute a ChargeRoute through Nav2 and confirm all required waypoints passed."""
+    holder[0] = server.nav_through.send_goal_async(route.goal(), feedback_callback=route.feedback)
+    nav_goal = wait_for_result(holder[0], goal_handle, 5.0, check)
+    if not nav_goal.accepted:
+        raise RuntimeError('Nav2 rejected waypoint route')
+    approach = wait_for_result(nav_goal.get_result_async(), goal_handle, timeout, check)
+    holder[0] = None
+    if not route.passed():
+        try:
+            end_xy = server._alignment.estimated_pose()[:2]
+            route.mark_if_near(float(end_xy[0]), float(end_xy[1]))
+        except (RuntimeError, TransformException):
+            pass
+    if approach.status != GoalStatus.STATUS_SUCCEEDED or not route.passed():
+        raise RuntimeError('Waypoint route failed or waypoint passage was not observed')
+
+
 class MoveToServer(Node):
     def __init__(self):
         super().__init__('move_to_server')
@@ -145,7 +187,7 @@ class MoveToServer(Node):
     def _execute(self, goal_handle):
         target = goal_handle.request
         result = MoveTo.Result()
-        submission = None
+        submission_holder = [None]
         check = self._gate.require_healthy if self._gate else None
         try:
             if not self.nav.wait_for_server(timeout_sec=5.0):
@@ -155,13 +197,7 @@ class MoveToServer(Node):
 
             if check:
                 check()
-            goal = NavigateToPose.Goal()
-            goal.pose.header.frame_id = 'map'
-            goal.pose.header.stamp = self.get_clock().now().to_msg()
-            goal.pose.pose.position.x = target.x
-            goal.pose.pose.position.y = target.y
-            goal.pose.pose.orientation.z = math.sin(target.yaw / 2.0)
-            goal.pose.pose.orientation.w = math.cos(target.yaw / 2.0)
+            goal = _make_nav_goal(self, target.x, target.y, target.yaw)
 
             current_xy = None
             try:
@@ -176,7 +212,44 @@ class MoveToServer(Node):
             except (KeyError, TypeError, ValueError, OSError) as error:
                 raise RuntimeError(f'Waypoint route configuration unavailable: {error}') from error
             route = None
-            if waypoints:
+            if waypoints and is_charge_route and self._encounter is None and self._local_escape is None:
+                corridor_wps = waypoints[:-1]
+                cx, cy, cyaw, cr = waypoints[-1]
+                near_wait = (
+                    current_xy is not None
+                    and math.hypot(current_xy[0] - cx, current_xy[1] - cy) <= cr
+                )
+                if not near_wait:
+                    wait_goal = _make_nav_goal(self, cx, cy, cyaw)
+                    if corridor_wps:
+                        if not self.nav_through.wait_for_server(timeout_sec=5.0):
+                            raise RuntimeError('Nav2 navigate_through_poses server is unavailable')
+                        corridor_tree = (
+                            Path(get_package_share_directory('repair_navigation'))
+                            / 'behavior_trees' / 'corridor_waypoints.xml'
+                        )
+                        if not corridor_tree.is_file():
+                            raise RuntimeError('Waypoint behavior tree is unavailable: corridor_waypoints.xml')
+                        route = ChargeRoute(
+                            self, corridor_wps, wait_goal.pose, str(corridor_tree),
+                            requires_final_settle=False,
+                        )
+                        if current_xy is not None:
+                            route.mark_if_near(float(current_xy[0]), float(current_xy[1]))
+                        _run_waypoint_route(self, route, goal_handle, 480.0, check, submission_holder)
+                    else:
+                        _run_nav_goal(
+                            self.nav, wait_goal, goal_handle, 480.0, check, submission_holder,
+                            'Nav2 rejected charger staging goal',
+                            'Charger staging ended with status',
+                        )
+                goal.pose.header.stamp = self.get_clock().now().to_msg()
+                _run_nav_goal(
+                    self.nav, goal, goal_handle, 240.0, check, submission_holder,
+                    'Nav2 rejected the approach goal',
+                    'Nav2 approach ended with status',
+                )
+            elif waypoints:
                 if not self.nav_through.wait_for_server(timeout_sec=5.0):
                     raise RuntimeError('Nav2 navigate_through_poses server is unavailable')
                 bt_name = 'charge_return.xml' if is_charge_route else 'corridor_waypoints.xml'
@@ -194,35 +267,19 @@ class MoveToServer(Node):
                 elif self._local_escape is not None:
                     self._local_escape.approach_through(goal_handle, self.nav_through, route, check)
                 else:
-                    submission = self.nav_through.send_goal_async(route.goal(), feedback_callback=route.feedback)
-                    nav_goal = wait_for_result(submission, goal_handle, 5.0, check)
-                    if not nav_goal.accepted:
-                        raise RuntimeError('Nav2 rejected waypoint route')
-                    approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 360.0, check)
-                    submission = None
-                    if not route.passed():
-                        try:
-                            end_xy = self._alignment.estimated_pose()[:2]
-                            route.mark_if_near(float(end_xy[0]), float(end_xy[1]))
-                        except (RuntimeError, TransformException):
-                            pass
-                    if approach.status != GoalStatus.STATUS_SUCCEEDED or not route.passed():
-                        raise RuntimeError('Waypoint route failed or waypoint passage was not observed')
+                    _run_waypoint_route(self, route, goal_handle, 480.0, check, submission_holder)
             elif self._encounter is not None:
                 self._encounter.approach(goal_handle, goal)
             elif self._local_escape is not None:
                 self._local_escape.approach(goal_handle, goal, check)
             else:
-                submission = self.nav.send_goal_async(goal)
-                nav_goal = wait_for_result(submission, goal_handle, 5.0, check)
-                if not nav_goal.accepted:
-                    raise RuntimeError("Nav2 rejected the approach goal")
-                approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 360.0, check)
-                submission = None
-                if approach.status != GoalStatus.STATUS_SUCCEEDED:
-                    raise RuntimeError(f"Nav2 approach ended with status {approach.status}")
+                _run_nav_goal(
+                    self.nav, goal, goal_handle, 480.0, check, submission_holder,
+                    'Nav2 rejected the approach goal',
+                    'Nav2 approach ended with status',
+                )
 
-            if (route is not None and route.requires_final_settle) or target.mode in ('', 'FINAL'):
+            if is_charge_route or (route is not None and route.requires_final_settle) or target.mode in ('', 'FINAL'):
                 try:
                     self._alignment.settle(
                         goal_handle, goal.pose.pose, check
@@ -262,10 +319,10 @@ class MoveToServer(Node):
                         self.get_clock().now().to_msg()
                     )
 
-                    submission = self.nav.send_goal_async(goal)
+                    submission_holder[0] = self.nav.send_goal_async(goal)
 
                     nav_goal = wait_for_result(
-                        submission, goal_handle, 5.0, check
+                        submission_holder[0], goal_handle, 5.0, check
                     )
 
                     if not nav_goal.accepted:
@@ -277,7 +334,7 @@ class MoveToServer(Node):
                         goal_handle, 240.0, check
                     )
 
-                    submission = None
+                    submission_holder[0] = None
 
                     if approach.status != GoalStatus.STATUS_SUCCEEDED:
                         raise RuntimeError("Retry navigation failed")
@@ -300,6 +357,7 @@ class MoveToServer(Node):
             else:
                 goal_handle.abort()
         finally:
+            submission = submission_holder[0]
             if self._encounter is not None:
                 submission, self._encounter.pending = self._encounter.pending, None
             elif self._local_escape is not None and self._local_escape.pending is not None:
