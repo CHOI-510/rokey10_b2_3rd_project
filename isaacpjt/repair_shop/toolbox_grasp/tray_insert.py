@@ -113,6 +113,18 @@ def insert(task, args, bar_ctr, mid_closed, psi0, td_tcp, item_state, frames, ru
     _orb_ok = [False]
     for name, P, psi in wps:
         pos, q = td_tcp(P, psi, mid_closed)
+        if name in ('slot_above', 'slot_down'):
+            # The box can settle between the pads during lift and carry.
+            # Keep the actual box-to-TCP transform when targeting the slot.
+            box_pos, box_q, _ = item_state()
+            tcp_pos, tcp_q = world_pose(rcfg['tcp_prim'])
+            box_inv = q_inv(box_q)
+            slot_q = sq
+            if np.dot(_quat_to_rotm(box_q)[:, 0], slot_x) < 0:
+                slot_q = q_mul(sq, (0., 0., 0., 1.))
+            box_target = np.array([P[0], P[1], z_slot + (P[2] - P_slot[2])])
+            pos = box_target + q_rot(slot_q, q_rot(box_inv, tcp_pos - box_pos))
+            q = q_mul(slot_q, q_mul(box_inv, tcp_q))
         if _orb and name.startswith('td_orbit'):          # 공전 구간은 관절 경로를 한 번에 재생
             if not _orb_done[0]:
                 _orb_done[0] = True
