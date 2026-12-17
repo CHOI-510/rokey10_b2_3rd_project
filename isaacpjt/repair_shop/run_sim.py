@@ -25,6 +25,7 @@ parser = argparse.ArgumentParser(description='Run the Isaac repair shop scene')
 parser.add_argument('--nav-camera', action='store_true', help='Publish front D455 RGB for each active robot')
 parser.add_argument('--headless', action='store_true', help='Run without opening the Isaac GUI')
 parser.add_argument('--wrist-camera', action='store_true', help='Publish RGB-D from a preconfigured wrist D455')
+parser.add_argument('--retail-tray-demo', action='store_true', help='Stage the retail items and run the bottle pick demo with robot1')
 parser.add_argument('--scene-usd', help='Use a separate, preconfigured scene USD')
 parser.add_argument('--environment', choices=('legacy', 'unified'), default='legacy',
                     help='Opt into the trial payload and tray layout')
@@ -56,6 +57,16 @@ if args.physics_lidar_noise_sigma and not args.physics_lidar:
 if args.physics_lidar:
     kit_args.append('--/app/useFabricSceneDelegate=false')
 cfg = load_config()
+if args.retail_tray_demo:
+    if args.environment != 'legacy' or args.robots not in (None, 'robot1') or args.no_render:
+        parser.error('--retail-tray-demo requires robot1, rendering and the default environment')
+    args.robots = 'robot1'
+    args.play_on_start = True
+    cfg['worker_walk']['enabled'] = False
+    layout = Path(__file__).resolve().parents[2] / 'repair_common/config/locations.yaml'
+    with layout.open(encoding='utf-8') as stream:
+        dock = yaml.safe_load(stream)['locations']['retail_trolley_demo']
+    cfg['retail_tray_demo']['robot_pose'] = [dock[key] for key in ('x', 'y', 'yaw')]
 if args.scene_usd:
     from pathlib import Path
 
@@ -226,13 +237,17 @@ class RobotArm:
                 if self.rcfg.get('hardware') == 'suction' and op in ('pick', 'place'):
                     self.link.reply(cid, False, 'suction_grasp_not_implemented')
                     return
-                if op == 'pick' and arg in ('toolbox_A', 'toolbox_B'):
+                if not args.retail_tray_demo and op == 'pick' and arg in ('toolbox_A', 'toolbox_B'):
                     from toolbox_grasp.runtime import ToolboxPick
                     print(f'[toolbox] TOOLBOX_PICK_START {self.rcfg["name"]} {arg}', flush=True)
                     self.task = ToolboxPick(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held,
                                             cv_pose=cv_pose, world=self.world, camera=self.toolbox_camera)
                 else:
-                    self.task = ArmTask(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held, cv_pose=cv_pose)
+                    task_type = ArmTask
+                    if args.retail_tray_demo:
+                        from retail_tray_demo import RetailTask
+                        task_type = RetailTask
+                    self.task = task_type(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held, cv_pose=cv_pose)
             return
         if self.link.stop_requested(self.task.cid):     # 관제 취소 · 비상정지 → 지금 동작 버리고 접은 뒤 응답
             reason = 'stopped'
@@ -257,6 +272,12 @@ class RobotArm:
 def main(resources):
     cfg['physics_lidar'] = args.physics_lidar
     world = spawn_world(cfg)                 # 환경 · 로봇 · 품목 (spawn_from_config: false 면 env_usd 만)
+    if args.retail_tray_demo:
+        from isaacsim.core.utils.stage import get_current_stage
+        from retail_tray_demo import prepare
+        color_view = prepare(get_current_stage(), cfg)
+        if color_view is not None:
+            resources.callback(color_view.destroy)
     worker_runner = None
     worker_cfg = cfg.get('worker_walk', {})
     if worker_cfg.get('enabled', False):
@@ -320,6 +341,8 @@ def main(resources):
     arms_by_name = {}
     wrist_cams = []
     from wrist_cam_bridge import WristCamBridge
+    if args.retail_tray_demo:
+        from retail_tray_demo import RetailColorBridge as WristCamBridge
     for robot in cfg['robots']:
         arm = RobotArm(world, robot, cfg)
         resources.callback(arm.link.close)

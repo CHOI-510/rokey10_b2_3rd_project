@@ -1,0 +1,2 @@
+2740fca4368619ff9df7c4cc797ef374cfa8b7f94d08b5a39a3c86d2f5d804b5  retail_3cls_seg_v2_best.pt
+bf9998e6c3372f0718da0ebaad2f42c4ed2d2fde162524b5919d0e597271146c  toolbox_AB_seg_v2_best.pt
