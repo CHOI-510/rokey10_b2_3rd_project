@@ -8,8 +8,8 @@ import pytest
 
 
 def test_seated_body_stays_valid_through_chassis_rotation(monkeypatch):
-    monkeypatch.setitem(sys.modules, 'shop_config', SimpleNamespace(asset_path=lambda *args: None))
     path = Path(__file__).resolve().parents[1] / 'arm_link.py'
+    monkeypatch.syspath_prepend(str(path.parent))
     spec = importlib.util.spec_from_file_location('test_arm_link', path)
     arm = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(arm)
@@ -64,6 +64,7 @@ def test_only_verified_in_footprint_load_is_a_self_return(
     for name, stub in stubs.items():
         monkeypatch.setitem(sys.modules, name, stub)
     path = Path(__file__).resolve().parents[1] / 'physics_lidar.py'
+    monkeypatch.syspath_prepend(str(path.parent))
     spec = importlib.util.spec_from_file_location('payload_lidar_test', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
