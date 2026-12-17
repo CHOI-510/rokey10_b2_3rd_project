@@ -40,7 +40,7 @@ def read_plan(path, config, *, live=False):
             observed.add(stage['item'])
         if skill in ('retail_pick', 'retail_place') and (live or data.get('fixture')):
             raise ValueError('retail replay requires the authored scene and a measured top pose')
-        if skill == 'retail_pick' and stage.get('item') not in ('engine_oil', 'washer_fluid'):
+        if skill == 'retail_pick' and stage.get('item') not in ('engine_oil', 'washer_fluid', 'bulb_box'):
             raise ValueError('retail replay supports engine oil and washer fluid')
         if skill in ('retail_pick', 'toolbox_approach', 'workbench_pick', 'grasp', 'precision_observe', 'precision_recognize', 'near_align', 'workbench_retrieve'):
             item = stage.get('item')

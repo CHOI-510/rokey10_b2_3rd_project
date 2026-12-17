@@ -86,7 +86,7 @@ class PickPlaceServer(Node):
                 gh.abort()
                 return res
             retail_pick = g.mode == PickPlace.Goal.PICK and g.preset == 'retail_pick'
-            if retail_pick and g.item not in ('engine_oil', 'washer_fluid'):
+            if retail_pick and g.item not in ('engine_oil', 'washer_fluid', 'bulb_box'):
                 res.message = 'retail_pick_invalid_item'
                 gh.abort()
                 return res
@@ -148,7 +148,7 @@ class PickPlaceServer(Node):
                     send = self._send_with_drive_held
                 if preset.startswith('retail_place:'):
                     workplace = preset.partition(':')[2]
-                    if g.item not in ('engine_oil', 'washer_fluid') or not workplace.isidentifier():
+                    if g.item not in ('engine_oil', 'washer_fluid', 'bulb_box') or not workplace.isidentifier():
                         ok, res.message = False, 'retail_place_invalid_request'
                     else:
                         ok, res.message = self._send_with_drive_held(gh, f'place {preset}')

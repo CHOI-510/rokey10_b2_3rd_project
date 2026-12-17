@@ -45,8 +45,6 @@ def create_task(executor, cid, operation, item, pose, *, held=None, occupied_slo
         return RetailTask(*args, cv_pose=pose)
     retail_items = ('engine_oil', 'washer_fluid', 'bulb_box')
     if operation in ('pick', 'grasp', 'retail_pick') and item in retail_items:
-        if item == 'bulb_box':
-            raise ValueError('item_wider_than_gripper_opening')
         if operation != 'retail_pick':
             raise ValueError('retail_pick_requires_surveyed_dock_and_top_observation')
         if (pose is None or not executor.readiness()['stowed']
@@ -62,7 +60,7 @@ def create_task(executor, cid, operation, item, pose, *, held=None, occupied_slo
         retail_cfg = retail_plan.load_config()
         tray = retail_cfg['worker_tray']['tray_prim_by_workplace'].get(workplace)
         if (executor.local_only or executor.toolbox_camera is None or not tray
-                or held.get('item_id') not in ('engine_oil', 'washer_fluid')
+                or held.get('item_id') not in retail_items
                 or not held.get('in_base_tray') or not executor.readiness()['stowed']):
             raise ValueError('retail_place_requires_registered_workbench')
         place_args = (cid, operation, retail_cfg['worker_tray']['preset'],

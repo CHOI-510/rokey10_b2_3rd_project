@@ -4,7 +4,7 @@ from repair_interfaces.msg import RobotState
 
 from ..task_manager import Step
 
-BOTTLES = ('engine_oil', 'washer_fluid')
+BOTTLES = ('engine_oil', 'washer_fluid', 'bulb_box')    # 판매대 PickPlace 대상
 
 
 def uses_retail_pickplace(node, item):
