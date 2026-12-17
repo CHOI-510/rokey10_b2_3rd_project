@@ -20,7 +20,7 @@ assets:
   toolbox_A: {file: Toolbox_A_Gripper.usda, size_m: [0.324, 0.137, 0.250], body_width_m: 0.110, mass_kg: 0.8}
   toolbox_B: {file: Toolbox_B_Gripper.usda, size_m: [0.324, 0.138, 0.250], body_width_m: 0.110, mass_kg: 0.8}
   # 판매대
-  bulb_box: {scene_prim: '/World/PartsRack/Box_*', size_m: [0.140, 0.140, 0.140]}
+  bulb_box: {scene_prim: '/World/PartsRack/Box_*', size_m: [0.140, 0.140, 0.140], retail_demo_size_m: [0.100, 0.100, 0.100]}
   engine_oil: {file: Oil_Canister.usda, size_m: [0.159, 0.081, 0.258], mass_kg: 1.0}
   washer_fluid: {file: WasherFluid_Graspable.usda, size_m: [0.065, 0.105, 0.225], mass_kg: 0.45}
   # 부품창고 (흡착)

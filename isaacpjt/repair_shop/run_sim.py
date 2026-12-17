@@ -63,6 +63,7 @@ if args.retail_tray_demo:
     args.robots = 'robot1'
     args.play_on_start = True
     cfg['worker_walk']['enabled'] = False
+    cfg['unified_env']['robot_hardware']['pedestal'] = 'tray'
     layout = Path(__file__).resolve().parents[2] / 'repair_common/config/locations.yaml'
     with layout.open(encoding='utf-8') as stream:
         dock = yaml.safe_load(stream)['locations']['retail_trolley_demo']

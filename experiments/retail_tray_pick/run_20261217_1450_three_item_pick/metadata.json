@@ -1,0 +1,53 @@
+{
+  "run_id": "run_20261217_1450_three_item_pick",
+  "experiment": "retail_tray_pick",
+  "issue": "#122",
+  "host": "IsaacSim01",
+  "git_sha": "18e6b4f35f222ef22965da4415d85519f45a5ebb",
+  "git_branch": "feat-122-retail-tray-demo",
+  "git_dirty": true,
+  "isaac_sim": "5.1.0-rc.19",
+  "ros": "Jazzy",
+  "time_start_local": "2026-12-17T14:50:56+09:00",
+  "time_end_local": null,
+  "timebase": "simulation seconds for physics; wall time for process",
+  "command": "ROS_DOMAIN_ID=147 isaacpjt/repair_shop/run_isaac.sh --retail-tray-demo --wrist-camera; pick_retail_bottles.py washer_fluid engine_oil bulb_box",
+  "exit_code": null,
+  "outcome": "FAIL 워셔액 적재, 엔진오일 좌표 거절; 전구박스 NOT TESTED",
+  "local_artifacts": "/tmp/retail-5kg-cycle.CUAIPqbl",
+  "local_access": "Only on IsaacSim01; not shared; read local files directly.",
+  "original_logs": [
+    {
+      "path": "/tmp/retail-5kg-cycle.CUAIPqbl/console.log",
+      "bytes": 2036405
+    },
+    {
+      "path": "/tmp/retail-5kg-cycle.CUAIPqbl/cycle.log",
+      "bytes": 236
+    },
+    {
+      "path": "/tmp/retail-5kg-cycle.CUAIPqbl/isaac.log",
+      "bytes": 2036255
+    },
+    {
+      "path": "/tmp/retail-5kg-cycle.CUAIPqbl/oil.log",
+      "bytes": 2212
+    },
+    {
+      "path": "/tmp/retail-5kg-cycle.CUAIPqbl/vision.log",
+      "bytes": 730
+    }
+  ],
+  "missing_measurements": [
+    "contact force",
+    "effective friction",
+    "camera/tray collision",
+    "viewport/physics synchronization",
+    "real robot"
+  ],
+  "config_snapshot": [
+    "sim_config.yaml",
+    "assets.yaml",
+    "config.diff.b64 (decode with base64 -d)"
+  ]
+}

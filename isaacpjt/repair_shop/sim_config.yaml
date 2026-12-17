@@ -289,17 +289,19 @@ retail_tray_demo:
   items:
     washer_fluid:
       prim: /World/PartsRack/WasherFluid_L1_C6_Front
-      trolley_xy_m: [0.04, -0.17]
+      trolley_xy_m: [0.0, -0.23]
       grasp_height_ratio: 0.46
-      approach_from_far_end: true
+      approach_from_far_end: false
       entry_offset_m: 0.0
       robot_tray_xy_m: [0.0, 0.0]
     engine_oil:
       prim: /World/PartsRack/EngineOil_L1_C4_Front
-      trolley_xy_m: [-0.27, 0.0]
-      grasp_height_ratio: 0.60
+      trolley_xy_m: [-0.27, -0.23]
+      grasp_height_ratio: 0.65
       entry_offset_m: 0.035
       robot_tray_xy_m: [0.0, 0.16]
     bulb_box:
       prim: /World/PartsRack/Box_1_0
-      trolley_xy_m: [0.27, 0.0]
+      trolley_xy_m: [0.27, -0.23]
+      grasp_height_ratio: 0.55
+      entry_offset_m: 0.0

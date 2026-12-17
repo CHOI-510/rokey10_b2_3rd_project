@@ -41,8 +41,8 @@ def main():
                         help='Default is washer_fluid followed by engine_oil')
     args = parser.parse_args()
     items = args.items or ['washer_fluid', 'engine_oil']
-    if not set(items) <= {'washer_fluid', 'engine_oil'} or len(set(items)) != len(items):
-        parser.error('choose each bottle at most once')
+    if not set(items) <= {'washer_fluid', 'engine_oil', 'bulb_box'} or len(set(items)) != len(items):
+        parser.error('choose each retail item at most once')
     rclpy.init()
     node = rclpy.create_node('retail_tray_bottles')
     replies = {}

@@ -1,0 +1,41 @@
+{
+  "run_id": "run_20261217_1445_stock_drop",
+  "experiment": "retail_tray_pick",
+  "issue": "#122",
+  "host": "IsaacSim01",
+  "git_sha": "18e6b4f35f222ef22965da4415d85519f45a5ebb",
+  "git_branch": "feat-122-retail-tray-demo",
+  "git_dirty": true,
+  "isaac_sim": "5.1.0-rc.19",
+  "ros": "Jazzy",
+  "time_start_local": "2026-12-17T14:45:55+09:00",
+  "time_end_local": null,
+  "timebase": "simulation seconds for physics; wall time for process",
+  "command": "진단 diff 적용 후 ROS_DOMAIN_ID=147 isaacpjt/repair_shop/run_isaac.sh --retail-tray-demo --wrist-camera",
+  "exit_code": null,
+  "outcome": "PASS 물리 위치 낙하; 화면 동기화 NOT TESTED",
+  "local_artifacts": "/tmp/retail-stock-drop2.wY2CWxG3",
+  "local_access": "Only on IsaacSim01; not shared; read local files directly.",
+  "original_logs": [
+    {
+      "path": "/tmp/retail-stock-drop2.wY2CWxG3/console.log",
+      "bytes": 2025146
+    },
+    {
+      "path": "/tmp/retail-stock-drop2.wY2CWxG3/isaac.log",
+      "bytes": 2024996
+    }
+  ],
+  "missing_measurements": [
+    "contact force",
+    "effective friction",
+    "camera/tray collision",
+    "viewport/physics synchronization",
+    "real robot"
+  ],
+  "config_snapshot": [
+    "sim_config.yaml",
+    "assets.yaml",
+    "config.diff.b64 (decode with base64 -d)"
+  ]
+}
