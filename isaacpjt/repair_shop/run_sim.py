@@ -13,6 +13,7 @@
 import argparse
 import json
 import math
+import os
 import sys
 from contextlib import ExitStack
 from importlib.util import find_spec
@@ -307,6 +308,16 @@ def main(resources):
             arm.toolbox_camera = wcam
         resources.callback(wcam.close)
 
+    from shop_config import names
+
+    shuffle = None
+    if (os.environ.get(names.WORKBENCH_SHUFFLE_ENV, '1') == '1'
+            and standalone is None and not args.retail_tray_demo):
+        from workbench_shuffle import WorkbenchShuffle
+
+        shuffle = WorkbenchShuffle(world)
+        resources.callback(shuffle.close)
+
     clock_pub = None
     if args.live_exchange or args.retail_tray_demo:
         from rosgraph_msgs.msg import Clock
@@ -485,6 +496,8 @@ def main(resources):
                 return
             for lidar in lidars:
                 lidar.step(world.current_time)
+        if shuffle is not None:
+            shuffle.step()
         sim_time = world.current_time if world.is_playing() else None
         for e in equipment:
             e.step(sim_time)
