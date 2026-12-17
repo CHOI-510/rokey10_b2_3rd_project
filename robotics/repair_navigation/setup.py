@@ -10,6 +10,7 @@ setup(
     packages=find_packages(exclude=['test']),
     data_files=[
         ('share/repair_navigation/params/multi_robot', glob('params/multi_robot/*.yaml')),
+        ('share/repair_navigation/behavior_trees', glob('behavior_trees/*.xml')),
         ('share/ament_index/resource_index/packages', ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/params', [f for f in glob('params/*') if not __import__('os').path.isdir(f)]),

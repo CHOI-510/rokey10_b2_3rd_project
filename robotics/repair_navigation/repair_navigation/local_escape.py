@@ -10,7 +10,7 @@ from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import Twist
 from nav2_msgs.msg import CollisionMonitorState
 from nav2_msgs.srv import GetCostmap
-from nav2_msgs.action import ComputePathToPose
+from nav2_msgs.action import ComputePathToPose, NavigateToPose
 from rclpy.action import ActionClient
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
@@ -593,3 +593,52 @@ class LocalEscape:
             )
             goal.pose.header.stamp = self.node.get_clock().now().to_msg()
         raise RuntimeError('Local escape approach deadline expired')
+
+    def approach_through(self, parent, client, route, check):
+        """Resume a charging route with all waypoints not observed as passed."""
+        self._require_monitor_connections()
+        deadline = time.monotonic() + 240.
+        resumed_after = 0.
+        while rclpy.ok() and not parent.is_cancel_requested and time.monotonic() < deadline:
+            self.pending = client.send_goal_async(route.goal(), feedback_callback=route.feedback)
+            handle = self.wait_result(self.pending, parent, 5., check)
+            if not handle.accepted:
+                self.pending = None
+                raise RuntimeError('Nav2 rejected charging route')
+            result = handle.get_result_async()
+            held_on_completion = bool(resumed_after and result.done())
+            if resumed_after and not held_on_completion:
+                check()
+                if parent.is_cancel_requested or time.monotonic() >= deadline:
+                    raise RuntimeError('Charging route canceled or timed out')
+                self._require_monitor_connections()
+                self.gate.finish_escape()
+            while not result.done() and not self._blocked(resumed_after):
+                check()
+                self._require_monitor_connections()
+                if parent.is_cancel_requested or time.monotonic() >= deadline:
+                    raise RuntimeError('Charging route canceled or timed out')
+                time.sleep(.02)
+            if result.done():
+                self.pending = None
+                check()
+                if parent.is_cancel_requested:
+                    raise RuntimeError('Charging route canceled')
+                if result.result().status != GoalStatus.STATUS_SUCCEEDED:
+                    raise RuntimeError('Charging route failed before local escape')
+                if not route.passed():
+                    raise RuntimeError('Charging waypoint passage was not observed')
+                if held_on_completion:
+                    self.gate.finish_escape()
+                return
+            self.gate.hold_for_escape()
+            handle.cancel_goal_async()
+            end = self.wait_result(result, parent, 10., check)
+            if end.status not in (GoalStatus.STATUS_CANCELED, GoalStatus.STATUS_ABORTED,
+                                  GoalStatus.STATUS_SUCCEEDED):
+                raise RuntimeError('Charging route cancellation not confirmed')
+            self.pending = None
+            next_goal = NavigateToPose.Goal()
+            next_goal.pose = route.next_pose()
+            resumed_after = self._resume(parent, check, min(deadline, time.monotonic() + 30.), next_goal)
+        raise RuntimeError('Charging route deadline expired')

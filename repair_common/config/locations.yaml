@@ -50,6 +50,9 @@ locations:
   refuge_east:               {x: 5.600000000000005, y: 0.5, yaw: 0.0, status: provisional}
 
   stock2:                    {x: -7.143436, y: 1.997876, yaw: 3.141592653589793, status: provisional}
+  charge_C_wait: {x: -3.5, y: -6.8, yaw: 1.571}
+  charge_A_wait: {x: -8.5, y: -6.8, yaw: 1.571}
+  charge_B_wait: {x: -6.0, y: -6.8, yaw: 1.571}
 
 # 작업장 → 부품을 두는 트레이 · 정비 중 로봇이 기다리는 대기 칸 (park)
 workplaces:
