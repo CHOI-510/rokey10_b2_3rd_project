@@ -106,3 +106,9 @@ ros2 bag play "$BAG_DIR"
 ## Fake 시험
 
 별도 도메인과 DB에서 [테스트 문서](TESTING.md)의 Fake 절차를 사용한다. `tools/experiment/run_gpu_scenarios.py`는 가짜 Detect와 직결 주행을 쓰는 시험 하네스다. Nav2·실제 YOLO·물리 하역을 결합한 위 시험의 합격 근거로 사용하지 않는다.
+
+## 작업대 물품 랜덤 재배치 (PR #137)
+
+통합 Isaac과 관제는 별도 환경변수 설정 없이 재배치를 기본 활성화한다. 같은 ROS 도메인에서 실행하면 일반 정리와 공구상자 회수 요청 시 작업장별 재배치 서비스의 성공 응답 후 기존 정리 절차가 진행된다. 서비스 연결·응답 실패는 정리 실패로 처리한다. `fake` 및 `fake_slots` 관제 프로필과 Isaac standalone·retail 독립 경로는 제외한다.
+
+비활성화하려면 Isaac과 관제 **각 터미널**에 `export REPAIR_WORKBENCH_SHUFFLE=0`을 설정한 후 실행한다. 멀티 PC에서도 기본 활성화에는 별도 설정이 필요 없다. 실행 검증: **NOT TESTED**.
