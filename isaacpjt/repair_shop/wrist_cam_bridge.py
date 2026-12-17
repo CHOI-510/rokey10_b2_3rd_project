@@ -65,6 +65,7 @@ class WristCamBridge:
         if not local_only:
             ros_node.create_subscription(Bool, f'/{self.ns}/wrist_cam/observe', self._on_observe, 1)
         self.scan_id = None
+        self._logged_scan = None
         self.scan_front = False
         self.scan_oblique = False
         self.local_token = None
@@ -175,6 +176,19 @@ class WristCamBridge:
         h, w = rgb.shape[:2]
         sec = int(max(0.0, float(sim_time_sec)))
         nsec = int((max(0.0, float(sim_time_sec)) - sec) * 1e9)
+
+        if front and self._logged_scan != self.scan_id:
+            base = world_pose(robot_base_path(self.rcfg))
+            camera = world_pose(self.cam_prim)
+            authored = world_pose(f'{self.rprim}/{self.optical_frame}')
+            if base is not None and camera is not None and authored is not None:
+                optical_q = q_mul(camera[1], (0.0, 1.0, 0.0, 0.0))
+                print(f'[{self.ns}] wrist scan sim_s={sim_time_sec:.6f} '
+                      f'base_world_m={base[0].tolist()} base_q={base[1].tolist()} '
+                      f'render_world_m={camera[0].tolist()} render_optical_q={optical_q.tolist()} '
+                      f'authored_world_m={authored[0].tolist()} authored_q={authored[1].tolist()} '
+                      f'fx_px={self._fx:.3f} fy_px={self._fy:.3f}', flush=True)
+                self._logged_scan = self.scan_id
 
         self.publish_tf(sim_time_sec)
 

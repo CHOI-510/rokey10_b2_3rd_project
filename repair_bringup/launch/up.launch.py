@@ -90,10 +90,12 @@ def setup(context):
                 isaac_args += ['--tray-profile', arg('tray_profile')]
             if on('sensor_odom'):
                 isaac_args += ['--sensor-odom']
-            if on('forward_vision'):
-                camera_flag = '--nav-camera-depth' if on('vision_slowdown') else '--nav-camera'
-                if camera_flag not in isaac_args:
-                    isaac_args.append(camera_flag)
+            rgb = '--nav-camera'
+            rgbd = '--nav-camera-depth'
+            if rgbd in isaac_args or on('vision_slowdown'):
+                isaac_args = [x for x in isaac_args if x not in (rgb, rgbd)] + [rgbd]
+            elif rgb in isaac_args or on('forward_vision'):
+                isaac_args = [x for x in isaac_args if x != rgb] + [rgb]
             out.append(ExecuteProcess(cmd=['bash', str(script), *isaac_args],
                                       name='isaac', output='screen'))
         out.append(_launch('repair_equipment', 'fake_equipment.launch.py',

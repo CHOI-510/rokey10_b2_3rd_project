@@ -47,6 +47,7 @@ parser.add_argument('--physics-lidar-noise-sigma', type=float, default=0.0,
                     help='Gaussian distance noise sigma in meters (PhysX lidar only; default: 0)')
 parser.add_argument('--play-on-start', action='store_true',
                     help='Start the timeline after scene initialization (automated validation)')
+parser.add_argument('--no-worker-walk', action='store_true', help='Disable worker walking without removing workers')
 parser.add_argument('--no-cctv', action='store_true', help='Skip surveillance cameras for a sensor-only run')
 parser.add_argument('--no-render', action='store_true',
                     help='Skip RTX rendering steps for high-speed headless physics integration tests')
@@ -106,8 +107,10 @@ if args.skill_plan:
     navigation_robots = set()
     cfg['standalone_toolbox_drive'] = any(stage['skill'] == 'toolbox_approach' for stage in plan['stages'])
     standalone = StandalonePlan(plan['stages'], exchange=args.live_exchange)
-    cfg['worker_walk']['enabled'] = False
     cfg['unified_env']['bumper_transport']['enabled'] = False
+
+if args.no_worker_walk or standalone is not None:
+    cfg.setdefault('worker_walk', {})['enabled'] = False
 
 cfg['require_selected_robots'] = args.robots is not None or args.sensor_odom
 if args.sensor_odom:
@@ -325,7 +328,7 @@ def main(resources):
             equipment.append(runner)
     if args.nav_camera or args.nav_camera_depth:
         if args.no_render:
-            print('[run_sim] --nav-camera requires rendering', flush=True)
+            print('[run_sim] Front D455 RGB/RGB-D unavailable: --no-render disables camera rendering', flush=True)
         else:
             try:
                 from nav_camera import enable_rgb

@@ -136,7 +136,9 @@ def enable_rgb(robots, original_config, *, depth_nodes=None):
     )
     for robot in robots:
         try:
-            depth_node = (depth_nodes or {}).get(robot["name"])
+            depth_node = None if depth_nodes is None else depth_nodes.get(robot["name"])
+            if depth_nodes is not None and depth_node is None:
+                carb.log_warn(f"Front D455 RGB-D unavailable for {robot['name']}: missing ROS node for optical TF")
             _publish_rgb(stage, robot, source_scene, source_robot, depth_node)
         except Exception as exc:
             carb.log_warn(f"Front camera unavailable for {robot['name']}: {exc}")
