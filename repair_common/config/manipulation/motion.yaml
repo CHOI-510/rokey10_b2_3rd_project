@@ -46,3 +46,9 @@ worker_tray:
   item_gap_m: 0.05              # 다품목 배치 시 이웃 물품 간 최소 간격 5 cm (PR #114)
   edge_margin_m: 0.02
   touchdown_tol_m: 0.002        # 바닥 접촉 감지 여유 (2 mm)
+
+suction:
+  speed_scale: 1.8                  # 60Hz 실시간 기준 흡착 팔·주행 배율 (기존 240Hz 4.0배 과속 보정)
+  contact_speed_scale: 1.2          # 접촉 하강(tray_down · front_down, 0.03m/s * 1.2 = 0.036m/s -> 60Hz 스텝당 0.6mm)
+  base_v_mps: 0.30
+  base_w_rad_s: 0.40

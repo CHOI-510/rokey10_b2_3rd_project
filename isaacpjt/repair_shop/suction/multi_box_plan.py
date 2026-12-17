@@ -149,11 +149,11 @@ WORKER_TRAY_COLUMNS = (1.60, 1.92, 1.28)
 WORKER_TRAY_GAP = 0.025
 
 
-def plan_worker_tray_slots(batches: list[list[str]]) -> list[list[Placement]]:
+def plan_worker_tray_slots(batches: list[list[str]], bounds: tuple[float, float, float, float] = WORKER_TRAY_BOUNDS) -> list[list[Placement]]:
     """Assign non-overlapping world-frame XY slots on Tray1 (far column first)."""
     if len(batches) > len(WORKER_TRAY_COLUMNS):
         raise ValueError('order exceeds Tray1 non-overlapping column capacity')
-    x_min, x_max, y_min, y_max = WORKER_TRAY_BOUNDS
+    x_min, x_max, y_min, y_max = bounds
     result = []
     for trip_idx, batch in enumerate(batches):
         col_x = WORKER_TRAY_COLUMNS[trip_idx]

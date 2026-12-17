@@ -8,14 +8,15 @@ items:
     asset: toolbox_B
     approach: top
   bulb_box:
-    prim: /World/PartsRack/BulbBox
-    blocked_reason: missing_item_usd
+    prim: /World/PartsRack/Box_1_0
+    asset: bulb_box
+    approach: top
   engine_oil:
-    prim: /World/PartsRack/EngineOil_L0_C4_Front
+    prim: /World/PartsRack/EngineOil_L1_C4_Front
     asset: engine_oil
     approach: top
   washer_fluid:
-    prim: /World/PartsRack/WasherFluid_L0_C6_Front
+    prim: /World/PartsRack/WasherFluid_L1_C6_Front
     asset: washer_fluid
     approach: top
   driver:
@@ -41,16 +42,29 @@ items:
 # No operating suction sequence is selected until robot/scene calibration is installed.
 suction_transfers:
   robot3:
-    # #67 single large box and #79 first candidate per size. Incomplete motion
-    # profiles remain disabled by stock_pick in capabilities.yaml.
-    stock_box_l:
+    # #67 · #79 검증 흡착 보정값 (4컵 SurfaceGripper · V2 #97 좌표 기준 · capabilities.yaml stock_pick 게이트 유지)
+    stock_box_l: &suction_robot3_common
       object_prim: /World/LargeWarehouse/StockBox_1_1_1_L
-      stock_pick: {location: stock}
+      tray_surface_prim: /World/robot3/mid_mount/arm_pedestal/floor_boxes
+      tool_len_m: 0.137
+      cup_xy_m: 0.045
+      reach_m: 0.72
+      min_lift_m: 0.12
+      position_tolerance_m: 0.04
+      yaw_tolerance_rad: 0.052
+      observation_tolerance_m: 0.065
+      load_drift_m: 0.05
+      surface_tolerance_m: 0.025
       release_settle_sim_s: 1.0
+      contact_lag_m: 0.004
+      contact_stall_limit_m: 0.10
+      stock_pick: {location: stock}
+      workbenches:
+        lift_1_tray: {surface_prim: /World/Tray1/Top, table_z_m: 0.45, deliver_x_m: 2.64}
+        lift_2_tray: {surface_prim: /World/Tray2/Top, table_z_m: 0.45}
     stock_box_s:
+      <<: *suction_robot3_common
       object_prim: /World/LargeWarehouse/StockBox_1_1_4_S
-      stock_pick: {location: stock}
-      release_settle_sim_s: 1.0
 
 place_targets:
   tray: {offset: [1.06, 0.0, 0.47], above: 0.04}        # 작업자 옆 초록 작업대(Tray1/2 상판 0.45 m · #76) · z = 상판 + 0.02 · 안전 정차 x=2.93 대비 1.87m 지점
