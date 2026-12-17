@@ -142,7 +142,9 @@ def test_refuge_inside_locked_rect_is_never_chosen():
     assert not lock()                                                 # 서쪽 통로 안에 있어 아직 못 잠근다
     ok, why = n.evac.clear(BUMPER_ZONES, 'T1')
     assert ok, why
-    assert r.location == 'refuge_east'                                # 더 가까운 refuge_west 는 잠글 rect 안
+    # The active bumper route includes both dedicated refuges.
+    assert all(n.evac._in_zones(refuge, BUMPER_ZONES) for refuge in n.evac.refuges())
+    assert r.location == r.home and not n.evac._in_zones(r.home, BUMPER_ZONES)
     assert lock()
 
 

@@ -94,6 +94,7 @@ def test_isaac_vehicle_command_fails_closed_without_live_route():
     node.capabilities.profile = 'real'
     node.cb = None
     node.create_subscription = lambda *args, **kwargs: None
+    node.create_timer = lambda *args, **kwargs: None
     node.mover = SimpleNamespace(name='reservations')
     node.reservations = Reservations(load_locations()['zones'])
     client = FakeClient()

@@ -69,6 +69,7 @@ def _install_stubs():
             mod('rclpy')
             mod('rclpy.action', ActionClient=Msg)
             mod('rclpy.qos', qos_profile_sensor_data=object())
+            mod('rclpy.clock', Clock=Msg, ClockType=types.SimpleNamespace(STEADY_TIME=3))
 
 
 try:
