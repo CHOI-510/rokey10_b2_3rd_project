@@ -51,8 +51,10 @@ def generate_launch_description():
             if not verified or fake_nav or len(selected) != 2:
                 raise RuntimeError('양보 기능에는 안전 검증과 실제 Nav2 로봇 2대가 필요합니다.')
             override = LaunchConfiguration('nav2_params_file').perform(context)
+            profile = LaunchConfiguration('nav_profile').perform(context)
+            default_params = 'nav2_validated_forward.yaml' if profile == 'baseline' else 'nav2_params.yaml'
             params_path = (Path(override) if override else
-                           Path(get_package_share_directory('repair_navigation')) / 'params/nav2_params.yaml')
+                           Path(get_package_share_directory('repair_navigation')) / 'params' / default_params)
             params = yaml.safe_load(params_path.read_text(encoding='utf-8'))
             monitor = params['collision_monitor']['ros__parameters']
             if not monitor['Stop']['enabled'] or not monitor['scan']['enabled'] or monitor['source_timeout'] <= 0:

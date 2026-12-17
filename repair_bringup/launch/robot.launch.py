@@ -197,6 +197,9 @@ def _setup(context):
                 'rgb_topic': names.ns(ns, names.NAV_CAM_RGB),
                 'camera_reliable': False, 'confidence': 0.35, 'cpu_threads': 2,
             }
+            validated_weights = Path.home() / 'robot_models/navigation/yolo11n.pt'
+            if not model_path and validated_weights.is_file():
+                model_path = str(validated_weights)
             if model_path:
                 detector_params['model_path'] = model_path
             nodes.append(Node(package='repair_navigation_vision', executable='nav_camera_detector',
@@ -204,10 +207,13 @@ def _setup(context):
 
         # Nav2 owns its namespace and remaps /tf and /tf_static to relative names.
         nav2_params = LaunchConfiguration('nav2_params_file').perform(context)
+        profile = LaunchConfiguration('nav_profile').perform(context)
+        source = Path(nav2_params) if nav2_params else navigation / 'params' / (
+            'nav2_validated_forward.yaml' if profile == 'baseline' else 'nav2_params.yaml')
         params_file = _params_for(
-            ns, Path(nav2_params) if nav2_params else navigation / 'params/nav2_params.yaml',
+            ns, source,
             drive_gate=True, collision_map=True, isolated_escape=escape,
-            nav_profile=LaunchConfiguration('nav_profile').perform(context) if not nav2_params else None)
+            nav_profile=profile if not nav2_params and profile != 'baseline' else None)
         collision_map = navigation / 'maps/shop_collision.yaml'
         nodes.extend([
             Node(
@@ -245,7 +251,11 @@ def _setup(context):
             ),
         ]))
         move_to_params = LaunchConfiguration('move_to_params_file').perform(context)
-        move_to_overrides = [move_to_params] if move_to_params else []
+        scan_refine = LaunchConfiguration('scan_refine')
+        move_to_overrides = [{'scan_boundary_inset_m': 0.05}] if sensor_odom and (
+            scan_refine.perform(context) == 'true') else []
+        if move_to_params:
+            move_to_overrides.append(move_to_params)
         terminal_recovery = LaunchConfiguration('terminal_recovery').perform(context)
         if terminal_recovery:
             move_to_features['terminal_recovery'] = terminal_recovery == 'true'
@@ -266,7 +276,7 @@ def _setup(context):
                     'sensor_wheel_names': wheel_names,
                     'sensor_freshness_sec': ParameterValue(
                         LaunchConfiguration('sensor_freshness_sec'), value_type=float),
-                    'scan_refine': ParameterValue(LaunchConfiguration('scan_refine'), value_type=bool),
+                    'scan_refine': ParameterValue(scan_refine, value_type=bool),
                     'encounter_yield': ParameterValue(LaunchConfiguration('encounter_yield'), value_type=bool),
                 }],
                 remappings=tf_remappings,

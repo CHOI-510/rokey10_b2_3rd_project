@@ -12,6 +12,8 @@ import os
 import shlex
 from pathlib import Path
 
+import yaml
+
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, LogInfo,
@@ -56,9 +58,12 @@ def setup(context):
     robots = [r.strip() for r in arg('robots').split(',') if r.strip()] or list(load_robots().get('active') or [])
     if on('isolated_local_escape') and (robots != ['robot1'] or not on('sensor_odom')):
         raise RuntimeError('isolated_local_escape requires robots:=robot1 sensor_odom:=true')
-    if on('vision_slowdown') and not on('forward_vision'):
+    fake = on('use_fake')
+    forward_vision = (arg('forward_vision') or str(not fake)).lower() == 'true'
+    vision_slowdown = (arg('vision_slowdown') or str(forward_vision)).lower() == 'true'
+    if vision_slowdown and not forward_vision:
         raise RuntimeError('vision_slowdown requires forward_vision')
-    if on('use_fake') and (on('sensor_odom') or on('forward_vision')):
+    if fake and (on('sensor_odom') or forward_vision):
         raise RuntimeError('sensor_odom and forward_vision require real navigation')
     host = arg('host') or deploy.guess_host(layout, cfg)
     if not host:
@@ -66,7 +71,35 @@ def setup(context):
                            '(deploy.yaml hosts 의 IP 와 이 PC 주소가 안 맞음)')
     p = deploy.plan(layout, host, robots, cfg)
     roles, mine = p['roles'], p['robots']
-    fake = on('use_fake')
+    sensor_odom = on('sensor_odom')
+    wheel_files = {}
+    if sensor_odom:
+        sensor_config = arg('sensor_config')
+        wheel_dir = arg('wheel_kinematics_dir')
+        if not sensor_config or (not wheel_dir and len(robots) != 1):
+            raise RuntimeError('Sensor drive requires sensor_config and per-robot wheel_kinematics_dir for multiple robots')
+        sensor_config = str(Path(sensor_config).expanduser().resolve())
+        if 'sim' in roles and on('isaac'):
+            with open(sensor_config, encoding='utf-8') as stream:
+                sensors = yaml.safe_load(stream)
+            missing = set(robots) - sensors.keys() if isinstance(sensors, dict) else set(robots)
+            if missing:
+                raise RuntimeError(f'Missing verified Isaac sensor configuration for {sorted(missing)}')
+        if 'nav' in roles:
+            for rid in mine:
+                if wheel_dir:
+                    wheel_file = Path(wheel_dir).expanduser() / f'{rid}.yaml'
+                elif arg('wheel_kinematics_file'):
+                    wheel_file = Path(arg('wheel_kinematics_file')).expanduser()
+                elif rid == 'robot1':
+                    wheel_file = (Path(get_package_share_directory('repair_navigation')) / 'params'
+                                  / 'robot1_wheel_kinematics_lidar_icp.yaml')
+                else:
+                    raise RuntimeError(f'Missing verified wheel calibration for {rid}')
+                if not wheel_file.is_file():
+                    raise RuntimeError(f'Missing wheel calibration file for {rid}: {wheel_file}')
+                wheel_files[rid] = str(wheel_file.resolve())
+
     capabilities_profile = arg('capabilities_profile') or ('fake' if fake else 'real')
     if capabilities_profile.startswith('fake') != fake:
         raise RuntimeError('capabilities_profile and use_fake must select the same backend')
@@ -81,7 +114,7 @@ def setup(context):
             if not script.exists():
                 raise RuntimeError(f'run_isaac.sh 없음: {script} (REPAIR_REPO=<repo> 로 지정)')
             isaac_args = shlex.split(arg('isaac_args'))
-            if any(x.split('=')[0] in ('--robots', '--sensor-odom') for x in isaac_args):
+            if any(x.split('=')[0] in ('--robots', '--sensor-odom', '--sensor-config') for x in isaac_args):
                 raise RuntimeError('Use robots:= and sensor_odom:= in up.launch.py')
             if any(x.split('=')[0] == '--scene-usd' for x in isaac_args):
                 raise RuntimeError('Operational launch requires the Common scene matched to the Nav2 map')
@@ -91,13 +124,15 @@ def setup(context):
                 if any(x.split('=')[0] == '--tray-profile' for x in isaac_args):
                     raise RuntimeError('Specify the tray profile using tray_profile:=')
                 isaac_args += ['--tray-profile', arg('tray_profile')]
-            if on('sensor_odom'):
-                isaac_args += ['--sensor-odom']
+            if sensor_odom:
+                isaac_args += ['--sensor-odom', '--sensor-config', sensor_config]
+                if '--physics-lidar' not in isaac_args:
+                    isaac_args += ['--physics-lidar']
             rgb = '--nav-camera'
             rgbd = '--nav-camera-depth'
-            if rgbd in isaac_args or on('vision_slowdown'):
+            if rgbd in isaac_args or vision_slowdown:
                 isaac_args = [x for x in isaac_args if x not in (rgb, rgbd)] + [rgbd]
-            elif rgb in isaac_args or on('forward_vision'):
+            elif rgb in isaac_args or forward_vision:
                 isaac_args = [x for x in isaac_args if x != rgb] + [rgb]
             out.append(ExecuteProcess(cmd=['bash', str(script), *isaac_args],
                                       name='isaac', output='screen'))
@@ -126,6 +161,17 @@ def setup(context):
         for rid in mine:
             la = {'ns': rid, 'nav': str(nav).lower(), 'manip': str(arm).lower(), 'use_fake': arg('use_fake')}
             la.update({k: arg(k) for k in PASS_NAV})
+            la.update(forward_vision=str(forward_vision).lower(),
+                      vision_slowdown=str(vision_slowdown).lower())
+            if nav and sensor_odom:
+                la.update(wheel_kinematics_file=wheel_files[rid],
+                          lidar_icp=arg('lidar_icp') or 'true',
+                          scan_refine=arg('scan_refine') or 'true')
+                if not arg('terminal_recovery') and la['scan_refine'] == 'true':
+                    la['terminal_recovery'] = 'true'
+            else:
+                la.update(lidar_icp=arg('lidar_icp') or 'false',
+                          scan_refine=arg('scan_refine') or 'false')
             la['toolbox_slot_execution'] = str(capabilities_profile == 'isaac_slots').lower()
             la['toolbox_seed'] = str(arg('tray_profile') == 'pocket').lower()
             later.append(_launch('repair_bringup', 'robot.launch.py', la))
@@ -183,19 +229,20 @@ def generate_launch_description():
         d('device', default_value='cuda:0'),
         d('depth_fallback', default_value='off', choices=['off', 'model_missing', 'all']),
         d('manip_task', default_value='false'),
-        d('scan_refine', default_value='false'),
+        d('scan_refine', default_value='', choices=['', 'true', 'false']),
         d('terminal_recovery', default_value='', choices=['', 'true', 'false']),
         d('nav2_params_file', default_value=''),
         d('move_to_params_file', default_value=''),
-        d('lidar_icp', default_value='false'),
+        d('lidar_icp', default_value='', choices=['', 'true', 'false']),
         d('sensor_odom', default_value='false'),
         d('isolated_local_escape', default_value='false', choices=['true', 'false']),
         d('isolated_escape_body_bounds', default_value=''),
-        d('forward_vision', default_value='false', choices=['true', 'false']),
-        d('vision_slowdown', default_value='false', choices=['true', 'false']),
+        d('forward_vision', default_value='', choices=['', 'true', 'false']),
+        d('vision_slowdown', default_value='', choices=['', 'true', 'false']),
         d('nav_vision_weights', default_value=''),
-        d('wheel_kinematics_file', default_value=str(
-            Path(get_package_share_directory('repair_navigation')) / 'params/wheel_kinematics.yaml')),
+        d('sensor_config', default_value='', description='Verified Isaac sensor YAML keyed by robot'),
+        d('wheel_kinematics_dir', default_value='', description='Directory of verified <robot>.yaml wheel calibrations'),
+        d('wheel_kinematics_file', default_value='', description='Wheel calibration override for one robot'),
         d('require_sim_mode', default_value='true'),
         OpaqueFunction(function=setup),
     ])

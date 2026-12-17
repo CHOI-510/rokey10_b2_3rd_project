@@ -38,6 +38,7 @@ def main():
         sub.add_argument('--sensor-config', type=Path, help='Existing Isaac sensor calibration YAML')
     system = commands.choices['system']
     system.add_argument('--wheel-kinematics-file', type=Path, help='Existing ROS wheel calibration YAML')
+    system.add_argument('--wheel-kinematics-dir', type=Path, help='Verified <robot>.yaml wheel calibrations')
     system.add_argument('--lidar-icp', action='store_true')
     system.add_argument('--scan-refine', action='store_true')
     system.add_argument('--terminal-recovery', action='store_true')
@@ -93,7 +94,7 @@ def main():
     if validated_forward:
         if args.robots not in (None, 1) or args.fake:
             parser.error('validated_forward requires real robot1-only simulation')
-        if any((args.sensor_config, args.wheel_kinematics_file, args.nav2_params_file,
+        if any((args.sensor_config, args.wheel_kinematics_file, args.wheel_kinematics_dir, args.nav2_params_file,
                 args.move_to_params_file, args.isolated_escape_body_bounds)):
             parser.error('validated_forward uses the original validated navigation and sensor settings')
         args.nav_profile = 'baseline'  # The explicit Nav2 file replaces the launch profile.
@@ -111,7 +112,8 @@ def main():
         args.play_on_start = args.no_cctv = True
 
     if args.command == 'system' and (
-            bool(args.sensor_config) != bool(args.wheel_kinematics_file)
+            bool(args.sensor_config) != bool(args.wheel_kinematics_file or args.wheel_kinematics_dir)
+            or (args.wheel_kinematics_file and args.wheel_kinematics_dir)
             or (args.lidar_icp and not args.sensor_config)
             or (args.fake and args.sensor_config)):
         parser.error('sensor mode requires both calibration files and real navigation')
@@ -121,6 +123,8 @@ def main():
             parser.error(f'calibration file missing: {path}')
 
     if args.command == 'system':
+        if args.wheel_kinematics_dir and not args.wheel_kinematics_dir.is_dir():
+            parser.error(f'wheel calibration directory missing: {args.wheel_kinematics_dir}')
         if args.terminal_recovery and not (args.sensor_config and args.scan_refine):
             parser.error('--terminal-recovery requires sensor mode and --scan-refine')
         for path in (args.nav2_params_file, args.move_to_params_file):
@@ -149,7 +153,7 @@ def main():
     play = getattr(args, 'play_on_start', None)
     if play is True or (play is None and getattr(args, 'headless', False)):
         isaac_args.append('--play-on-start')
-    if getattr(args, 'sensor_config', None):
+    if args.command == 'sim' and args.sensor_config:
         isaac_args += ['--physics-lidar', '--sensor-config', str(args.sensor_config.resolve())]
     if getattr(args, 'nav_camera_depth', False):
         isaac_args.append('--nav-camera-depth')
@@ -192,7 +196,11 @@ def main():
         if isaac_args:
             argv += [f'isaac_args:={shlex.join(isaac_args)}']
         if args.sensor_config:
-            argv += ['sensor_odom:=true', f'wheel_kinematics_file:={args.wheel_kinematics_file.resolve()}']
+            argv += ['sensor_odom:=true', f'sensor_config:={args.sensor_config.resolve()}']
+            if args.wheel_kinematics_dir:
+                argv.append(f'wheel_kinematics_dir:={args.wheel_kinematics_dir.resolve()}')
+            else:
+                argv.append(f'wheel_kinematics_file:={args.wheel_kinematics_file.resolve()}')
         if args.lidar_icp:
             argv += ['lidar_icp:=true']
         for name in ('nav2_params_file', 'move_to_params_file'):
