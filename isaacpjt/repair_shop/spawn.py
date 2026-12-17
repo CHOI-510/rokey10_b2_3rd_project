@@ -171,6 +171,11 @@ def spawn_world(cfg):
         stage = get_current_stage()
         from shop_design import apply_design_layer
         apply_design_layer(stage, str(asset_path('shop_design')))
+        try:
+            from vehicle_guides import add_vehicle_guides
+            add_vehicle_guides(stage, cfg)
+        except Exception as exc:
+            print(f'[spawn] 차량 바닥 유도선 표시 생략: {exc}')
         with Usd.EditContext(stage, stage.GetSessionLayer()):
             from tray_setup import set_tray_surface_height
             set_tray_surface_height(stage, cfg.get('tray_surface_height', 0.45))
