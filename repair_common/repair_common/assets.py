@@ -7,11 +7,13 @@ from pathlib import Path
 
 import yaml
 
-CONFIG = Path(__file__).resolve().parents[1] / 'config' / 'assets.yaml'
-
 
 def load_assets(path=None) -> dict:
-    return yaml.safe_load(Path(path or CONFIG).read_text(encoding='utf-8'))
+    if path is None:
+        from .config_loader import ConfigLoader
+
+        return ConfigLoader().load('assets.yaml')
+    return yaml.safe_load(Path(path).read_text(encoding='utf-8'))
 
 
 def repo_root() -> Path:

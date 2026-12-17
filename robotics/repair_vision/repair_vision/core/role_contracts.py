@@ -1,8 +1,11 @@
 """Independent image inputs, diagnostics and reserved outputs for visual consumers."""
 
 
+from repair_common import names
+
+
 def navigation_inputs(robots, image_suffix):
-    return {robot_id: f'/{robot_id}/{image_suffix}' for robot_id in robots}
+    return {robot_id: names.ns(robot_id, image_suffix) for robot_id in robots}
 
 
 def surveillance_inputs(cctv):

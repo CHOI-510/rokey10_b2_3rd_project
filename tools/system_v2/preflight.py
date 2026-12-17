@@ -70,12 +70,13 @@ def main():
         if (directory / 'setup.py').is_file() and not (directory / 'resource' / name).is_file():
             errors.append(f'{name}: ament resource index marker is absent')
 
-    config = ConfigLoader(ROOT / 'repair_common/config')
+    config = ConfigLoader()
+    print(f'Common config: {config.directory}')
     robot_registry = RobotRegistry(config)
     robots = robot_registry.entries
     locations = LocationRegistry(config).entries
     inventory = ItemRegistry(config).entries
-    assets = AssetRegistry(ROOT / 'repair_common/config/assets.yaml')
+    assets = AssetRegistry(config.directory / 'assets.yaml')
     sim = ConfigLoader(ROOT / 'isaacpjt/repair_shop').load('sim_config.yaml')
     for name, robot in robots.items():
         if robot['home'] not in locations:

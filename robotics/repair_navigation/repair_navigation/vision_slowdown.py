@@ -9,6 +9,7 @@ import numpy as np
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
 from scipy.spatial.transform import Rotation
+from repair_common import names
 from sensor_msgs.msg import CameraInfo, Image
 from tf2_ros import TransformException
 from vision_msgs.msg import Detection2DArray
@@ -87,9 +88,9 @@ class VisionSlowdown:
         self.last_detection_stamp = 0
         self.scale = 1.0
         self.last_apply = time.monotonic()
-        node.create_subscription(Image, "nav_cam/depth", self.on_depth, qos_profile_sensor_data)
-        node.create_subscription(CameraInfo, "nav_cam/camera_info", self.on_info, qos_profile_sensor_data)
-        node.create_subscription(Detection2DArray, "nav_cam/detections", self.on_detections, 1)
+        node.create_subscription(Image, names.NAV_CAM_DEPTH, self.on_depth, qos_profile_sensor_data)
+        node.create_subscription(CameraInfo, names.NAV_CAM_INFO, self.on_info, qos_profile_sensor_data)
+        node.create_subscription(Detection2DArray, names.NAV_CAM_DETECTIONS, self.on_detections, 1)
 
     def on_info(self, message):
         self.info = message

@@ -4,13 +4,17 @@ import json
 import math
 
 
+def apply_footprint(params, document):
+    footprint = json.dumps(document['footprint_m'])
+    for name in ('local_costmap', 'global_costmap'):
+        params[name][name]['ros__parameters']['footprint'] = footprint
+
+
 def apply_profile(params, document, name):
     spec = document['profiles'][name]
+    apply_footprint(params, document)
     local = params['local_costmap']['local_costmap']['ros__parameters']
     global_map = params['global_costmap']['global_costmap']['ros__parameters']
-    footprint = json.dumps(document['footprint_m'])
-    for costmap in (local, global_map):
-        costmap['footprint'] = footprint
     if not spec:
         return
     local['width'] = local['height'] = spec['local_window_m']

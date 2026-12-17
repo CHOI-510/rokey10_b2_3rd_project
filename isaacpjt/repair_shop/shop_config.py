@@ -9,12 +9,28 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMMON = REPO_ROOT / 'repair_common'
 
-_spec = importlib.util.spec_from_file_location('shop_assets', COMMON / 'repair_common' / 'assets.py')
-_assets = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_assets)
+def _load_module(name):
+    spec = importlib.util.spec_from_file_location(f'shop_{name}', COMMON / 'repair_common' / f'{name}.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
-load_assets, asset, size_m = _assets.load_assets, _assets.asset, _assets.size_m
-asset_path = _assets.AssetRegistry().resolve
+
+_config = _load_module('config_loader')
+_assets = _load_module('assets')
+names = _load_module('names')
+config = _config.ConfigLoader()
+_assets_file = config.directory / 'assets.yaml'
+_registry = _assets.AssetRegistry(_assets_file)
+asset, asset_path = _registry.spec, _registry.resolve
+
+
+def load_assets(path=None):
+    return _assets.load_assets(path or _assets_file)
+
+
+def size_m(name):
+    return _assets.size_m(name, _registry.catalog)
 
 
 def scene_path(config):
@@ -23,14 +39,17 @@ def scene_path(config):
     return asset_path(config["env_asset"])
 
 
-_config_spec = importlib.util.spec_from_file_location(
-    'shop_config_loader', COMMON / 'repair_common' / 'config_loader.py')
-_config = importlib.util.module_from_spec(_config_spec)
-_config_spec.loader.exec_module(_config)
-
-
 def load_common(name):
-    return _config.ConfigLoader(COMMON / 'config').load(name)
+    data = config.load(name)
+    if name == 'vision/streams.yaml':
+        # Compatibility for the current Isaac forward-camera publisher.
+        data['navigation']['image_suffix'] = names.NAV_CAM_RGB
+    return data
+
+
+def bumper_route_zones(pickup, receiving):
+    return _config.bumper_route_zones(
+        load_common('cooperative_policy.yaml'), load_common('locations.yaml'), pickup, receiving)
 
 
 def robot_model():
@@ -56,12 +75,11 @@ def apply_tray_profile(config, name=None):
 
 
 def load_robot_instances():
-    loader = _config.ConfigLoader(COMMON / 'config')
-    return _config.RobotRegistry(loader).simulation_instances()
+    return _config.RobotRegistry(config).simulation_instances()
 
 
 def load_locations() -> dict:
-    return _config.LocationRegistry(_config.ConfigLoader(COMMON / 'config')).entries
+    return _config.LocationRegistry(config).entries
 
 
 def location(name: str) -> tuple:

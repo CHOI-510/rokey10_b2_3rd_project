@@ -29,7 +29,7 @@ from repair_interfaces.action import CooperativeTransport, MoveTo
 from std_msgs.msg import String
 
 from repair_common import names
-from repair_common.config_loader import load_locations, location_xyyaw
+from repair_common.config_loader import bumper_route_zones, load_cooperative_policy, load_locations, location_xyyaw
 
 Feedback = CooperativeTransport.Feedback
 
@@ -235,6 +235,16 @@ class CooperativeBridgeServer(Node):
                 stock_at_pickup=True,
             )
 
+        locations = load_locations()
+        try:
+            bumper_route_zones(load_cooperative_policy(), locations, g.pickup_location, g.receiving_location)
+        except ValueError as exc:
+            gh.abort()
+            return CooperativeTransport.Result(
+                success=False, message=str(exc), leader_stopped=True, follower_stopped=True,
+                returned_home=True, stock_at_pickup=True,
+            )
+
         timeout = float(self.get_parameter('timeout').value)
         stop_timeout = float(self.get_parameter('stop_timeout').value)
         want_nav2 = bool(self.get_parameter('use_nav2').value)
@@ -266,7 +276,6 @@ class CooperativeBridgeServer(Node):
         if nav2_ready:
             # 1단계: Nav2 병렬 집결 주행
             gh.publish_feedback(Feedback(phase=Feedback.GATHERING, leader_stopped=False, follower_stopped=False))
-            locations = load_locations()
             leader_stage = location_xyyaw(locations, 'coop_stage_leader')
             follower_stage = location_xyyaw(locations, 'coop_stage_follower')
             self.get_logger().info(

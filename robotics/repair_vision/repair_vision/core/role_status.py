@@ -8,6 +8,7 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Image
 
+from repair_common import names
 from repair_common.config_loader import ConfigLoader, load_cctv, load_robots
 from .role_contracts import OUTPUT_CONTRACTS, navigation_inputs, surveillance_inputs
 
@@ -56,8 +57,7 @@ def run(role):
     node = None
     try:
         if role == 'navigation':
-            suffix = ConfigLoader().load('vision/streams.yaml')['navigation']['image_suffix']
-            inputs = navigation_inputs(load_robots()['active'], suffix)
+            inputs = navigation_inputs(load_robots()['active'], names.NAV_CAM_RGB)
         else:
             inputs = surveillance_inputs(load_cctv())
         node = RoleStatus(role, inputs)

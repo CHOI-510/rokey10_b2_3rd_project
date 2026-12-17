@@ -29,7 +29,7 @@ import traceback
 import rclpy
 from std_msgs.msg import String
 
-from shop_config import asset_path
+from shop_config import asset_path, load_common
 
 EQUIP_CMD = 'equip_cmd'          # repair_common/names.py 와 같은 값 (Isaac 은 import 못 해서 복사)
 EQUIP_RESULT = 'equip_result'
@@ -244,7 +244,7 @@ class VehicleMotion:
         self.terminal_approach_speed = float(cfg.get('terminal_approach_speed_mps', 0.35))
         self.stop_tolerance = float(cfg.get('stop_tolerance_m', 0.08))
         self.settle_time = float(cfg.get('settle_time_s', 0.3))
-        self.timeout_s = float(cfg.get('timeout_s', 180.0))
+        self.timeout_s = float(load_common('equipment.yaml')['vehicle_execution_timeout_s'])
         if self.wheelbase <= 0 or self.max_speed <= 0 or self.acceleration <= 0 or self.deceleration <= 0:
             raise ValueError('vehicle wheelbase, speed and acceleration must be positive')
         self.stage = None
