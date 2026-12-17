@@ -127,6 +127,7 @@ class RobotHandle:
 
     def move_to_pose(self, location: str, pose, timeout: float = 300.0) -> bool:
         # The caller must hold the reservation for this pose's operating area.
+        self.last_message = 'not_sent'
         if self.control_override in ('MANIPULATION', 'QUARANTINED'):    # 베이스 명령 상호 배제
             self.node.events.error(f'{location} 이동 거부 · 제어권 {self.control_override}', robot_id=self.id,
                                    category='control')

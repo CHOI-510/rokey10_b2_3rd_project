@@ -401,7 +401,8 @@ def main(resources):
     if equip_cfg and standalone is None:     # 리프트 · 차량 명령 수신 (/<장비>/equip_cmd)
         from equipment_link import EquipmentRunner
         for eid, ec in equip_cfg.items():
-            runner = EquipmentRunner(eid, ec)
+            route_data = cfg.get('vehicle_guide_route_data') if eid == 'car_1' else None
+            runner = EquipmentRunner(eid, ec, route_data=route_data)
             resources.callback(runner.link.close)
             equipment.append(runner)
     if args.nav_camera or args.nav_camera_depth:

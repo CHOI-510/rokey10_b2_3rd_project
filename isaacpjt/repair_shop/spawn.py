@@ -183,6 +183,17 @@ def spawn_world(cfg):
         stage = get_current_stage()
         from shop_design import apply_design_layer
         apply_design_layer(stage, str(asset_path('shop_design')))
+        vehicle = (cfg.get('equipment') or {}).get('car_1')
+        if vehicle:
+            try:
+                from equipment_link import read_vehicle_route_data
+                from vehicle_guides import add_vehicle_guides
+
+                route_data = read_vehicle_route_data(vehicle, stage)
+                cfg['vehicle_guide_route_data'] = route_data
+                add_vehicle_guides(stage, route_data)
+            except Exception as exc:
+                print(f'[spawn] 차량 바닥 유도선 표시 생략: {exc}')
         with Usd.EditContext(stage, stage.GetSessionLayer()):
             from tray_setup import set_tray_surface_height
             set_tray_surface_height(stage, cfg.get('tray_surface_height', 0.45))

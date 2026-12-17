@@ -22,6 +22,10 @@ WAIT_POLL = 0.5
 class Reservations:
     def __init__(self, zones: dict = None):
         self._lock = threading.Lock()
+        self.vehicle_owner = ''
+        self.local_moves = set()
+        self.unconfirmed_moves = set()
+        self.transports = {}
         self.owner = {}            # 장소 → robot_id
         self.zones = {z: dict(c or {}) for z, c in (zones or {}).items()}
         self.zone_owner = {}       # 구역 → 잠근 장비 id
@@ -51,6 +55,8 @@ class Reservations:
     def blocker(self, loc: str) -> str:
         """화면 · 로그용: 그 장소를 막고 있는 것 (로봇 id 또는 '장비 · 구역')."""
         with self._lock:
+            if self.vehicle_owner:
+                return f'{self.vehicle_owner} 차량 동선 예약 중'
             zl = self._zone_lock_of(loc)
             if zl:
                 return f'{zl[1]} 이동 중 · {self.label(zl[0])}'
@@ -66,10 +72,30 @@ class Reservations:
                 return True
             return False
 
+    def try_start_move(self, loc, robot_id):
+        with self._lock:
+            if self.vehicle_owner or robot_id in self.local_moves or self._zone_lock_of(loc):
+                return False
+            if self.owner.get(loc) not in (None, robot_id):
+                return False
+            self.owner[loc] = robot_id
+            self.local_moves.add(robot_id)
+            return True
+
+    def finish_move(self, robot_id, confirmed):
+        with self._lock:
+            self.local_moves.discard(robot_id)
+            if confirmed:
+                self.unconfirmed_moves.discard(robot_id)
+            else:
+                self.unconfirmed_moves.add(robot_id)
+
     def acquire_transport(self, holder, pickup, receiving, pair, robots, extra_zones=()):
         """작업 장소, 관련 장비 구역, 두 복귀 지점을 한 번에 예약한다.
         extra_zones: 함께 잠글 구역 이름 (L3-C 운반 경로 · 없는 이름은 무시). 잠그면 lane closure 로 알린다."""
         with self._lock:
+            if self.vehicle_owner:
+                return False
             endpoints = {pickup, receiving}
             places = endpoints | {r.home for r in pair}
             members = {r.id for r in pair}
@@ -87,12 +113,14 @@ class Reservations:
                 self.owner.setdefault(p, holder)
             for z in zones:
                 self.zone_owner[z] = holder
+            self.transports[holder] = members
         if zones:
             self._zones_changed()
         return True
 
     def release_transport(self, holder, pair, returned_home=False):
         with self._lock:
+            self.transports.pop(holder, None)
             members = {r.id for r in pair}
             for loc, owner in list(self.owner.items()):
                 if owner == holder or (returned_home and owner in members):
@@ -138,6 +166,8 @@ class Reservations:
         """RMF 이동 시작 등록 (lock_zones 와 같은 lock). 로봇 동선 구역이 잠겨 있거나 미확인 이동이 있으면 False.
         정상 이동끼리의 교통 조율은 RMF Schedule 이 맡으므로 함께 달린다."""
         with self._lock:
+            if self.vehicle_owner:
+                return False
             if self.zone_lanes:
                 # 닫힌 lane 은 RMF 가 피해 계획한다 → 닫힘 확인(ack) 전이거나 정지 미확인 이동이 있을 때만 보류
                 if self._held or not self.lanes_synced():
@@ -200,11 +230,21 @@ class Reservations:
                         break
             return out
 
-    def lock_zones(self, zones, holder: str, robots) -> tuple:
+    def lock_zones(self, zones, holder: str, robots, *, vehicle_check=None) -> tuple:
         """구역들을 holder(장비) 이름으로 한꺼번에 잠근다 → (ok, 이유).
         다른 장비가 잠갔거나 로봇이 걸려 있으면 아무것도 잠그지 않는다."""
         zones = [z for z in zones or [] if z in self.zones]
         with self._lock:
+            if vehicle_check is not None:
+                why = vehicle_check()
+                if why:
+                    return False, why
+                moving = self.local_moves | self.unconfirmed_moves | self.transit
+                moving |= {rid for members in self.transports.values() for rid in members}
+                if moving:
+                    return False, f'로봇 이동 중 또는 정지 미확인 [{", ".join(sorted(moving))}]'
+                if self.vehicle_owner not in ('', holder):
+                    return False, f'{self.vehicle_owner} 차량 동선 예약 중'
             robot_zones = [z for z in zones if self.zones[z].get('places') or self.zones[z].get('rect')]
             if self.zone_lanes:
                 # lane 이 닫히면 RMF 가 재계획한다 → 정지 미확인 이동이 있거나 구역 가까이에서 움직이는 로봇만 거절
@@ -233,11 +273,15 @@ class Reservations:
                 return False, f'로봇: {who}'
             for z in zones:
                 self.zone_owner[z] = holder
+            if vehicle_check is not None:
+                self.vehicle_owner = holder
         self._zones_changed()
         return True, ''
 
     def unlock_zones(self, holder: str):
         with self._lock:
+            if self.vehicle_owner == holder:
+                self.vehicle_owner = ''
             mine = [k for k, v in self.zone_owner.items() if v == holder]
             for z in mine:
                 del self.zone_owner[z]
@@ -256,8 +300,15 @@ class Reservations:
 
 def _move(res, robot, loc, drive) -> bool:
     if drive is None:                                   # 관제가 직접 주행: 출발하는 순간 이전 예약 해제
-        res.release_all(robot.id, keep=loc)
-        return robot.move_to(loc)
+        confirmed = False
+        try:
+            res.release_all(robot.id, keep=loc)
+            ok = robot.move_to(loc)
+            # An aborted MoveTo may still be waiting for Nav2 cancellation.
+            confirmed = ok or getattr(robot, 'last_message', '') == 'not_sent'
+            return ok
+        finally:
+            res.finish_move(robot.id, confirmed)
     ok = drive(loc)
     if ok:                                              # 실패 · 정지 미확인이면 이전 예약도 그대로 둔다
         res.release_all(robot.id, keep=loc)
@@ -271,6 +322,7 @@ def go(node, robot, loc: str, check=lambda: None, drive=None) -> bool:
     drive(장소) -> bool 를 주면 그걸로 이동하고 (RMF), 이전 예약은 도착이 확인된 뒤에만 푼다."""
     res = node.reservations
     db = getattr(node, 'db', None)
+    acquire = res.try_start_move if drive is None else res.try_acquire
     wait = node.locs['locations'][loc].get('wait')
     parks = {p for w in node.locs.get('workplaces', {}).values() for p in w.get('park', [])}
     told = False
@@ -283,7 +335,7 @@ def go(node, robot, loc: str, check=lambda: None, drive=None) -> bool:
             except Exception:
                 outcome = 'canceled'
                 raise
-            if res.try_acquire(loc, robot.id):
+            if acquire(loc, robot.id):
                 outcome = 'acquired'
                 if wait_id is not None:
                     db.wait_ended(wait_id, outcome)       # 이동 시간은 대기에 넣지 않는다
@@ -292,7 +344,7 @@ def go(node, robot, loc: str, check=lambda: None, drive=None) -> bool:
             holder = res.blocker(loc)
             if db is not None and wait_id is None and not told:
                 wait_id = db.wait_started(robot.task_id, robot.id, loc, holder or '')   # 실패하면 None
-            if wait and robot.location != wait and robot.location not in parks and res.try_acquire(wait, robot.id):
+            if wait and robot.location != wait and robot.location not in parks and acquire(wait, robot.id):
                 if not _move(res, robot, wait, drive):
                     return False
             robot.state = RobotState.WAITING
