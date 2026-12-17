@@ -24,13 +24,14 @@
 | 후속 Jazzy 재빌드 | PASS · 12개 패키지 | `run_20261217T212318257320Z_jeong_final-demo-build-final_5776e601` |
 | Headless Isaac 5.1, robot1, domain 197 | BLOCKED · 장면에서 물리/렌더링 60 Hz 설정 출력, `/clock`과 `/robot1/scan` 준비. Nav2 시작 시 `rtabmap_odom` 누락으로 종료 1. 후속 CLI는 관제 상태 토픽이 없어 요청 전에 종료 | `run_20261217T211805356292Z_jeong_final-demo-isaac-one_8ef10bf0`, `run_20261217T211845939501Z_jeong_final-demo-p0-request_c8071a27` |
 
-Headless 자원 표본은 1초 wall 기준으로 수집했다. 시뮬레이션 실제 주기, 위치·충돌·파지·슬롯 반납 및 복귀 성공 측정은 N/A다. 현재 CPU 테스트의 네 레이아웃 단언을 맞추려고 기준 좌표나 성공 기준을 조정하지 않았다.
+| Headless 단일 P0 재시도 | FAIL · 격리 ICP 의존성 추가 후 robot1 READY, T001 접수. Nav2가 `toolbox_scan` 진입에서 240초 wall 시간 초과. 작업 FAILED, A 재고 4개 복원. 파지·회수 미도달 | `run_20261217T212512548120Z_jeong_final-demo-isaac-one-retry_e5d4db61` |
+Headless 자원 표본은 1초 wall 기준으로 수집했다. P0 재시도의 이동 중 AMCL 단일 샘플은 (-7.078, -7.257) m다. 연속 궤적, 실제 주기, 충돌·파지·슬롯 반납 및 복귀 성공 측정은 N/A다. 현재 CPU 테스트의 네 레이아웃 단언을 맞추려고 기준 좌표나 성공 기준을 조정하지 않았다.
 
 ## 관제 연결과 다음 판정
 
 | 요청 | 실제 연결 | 물리 E2E 판정 |
 | --- | --- | --- |
-| 공구상자 A/B | GUI/Web `WorkRequest` → 슬롯 할당·재고 DB → `ScenarioRunner` → MoveTo·Detect·PickPlace → 정비구역 인계 | NOT TESTED |
+| 공구상자 A/B | GUI/Web `WorkRequest` → 슬롯 할당·재고 DB → `ScenarioRunner` → MoveTo·Detect·PickPlace → 정비구역 인계 | 단일 A CLI 요청 FAIL · 첫 이동 시간 초과 |
 | 공구상자 회수 | GUI/Web `CLEANUP` → `ToolboxCleanupRunner` → 작업대 재배치 서비스·재검출 → 원래 슬롯·재고 반영 | NOT TESTED |
 | 판매 3종 | 단건 `WorkRequest` → 진열품 공급 FSM → 윗면 관측·PickPlace·트레이 스캔 → DB/복귀 | NOT TESTED |
 | 흡착 S/L | 단건 `WorkRequest` → `stock_validation` 게이트 → 스캔·동적 접근·흡착 → 작업대·복귀·DB | NOT TESTED |

@@ -1,6 +1,6 @@
 # System V2 최종 시연 실행 가이드
 
-Draft [PR #144](https://github.com/CHOI-510/rokey10_b2_3rd_project/pull/144)의 검증 표와 아래 검증 기록을 먼저 확인한다. 현 데스크탑의 Headless 시도는 `rtabmap_odom` 누락으로 Nav2 활성화 전에 종료됐다. 장면·팔·협동 운반의 기존 60 Hz 단독 시험 근거는 [Phase 1 인수인계](HANDOFF_60HZ_UNIFIED_INTEGRATION.md)에 있다.
+Draft [PR #144](https://github.com/CHOI-510/rokey10_b2_3rd_project/pull/144)의 검증 표와 아래 검증 기록을 먼저 확인한다. 현 데스크탑에서는 `rtabmap_odom`을 격리해 준비한 뒤 Headless 관제가 시작됐고, 첫 공구상자 요청은 `toolbox_scan` 이동 시간 초과로 종료됐다. 장면·팔·협동 운반의 기존 60 Hz 단독 시험 근거는 [Phase 1 인수인계](HANDOFF_60HZ_UNIFIED_INTEGRATION.md)에 있다.
 
 ## 동일 SHA 및 Jazzy 준비
 
