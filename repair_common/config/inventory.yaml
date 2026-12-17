@@ -13,8 +13,8 @@ inventory:
 # 시연용 재고 설정값 · `cli inventory apply-demo` 또는 관제 launch 인자 apply_demo_inventory:=true (기본 false) 로
 # 한 번 반영하고 이벤트(category=inventory)를 남긴다. 기존 DB 이력은 보존한다.
 demo:
-  toolbox_A:    {location: tool_rack,     count: 2,  min: 1}
-  toolbox_B:    {location: tool_rack,     count: 2,  min: 1}
+  toolbox_A:    {location: tool_rack,     count: 4,  min: 1}
+  toolbox_B:    {location: tool_rack,     count: 4,  min: 1}
   bulb_box:     {location: retail_shelf,  count: 20, min: 5}
   engine_oil:   {location: retail_shelf,  count: 20, min: 5}
   washer_fluid: {location: retail_shelf,  count: 20, min: 5}
