@@ -44,7 +44,6 @@ suction_single_box: &suction_single_box
   tray_surface_prim: /World/robot3/mid_mount/arm_pedestal/floor_boxes
   tray_camera_height_m: 1.0
   stock_camera_above_top_m: 0.15
-  stock_swing_clearance_z_m: null
   tool_len_m: 0.137
   cup_xy_m: 0.045
   reach_m: 0.72

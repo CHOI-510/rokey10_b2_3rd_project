@@ -71,3 +71,22 @@ def camera_tcp_target(tcp, tcp_rotation, camera, camera_rotation, aim, aim_rotat
     relative_rotation = tcp_rotation.T @ camera_rotation
     tool_rotation = aim_rotation @ relative_rotation.T
     return aim - tool_rotation @ relative_pos, tool_rotation
+
+
+def shelf_clearance(tcp, box_top_z):
+    """Raise in place before the #79 pre-top approach."""
+    target = np.asarray(tcp, dtype=float).copy()
+    target[2] = max(target[2], box_top_z + 0.15)
+    return target
+
+
+def pocket_approach(kind, center_y, box_width, tray_y_max, occupied):
+    """#79 pocket approach points as (stage, tray Y, height above the box)."""
+    if occupied:
+        entry_y = pocket_entry_y(kind, center_y, box_width, tray_y_max)
+        yield 'over_slot', entry_y, 0.35
+        if abs(entry_y - center_y) > 0.005:
+            yield 'tray_hover', entry_y, 0.12
+            yield 'tray_slide', center_y, 0.12
+            return
+    yield 'tray_hover', center_y, 0.15

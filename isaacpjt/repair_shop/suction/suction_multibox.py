@@ -76,7 +76,7 @@ import omni.replicator.core as rep  # noqa: E402
 import omni.usd  # noqa: E402
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics  # noqa: E402
 
-from transfer_geometry import (R_DOWN, arc_parameters, arc_point, camera_tcp_target, compaction_push_y, pocket_entry_y,
+from transfer_geometry import (R_DOWN, arc_parameters, arc_point, camera_tcp_target, compaction_push_y, pocket_approach, shelf_clearance,
                                contact_detected, min_jerk, tray_swing, wrist_quarter_turn)  # noqa: E402
 from cv_box_geometry import detect_horizontal_box  # noqa: E402
 from leader_follower_ctrl import RIDGEBACK_WHEEL_NAMES, MecanumFormationDriver  # noqa: E402
@@ -84,7 +84,7 @@ from shop_config import _load_module  # noqa: E402
 from spawn import load_config, select_robots, spawn_world  # noqa: E402
 from tray_scan import check_tray_visibility, scan_tray  # noqa: E402
 
-stock_dock = _load_module('stock_approach').stock_dock
+stock_approach = _load_module('stock_approach')
 
 OUT = Path(args.out)
 OUT.mkdir(parents=True, exist_ok=True)
@@ -762,7 +762,7 @@ def vertical_tray_camera_q():
 
 def clearance_above_start():
     p, R = tcp_world()
-    return np.array([p[0], p[1], max(p[2], state['box_top0'] + 0.15)]), R
+    return shelf_clearance(p, state['box_top0']), R
 
 
 def on_physics(step):
@@ -1000,7 +1000,7 @@ class IsaacBackend:
         state['box_top0'] = float(item['top_z'])
         state['target_size'] = item['size'].copy()
         state['expected_box_path'] = item['path']
-        dock = np.array(stock_dock(item['center'][:2], YAW_W, ARM_OFF, args.reach)[:2])
+        dock = np.array(stock_approach.stock_dock(item['center'][:2], YAW_W, ARM_OFF, args.reach)[:2])
         state['dock'] = dock
         self.last_dock = dock.copy()
         box_h = BOX[kind][2]
@@ -1039,7 +1039,7 @@ class IsaacBackend:
             {'name': 'suction_on', 'kind': 'grip', 'close': True, 'timeout': 3.0},
             {'name': 'lock', 'kind': 'call', 'fn': lock_gripped_box},
             {'name': 'lift', 'kind': 'cart_rel', 'd': [0, 0, 0.15], 'v': 0.08, 'check': check_hold},
-            {'name': 'back_off_with_box', 'kind': 'drive_pull', 'goal': lambda: (dock[0] + 0.7, dock[1], YAW_W), 'check': check_hold},
+            {'name': 'back_off_with_box', 'kind': 'drive_pull', 'goal': lambda: stock_approach.stock_retreat((*dock, YAW_W)), 'check': check_hold},
             {'name': 'rotate_to_tray', 'kind': 'joint', 'q': rotate_j1_to_tray, 'w': 0.5, 'check': check_hold},
         ]
         if kind == 'L':
@@ -1050,16 +1050,11 @@ class IsaacBackend:
 
         if self.tray_has_boxes:
             steps.append({'name': 'clear_lift', 'kind': 'cart_rel', 'd': [0, 0, 0.20], 'v': 0.08, 'check': check_hold})
-            # Approach toward +Y side of slot first when placing S so it cannot clip a taller neighbor top edge.
-            entry_y = pocket_entry_y(kind, placement.center_y_m, BOX[kind][1], TRAY_Y[1])
-            steps.append({'name': 'over_slot', 'kind': 'cart', 'target': lambda y=entry_y: slot_target_y(y, 0.35), 'v': 0.08, 'check': check_hold})
-            if abs(entry_y - placement.center_y_m) > 0.005:
-                steps.append({'name': 'tray_hover', 'kind': 'cart', 'target': lambda y=entry_y: slot_target_y(y, 0.12), 'v': 0.08, 'check': check_hold})
-                steps.append({'name': 'tray_slide', 'kind': 'cart', 'target': lambda: slot_target(0.12), 'v': 0.03, 'contact_stop': True, 'check': check_hold})
-            else:
-                steps.append({'name': 'tray_hover', 'kind': 'cart', 'target': lambda: slot_target(0.15), 'v': 0.08, 'check': check_hold})
-        else:
-            steps.append({'name': 'tray_hover', 'kind': 'cart', 'target': lambda: slot_target(0.15), 'v': 0.08, 'check': check_hold})
+        for stage_name, y, height in pocket_approach(
+                kind, placement.center_y_m, BOX[kind][1], TRAY_Y[1], self.tray_has_boxes):
+            slide = stage_name == 'tray_slide'
+            steps.append({'name': stage_name, 'kind': 'cart', 'target': lambda yy=y, hh=height: slot_target_y(yy, hh),
+                          'v': 0.03 if slide else 0.08, 'contact_stop': slide, 'check': check_hold})
         steps.extend([
             {'name': 'tray_down', 'kind': 'cart', 'target': lambda: slot_target(0.008), 'v': 0.03, 'contact_stop': True, 'check': check_hold},
             {'name': 'suction_off', 'kind': 'grip', 'close': False, 'timeout': 2.0},

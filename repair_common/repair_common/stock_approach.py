@@ -17,3 +17,9 @@ def stock_front_camera(base_xy, center_xy, reach, height):
     dx, dy = (center_xy[i] - base_xy[i] for i in range(2))
     yaw = math.atan2(dy, dx)
     return (*offset_xy(*base_xy, yaw, reach), height), yaw
+
+
+def stock_retreat(dock):
+    """#79 withdrawal target, with heading unchanged."""
+    x, y, yaw = dock
+    return (*offset_xy(x, y, yaw, -0.70), yaw)

@@ -15,7 +15,7 @@ from suction.multi_box_plan import (
 from suction.multibox_workflow import gap_moves
 from suction.transfer_geometry import (
     R_DOWN, arc_parameters, arc_point, camera_tcp_target, compaction_push_y, contact_detected,
-    min_jerk, pocket_entry_y, tray_swing, wrist_quarter_turn,
+    min_jerk, pocket_approach, shelf_clearance, tray_swing, wrist_quarter_turn,
 )
 from suction.tray_scan import check_tray_visibility, scan_tray
 
@@ -391,10 +391,21 @@ class SuctionTransfer(ArmTask):
 
     def _acquire(self, top, lift, *, ordinary):
         pre = 0.15 if self.op == 'pick' and not self.compacting else 0.12
+        lift_goal = None
+
+        def lift_from_attachment():
+            nonlocal lift_goal
+            if lift_goal is None:
+                tcp = world_pose(self.rcfg['tcp_prim'])
+                if tcp is None:
+                    return 'fail'
+                lift_goal = tcp[0] + (0., 0., lift), tcp[1]
+            return self.m.goto(*lift_goal)
+
         steps = [self._move('suction_pre_grasp', top + (0., 0., pre), self.down),
                  self._move('suction_grasp_point', top + (0., 0., 0.002), self.down),
                  ('suction_attach', self._attach),
-                 self._move('suction_lift', top + (0., 0., 0.002 + lift), self.down, attached=True)]
+                 ('suction_lift', self._with_load(lift_from_attachment))]
         if ordinary:
             steps.append(('suction_verify_lift', self._with_load(self._lifted)))
         return steps
@@ -504,14 +515,31 @@ class SuctionTransfer(ArmTask):
         if not matches or any(np.linalg.norm(p - matches[0]) > self.observation_tol for p in matches[1:]):
             return self._reject('suction_stock_rescan_unverified')
         top = matches[0]
-        if self.stock_clearance < top[2] + 0.15:
-            return self._reject('suction_stock_swing_clearance_unverified')
-        steps = [*self._acquire(top, 0.15, ordinary=True),
-                 self._move('suction_stock_clearance', np.r_[top[:2], self.stock_clearance], self.down, attached=True),
+        tcp = world_pose(self.rcfg['tcp_prim'])
+        if tcp is None:
+            return self._reject('suction_stock_tcp_unverified')
+        steps = [self._move('suction_raise_clearance', shelf_clearance(tcp[0], top[2]), tcp[1]),
+                 *self._acquire(top, 0.15, ordinary=True),
+                 ('suction_confirm_loaded_retreat', self._with_load(self._confirm_loaded_retreat)),
                  ('suction_tray_swing', self._with_load(self._joint_step(tray_swing)))]
         if self.kind == 'L':
             steps.append(('suction_large_quarter_turn', self._with_load(self._joint_step(wrist_quarter_turn))))
         self._append([*steps, ('suction_insert_pocket', self._with_load(self._insert_pocket))])
+        return 'done'
+
+    def _confirm_loaded_retreat(self):
+        from arm_link import robot_base_path
+
+        base = world_pose(robot_base_path(self.rcfg))
+        # The surveyed reverse uses the dock's heading and must finish before J1 rotates.
+        if base is None:
+            return self._reject('suction_loaded_retreat_unverified')
+        goal = self.retreat_goal
+        rotation = _quat_to_rotm(base[1])
+        yaw = math.atan2(rotation[1, 0], rotation[0, 0])
+        if (np.linalg.norm(base[0][:2] - goal[:2]) > self.position_tol
+                or abs(math.remainder(yaw - goal[2], math.tau)) > self.yaw_tol):
+            return self._reject('suction_loaded_retreat_unverified')
         return 'done'
 
     def _joint_step(self, choose):
@@ -545,14 +573,15 @@ class SuctionTransfer(ArmTask):
         top = self._tray_point(slot.center_x_m, slot.center_y_m, floor + self.box_height)
         steps = []
         if self.pocket_occupied:
-            entry_y = pocket_entry_y(self.kind, slot.center_y_m, slot.y_size_m, TRAY_Y[1])
-            entry = self._tray_point(slot.center_x_m, entry_y, floor + self.box_height)
-            steps.append(self._move('suction_over_pocket_slot', entry + (0., 0., 0.35), orientation, attached=True))
-            if abs(entry_y - slot.center_y_m) > 0.005:
-                steps.append(self._move('suction_pocket_slide_hover', entry + (0., 0., 0.12), orientation, attached=True))
-                steps.append(('suction_small_entry_slide',
-                              self._timed_path(top + (0., 0., 0.12), orientation, 0.03, contact=True)))
-        steps.append(self._move('suction_pocket_hover', top + (0., 0., 0.15), orientation, attached=True))
+            steps.append(self._move('suction_pocket_clear_lift', tcp[0] + (0., 0., 0.20),
+                                    orientation, attached=True))
+        for stage, y, height in pocket_approach(
+                self.kind, slot.center_y_m, slot.y_size_m, TRAY_Y[1], self.pocket_occupied):
+            target = self._tray_point(slot.center_x_m, y, floor + self.box_height + height)
+            if stage == 'tray_slide':
+                steps.append(('suction_small_entry_slide', self._timed_path(target, orientation, 0.03, contact=True)))
+            else:
+                steps.append(self._move('suction_' + stage, target, orientation, attached=True))
         self._append([*steps, *self._place_steps(top, orientation, self.tray, seated=True, retreat=0.25)])
         return 'done'
 
@@ -628,13 +657,11 @@ class SuctionTransfer(ArmTask):
                 raise ValueError('wrong robot tray')
             self._support(self.tray)
             self.tray_camera_height = float(self.calibration['tray_camera_height_m'])
-            self.stock_clearance = float(self.calibration['stock_swing_clearance_z_m'])
             reach = float(self.calibration['reach_m'])
             if not math.isfinite(reach) or reach < 0.45:
                 raise ValueError('invalid suction workspace reach')
             stations = self.calibration['workbenches']
-            if (not stations or not math.isfinite(self.stock_clearance)
-                    or not 0. < self.tray_camera_height < math.inf):
+            if not stations or not 0. < self.tray_camera_height < math.inf:
                 raise ValueError('incomplete arm survey')
             for bench in stations.values():
                 columns = np.asarray(bench['column_offsets_x_m'], dtype=float)
@@ -650,7 +677,13 @@ class SuctionTransfer(ArmTask):
                     return self._fail_plan('suction_observation_or_station_unverified')
                 self.stock_camera_goal = stock_observation_target(self.m, self.base_yaw, self.calibration)
                 self.seed_center = observed[0]
-                consume = self._plan_pocket
+                heading = location(self.calibration['stock_pick']['location'])[2]
+                dock = _stock_geometry.stock_dock((obj[0][:2] + obj[1][:2]) / 2, heading,
+                                                   robot_model()['arm_forward_m'], reach)
+                self.retreat_goal = _stock_geometry.stock_retreat(dock)
+                # PickPlace holds Drive Gate until the arm has returned. There is no
+                # authorized loaded handoff to Nav2 in this atomic action.
+                return self._fail_plan('suction_loaded_retreat_handoff_required')
             elif self.arg == 'tray' and self.held.get('item') == self.object and self.held.get('in_base_tray'):
                 self.bench = next((profile for name, profile in stations.items() if self._station(name)), None)
                 if self.bench is None:
