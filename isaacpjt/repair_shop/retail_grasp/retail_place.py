@@ -8,8 +8,10 @@ RetailPick 이 끝난 뒤 held = {item, item_rb, item_id, in_base_tray=True, ...
   2. 구동 쪽(시험 스크립트 · 관제 비전 노드)이 촬영해 `task.obs_result = {'center_xy', 'yaw_long', 'top_z'}` 를 넣는다 (retail_plan.fit_tray_item 이 만드는 형식).
   3. 작업이 그 값으로 위에서 재파지 → 작업자 트레이로 운반 → 놓기 → 홈 복귀.
 
-PR #114 (작업자 트레이 스캔 + 빈 자리) 연결점: `task.slot_provider(tray_box) -> (x, y) | None`. 병합 뒤 그 쪽 함수를 넣으면 되고,
-없으면 설정 worker_tray.slot_offsets_left_m 의 순번 위치(기본 중앙)를 쓴다.
+작업자 트레이 prim 은 관제 작업장(workplaces.<workplace>.tray)에 대응하는 `task.tray_prim` 으로 명시적으로 받는다.
+Tray1/Tray2 를 이름으로 찾아 고르지 않는다. PR #114 (작업자 트레이 스캔 + 빈 자리) 연결점:
+`task.slot_provider(tray_box) -> (x, y) | None`. 병합 뒤 그 쪽 함수를 넣으면 되고, 없으면 설정
+worker_tray.slot_offsets_left_m 의 순번 위치(기본 중앙)를 쓴다.
 """
 import math
 import time
@@ -26,8 +28,9 @@ from toolbox_grasp.runtime import finish, log
 class RetailTrayPlace(RetailPick):
     """로봇 트레이 spare 홈 품목 한 개를 작업자 트레이에 올린다."""
 
-    def __init__(self, *args, slot_provider=None, cam_path=None, **kwargs):
+    def __init__(self, *args, tray_prim=None, slot_provider=None, cam_path=None, **kwargs):
         self.cam_path = cam_path
+        self.tray_prim = tray_prim
         self.obs_request = None
         self.obs_result = None
         self.slot_provider = slot_provider
@@ -214,17 +217,14 @@ def place_sequence(task):
         finish('regrasp_lift_failed_item_slipped')
     held['in_base_tray'] = False
 
-    # ── 3) 작업자 트레이 위치 (PR #114 연결점) ──
-    tray_box = None
-    tray_name = None
-    ahead = np.asarray(bp[:2]) + fwd * 1.06
-    for name_ in wt.get('prims', ['Tray1', 'Tray2']):
-        box = _live_world_aabb(f'/World/{name_}/Top')
-        if box is not None and box[0][0] - 0.3 <= ahead[0] <= box[1][0] + 0.3 and box[0][1] - 0.3 <= ahead[1] <= box[1][1] + 0.3:
-            tray_box, tray_name = box, name_
-            break
+    # ── 3) 작업자 트레이 위치 (관제 작업장 → 명시 prim · PR #114 연결점) ──
+    tray_prim = task.tray_prim
+    if not isinstance(tray_prim, str) or not tray_prim.startswith('/World/'):
+        finish('worker_tray_prim_not_given')
+    tray_box = _live_world_aabb(tray_prim)
     if tray_box is None:
         finish('worker_tray_not_found')
+    tray_name = tray_prim.rstrip('/').split('/')[-2] if tray_prim.endswith('/Top') else tray_prim.rstrip('/').split('/')[-1]
     tray_top = float(tray_box[1][2])
     slot_xy = None
     if task.slot_provider is not None:
@@ -237,7 +237,7 @@ def place_sequence(task):
         slot_xy = ctr + (np.asarray(slot_xy) - ctr)
     slot_xy = np.asarray(slot_xy, float)
     log(f'작업자 트레이 {tray_name} 윗면 z {tray_top:.3f} · 놓을 자리 {np.round(slot_xy, 3).tolist()}')
-    task.place_info['worker_tray'] = {'name': tray_name, 'top_z': tray_top, 'xy': slot_xy.tolist()}
+    task.place_info['worker_tray'] = {'name': tray_name, 'prim': tray_prim, 'top_z': tray_top, 'xy': slot_xy.tolist()}
 
     # 손 닫힘축은 로봇 좌우에 맞춰 놓는다 (평평한 트레이이므로 품목 방향은 상관없음)
     place_cy = base_yaw + math.pi / 2
@@ -248,14 +248,17 @@ def place_sequence(task):
         finish('worker_tray_unreachable')
 
     # ── 4) 운반: 들어올린 채 기존 경유 자세로 팔을 돌려 작업자 트레이 위로 ──
+    log(f'{item_id}: 운반 시작 (작업자 트레이 위로)')
     if not (yield from run('carry_via', lambda: motion.goto_joints(_BASE_TRAY_VIA_Q), 30)):
         finish('carry_via_failed')
     if not (yield from run('carry_clear', lambda: motion.goto_joints(_TABLE_CLEAR_Q), 30)):
         finish('carry_clear_failed')
     for name, (pp, qq) in (('place_above', (pos_pa, q_pa)), ('place_down', (pos_pd, q_pd))):
+        log(f'{item_id}: {name} 시작')
         if not (yield from run(name, lambda pp=pp, qq=qq: motion.goto(pp, qq), 30)):
             finish(f'{name}_failed')
     yield from frames(30)
+    log(f'{item_id}: release 시작')
     if not (yield from run('release', lambda: motion.gripper(False), 10)):
         finish('release_failed')
     motion._gripping = False
@@ -268,7 +271,7 @@ def place_sequence(task):
 
     # ── 5) 안착 확인 + 홈 복귀 ──
     pf, tilt = item_state()
-    box = _live_world_aabb(f'/World/{tray_name}/Top')
+    box = _live_world_aabb(tray_prim)
     on_tray = (box is not None and box[0][0] - 0.02 <= pf[0] <= box[1][0] + 0.02 and box[0][1] - 0.02 <= pf[1] <= box[1][1] + 0.02
                and abs(pf[2] - tray_top) < 0.08 and tilt < 15.0)
     log(f'{item_id}: 작업자 트레이 안착 {"OK" if on_tray else "실패"} · 위치 {np.round(pf, 3).tolist()} 기울기 {tilt:.1f}°')

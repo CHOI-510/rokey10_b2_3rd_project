@@ -479,8 +479,12 @@ def sequence(task):
         # 3층 팔꿈치 가지(J3 부호)는 품목 위치에 따라 안전한 쪽이 다르다:
         # 워셔액(C7, 진열대 오른쪽 끝)은 J3>0 가지가 운반 중 선반 판에 닿고, 엔진오일(C4)은 J3<=0 가지가 운반 시작 때 팔뚝이 쥔 병에 닿는다.
         q3_max = (g.get('q3_max_deg_by_item') or {}).get(item_id, g.get('q3_max_deg'))
+        q3_min = (g.get('q3_min_deg_by_item') or {}).get(item_id, g.get('q3_min_deg'))
         for q0 in seeds_[:int(g.get('ik_chains', 40))]:
             if q3_max is not None and q0[2] > math.radians(float(q3_max)):
+                diag['elbow_skip'] = diag.get('elbow_skip', 0) + 1
+                continue
+            if q3_min is not None and q0[2] < math.radians(float(q3_min)):
                 diag['elbow_skip'] = diag.get('elbow_skip', 0) + 1
                 continue
             qs, worst, ok_ = [q0], chain_clearance(q0, aw), True

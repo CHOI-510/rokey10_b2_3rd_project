@@ -1,0 +1,623 @@
+{
+  "item": "engine_oil",
+  "verdict": "FAIL",
+  "reason": "ceiling_or_reach_infeasible",
+  "stages": {
+    "rack_view": {
+      "corners_px": [
+        [
+          610.7653908871214,
+          359.0351363632047
+        ],
+        [
+          610.7650600823496,
+          324.5427539475398
+        ],
+        [
+          77.64601199642655,
+          358.201417569228
+        ],
+        [
+          77.65091355821517,
+          323.93934157978
+        ]
+      ],
+      "inside": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "far_detections": [
+      {
+        "class": "bulb_box",
+        "confidence": 0.9316245913505554,
+        "mask": "mask_000.npy",
+        "world": [
+          11.111931464425444,
+          -8.580160578817914,
+          0.24867881428062166
+        ],
+        "n_points": 617
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.9312726855278015,
+        "mask": "mask_001.npy",
+        "world": [
+          10.641434677589007,
+          -8.580192846937116,
+          0.24569642028185135
+        ],
+        "n_points": 674
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.9243892431259155,
+        "mask": "mask_002.npy",
+        "world": [
+          10.648626183765092,
+          -8.57984805695104,
+          1.6353425588370873
+        ],
+        "n_points": 556
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.9160597920417786,
+        "mask": "mask_003.npy",
+        "world": [
+          11.115391525511392,
+          -8.579815359807792,
+          1.6345804408633011
+        ],
+        "n_points": 492
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.9072875380516052,
+        "mask": "mask_004.npy",
+        "world": [
+          11.58316844188225,
+          -8.580127402653083,
+          0.2487629085181129
+        ],
+        "n_points": 527
+      },
+      {
+        "class": "engine_oil",
+        "confidence": 0.8975927233695984,
+        "mask": "mask_005.npy",
+        "world": [
+          13.001052475169985,
+          -8.893107785890846,
+          0.3008934259966698
+        ],
+        "n_points": 541
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8972212672233582,
+        "mask": "mask_006.npy",
+        "world": [
+          12.047570294614056,
+          -8.579581415759877,
+          2.3333117917556443
+        ],
+        "n_points": 375
+      },
+      {
+        "class": "engine_oil",
+        "confidence": 0.8958013653755188,
+        "mask": "mask_007.npy",
+        "world": [
+          12.527068458026932,
+          -8.888715750475097,
+          0.3007036728619017
+        ],
+        "n_points": 488
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.892551064491272,
+        "mask": "mask_008.npy",
+        "world": [
+          12.047651537333223,
+          -8.579749619089977,
+          1.6326130252814355
+        ],
+        "n_points": 342
+      },
+      {
+        "class": "engine_oil",
+        "confidence": 0.8887261748313904,
+        "mask": "mask_009.npy",
+        "world": [
+          12.997846797339566,
+          -8.608124853196337,
+          1.6858880573445836
+        ],
+        "n_points": 590
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8882433176040649,
+        "mask": "mask_010.npy",
+        "world": [
+          10.656215109460216,
+          -8.580018157770791,
+          0.9319317935236482
+        ],
+        "n_points": 558
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8827095031738281,
+        "mask": "mask_011.npy",
+        "world": [
+          11.119258602357693,
+          -8.579986516151195,
+          0.9378930004344772
+        ],
+        "n_points": 508
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.8807333111763,
+        "mask": "mask_012.npy",
+        "world": [
+          13.938709513206584,
+          -8.604544615353658,
+          0.269925666252649
+        ],
+        "n_points": 429
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8788794279098511,
+        "mask": "mask_013.npy",
+        "world": [
+          12.055146465225974,
+          -8.580095226542769,
+          0.25509937101523206
+        ],
+        "n_points": 471
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8771681189537048,
+        "mask": "mask_014.npy",
+        "world": [
+          10.65159331252972,
+          -8.86393185271746,
+          0.2552226876926667
+        ],
+        "n_points": 446
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8762079477310181,
+        "mask": "mask_015.npy",
+        "world": [
+          12.055145741862805,
+          -8.579921573817915,
+          0.9379103558166557
+        ],
+        "n_points": 396
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8692992925643921,
+        "mask": "mask_016.npy",
+        "world": [
+          11.5836460199482,
+          -8.579954350018578,
+          0.9379011716904059
+        ],
+        "n_points": 453
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8639978766441345,
+        "mask": "mask_017.npy",
+        "world": [
+          11.128141806259148,
+          -8.860160165191585,
+          0.26313426059995415
+        ],
+        "n_points": 367
+      },
+      {
+        "class": "engine_oil",
+        "confidence": 0.8559067845344543,
+        "mask": "mask_018.npy",
+        "world": [
+          12.998293657725942,
+          -8.604325444853892,
+          2.3884467756878
+        ],
+        "n_points": 559
+      },
+      {
+        "class": "engine_oil",
+        "confidence": 0.8558745384216309,
+        "mask": "mask_019.npy",
+        "world": [
+          12.996815545462931,
+          -8.608302216322581,
+          0.9886137113687021
+        ],
+        "n_points": 626
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8549513220787048,
+        "mask": "mask_020.npy",
+        "world": [
+          11.604859510191348,
+          -8.86012315860671,
+          0.2781404663871614
+        ],
+        "n_points": 279
+      },
+      {
+        "class": "engine_oil",
+        "confidence": 0.8540496230125427,
+        "mask": "mask_021.npy",
+        "world": [
+          12.520894821265946,
+          -8.60306433823926,
+          0.989028754641678
+        ],
+        "n_points": 565
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.8510007262229919,
+        "mask": "mask_022.npy",
+        "world": [
+          13.46775508205343,
+          -8.60014395984917,
+          0.2715745760436853
+        ],
+        "n_points": 351
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8497083187103271,
+        "mask": "mask_023.npy",
+        "world": [
+          10.65182402358654,
+          -8.859831884963342,
+          1.669454893608808
+        ],
+        "n_points": 193
+      },
+      {
+        "class": "engine_oil",
+        "confidence": 0.8488705158233643,
+        "mask": "mask_024.npy",
+        "world": [
+          12.527796492582503,
+          -8.602548027415418,
+          1.684874685240283
+        ],
+        "n_points": 533
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.8441937565803528,
+        "mask": "mask_025.npy",
+        "world": [
+          13.9385333104106,
+          -8.603514473833705,
+          0.9669775862609765
+        ],
+        "n_points": 393
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.8414705395698547,
+        "mask": "mask_026.npy",
+        "world": [
+          13.940887618404176,
+          -8.88895179364738,
+          0.27807450511376075
+        ],
+        "n_points": 310
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8399640917778015,
+        "mask": "mask_027.npy",
+        "world": [
+          11.608950249539461,
+          -8.579610358701242,
+          2.347352460827123
+        ],
+        "n_points": 292
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8275580406188965,
+        "mask": "mask_028.npy",
+        "world": [
+          10.664476067175599,
+          -8.860018317342501,
+          0.9330696146644994
+        ],
+        "n_points": 370
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8207803964614868,
+        "mask": "mask_029.npy",
+        "world": [
+          12.073867829672645,
+          -8.860084017472404,
+          0.28745543908697757
+        ],
+        "n_points": 201
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.8203262686729431,
+        "mask": "mask_030.npy",
+        "world": [
+          13.4718996283053,
+          -8.877942157578934,
+          0.2726037127799166
+        ],
+        "n_points": 275
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.8162004351615906,
+        "mask": "mask_031.npy",
+        "world": [
+          13.467617647164634,
+          -8.598134315296905,
+          0.9674112206330197
+        ],
+        "n_points": 318
+      },
+      {
+        "class": "engine_oil",
+        "confidence": 0.8107137680053711,
+        "mask": "mask_032.npy",
+        "world": [
+          12.52775586658629,
+          -8.60130454524959,
+          2.384998249558268
+        ],
+        "n_points": 504
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8062794208526611,
+        "mask": "mask_033.npy",
+        "world": [
+          11.143289281099337,
+          -8.859802440068627,
+          1.6684601923581395
+        ],
+        "n_points": 133
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.8050015568733215,
+        "mask": "mask_034.npy",
+        "world": [
+          13.940728321987196,
+          -8.8802303345247,
+          0.9662547112253907
+        ],
+        "n_points": 309
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.7971089482307434,
+        "mask": "mask_035.npy",
+        "world": [
+          13.472365504425705,
+          -8.87775136038775,
+          0.966217219324176
+        ],
+        "n_points": 267
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.7936233282089233,
+        "mask": "mask_036.npy",
+        "world": [
+          11.153067907892893,
+          -8.859986368254933,
+          0.9331563375399516
+        ],
+        "n_points": 276
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.79226154088974,
+        "mask": "mask_037.npy",
+        "world": [
+          13.46731978991684,
+          -8.59700697182604,
+          2.3689114819328463
+        ],
+        "n_points": 276
+      },
+      {
+        "class": "engine_oil",
+        "confidence": 0.7415645718574524,
+        "mask": "mask_038.npy",
+        "world": [
+          12.953968896475097,
+          -8.92994650257975,
+          1.7182830840801395
+        ],
+        "n_points": 118
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.7230326533317566,
+        "mask": "mask_039.npy",
+        "world": [
+          13.945888856891726,
+          -8.597148621371488,
+          1.6332469775341005
+        ],
+        "n_points": 219
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.6971696019172668,
+        "mask": "mask_040.npy",
+        "world": [
+          13.47433450453562,
+          -8.877582880591195,
+          1.7021503732610928
+        ],
+        "n_points": 166
+      },
+      {
+        "class": "engine_oil",
+        "confidence": 0.690135657787323,
+        "mask": "mask_041.npy",
+        "world": [
+          12.957478099770693,
+          -8.930101501462662,
+          0.9861361824252308
+        ],
+        "n_points": 166
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.641165018081665,
+        "mask": "mask_042.npy",
+        "world": [
+          13.482692074457919,
+          -8.878224955560281,
+          2.4381732796376454
+        ],
+        "n_points": 43
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.5908838510513306,
+        "mask": "mask_043.npy",
+        "world": [
+          11.629845207748787,
+          -8.859959923305762,
+          0.9375807896704667
+        ],
+        "n_points": 161
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.4775053560733795,
+        "mask": "mask_044.npy",
+        "world": [
+          12.107127292535182,
+          -8.864629194256576,
+          1.6712050831559586
+        ],
+        "n_points": 40
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.4689333438873291,
+        "mask": "mask_045.npy",
+        "world": [
+          12.11435373412377,
+          -8.869770186521347,
+          0.9363602557590305
+        ],
+        "n_points": 79
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.44376543164253235,
+        "mask": "mask_046.npy",
+        "world": [
+          13.950861024286292,
+          -8.891959972323859,
+          2.448132692350717
+        ],
+        "n_points": 35
+      },
+      {
+        "class": "engine_oil",
+        "confidence": 0.29459068179130554,
+        "mask": "mask_048.npy",
+        "world": [
+          12.954904296905049,
+          -8.935339661723368,
+          2.472377468137638
+        ],
+        "n_points": 33
+      }
+    ],
+    "far_vs_gt": {
+      "prim": "/World/PartsRack/EngineOil_L0_C4_Front",
+      "center_err_mm": 5.430831868921744,
+      "gt_center": [
+        12.520102500915527,
+        -8.929500579833984,
+        0.1600000560283661
+      ],
+      "gt_asset_yaw_deg": 44.91531493046714
+    },
+    "approach": {
+      "arrived": true,
+      "dist_err_m": 0.03985279072574912,
+      "goal": [
+        12.523782183018543,
+        -7.933494809973729,
+        -1.5707963267948966
+      ],
+      "front_gap_m": 0.18256093135494922
+    },
+    "pick": {
+      "ok": false,
+      "reason": "ceiling_or_reach_infeasible",
+      "sim_s": 0.0,
+      "collisions": []
+    }
+  },
+  "args": {
+    "out": "/tmp/retail_v4_L0_far",
+    "item": "engine_oil",
+    "gui": true,
+    "vision_python": "/home/dbwlghks321/3rd_project_ws/envs/seg13/bin/python",
+    "vision_weights": "/home/dbwlghks321/Downloads/shop_sets_weights_v2/retail_3cls_seg_v2_best.pt",
+    "config": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/main/isaacpjt/repair_shop/retail_grasp/retail_config.yaml",
+    "scan_waypoint": null,
+    "standoff": null,
+    "min_front_gap": null,
+    "level": 0,
+    "row": "far",
+    "workplace": "lift_1",
+    "scan_pose": null,
+    "no_close_scan": true,
+    "shot_camera": false,
+    "no_place": false,
+    "scan_only": false,
+    "timeout": 600.0
+  },
+  "row": {
+    "request": "far",
+    "removed_near": [
+      "EngineOil_L0_C4_Rear",
+      "EngineOil_L0_C5_Rear"
+    ]
+  },
+  "cv_pose": [
+    1.0328360244112853,
+    0.021107464687404865,
+    0.39189491218034606,
+    2.3397450751935973
+  ],
+  "sim_time_s": 15.621
+}

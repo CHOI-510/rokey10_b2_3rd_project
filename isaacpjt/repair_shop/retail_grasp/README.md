@@ -16,7 +16,7 @@ isaacpjt/repair_shop/retail_grasp/run.sh --out /tmp/retail_oil --item engine_oil
 # 화면으로 보려면 --gui. 파지까지만 보려면 --no-place. 스캔만 보려면 --scan-only.
 ```
 
-주요 옵션: `--item {engine_oil,washer_fluid,bulb_box}` · `--level` · `--scan-waypoint X Y YAW` · `--scan-pose TILT CAMH FWD` · `--standoff` · `--no-place` · `--scan-only` · `--vision-weights`.
+주요 옵션: `--item {engine_oil,washer_fluid,bulb_box}` · `--level` · `--row {near,far}`(층과 함께 사용, `far` 는 같은 층의 로봇 쪽 가까운 줄 품목 prim 비활성화) · `--workplace`(기본 `lift_1`) · `--min-front-gap`(테스트용 진열대 앞면 여유 하한 override) · `--scan-waypoint X Y YAW` · `--scan-pose TILT CAMH FWD` · `--standoff` · `--no-place` · `--scan-only` · `--shot-camera`(GUI 추적 카메라) · `--vision-weights`.
 가중치 기본값 `~/Downloads/shop_sets_weights_v2/retail_3cls_seg_v2_best.pt` (git 에 없음, 커밋 금지). 결과: `--out` 의 `hook_log.txt` · `result.json` · RGB/깊이 · 검출.
 판정은 로그의 `RESULT: PASS/FAIL` 줄 (종료 코드는 항상 0 — 아래 한계).
 순수 계산 단위시험: `python -m unittest test_retail_plan` (이 폴더에서, 15건).
@@ -25,6 +25,8 @@ isaacpjt/repair_shop/retail_grasp/run.sh --out /tmp/retail_oil --item engine_oil
 
 - 층: `retail_config.yaml` `rack.levels: [0,1,2]` 만 인식. 4층(index 3)은 z 범위 필터로 제외 (에셋 삭제는 환경 세팅 담당과 협의 후).
 - 뒷줄 규칙: 같은 층 · 같은 열에서 **로봇 쪽(앞줄)에 다른 품목이 있으면 뒷줄 품목은 고르지 않는다**. 앞줄이 비어 있으면 뒷줄을 잡는다 (`blocked_by_front`, `choose_detection`).
+  - `--row far --item <품목> --level <층>` 시험 도구는 정적 점유 때문에 가려진 안쪽 줄을 보기 위해 같은 층의 가까운 줄 `*_Rear` 품목 prim 을 세션 레이어에서 비활성화한다. 이는 **시험 전용 장면 조작**이며 관제 동작이 아니다.
+  - 작업자 트레이 목적지는 `locations.yaml` 의 `workplaces.<workplace>.tray` → `locations.<이름>` 정차 위치와 `retail_config.yaml` 의 `worker_tray.tray_prim_by_workplace.<workplace>` prim 을 명시적으로 대응시킨다. `Tray1/Tray2` 위치로 자동 선택하지 않는다.
 - 스캔 자세: 카메라를 수평(`tilt_deg 0`)으로 두고 높이 1.05 m · 전방 0.30 m. 1~3층이 화면 가운데에 오고 바닥은 거의 안 보인다 (모서리 4개 모두 640×480 안).
 - 접근 거리: 층별 `approach.standoff_by_level` (1·2층 1.0 m, 3층 0.9 m). 차체 앞면 ↔ 진열대 앞 가장자리 여유 약 0.46 m / 0.36 m (이전 0.26 m 는 너무 가까웠음).
 
@@ -38,6 +40,7 @@ isaacpjt/repair_shop/retail_grasp/run.sh --out /tmp/retail_oil --item engine_oil
 - `retail_runtime.RetailPick(ToolboxPick)` — 공구상자와 같은 패턴. 비전 노드가 품목 `cv_pose = (x, y, z윗면, yaw)` (차체 기준)를 주면 `RetailPick(cid, 'pick', 'retail', motion, rcfg, cfg, held, cv_pose=..., world=..., camera=None)` 로 만든다. 끝나면 `held = {item, item_rb, item_id, in_base_tray=True, approach='top'}`.
 - `retail_place.RetailTrayPlace(RetailPick)` — spare 홈의 품목을 **CV 로 다시 잡아** 작업자 트레이에 놓는다. `arm_link.py` 는 수정하지 않았다.
   - 관측 계약: 과제가 `obs_request` 를 세우면 드라이버(시험 코드 / 향후 ROS 비전 노드)가 깊이로 `retail_plan.fit_tray_item` 을 돌려 `obs_result = {center_xy, yaw_long, top_z}` 를 채운다.
+  - 작업자 트레이 prim 은 `RetailTrayPlace(..., tray_prim='/World/Tray1/Top')` 으로 명시한다. 시험 스크립트는 `workplaces.<workplace>.tray` 정차 위치와 `worker_tray.tray_prim_by_workplace` 설정으로 이 값을 정한다.
   - **PR #114 적용 지점**: `slot_provider(tray_box) -> (x, y)` 훅. 기본은 `retail_config.yaml` 의 `worker_tray.slot_offsets_left_m` 로 정한 고정 슬롯. #114 병합 후 그 트레이 스캔 · 빈 슬롯 선택 함수를 이 훅에 연결하면 된다.
 - 비전: `retail_inference.py` (ultralytics 별도 파이썬), 클래스 `bulb_box · engine_oil · washer_fluid`.
 - 설정: `retail_config.yaml`. 자산 크기는 `repair_common/config/assets.yaml` 에서 읽는다 (여기에 중복 정의하지 않음).
@@ -48,7 +51,7 @@ isaacpjt/repair_shop/retail_grasp/run.sh --out /tmp/retail_oil --item engine_oil
 1. 스캔 → 검출 → 마스크 깊이점으로 윗면 직사각형 맞춤 (GT 중심 오차 수 mm, yaw ≈1°).
 2. 선택 품목과 **같은 x 축**으로 메카넘 접근 (공구상자와 같은 `approach_goal`).
 3. 판 사이 틈 0.58 m 라 수직 위파지가 불가능 → 손을 로봇 쪽으로 기울이는(0–81°) 후보를 만들고, 후보마다 IK 연속해(Lula 시드 + 무작위 시드)를 풀어
-   **팔 링크 충돌 메시 ↔ 위/아래 판 · 옆판 · 뒷판** 간격(`retail_collision.py`)을 재서 여유를 만족하는 것만 쓴다. 3층은 팔이 닿는 한계라 접근 거리를 짧게, 간격 여유를 크게 두고, 팔꿈치 가지(J3 부호) 제한을 품목별로 둔다 (`level_overrides` · `q3_max_deg_by_item`).
+   **팔 링크 충돌 메시 ↔ 위/아래 판 · 옆판 · 뒷판** 간격(`retail_collision.py`)을 재서 여유를 만족하는 것만 쓴다. 3층은 팔이 닿는 한계라 접근 거리를 짧게, 간격 여유를 크게 두고, 팔꿈치 가지(J3 부호) 제한을 품목별로 둔다 (`level_overrides` · `q3_min_deg_by_item` · `q3_max_deg_by_item`).
 4. 검증된 관절해 재생 → 양쪽 패드 접촉 후 조임 → 곧게 올림 → 로봇 쪽으로 수평으로 빼냄 → 진열대 밖에서 수직으로 낮춤 → UR 베이스 둘레 연속 궤도 운반 → spare 홈에 놓기 → 위로 후퇴 → 홈 복귀.
    운반 경로는 여러 시작 자세에서 풀어 **아래 단 품목과 간격이 있고 홈 복귀 관절 이동이 작은** 가지를 고른다 (국소 IK 가지가 시작 자세에 민감).
 5. 트레이 재파지: 카메라를 홈 위로 → 깊이로 품목 윗면 직사각형 맞춤 → 수직 위파지 → 작업자 트레이 위로 운반 → 내려놓기 → 트레이 위 안착 검증 → 홈 복귀.
@@ -56,7 +59,25 @@ isaacpjt/repair_shop/retail_grasp/run.sh --out /tmp/retail_oil --item engine_oil
 
 ## 검증 결과 · 한계
 
-기록은 `experiments/retail_display_grasp_v3/` (v3: 3층 팔꿈치 가지 품목별 분리 후 재검증) · `experiments/retail_display_grasp_v2/` (v2: 2품목 × 3층 전체 흐름) · `experiments/retail_display_grasp/` (초기 파지·트레이 시험) 참고. 최종 일괄 시험 요약은 아래.
+기록은 `experiments/retail_display_grasp_v4/` (v4: 명시 작업장 → 트레이 매핑 · `engine_oil` 앞/뒤줄 6회 GUI 검증) · `experiments/retail_display_grasp_v3/` (v3: 3층 팔꿈치 가지 품목별 분리 후 재검증) · `experiments/retail_display_grasp_v2/` (v2: 2품목 × 3층 전체 흐름) · `experiments/retail_display_grasp/` (초기 파지·트레이 시험) 참고. 최종 일괄 시험 요약은 아래.
+
+### 명시 작업장 트레이 매핑 · 앞/뒤줄 6회 GUI 검증 (`v4`, 2026-12-17 12:40–13:05 KST)
+
+작업자 트레이 목적지를 `workplaces.<workplace>.tray` → `worker_tray.tray_prim_by_workplace` 명시 매핑으로 바꾸고, `engine_oil` × 1·2·3층 × `near/far` 6회를 실제 Isaac Sim GUI(`--gui`)로 1회씩 실행했다. **앞줄(`near`) 3/3 PASS · 안쪽 줄(`far`) 0/3 FAIL**. 상세는 `experiments/retail_display_grasp_v4/report.md`.
+
+| 층(index) | 줄 | 판정 | 결과 / 실패 지점 | wall |
+|---|---|---|---|---|
+| 1층(0) | near | PASS | `/World/Tray1/Top` 안착 (z 0.450 m) | 192 s |
+| 1층(0) | far | FAIL | `ceiling_or_reach_infeasible` (후보 12개 모두 불가) | 295 s |
+| 2층(1) | near | PASS | `/World/Tray1/Top` 안착 (z 0.450 m) | 187 s |
+| 2층(1) | far | FAIL | `clamp_failed` (자세 도달 후 패드 접촉 실패, 충돌 0) | 264 s |
+| 3층(2) | near | PASS | `/World/Tray1/Top` 안착 (z 0.450 m) | 255 s |
+| 3층(2) | far | FAIL | `ceiling_or_reach_infeasible` (`--min-front-gap 0.08` 사용) | 256 s |
+
+- 앞줄 PASS 3회는 모두 `lift_1 → lift_1_tray → /World/Tray1/Top` 매핑을 결과 JSON 에 기록했고 충돌 0건 · 최종 품목 z 0.450 m 였다.
+- 안쪽 줄은 차체가 진열대에 0.28 m 더 가깝게 정차한다. 1·3층은 안전 간격/경유 자세 후보를 찾지 못했고, 2층은 기울기 55° 접근 자세(간격 0.043 m)까지 도달했지만 클램프 접촉이 성립하지 않았다. 안쪽 줄 파지·운반·안착은 후속 과제다.
+- GIF·스크린샷은 사용자 요청으로 생략했다. GUI 실행 여부는 각 run `metadata.json` 의 `--gui` command 와 `result.json` `args.gui: true` 로 확인한다.
+- 순수 계산 단위시험 15/15, `./test.sh` 264 passed.
 
 ### 후속 수정 배치 (`v3`, 2026-12-17 08:38–08:56 KST)
 
@@ -105,6 +126,7 @@ isaacpjt/repair_shop/retail_grasp/run.sh --out /tmp/retail_oil --item engine_oil
 
 한계 (정직하게):
 
+- **안쪽 줄(`--row far`)은 1·2·3층 모두 FAIL** 이다. 정적 점유를 피하려고 같은 층 가까운 줄 prim 을 비활성화하는 시험 전용 조작을 쓰며, 정차 위치가 진열대에 더 가까워 계획/클램프 실패가 난다. 3층 far 는 기본 앞면 여유 하한(0.150 m)에 못 미쳐 테스트용 `--min-front-gap 0.08` 로 실행했다.
 - 3층(index 2)은 로봇 어깨 높이(0.73 m)에서 팔이 닿는 한계라 접근 자세 후보가 거의 없다(engine_oil 기울기 63° · washer_fluid 50°). v3 에서 품목별 J3 가지 제한으로 두 품목 모두 통과했지만 `engine_oil` 3층 2회 · `washer_fluid` 3층 1회 재시험뿐이라 반복 통계는 부족하다. 품목별 J3 제한은 현재 배치(C4·C7)에서 관측한 결과이므로 배치가 바뀌면 재검증해야 한다.
 - 전구박스는 한 변 140 mm > 열린 폭 119 mm → `item_wider_than_gripper_opening` 로 안전 거부. 에셋 축소 후 재시험 필요.
 - 근접 스캔(`close_scan`)은 꺼둠(`--no-close-scan`), 원거리 맞춤만 사용.
@@ -116,4 +138,4 @@ isaacpjt/repair_shop/retail_grasp/run.sh --out /tmp/retail_oil --item engine_oil
 
 ## 측정 환경
 
-Isaac Sim 5.1 headless, RTX 4060 Ti 8 GB, 물리 시뮬(모의 아님), 한 번 실행에 약 2–4 분.
+Isaac Sim 5.1 (v4 6회는 GUI 렌더링 `--gui`, v3 이전 기록은 headless), RTX 4060 Ti 8 GB, 물리 시뮬(모의 아님), 한 번 실행에 약 3–5 분.
