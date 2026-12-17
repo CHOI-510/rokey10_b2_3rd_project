@@ -31,6 +31,11 @@ def delivery_steps(node, task, item, robot):
     ]
 
 
+def record_placement(node, task, robot, item):
+    robot.holding = ''
+    node.sessions.handoff(task.workplace, task.id, [item], [robot.id])
+
+
 def execute_step(runner, robot, step):
     node, task = runner.node, runner.task
     location = step.arg if step.kind == 'retail_pick' else node.tasks.tray(task)
@@ -55,8 +60,7 @@ def execute_step(runner, robot, step):
             return ok
         ok = robot.place(step.target, f'retail_place:{step.arg}')
         if ok:
-            robot.holding = ''
-            node.sessions.handoff(task.workplace, task.id, [step.target], [robot.id])
+            record_placement(node, task, robot, step.target)
         return ok
     finally:
         node.ops.end(robot, robot.arm_safe, task.id, retain_zones_on_failure=True)
