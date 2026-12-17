@@ -1,11 +1,108 @@
 # ── 1) 관찰 자세 · 손목 카메라 ───────────────────────────────────────────
 if not run('open', lambda: motion.gripper(False), 10):
     finish('gripper_open_failed')
-from arm_link import top_z
-table_z_guess = top_z('/World/ToolTable/Top')
+from arm_link import top_z, _TABLE_CLEAR_Q  # noqa: E402
+table_z_guess = float(args.table_z) if (getattr(args, 'return_to_shelf', False) and args.table_z is not None) else top_z('/World/ToolTable/Top')
 if table_z_guess is None:
     finish('tool_table_surface_missing')
-from arm_link import _TABLE_CLEAR_Q  # noqa: E402
+if getattr(args, 'return_to_shelf', False):
+    home_scan = np.deg2rad([0, -95, 130, 55, 90, 0])
+    if not run('scan_home', lambda: motion.goto_joints(home_scan), 20):
+        finish('scan_home_failed')
+    cam_path = f'{rprim}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color'
+    cp, cq = world_pose(cam_path)
+    tp, tq = world_pose(rcfg['tcp_prim'])
+    tool_r = _quat_to_rotm(tq)
+    rel_p = tool_r.T @ (np.asarray(cp) - np.asarray(tp))
+    rel_r = tool_r.T @ _quat_to_rotm(cq)
+    tray_c = np.array([TRAY_CENTER[0], TRAY_CENTER[1], float(table_z_guess) + 0.10])
+    back = np.append(np.asarray(base_xy, float) - tray_c[:2], 0.0)
+    back /= np.linalg.norm(back)
+    scanned = False
+    for tilt_try in (args.scan_tilt_deg, args.scan_tilt_deg + 10, args.scan_tilt_deg - 10, args.scan_tilt_deg + 20):
+        t_ = math.radians(tilt_try)
+        dist_h = 0.55
+        cam_pos = tray_c + back * dist_h + np.array([0, 0, dist_h * math.tan(t_)])
+        zc = (cam_pos - tray_c) / np.linalg.norm(cam_pos - tray_c)
+        xc = np.cross([0.0, 0.0, 1.0], zc)
+        xc /= np.linalg.norm(xc)
+        yc = np.cross(zc, xc)
+        desired_tool = np.column_stack((xc, yc, zc)) @ rel_r.T
+        scan_pos = cam_pos - desired_tool @ rel_p
+        scan_q = _rotm_to_quat(desired_tool)
+        if motion.can_reach(scan_pos, scan_q) and run(f'scan_pose_{tilt_try:.0f}', lambda scan_pos=scan_pos, scan_q=scan_q: motion.goto(scan_pos, scan_q), 20):
+            scanned = True
+            log(f'  트레이 스캔 자세: 시선 {tilt_try:.0f}° 사선 · 카메라 {np.round(cam_pos, 3).tolist()}')
+            break
+    if not scanned:
+        finish('scan_pose_unreachable')
+    step(max(6, int(round(0.20 / PHYS_DT))))
+    if 'SCAN_ANN' not in globals():
+        SCAN_RP = rep.create.render_product(cam_path, (640, 480))
+        SCAN_ANN = {k: rep.AnnotatorRegistry.get_annotator(k) for k in ('rgb', 'distance_to_image_plane')}
+        for _a in SCAN_ANN.values():
+            _a.attach([SCAN_RP])
+    for _ in range(6):
+        step(1, render=True)
+    scan_rgb = np.asarray(SCAN_ANN['rgb'].get_data())
+    scan_depth = np.asarray(SCAN_ANN['distance_to_image_plane'].get_data(), np.float32)
+    if scan_rgb.size == 0 or scan_depth.shape != scan_rgb.shape[:2]:
+        finish('scan_camera_invalid')
+    scan_img = OUT / f'tray_scan_{LOAD_IDX}.png'
+    Image.fromarray(scan_rgb[..., :3].astype(np.uint8)).save(scan_img)
+    np.save(OUT / f'tray_scan_{LOAD_IDX}_depth.npy', scan_depth)
+    scan_dir = OUT / f'tray_scan_{LOAD_IDX}_det'
+    clean_env = os.environ.copy()
+    for key in ('PYTHONPATH', 'PYTHONHOME', 'LD_LIBRARY_PATH', 'LD_PRELOAD', 'PYTHONNOUSERSITE'):
+        clean_env.pop(key, None)
+    try:
+        subprocess.run([args.vision_python, str(HERE / 'scan_inference.py'), '--image', str(scan_img),
+                        '--weights', args.vision_weights, '--weights', args.retail_weights, '--output', str(scan_dir)],
+                       capture_output=True, text=True, timeout=120, check=True, env=clean_env)
+        records = json.loads((scan_dir / 'detections.json').read_text())
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        log(f'트레이 스캔 추론 오류: {exc}; stderr={getattr(exc, "stderr", "")}')
+        finish('scan_inference_error')
+    from toolbox_grasp.scan_geometry import project_mask_center, choose_target, suppress_cross_class
+    cam_prim_ = UsdGeom.Camera(stage.GetPrimAtPath(cam_path))
+    focal = 640 * float(cam_prim_.GetFocalLengthAttr().Get()) / float(cam_prim_.GetHorizontalApertureAttr().Get())
+    cp, cq = world_pose(cam_path)
+    detected = []
+    for record in records:
+        try:
+            xyz = project_mask_center(np.load(scan_dir / record['mask']), scan_depth, focal, focal, 320., 240.,
+                                      _quat_to_rotm(cq), cp, 30)
+            detected.append({**record, 'world': xyz.tolist()})
+        except ValueError as exc:
+            log(f'  깊이 유효하지 않은 검출 제외: {record["class"]} {exc}')
+    detected = suppress_cross_class(detected)
+    log('  트레이 스캔 탐지: ' + ', '.join(f'{d["class"]}({d["confidence"]:.2f}) @ {np.round(d["world"], 2).tolist()}' for d in detected))
+    result['scan'] = {'iter': LOAD_IDX, 'detections': detected}
+    (OUT / f'tray_scan_{LOAD_IDX}.json').write_text(json.dumps(detected, indent=2))
+    z_rng = (float(table_z_guess) - 0.05, float(table_z_guess) + 0.50)
+    cands_ = []
+    for cls_ in PENDING:
+        try:
+            cands_.append(choose_target(detected, cls_, base_xy, z_range=z_rng))
+        except ValueError:
+            pass
+    if not cands_:
+        if not LOADED:
+            finish('scan_target_not_detected')
+        raise _NothingToLoad()
+    sel = min(cands_, key=lambda d: float(np.linalg.norm(np.asarray(d['world'][:2]) - np.asarray(base_xy))))
+    args.item = sel['class']
+    slot_name = args.item
+    item_prim = ITEM_PRIMS[args.item]
+    rb_item = resolve_rigid_body_path(item_prim)
+    item_cfg = ITEM_CFGS[args.item]
+    desk_xy = DESK_XY[args.item]
+    result['item'] = args.item
+    result['slot'] = slot_name
+    store_xy = np.asarray(sel['world'][:2], float)
+    log(f'  스캔 선택 {args.item} conf {sel["confidence"]:.2f} → 파지 CV 기준 xy {np.round(store_xy, 3).tolist()}')
+    p0_item, q0_item, _ = item_state()
+    result['gt_item_init'] = p0_item.tolist()
 if args.current_scene:
     # L/S 박스 시험과 같이 카메라의 광축을 수평 정면으로 정렬한다.
     # 파지 전 관측에서는 팔을 상자 위로 뻗지 않는다.
@@ -332,7 +429,13 @@ if args.topdown:
         return np.asarray(Pmid, float) - _quat_to_rotm(q) @ mid_l, q
 
     psi0 = None
-    for cand in (math.atan2(n_b[1], n_b[0]), math.atan2(-n_b[1], -n_b[0])):
+    _pl_now, _pr_now = pad_centers_tcp()
+    _p_t0, _q_t0 = world_pose(rcfg['tcp_prim'])
+    _close_now = _quat_to_rotm(_q_t0) @ (_pr_now - _pl_now)
+    _psi_now = math.atan2(_close_now[1], _close_now[0])
+    _cands = [math.atan2(n_b[1], n_b[0]), math.atan2(-n_b[1], -n_b[0])]
+    _cands.sort(key=lambda c_: abs((c_ - _psi_now + math.pi) % (2 * math.pi) - math.pi))
+    for cand in _cands:
         pts = [bar_ctr + np.array([0, 0, 0.22]), bar_ctr + np.array([0, 0, args.td_up + args.td_dz + 0.0]),
                bar_ctr + np.array([0, 0, args.td_up + args.lift])]
         if all(motion.can_reach(*td_tcp(P, cand, mid_open)) for P in pts):
@@ -441,7 +544,7 @@ if args.topdown:
                 lk[nm_] = np.array(world_pose(str(pr_.GetPath()))[0])
         log(f'  [{name}] 상자 이동 {np.round(p_c - p0_item, 3).tolist()} 기울기 {t_c:.1f}° · 링크-바 거리(m) '
             + ' '.join(f'{k.replace("_link", "")}={np.linalg.norm(v - bar_ctr):.2f}/z{v[2] - bar_ctr[2]:+.2f}' for k, v in lk.items()))
-    step(60)
+    step(max(8, int(round(0.25 / PHYS_DT))))
     def gt_report(tag):
         _pi, _qi = world_pose(rb_item)
         _bar_gt = np.array(_pi, float) + _quat_to_rotm(_qi) @ np.array([0.0, 0.0, GT_Z])
@@ -479,19 +582,22 @@ if args.topdown:
     _both = [0]
 
     def clamp_fn():
-        if args.current_scene:
+        if args.contact_log:
             left_force = sum(v for k, v in CF['f'].items() if k.startswith('Lpad:'))
             right_force = sum(v for k, v in CF['f'].items() if k.startswith('Rpad:'))
             _both[0] = _both[0] + 1 if left_force > 5.0 and right_force > 5.0 else 0
             if _both[0] >= 2:
                 current = motion._positions(motion.finger).astype(float).copy()
-                motion._finger_direct(current)
-                motion.grip_hold = float(current[0])
+                phys_cap = min(float(motion.close_threshold), 0.643)
+                hold_ = min(phys_cap, float(current[0]) + 0.028)
+                ratio_ = (hold_ - float(motion.opened[0])) / max(1e-6, float(motion.closed[0] - motion.opened[0]))
+                motion.grip_hold = hold_
+                motion._finger_direct(motion.opened + ratio_ * (motion.closed - motion.opened))
                 motion._gripping = True
-                log(f'양쪽 패드 접촉에서 닫힘 정지: 각도 {math.degrees(current[0]):.2f}° · 접촉력 {left_force:.1f}/{right_force:.1f} N')
+                log(f'양쪽 패드 접촉에서 닫힘 정지(+예압 1.6°): 각도 {math.degrees(current[0]):.2f}°→{math.degrees(hold_):.2f}° · 접촉력 {left_force:.1f}/{right_force:.1f} N')
                 return 'done'
         r_ = motion.gripper(True)
-        if args.current_scene and r_ == 'done':
+        if (args.current_scene or getattr(args, 'return_to_shelf', False)) and r_ == 'done':
             log('양쪽 접촉 확인 없이 그리퍼 닫힘 완료 → 파지 실패')
             return 'fail'
         _cnt[0] += 1
@@ -506,7 +612,7 @@ if args.topdown:
 
     if not run('td_clamp', clamp_fn, 10):
         finish('clamp_failed')
-    step(60)
+    step(max(8, int(round(0.25 / PHYS_DT))))
     if args.td_squeeze > 0:
         _tgt = np.array(motion.closed, float).copy()
         _cap = float(min(float(motion.close_threshold), 0.643))
@@ -515,7 +621,7 @@ if args.topdown:
         motion.grip_hold = float(_cap + math.radians(args.td_squeeze))
         motion._finger_direct(_cmd)
         log(f'  조임 보강: 손가락 목표 {np.rad2deg(motion.grip_hold):.1f}° (상한 {np.rad2deg(_cap):.1f}° + {args.td_squeeze:.0f}°) · closed={np.round(np.rad2deg(np.array(motion.closed, float)), 1).tolist()}')
-        step(60)
+        step(max(8, int(round(0.25 / PHYS_DT))))
     gt_report('닫은 후')
     bbox_report('닫은 후')
     pl2, pr2 = pad_centers_tcp()
@@ -562,7 +668,7 @@ if args.topdown:
             _tc, _ = world_pose(rcfg['tcp_prim'])
             log(f'    after-lift +{(_i + 1) * 10:3d}step 상자 z {(np.array(_pi)[2] - p0_item[2]) * 1000:+6.1f} mm 기울기 {item_state()[2]:5.1f}° 손가락 {np.rad2deg(motion._positions(motion.finger)[0]):5.1f}° '
                 f'TCP z {_tc[2] - bar_ctr[2]:+.3f} 접촉력N {({k: round(v, 1) for k, v in CF["f"].items()})}')
-    step(120)
+    step(max(12, int(round(0.45 / PHYS_DT))))
     p_l, _, tilt_l = item_state()
     rise = float(p_l[2] - p0_item[2])
     result['stages']['lift'] = {'rise_m': rise, 'tilt_deg': tilt_l}
@@ -571,39 +677,59 @@ if args.topdown:
         finish('hook_lift_failed')
 
     # 홈 · 운반 경로 (UR 베이스 둘레로 공전하며 손목도 같이 회전)
-    sp, sq = world_pose(slots[slot_name])
-    sp = np.array(sp, float)
-    Rs = _quat_to_rotm(sq)
-    slot_x, slot_y = Rs[:, 0], Rs[:, 1]
+    _phase = globals().get('PHASE', 'load')
+    if _phase == 'unload':
+        sp = np.array([desk_xy[0], desk_xy[1], float(args.desk_z)], float)
+        slot_x = np.array([left[0], left[1], 0.0])
+        slot_y = np.array([fwd[0], fwd[1], 0.0])
+        args.no_slot_track = True
+    else:
+        sp, sq = world_pose(slots[slot_name])
+        sp = np.array(sp, float)
+        Rs = _quat_to_rotm(sq)
+        slot_x, slot_y = Rs[:, 0], Rs[:, 1]
     chassis_c = np.array(world_pose(f'{rprim}/chassis_link')[0])
     z_slot = float(sp[2])
     z_bar_above_bottom = float(bar_ctr[2] - result['cv']['z_table'])
-    P_slot = np.array([sp[0], sp[1], z_slot + z_bar_above_bottom + args.td_up])        # 닫힌 패드 중심 (상자 바닥 = 홈 바닥)
+    P_slot = np.array([sp[0], sp[1], z_slot + z_bar_above_bottom + args.td_up])
+    if _phase == 'regrasp':
+        P_slot[:2] += np.asarray(slot_x[:2], float) / np.linalg.norm(slot_x[:2]) * float(REGRASP['shift_u'])
     if args.occupied and args.occupied != slot_name:
         away = sp[:2] - np.array(world_pose(slots[args.occupied])[0][:2])
         away /= np.linalg.norm(away)
         P_slot[:2] += away * args.occ_bias
         log(f'이웃 {args.occupied} 반대쪽으로 놓기 목표 {args.occ_bias * 1000:.0f} mm 치우침')
     P_lift = bar_ctr + np.array([0, 0, args.td_up + args.lift])
-    z_carry = max(P_lift[2] + 0.03, P_slot[2] + args.carry_z)
+    z_carry = max(P_lift[2] + 0.03, P_slot[2] + (0.12 if _phase == 'unload' else args.carry_z))
+    if _phase == 'regrasp':
+        z_carry = P_lift[2] + 0.01
+    if _phase == 'unload':
+        import robot_hardware as _rh0
+        _rim = float(result['cv']['z_table']) + float(_rh0.TRAY_LAYOUTS['gripper'][slot_name][4])
+        z_carry = max(z_carry, _rim + 0.25 + z_bar_above_bottom + args.td_up)
     ur = np.array(world_pose(f'{rprim}/ur_base_link')[0])
     v0, v1 = P_lift[:2] - ur[:2], P_slot[:2] - ur[:2]
     phi0, phi1 = math.atan2(v0[1], v0[0]), math.atan2(v1[1], v1[0])
     dphi = (phi1 - phi0 + math.pi) % (2 * math.pi) - math.pi
-    r0, r1 = np.linalg.norm(v0), np.linalg.norm(v1)
-    psi1 = math.atan2(slot_y[1], slot_y[0])                               # 닫힘축 = 홈 짧은 변 → 바 = 홈 긴 변
+    r0, r1 = float(np.linalg.norm(v0)), float(np.linalg.norm(v1))
+    psi1 = math.atan2(slot_y[1], slot_y[0])
     need = psi1 - psi0 - dphi
-    dyaw = (need + math.pi / 2) % math.pi - math.pi / 2                   # 패드는 좌우 대칭 → 180° 주기
+    dyaw = (need + math.pi / 2) % math.pi - math.pi / 2
     n = max(1, int(max(abs(math.degrees(dphi)), abs(math.degrees(dphi + dyaw))) // 6))
-    wps = [('td_carry_up', np.array([P_lift[0], P_lift[1], z_carry]), psi0)]
+    z_start = min(z_carry, P_lift[2] + 0.03)
+
+    def z_profile(f_):
+        return z_start + (z_carry - z_start) * min(1.0, f_ / 0.5)
+
+    wps = [('td_carry_up', np.array([P_lift[0], P_lift[1], z_start]), psi0)]
     for k in range(1, n + 1):
         f = k / n
         ang = phi0 + dphi * f
         rr = r0 + (r1 - r0) * f
-        wps.append((f'td_orbit{k}', np.array([ur[0] + rr * math.cos(ang), ur[1] + rr * math.sin(ang), z_carry]), psi0 + (dphi + dyaw) * f))
+        wps.append((f'td_orbit{k}', np.array([ur[0] + rr * math.cos(ang), ur[1] + rr * math.sin(ang), z_profile(f)]), psi0 + (dphi + dyaw) * f))
     import robot_hardware as _rh
     slot_depth = float(_rh.TRAY_LAYOUTS['gripper'][slot_name][4])
-    above_dz = slot_depth + 0.05
+    above_dz = (0.10 if _phase == 'unload' else (0.06 if _phase == 'regrasp' else slot_depth + 0.05))
     wps += [('slot_above', P_slot + np.array([0, 0, above_dz]), psi0 + dphi + dyaw),
             ('slot_down', P_slot + np.array([0, 0, 0.005]), psi0 + dphi + dyaw)]
     result['place_plan'] = {'dphi_deg': math.degrees(dphi), 'dyaw_deg': math.degrees(dyaw), 'z_carry': float(z_carry)}
@@ -666,6 +792,56 @@ if args.topdown:
         motion._plan_to(np.asarray(sol, float))
         return 'running'
 
+    def _chain_ok(qs, dphi_total):
+        steps = [float(np.max(np.abs(qs[i + 1] - qs[i]))) for i in range(len(qs) - 1)]
+        j1 = float(qs[-1][0] - qs[0][0])
+        return max(steps) < 0.6 and abs(j1 - dphi_total) < 1.0
+
+    def _ik_chain_local(poses, dphi_total):
+        motion.ik.set_robot_base_pose(*world_pose(motion.base))
+        qp = np.array(motion._positions(motion.arm), float)
+        out = [qp.copy()]
+        per = dphi_total / max(1, len(poses))
+        for pos_, quat_ in poses:
+            quat_ = np.asarray(quat_, float) / np.linalg.norm(quat_)
+            seed = qp.copy()
+            seed[0] += per
+            sol, res = motion._solve_local(seed, np.asarray(pos_, float), quat_, iters=60)
+            if res[0] > 0.004 or res[1] > 0.04 or not motion._within_limits(motion.arm, sol):
+                return None
+            qp = np.asarray(sol, float)
+            out.append(qp.copy())
+        return out
+
+    _pre_chain = None
+    _n_orb = sum(1 for w in wps if w[0].startswith('td_orbit'))
+    if _n_orb:
+        def _orbit_poses(dphi_c, dyaw_c):
+            out_ = []
+            for k in range(1, _n_orb + 1):
+                f_ = k / _n_orb
+                ang_ = phi0 + dphi_c * f_
+                rr_ = r0 + (r1 - r0) * f_
+                P_ = np.array([ur[0] + rr_ * math.cos(ang_), ur[1] + rr_ * math.sin(ang_), z_profile(f_)])
+                out_.append(td_tcp(P_, psi0 + (dphi_c + dyaw_c) * f_, mid_closed))
+            return out_
+
+        _dyaw_alt = dyaw - math.pi if dyaw > 0 else dyaw + math.pi
+        _dphi_alt = dphi - 2 * math.pi if dphi > 0 else dphi + 2 * math.pi
+        for _dp, _dy in ((dphi, dyaw), (dphi, _dyaw_alt), (_dphi_alt, dyaw), (_dphi_alt, _dyaw_alt)):
+            _pc = _orbit_poses(_dp, _dy)
+            _ch = _ik_chain(_pc)
+            if _ch is None or not _chain_ok(_ch, _dp):
+                _ch = _ik_chain_local(_pc, _dp)
+                if _ch is not None and not _chain_ok(_ch, _dp):
+                    _ch = None
+            if _ch is not None:
+                _pre_chain = (_ch, _dp, _dy)
+                log(f'  공전 경로 선택: 공전 {math.degrees(_dp):+.0f}° · 손목 {math.degrees(_dy):+.0f}°')
+                break
+        if _pre_chain is not None:
+            wps = [(n_, P_, (psi0 + _pre_chain[1] + _pre_chain[2]) if n_ in ('slot_above', 'slot_down') else psi_) for n_, P_, psi_ in wps]
+
     _orb = [w[0] for w in wps if w[0].startswith('td_orbit')]
     _orb_done = [False]
     _orb_ok = [False]
@@ -674,8 +850,7 @@ if args.topdown:
         if _orb and name.startswith('td_orbit'):          # 공전 구간은 관절 경로를 한 번에 재생
             if not _orb_done[0]:
                 _orb_done[0] = True
-                _poses = [td_tcp(P_, psi_, mid_closed) for n_, P_, psi_ in wps if n_.startswith('td_orbit')]
-                _chain = _ik_chain(_poses)
+                _chain = _pre_chain[0] if _pre_chain is not None else _ik_chain([td_tcp(P_, psi_, mid_closed) for n_, P_, psi_ in wps if n_.startswith('td_orbit')])
                 if _chain is not None:
                     _play_path(_chain)
                     p_c, _, t_c = item_state()
@@ -805,9 +980,9 @@ if args.topdown:
         log(f'  상자 {np.round(p_c, 3).tolist()} 기울기 {t_c:.1f}° · 홈 대비 yaw {yaw_s:+.1f}°')
         if p_c[2] < P[2] - z_bar_above_bottom - 0.25:
             finish(f'dropped_during_{name}')
-    step(120)
+    step(max(12, int(round(0.45 / PHYS_DT))))
     run('td_release', lambda: motion.gripper(False), 10)
-    step(60)
+    step(max(8, int(round(0.25 / PHYS_DT))))
     motion._gripping = False
     p_rel, q_rel = world_pose(rcfg['tcp_prim'])
     p_rel = np.array(p_rel, float)
@@ -874,7 +1049,7 @@ if args.clamp:
     if not run('clamp', lambda: motion.gripper(True), 10):
         finish('clamp_failed')
     lift_comp = max(0.0, (result['cv']['z_bar_top'] - args.bar_thick) - result['cv']['z_hook'])
-    step(60)
+    step(max(8, int(round(0.25 / PHYS_DT))))
     _, _, pl2, pr2 = tcp_frame_vectors()                  # 닫힌 손가락 패드 (TCP 프레임 · 로봇 자기 기구학)
     lo_old = pad_l if (_quat_to_rotm(plan_q) @ pad_l)[2] < (_quat_to_rotm(plan_q) @ pad_r)[2] else pad_r
     lo_new = pl2 if lo_old is pad_l else pr2
@@ -1102,7 +1277,7 @@ a2_w = np.array([a2[0] * math.cos(tilt), a2[1] * math.cos(tilt), math.sin(tilt)]
 step(120)
 if args.clamp:
     run('unclamp', lambda: motion.gripper(False), 10)
-    step(60)
+    step(max(8, int(round(0.25 / PHYS_DT))))
 z_hook = P_slot[2] - lift_comp
 motion._gripping = False
 p_rel, q_rel = world_pose(rcfg['tcp_prim'])

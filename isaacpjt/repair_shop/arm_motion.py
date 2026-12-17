@@ -232,9 +232,14 @@ class ArmMotion:
         cap_ratio = (phys_cap_rad - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
         capped_target = self.opened + cap_ratio * (self.closed - self.opened)
 
+        dt_phys = float(self.world.get_physics_dt() or (1.0 / 60.0))
+        hist_win = max(4, int(round(0.065 / dt_phys)))
+        min_close_n = max(5, int(round(0.085 / dt_phys)))
+        stall_need = max(2, int(round(0.035 / dt_phys)))
+
         self._close_ticks += 1
         self._finger_hist.append(current)
-        if len(self._finger_hist) > 14:
+        while len(self._finger_hist) > hist_win:
             self._finger_hist.pop(0)
 
         remaining = phys_cap_rad - current
@@ -246,16 +251,16 @@ class ArmMotion:
             self._finger_hist.clear()
             return 'done'
 
-        # 14스텝(≈0.06s) 변위 창으로 물체 접촉 정지각(stall)을 검출하고 +0.028 rad 탄성 예압으로 잠근다.
-        if (not self.attach and self._close_ticks > 20 and len(self._finger_hist) == 14
-                and current > float(self.opened[0]) + 0.08):
+        # 물리 시간(≈0.065s) 변위 창으로 물체 접촉 정지각(stall)을 검출하고 탄성 예압으로 잠근다 (2mm 평면 패드 + 110mm 공구상자 접촉각 ≈0.05 rad 지원).
+        if (not self.attach and self._close_ticks >= min_close_n and len(self._finger_hist) >= hist_win
+                and current > float(self.opened[0]) + 0.025):
             window_delta = abs(current - self._finger_hist[0])
-            if window_delta < 0.0035:
+            if window_delta < 0.0040:
                 self._stall_ticks += 1
             else:
                 self._stall_ticks = 0
-            if self._stall_ticks >= 8:
-                preload = min(phys_cap_rad, current + 0.024)
+            if self._stall_ticks >= stall_need:
+                preload = min(phys_cap_rad, current + 0.028)
                 ratio = (preload - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
                 hold = self.opened + ratio * (self.closed - self.opened)
                 self.robot.set_dof_position_targets(hold, dof_indices=self.finger)
@@ -599,15 +604,21 @@ class SmoothArmMotion(ArmMotion):
         cap_ratio = (phys_cap_rad - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
         capped_target = self.opened + cap_ratio * (self.closed - self.opened)
 
+        dt_phys = float(self.world.get_physics_dt() or (1.0 / 60.0))
+        hist_win = max(4, int(round(0.065 / dt_phys)))
+        min_close_n = max(5, int(round(0.080 / dt_phys)))
+        stall_need = max(2, int(round(0.035 / dt_phys)))
+        sqz_ticks = max(4, int(round(0.065 / dt_phys)))
+
         self._close_ticks += 1
         self._finger_hist.append(current)
-        if len(self._finger_hist) > 12:
+        while len(self._finger_hist) > hist_win:
             self._finger_hist.pop(0)
 
         remaining = phys_cap_rad - current
         if remaining < np.deg2rad(1.0):
             self.grip_hold = phys_cap_rad
-            self._squeeze_ticks = 14
+            self._squeeze_ticks = sqz_ticks
             self._finger_direct(capped_target)
             self._gripping = True
             self._close_ticks = 0
@@ -615,16 +626,16 @@ class SmoothArmMotion(ArmMotion):
             self._finger_hist.clear()
             return 'running'
 
-        if (not self.attach and self._close_ticks > 14 and len(self._finger_hist) == 12
-                and current > float(self.opened[0]) + 0.08):
-            if abs(current - self._finger_hist[0]) < 0.0040:
+        if (not self.attach and self._close_ticks >= min_close_n and len(self._finger_hist) >= hist_win
+                and current > float(self.opened[0]) + 0.025):
+            if abs(current - self._finger_hist[0]) < 0.0045:
                 self._stall_ticks += 1
             else:
                 self._stall_ticks = 0
-            if self._stall_ticks >= 6:
+            if self._stall_ticks >= stall_need:
                 preload = min(phys_cap_rad, current + 0.035)
                 self.grip_hold = preload
-                self._squeeze_ticks = 14
+                self._squeeze_ticks = sqz_ticks
                 ratio = (preload - float(self.opened[0])) / max(1e-6, float(self.closed[0] - self.opened[0]))
                 self._finger_direct(self.opened + ratio * (self.closed - self.opened))
                 self._gripping = True

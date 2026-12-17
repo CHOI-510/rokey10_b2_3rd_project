@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .scan_geometry import approach_goal, choose_target, project_mask_center
+from .scan_geometry import approach_goal, choose_target, project_mask_center, suppress_cross_class
 
 
 def project_detections(scan_dir, depth, camera, min_pixels, on_invalid=lambda *_: None):
@@ -21,7 +21,7 @@ def project_detections(scan_dir, depth, camera, min_pixels, on_invalid=lambda *_
             on_invalid(record, exc)
             continue
         detected.append({**record, 'world': xyz.tolist()})
-    return detected
+    return suppress_cross_class(detected)
 
 
 def select_approach(detections, item, robot_xy, forward, yaw, standoff):

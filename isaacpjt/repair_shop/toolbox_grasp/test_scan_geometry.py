@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from scan_geometry import approach_goal, choose_target, project_mask_center
+from scan_geometry import approach_goal, choose_target, project_mask_center, suppress_cross_class
 
 
 class ScanGeometryTest(unittest.TestCase):
@@ -32,6 +32,13 @@ class ScanGeometryTest(unittest.TestCase):
             project_mask_center(np.ones((5, 5)), np.zeros((5, 5)), 10, 10, 2, 2, np.eye(3), [0, 0, 0])
         with self.assertRaises(ValueError):
             choose_target([], 'toolbox_A', [0, 0])
+
+    def test_suppress_cross_class_keeps_higher_confidence(self):
+        dets = [{'class': 'toolbox_B', 'confidence': 0.92, 'world': [1.79, 5.57, 0.69]},
+                {'class': 'toolbox_A', 'confidence': 0.63, 'world': [1.80, 5.57, 0.69]},
+                {'class': 'toolbox_A', 'confidence': 0.97, 'world': [1.99, 5.57, 0.66]}]
+        kept = suppress_cross_class(dets)
+        self.assertEqual([d['class'] for d in kept], ['toolbox_A', 'toolbox_B'])
 
 
 if __name__ == '__main__':
