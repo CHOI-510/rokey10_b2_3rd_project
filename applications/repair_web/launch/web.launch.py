@@ -25,7 +25,8 @@ from repair_common.config_loader import load_cctv, load_equipment, load_location
 
 TOPICS = [names.SYSTEM_STATUS]
 SERVICES = [names.WORK_REQUEST, names.WORK_DONE, names.TASK_CANCEL, names.SUMMON,
-            names.INVENTORY_ADJUST, names.ESTOP, names.EQUIPMENT_COMMAND, names.OPS_COMMAND]
+            names.INVENTORY_ADJUST, names.ESTOP, names.EQUIPMENT_COMMAND, names.OPS_COMMAND,
+            names.OPERATOR_RECOVERY]
 
 
 def _port_free(port: int) -> bool:
