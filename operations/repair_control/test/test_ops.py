@@ -126,6 +126,17 @@ def test_cleanup_sends_found_items_to_cleanup_to_and_confirms_no_items():
     assert node.sessions.open_items(WP) == [] and robot.state == RobotState.CHARGING
 
 
+def test_staged_toolbox_mode_does_not_intercept_retail_cleanup(monkeypatch):
+    monkeypatch.setattr('repair_control.ops.supports_toolbox_cleanup', lambda node: True)
+    node = _supply_then_cleanup_node('bulb_box')
+    robot = node.sessions.waiting(WP)[0]
+    robot.script['table_scan'] = [('OK', ['bulb_box'], True)]
+    ok, tid, _, msg = node.ops.command('CLEANUP', WP)
+    assert ok and finished(node, tid) and node.tasks.get(tid).state == TaskState.SUCCESS, msg
+    assert ('move', 'waste') in robot.log
+    assert node.sessions.open_items(WP) == []
+
+
 def test_cleanup_toolbox_goes_back_to_rack_and_adds_stock():
     node = _supply_then_cleanup_node('toolbox_A')
     robot = node.sessions.waiting(WP)[0]

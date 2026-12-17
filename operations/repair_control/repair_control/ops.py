@@ -348,7 +348,10 @@ class Ops:
     def _cleanup(self, workplace, robot_ids):
         n = self.node
         if supports_toolbox_cleanup(n):
-            return self._cleanup_toolboxes(workplace, robot_ids)
+            with n.lock:
+                items = n.sessions.open_items(workplace)
+                if items and all(item in ('toolbox_A', 'toolbox_B') for item in items):
+                    return self._cleanup_toolboxes(workplace, robot_ids)
         why = n.capabilities.check_feature('cleanup')
         if why:
             n.events.warn(f'정리 거절: {why}', category='task')
