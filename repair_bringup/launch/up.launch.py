@@ -133,6 +133,7 @@ def setup(context):
         later.append(_launch('repair_bringup', 'pc_c.launch.py',
                              {'use_fake': arg('use_fake'), 'weights': arg('weights'),
                               'toolbox_weights': arg('toolbox_weights'), 'retail_weights': arg('retail_weights'),
+                              'stock_box_weights': arg('stock_box_weights'),
                               'device': arg('device'), 'depth_fallback': arg('depth_fallback')}))
     if not later:
         return out
@@ -178,6 +179,7 @@ def generate_launch_description():
         d('weights', default_value=''),
         d('toolbox_weights', default_value=''),
         d('retail_weights', default_value=''),
+        d('stock_box_weights', default_value=''),
         d('device', default_value='cuda:0'),
         d('depth_fallback', default_value='off', choices=['off', 'model_missing', 'all']),
         d('manip_task', default_value='false'),

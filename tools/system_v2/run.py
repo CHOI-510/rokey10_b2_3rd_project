@@ -49,6 +49,7 @@ def main():
     system.add_argument('--no-cctv', action='store_true', help='Disable surveillance cameras for sensor-only validation')
     system.add_argument('--vision-slowdown', action='store_true')
     system.add_argument('--nav-vision-weights', type=Path, help='Local YOLO11n weights on the navigation host')
+    system.add_argument('--stock-box-weights', type=Path, help='Local S/L stock segmentation model on the vision host')
     standalone = commands.add_parser('standalone')
     standalone.add_argument('--plan', type=Path, required=True)
     standalone.add_argument('--tray-profile', choices=('pocket',), default='pocket')
@@ -77,8 +78,10 @@ def main():
     vision.add_argument('--robot', default='robot1', help='Robot namespace for the navigation detector')
     vision.add_argument('--weights', type=Path, help='Model weights for the navigation detector')
     scenario = commands.add_parser('scenario')
-    scenario.add_argument('scenario', choices=('toolbox_supply', 'retail_supply'))
+    scenario.add_argument('scenario', choices=('toolbox_supply', 'retail_supply', 'stock_supply'))
     scenario.add_argument('--item', required=True)
+    scenario.add_argument('--workplace')
+    scenario.add_argument('--robot')
     skill = commands.add_parser('skill')
     skill.add_argument('skill')
     skill.add_argument('--robot', default='robot1')
@@ -173,6 +176,10 @@ def main():
             argv.append(f'isolated_escape_body_bounds:={args.isolated_escape_body_bounds}')
         if args.nav_vision_weights:
             argv.append(f'nav_vision_weights:={args.nav_vision_weights.resolve()}')
+        if args.stock_box_weights:
+            if not args.stock_box_weights.is_file():
+                parser.error(f'stock box weights missing: {args.stock_box_weights}')
+            argv.append(f'stock_box_weights:={args.stock_box_weights.resolve()}')
         if args.toolbox_slots:
             if args.toolbox_batch_cleanup:
                 parser.error('--toolbox-slots requires the per-slot return path')
@@ -222,10 +229,15 @@ def main():
             argv = ['ros2', 'run', 'repair_vision', f'{args.role}_vision']
     elif args.command == 'scenario':
         allowed = {'toolbox_supply': ('toolbox_A', 'toolbox_B'),
-                   'retail_supply': ('bulb_box', 'engine_oil', 'washer_fluid')}
+                   'retail_supply': ('bulb_box', 'engine_oil', 'washer_fluid'),
+                   'stock_supply': ('stock_box_s', 'stock_box_l')}
         if args.item not in allowed[args.scenario]:
             parser.error(f'{args.item}: invalid for {args.scenario}')
         argv = ['ros2', 'run', 'repair_control', 'cli', 'request', args.item]
+        if args.workplace:
+            argv += ['--workplace', args.workplace]
+        if args.robot:
+            argv += ['--robots', args.robot]
     else:
         if args.skill == 'retail.oil_grasp':
             if args.item and args.item != 'engine_oil':

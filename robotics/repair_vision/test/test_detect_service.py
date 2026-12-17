@@ -44,6 +44,7 @@ class _ServerHarness:
             'weights': weights,
             'toolbox_weights': toolbox,
             'retail_weights': retail,
+            'stock_box_weights': '',
             'snapshot_timeout': 2.0,
             'conf': 0.15,
             'imgsz': 640,

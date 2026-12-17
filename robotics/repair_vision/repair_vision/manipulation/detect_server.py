@@ -206,6 +206,7 @@ class DetectServer(Node):
         self.declare_parameter('weights', DEFAULT_WEIGHTS)
         self.declare_parameter('toolbox_weights', os.environ.get(MODEL_GROUPS['toolbox_AB']['env'], ''))
         self.declare_parameter('retail_weights', os.environ.get(MODEL_GROUPS['retail_3cls']['env'], ''))
+        self.declare_parameter('stock_box_weights', '')
         self.declare_parameter('device', os.environ.get('SEG13_DEVICE', 'cpu'))
         self.declare_parameter('conf', 0.15)
         self.declare_parameter('imgsz', 640)
@@ -413,7 +414,8 @@ class DetectServer(Node):
             legacy_weights=weights,
             toolbox_weights=self.get_parameter('toolbox_weights').value or os.environ.get(MODEL_GROUPS['toolbox_AB']['env'], ''),
             retail_weights=self.get_parameter('retail_weights').value or os.environ.get(MODEL_GROUPS['retail_3cls']['env'], ''),
-            stock_weights=os.environ.get(MODEL_GROUPS.get('stock_boxes', {}).get('env', ''), ''),
+            stock_weights=self.get_parameter('stock_box_weights').value
+            or os.environ.get(MODEL_GROUPS.get('stock_boxes', {}).get('env', ''), ''),
         )
         if target is None:
             supported = sorted(set(ITEM_TO_MODEL) | set(ITEM_TO_SEG13))
