@@ -67,4 +67,4 @@ def caps_map(capabilities):
 def button_state(need: str, caps: dict):
     """(사용 가능, 사유). capabilities 에 없는 이름은 사용 가능으로 본다 (하드코딩 금지 · 관제가 최종 거절)."""
     c = caps.get(need) if need else None
-    return (True, getattr(c, 'reason', '')) if c is None or c.enabled else (False, c.reason or f'준비 안 됨 ({need})')
+    return (True, getattr(c, 'reason', '')) if c is None or c.enabled else (False, getattr(c, 'reason', '') or f'준비 안 됨 ({need})')
