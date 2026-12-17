@@ -123,6 +123,10 @@ class RobotHandle:
 
     # ── 명령 (블로킹)
     def move_to(self, location: str, timeout: float = 300.0) -> bool:
+        return self.move_to_pose(location, location_xyyaw(self.locs, location), timeout)
+
+    def move_to_pose(self, location: str, pose, timeout: float = 300.0) -> bool:
+        # The caller must hold the reservation for this pose's operating area.
         if self.control_override in ('MANIPULATION', 'QUARANTINED'):    # 베이스 명령 상호 배제
             self.node.events.error(f'{location} 이동 거부 · 제어권 {self.control_override}', robot_id=self.id,
                                    category='control')
@@ -130,7 +134,7 @@ class RobotHandle:
         if not self.arm_safe:                            # 팔이 펴진 채일 수 있음 → 주행 거부 (작업자 확인 후 소환으로 해제)
             self.node.events.error(f'{location} 이동 거부 · 팔 상태 확인 필요', robot_id=self.id)
             return False
-        x, y, yaw = location_xyyaw(self.locs, location)
+        x, y, yaw = pose
         goal = MoveTo.Goal()
         goal.x, goal.y, goal.yaw = x, y, yaw
         self.target = location

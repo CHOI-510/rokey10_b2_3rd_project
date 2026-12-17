@@ -6,7 +6,7 @@ from functools import partial
 import numpy as np
 
 from arm_link import ArmTask, _live_world_aabb, _quat_to_rotm, _rotm_to_quat, _stage, world_pose, yaw_quat
-from shop_config import load_common, location, size_m
+from shop_config import _load_module, load_common, location, robot_model, size_m
 from suction.cv_box_geometry import detect_horizontal_box
 from suction.grip_state import SuctionCommand, is_attached, is_released, read_attachment
 from suction.multi_box_plan import (
@@ -20,12 +20,49 @@ from suction.transfer_geometry import (
 from suction.tray_scan import check_tray_visibility, scan_tray
 
 
+_stock_geometry = _load_module('stock_approach')
+
 def stock_station_matches(base_position, base_quat, key, position_tol, yaw_tol):
     expected = location(key)
     rotation = _quat_to_rotm(base_quat)
     yaw = math.atan2(rotation[1, 0], rotation[0, 0])
     return (np.linalg.norm(base_position[:2] - expected[:2]) <= position_tol
             and abs(math.remainder(yaw - expected[2], math.tau)) <= yaw_tol)
+
+
+def stock_at_dock(base_position, base_quat, calibration):
+    bounds = _live_world_aabb(calibration['object_prim'])
+    if bounds is None:
+        return False
+    center = (bounds[0][:2] + bounds[1][:2]) / 2
+    yaw = location(calibration['stock_pick']['location'])[2]
+    goal = _stock_geometry.stock_dock(center, yaw, robot_model()['arm_forward_m'], calibration['reach_m'])
+    rotation = _quat_to_rotm(base_quat)
+    actual_yaw = math.atan2(rotation[1, 0], rotation[0, 0])
+    return (np.linalg.norm(base_position[:2] - goal[:2]) <= calibration['position_tolerance_m']
+            and abs(math.remainder(actual_yaw - goal[2], math.tau)) <= calibration['yaw_tolerance_rad'])
+
+
+def stock_front_target(motion, base_position, camera_path, tcp_path, calibration):
+    bounds = _live_world_aabb(calibration['object_prim'])
+    tcp, camera = world_pose(tcp_path), world_pose(camera_path)
+    if bounds is None or tcp is None or camera is None:
+        raise ValueError('missing stock front observation geometry')
+    center = (bounds[0] + bounds[1]) / 2
+    aim, _ = _stock_geometry.stock_front_camera(base_position[:2], center[:2], calibration['reach_m'],
+                                                 calibration['stock_pick']['scan_camera_z_m'])
+    aim = np.asarray(aim)
+    forward = center - aim
+    forward /= np.linalg.norm(forward)
+    right = np.cross(forward, (0., 0., 1.))
+    right /= np.linalg.norm(right)
+    orientation = np.column_stack((right, np.cross(right, forward), -forward))
+    position, rotation = camera_tcp_target(tcp[0], _quat_to_rotm(tcp[1]), camera[0],
+                                            _quat_to_rotm(camera[1]), aim, orientation)
+    q = _rotm_to_quat(rotation)
+    if not motion.can_reach(position, q):
+        raise ValueError('stock front scan camera cannot reach its view')
+    return position, q
 
 
 def stock_observation_target(motion, base_quat, calibration):
@@ -607,7 +644,7 @@ class SuctionTransfer(ArmTask):
             if self.op == 'pick':
                 observed = self._cv_pose_world()
                 obj = self._support(self.object)
-                if (self.held or observed is None or not self._station(self.calibration['stock_pick']['location'])
+                if (self.held or observed is None or not stock_at_dock(self.base_p, self.base_yaw, self.calibration)
                         or np.linalg.norm(observed[0] - (obj[0] + obj[1]) / 2) > self.observation_tol
                         or abs(obj[1][2] - obj[0][2] - self.box_height) > self.surface_tol or not self._upright()):
                     return self._fail_plan('suction_observation_or_station_unverified')

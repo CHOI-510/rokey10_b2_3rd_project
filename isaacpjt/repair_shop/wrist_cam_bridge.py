@@ -70,6 +70,7 @@ class WristCamBridge:
         self.scan_oblique = False
         self.scan_retail = False
         self.stock_item = None
+        self.stock_front = False
         self.local_token = None
         self.last_scan_result = None
         self.last_scan_captured = False
@@ -85,8 +86,8 @@ class WristCamBridge:
         if len(fields) != 2:
             return
         token, mode = fields
-        stock_item = mode.removeprefix('stock:')
-        stock = mode.startswith('stock:') and stock_item in ('stock_box_s', 'stock_box_l')
+        stock_mode, _, stock_item = mode.partition(':')
+        stock = stock_mode in ('stock', 'stock_front') and stock_item in ('stock_box_s', 'stock_box_l')
         observe = mode in ('scan', 'top', 'oblique', 'retail') or stock
         if token == self.scan_id and not self._scan_returning:
             self.scan_until = time.monotonic() + OBSERVE_TTL if observe else 0.0
@@ -96,6 +97,7 @@ class WristCamBridge:
             self.scan_oblique = mode == 'oblique'
             self.scan_retail = mode == 'retail'
             self.stock_item = stock_item if stock else None
+            self.stock_front = stock and stock_mode == 'stock_front'
             self.scan_until = time.monotonic() + OBSERVE_TTL
 
     def request_local_scan(self, token):
@@ -104,6 +106,7 @@ class WristCamBridge:
         self.scan_oblique = False
         self.scan_retail = False
         self.stock_item = None
+        self.stock_front = False
         self.last_scan_result = None
         self.last_scan_captured = False
         self.scan_until = time.monotonic() + 30.0

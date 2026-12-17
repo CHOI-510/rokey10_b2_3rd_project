@@ -80,8 +80,11 @@ from transfer_geometry import (R_DOWN, arc_parameters, arc_point, camera_tcp_tar
                                contact_detected, min_jerk, tray_swing, wrist_quarter_turn)  # noqa: E402
 from cv_box_geometry import detect_horizontal_box  # noqa: E402
 from leader_follower_ctrl import RIDGEBACK_WHEEL_NAMES, MecanumFormationDriver  # noqa: E402
+from shop_config import _load_module  # noqa: E402
 from spawn import load_config, select_robots, spawn_world  # noqa: E402
 from tray_scan import check_tray_visibility, scan_tray  # noqa: E402
+
+stock_dock = _load_module('stock_approach').stock_dock
 
 OUT = Path(args.out)
 OUT.mkdir(parents=True, exist_ok=True)
@@ -997,7 +1000,7 @@ class IsaacBackend:
         state['box_top0'] = float(item['top_z'])
         state['target_size'] = item['size'].copy()
         state['expected_box_path'] = item['path']
-        dock = np.array([item['center'][0] + ARM_OFF + args.reach, item['center'][1]])
+        dock = np.array(stock_dock(item['center'][:2], YAW_W, ARM_OFF, args.reach)[:2])
         state['dock'] = dock
         self.last_dock = dock.copy()
         box_h = BOX[kind][2]

@@ -57,7 +57,7 @@ suction_single_box: &suction_single_box
   release_settle_sim_s: 1.0
   contact_lag_m: 0.004
   contact_stall_limit_m: 0.10
-  stock_pick: {location: stock}
+  stock_pick: {location: stock, approach_zone: stock_approach, scan_camera_z_m: 0.83}
   # #79 columns 1.60, 1.92, 1.28 minus the original Tray1 X minimum 0.90.
   # The planner translates the offsets using each live support's world X edge.
   workbenches:

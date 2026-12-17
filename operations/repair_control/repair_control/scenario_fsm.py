@@ -484,13 +484,12 @@ class ScenarioRunner:
                 self._check()
             elif (self.node.locs['items'].get(item, {}).get('supply_skill') == 'stock_pick'
                   and not self.node.capabilities.profile.startswith('fake')):
-                robot.arm_safe = False
-                pose = self.node.detector.detect(robot.id, item)
-                if pose is None:
-                    robot.last_message = 'stock_observation_unconfirmed'
-                    return False
-                robot.arm_safe = True
-                self._check()
+                from .scenarios.stock_supply import scan_and_pick
+
+                def abort():
+                    raise Aborted('STOCK: 비상정지로 스캔 좌표 폐기')
+
+                return scan_and_pick(self, robot, item, abort)
             else:
                 slot = self.task.toolbox_slots.get(item)
                 if slot and self.node.capabilities.profile == 'isaac_slots':

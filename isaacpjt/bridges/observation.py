@@ -71,7 +71,9 @@ class Observation:
         elif stock:
             if self.goal is None:
                 from arm_link import robot_base_path, world_pose
-                from arm_skills.suction_transfer import stock_observation_target, stock_station_matches
+                from arm_skills.suction_transfer import (
+                    stock_at_dock, stock_front_target, stock_observation_target, stock_station_matches,
+                )
 
                 try:
                     if arm.rcfg.get('hardware') != 'suction' or arm.held:
@@ -80,11 +82,18 @@ class Observation:
                     if profile.get('arm_path_surveyed') is not True:
                         raise ValueError('stock observation requires a station survey')
                     base = world_pose(robot_base_path(arm.rcfg))
-                    if base is None or not stock_station_matches(
-                            *base, profile['stock_pick']['location'],
-                            profile['position_tolerance_m'], profile['yaw_tolerance_rad']):
-                        raise ValueError('stock observation station is unverified')
-                    self.goal = stock_observation_target(arm.motion, base[1], profile)
+                    if base is None:
+                        raise ValueError('stock observation base pose unavailable')
+                    if camera.stock_front:
+                        if not stock_station_matches(*base, profile['stock_pick']['location'],
+                                                     profile['position_tolerance_m'], profile['yaw_tolerance_rad']):
+                            raise ValueError('stock scan station is unverified')
+                        self.goal = stock_front_target(arm.motion, base[0], camera.cam_prim,
+                                                       arm.rcfg['tcp_prim'], profile)
+                    else:
+                        if not stock_at_dock(*base, profile):
+                            raise ValueError('stock approach station is unverified')
+                        self.goal = stock_observation_target(arm.motion, base[1], profile)
                 except (KeyError, TypeError, ValueError) as exc:
                     print(f'[stock] observation unavailable: {exc}', flush=True)
                     self._home(arm, camera, failed=True)
