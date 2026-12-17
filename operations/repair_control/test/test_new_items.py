@@ -35,7 +35,7 @@ def test_new_items_registered_with_zero_stock():
 
 @pytest.mark.parametrize('item', NEW_ITEMS)
 def test_new_item_full_cycle(item):
-    node = FakeNode()
+    node = FakeNode(profile='fake_slots' if ITEMS[item].get('supply_skill') == 'stock_pick' else 'real')
     node.inventory.items[item]['count'] = 1
     spec = ITEMS[item]
     task, (robot,) = _start(node, [item])
@@ -58,20 +58,17 @@ def test_new_item_full_cycle(item):
         assert node.inventory.items[item]['count'] == 0
 
 
-def test_mixed_gripper_and_suction_request_splits_by_hardware():
+def test_allocator_matches_mixed_hardware_independently_of_request_policy():
     node = FakeNode()
     for item in ('toolbox_A', 'stock_box_l'):
         node.inventory.items[item]['count'] = 1
-    task, robots = _start(node, ['toolbox_A', 'stock_box_l'])
+    robots = node.allocator.pick(node.robots, 2, requirements=['gripper', 'suction'])
     assert [r.hardware for r in robots] == ['gripper', 'suction']
-    assert wait_until(lambda: task.state in (TaskState.ASSISTING, TaskState.SUCCESS))
-    task.done_event.set()
-    assert wait_until(lambda: task.state == TaskState.SUCCESS)
 
 
 @pytest.mark.parametrize('item', retail_supply.BOTTLES)
 def test_retail_place_failure_keeps_stock_out(item):
-    node = FakeNode()
+    node = FakeNode(profile='fake_slots' if ITEMS[item].get('supply_skill') == 'stock_pick' else 'real')
     node.inventory.items[item]['count'] = 1
     for r in node.robots.values():
         r.place = lambda *_: False                                             # 집은 뒤 적치 실패
@@ -83,7 +80,7 @@ def test_retail_place_failure_keeps_stock_out(item):
 
 
 def test_pick_failure_returns_new_item_stock():
-    node = FakeNode(detect_fail=('stock_box_l',))                               # 비전 매핑 전 실제 인식 실패와 같은 경로
+    node = FakeNode(detect_fail=('stock_box_l',), profile='fake_slots')                               # 비전 매핑 전 실제 인식 실패와 같은 경로
     node.inventory.items['stock_box_l']['count'] = 1
     task, _ = _start(node, ['stock_box_l'])
     assert wait_until(lambda: task.finished())

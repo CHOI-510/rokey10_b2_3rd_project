@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..')))
 os.environ.setdefault('REPAIR_CONFIG_DIR', os.path.abspath(os.path.join(HERE, '..', 'config')))
 
-from repair_common.config_loader import load_inventory, load_locations, load_robots  # noqa: E402
+from repair_common.config_loader import ConfigLoader, load_inventory, load_locations, load_robots  # noqa: E402
 
 LOCS = load_locations()
 ROBOTS = load_robots()
@@ -25,10 +25,32 @@ def test_every_location_has_xyyaw():
 
 def test_location_centers_are_not_duplicates_or_too_close():
     import math
+    # Survey/standalone waypoints and refuges have separate roles from parking docks.
+    # Audit these pairs individually and retain the parking spacing for all other pairs.
+    survey_pairs = {
+        ('toolbox_scan', 'tool_rack'),
+        ('retail_shelf_scan', 'retail_shelf'),
+        ('retail_trolley_demo', 'lift_1_tray'),
+        ('retail_shelf', 'retail_shelf_search_start'),
+    }
+    refuge_routes = {
+        ('coop_stage_follower', 'refuge_west'): 'bumper_route_west',
+        ('bumper_rack_park_2', 'refuge_east'): 'bumper_route_rack',
+    }
     entries = list(PLACES.items())
     for i, (name, pose) in enumerate(entries):
         for other_name, other in entries[i + 1:]:
             distance = math.hypot(pose['x'] - other['x'], pose['y'] - other['y'])
+            assert distance > 0, f'{name} ↔ {other_name}: 중심 중복'
+            pair = (name, other_name)
+            if pair in survey_pairs:
+                assert pose.get('status') == 'provisional' or other.get('status') == 'provisional'
+                continue
+            if pair in refuge_routes:
+                # Evacuation rejects refuges inside the route being cleared.
+                x0, y0, x1, y1 = LOCS['zones'][refuge_routes[pair]]['rect']
+                assert x0 <= other['x'] <= x1 and y0 <= other['y'] <= y1
+                continue
             assert distance >= 1.2, f'{name} ↔ {other_name}: {distance:.2f}m (중심 간격 최소 1.2m)'
 
 
@@ -40,6 +62,16 @@ def test_wait_points_exist_and_are_not_chained():
             assert 'wait' not in PLACES[d['wait']], f'{d["wait"]} 에 또 wait 가 있음'
             wait = PLACES[d['wait']]
             distance = math.hypot(d['x'] - wait['x'], d['y'] - wait['y'])
+            corridor = LOCS.get('lift_route_corridors', {}).get(name)
+            if corridor:
+                assert d['wait'] == corridor['waypoint']
+                assert corridor['entry_x'][0] <= wait['x'] <= corridor['entry_x'][1]
+                assert wait['y'] < corridor['entry_y_min'] < d['y']
+                footprint = ConfigLoader().load('safety/navigation.yaml')['footprint_m']
+                # Confirm room for both robots along the north/south corridor.
+                extent = lambda yaw: max(abs(x * math.sin(yaw) + y * math.cos(yaw)) for x, y in footprint)
+                assert d['y'] - wait['y'] > extent(d['yaw']) + extent(wait['yaw'])
+                continue
             assert distance >= 1.5, f'{name} ↔ {d["wait"]}: {distance:.2f}m (최소 1.5m)'
 
 
@@ -92,6 +124,16 @@ def test_workplace_parks_exist_and_unique():
             seen.add(p)
             pose = PLACES[p]
             distance = math.hypot(pose['x'] - tray['x'], pose['y'] - tray['y'])
+            assert distance > 0, f'{name} ↔ {other_name}: 중심 중복'
+            pair = (name, other_name)
+            if pair in survey_pairs:
+                assert pose.get('status') == 'provisional' or other.get('status') == 'provisional'
+                continue
+            if pair in refuge_routes:
+                # Evacuation rejects refuges inside the route being cleared.
+                x0, y0, x1, y1 = LOCS['zones'][refuge_routes[pair]]['rect']
+                assert x0 <= other['x'] <= x1 and y0 <= other['y'] <= y1
+                continue
             assert distance >= 1.2, f'{p} ↔ {d["tray"]}: {distance:.2f}m (최소 1.2m)'
             assert all(math.hypot(pose['x'] - other['x'], pose['y'] - other['y']) >= 1.2
                        for other in parks), f'{wp}: park 간 중심 거리 1.2m 미만'

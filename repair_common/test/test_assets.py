@@ -74,12 +74,25 @@ def test_isaac_code_uses_names_not_paths():
 
 def test_supply_toolboxes_stand_in_front_of_the_rack():
     """집을 물품은 로봇이 서는 자리 앞에 있어야 한다 (옆으로 팔 길이 안)."""
-    sim, loc = _sim(), _yaml('repair_common/config/locations.yaml')['locations']['tool_rack']
+    from repair_common.toolbox_slots import slot_specs
+
+    sim = _sim()
+    loc = _yaml('repair_common/config/locations.yaml')['locations']['toolbox_scan']
+    slots = slot_specs(_yaml('repair_common/config/toolbox_slots.yaml'))
+    assert len(slots) == 8
+    assert len({tuple(slot['xy']) for slot in slots.values()}) == len(slots)
+    for rack in {'tool_rack', 'tool_rack_2'}:
+        assert sorted(slot['item'] for slot in slots.values() if slot['rack'] == rack) == [
+            'toolbox_A', 'toolbox_A', 'toolbox_B', 'toolbox_B']
     assert sim['unified_env']['tool_table_set'] == 'toolbox'
     for name in ('toolbox_A', 'toolbox_B'):
         spec = sim['unified_env']['toolbox_table_items'][name]
         assert spec['prim'] == sim['items'][name]['prim'] and spec['asset'] == sim['items'][name]['asset'] == name
-        assert abs(spec['xy'][0] - loc['x']) < 0.6, name
+        slot, = (slot for slot in slots.values() if slot['prim'] == spec['prim'])
+        assert slot['xy'] == spec['xy'] and slot['asset'] == spec['asset']
+        dx, dy = spec['xy'][0] - loc['x'], spec['xy'][1] - loc['y']
+        assert dx * math.cos(loc['yaw']) + dy * math.sin(loc['yaw']) > 0, name
+        assert abs(-dx * math.sin(loc['yaw']) + dy * math.cos(loc['yaw'])) < 0.6, name
 
 
 def test_spawn_matches_chargers():
@@ -95,7 +108,10 @@ def test_coop_places_follow_the_stands():
     """거치대를 옮기면 로봇이 서는 자리도 같이 옮겨야 한다 (#97 에서 빠졌던 것)."""
     locs = _yaml('repair_common/config/locations.yaml')['locations']
     b = _sim()['unified_env']['bumper_transport']
-    for stand, pair in ((b['pickup_stand']['xy'], ('coop_stage_leader', 'coop_stage_follower')),
-                        (b['receiving_stands']['lift_1_tray']['xy'], ('bumper_rack_park_1', 'bumper_rack_park_2'))):
-        for place, side in zip(pair, (-1.24, 1.24)):
-            assert math.dist((locs[place]['x'], locs[place]['y']), (stand[0] + side, stand[1] - 2.2)) < 0.01, place
+    pickup = b['pickup_stand']['xy']
+    receiving = b['receiving_stands']['lift_1_tray']['xy']
+    for name, side in (('coop_stage_leader', -1.24), ('coop_stage_follower', 1.24)):
+        assert math.dist((locs[name]['x'], locs[name]['y']), (pickup[0] + side, pickup[1] - 2.2)) < 0.01
+    for name, side in (('bumper_rack_park_1', -1.24), ('bumper_rack_park_2', 1.24)):
+        assert abs(locs[name]['x'] - (receiving[0] + side)) < 0.01
+        assert locs[name]['y'] == locs['lift_1_tray']['y'] < receiving[1]

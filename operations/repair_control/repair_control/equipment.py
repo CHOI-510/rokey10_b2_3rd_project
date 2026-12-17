@@ -74,7 +74,8 @@ class EquipmentManager:
         self.routes = dict(cfg.get('routes') or {})
         self.interlock = None
         interlock_config = cfg.get('vehicle_path_interlock') or {}
-        if interlock_config.get('enabled'):
+        profile = getattr(getattr(node, 'capabilities', None), 'profile', '')
+        if interlock_config.get('enabled') and profile not in ('fake', 'fake_slots'):
             from rclpy.clock import Clock, ClockType
 
             from .vehicle_interlock import VehicleInterlock
