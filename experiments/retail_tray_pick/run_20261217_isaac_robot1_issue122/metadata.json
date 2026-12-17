@@ -1,0 +1,25 @@
+{
+  "run_id": "run_20261217_isaac_robot1_issue122",
+  "experiment": "retail_tray_pick",
+  "issue": "#122",
+  "host": "IsaacSim01",
+  "recorded_at_utc": "2026-12-17T00:15:16.128897+00:00",
+  "git_sha": "d8e6d561e1732dd81bb092795f41484d3201cc11",
+  "git_branch": "feat-122-retail-tray-demo",
+  "git_dirty": true,
+  "isaac_sim": "5.1.0",
+  "software": "ROS 2 Jazzy",
+  "timebase": "simulator time for poses and camera, wall time for process",
+  "local_artifacts": [
+    "/tmp/retail-tray-retry.oqSVelXi",
+    "/tmp/retail-tray-run.zCVc6ySW"
+  ],
+  "command": "isaacpjt/repair_shop/run_isaac.sh --retail-tray-demo",
+  "conditions": "GUI; real PhysX; robot1; domain 147; two retail bottles; bulb excluded",
+  "outcome": "both bottles detected; four physical lift attempts across two conditions returned grasp_lost",
+  "exit_code": null,
+  "verified_feature_sha": "84e2d60d973e33c64e0ace71626cb3481a80bae3",
+  "layout_exit_code": 0,
+  "unit_tests_passed": 264,
+  "smoke": "BLOCKED: installed repair_interfaces is missing QueueEntry"
+}

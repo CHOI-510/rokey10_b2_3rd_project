@@ -19,6 +19,7 @@ locations:
   tool_rack:                 {x: 5.7, y: -6.85, yaw: -1.571, status: provisional}
   tool_rack_2:               {x: 7.14, y: -6.85, yaw: -1.571, status: provisional}
   # 판매대 (PartsRack · 전구박스 · 엔진오일 · 워셔액)
+  retail_trolley_demo:       {x: 1.50, y: 1.34, yaw: 1.570796, status: provisional}
   retail_shelf:              {x: 12.0, y: -7.35, yaw: -1.571, wait: retail_shelf_wait}
   retail_shelf_wait:         {x: 13.6, y: -7.35, yaw: -1.571, status: provisional}
   retail_shelf_search_start: {x: 10.75, y: -7.35, yaw: -1.571, status: provisional}

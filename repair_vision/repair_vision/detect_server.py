@@ -252,11 +252,11 @@ class DetectServer(Node):
         def make_cb(key):
             def _cb(msg):
                 with lock:
-                    if toolbox and ready.is_set():
+                    if ready.is_set():
                         return
                     slot[key] = msg
                     if all(v is not None for v in slot.values()):
-                        if not toolbox or all(v.header.stamp == slot['rgb'].header.stamp for v in slot.values()):
+                        if all(v.header.stamp == slot['rgb'].header.stamp for v in slot.values()):
                             ready.set()
             return _cb
 
@@ -407,7 +407,7 @@ class DetectServer(Node):
 
             cam_frame = info_msg.header.frame_id or depth_msg.header.frame_id or 'd455_camera_optical_frame'
             tf_msg = tf_ch.lookup('base_link', cam_frame, timeout_sec=min(2.0, timeout_sec),
-                                  stamp=rgb_msg.header.stamp if toolbox else None)
+                                  stamp=rgb_msg.header.stamp)
 
             conf_floor = float(self.get_parameter('conf').value)
             imgsz = int(self.get_parameter('imgsz').value)
