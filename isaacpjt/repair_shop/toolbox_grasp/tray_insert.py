@@ -106,6 +106,12 @@ def insert(task, args, bar_ctr, mid_closed, psi0, td_tcp, item_state, frames, ru
         if not ok or not motion._within_limits(motion.arm, sol):
             return 'fail'
         motion._plan_to(np.asarray(sol, float))
+        tcp = world_pose(rcfg['tcp_prim'])
+        if tcp is not None:
+            pos_err = float(np.linalg.norm(np.array(tcp[0], float) - np.asarray(pos_, float)))
+            ang_err = 2.0 * math.acos(min(1.0, abs(float(np.dot(tcp[1], quat_)))))
+            if pos_err < 0.022 and ang_err < math.radians(7.0):
+                return 'done'
         return 'running'
 
     _orb = [w[0] for w in wps if w[0].startswith('td_orbit')]

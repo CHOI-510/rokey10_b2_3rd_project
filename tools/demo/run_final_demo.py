@@ -164,6 +164,7 @@ def build_launch_command(
         'vision_slowdown:=false',
         'cooperative_transport:=true',
         f'stock_validation:={str(bool(args.stock_validation)).lower()}',
+        'toolbox_direct_approach:=true',
         'toolbox_supply_only:=true',
         'apply_demo_inventory:=true',
         f'gui:={str(bool(args.gui)).lower()}',
@@ -196,7 +197,7 @@ def build_launch_env(
     whitelist = repo_root / 'fastdds_whitelist.xml'
     if whitelist.is_file():
         env.setdefault('FASTRTPS_DEFAULT_PROFILES_FILE', str(whitelist))
-    env.setdefault('REPAIR_ARM_WALL_TIMEOUT', '180.0')
+    env.setdefault('REPAIR_ARM_WALL_TIMEOUT', '240.0')
     env.setdefault('REPAIR_DETECT_TIMEOUT', '120.0')
     env['ISAAC_DIR'] = str(isaac_dir)
     env['REPAIR_VISION_PYTHON'] = str(vision_python)

@@ -308,7 +308,7 @@ class ToolboxPick(ArmTask):
         self.occupied_slot = occupied_slot
         self.stage = _stage()
         self.sim_t = [world.current_time]
-        self.deadline = time.monotonic() + 400.0
+        self.deadline = time.monotonic() + 540.0
         self.contacts = {'f': {}}
         self._subscription = None
         self._sequence = self._execute()
@@ -470,7 +470,7 @@ class ToolboxPick(ArmTask):
 
     def resume(self, cid, op):
         self.cid, self.op = cid, op
-        self.deadline = time.monotonic() + 400.0
+        self.deadline = time.monotonic() + 540.0
         self.suspended = self.done = self.ok = False
         return self
 

@@ -149,7 +149,7 @@ class RobotHandle:
             self.location = location
         return ok
 
-    def pick(self, item: str, pose, timeout: float = 420.0, *, toolbox_approach=False, toolbox_batch=False, toolbox_slot=None, retail=False) -> bool:
+    def pick(self, item: str, pose, timeout: float = 600.0, *, toolbox_approach=False, toolbox_batch=False, toolbox_slot=None, retail=False) -> bool:
         goal = PickPlace.Goal()
         goal.mode = PickPlace.Goal.PICK
         goal.item = item
@@ -166,7 +166,7 @@ class RobotHandle:
         self.state = RobotState.PICKING
         return self._arm(goal, timeout)
 
-    def place(self, item: str, preset: str, timeout: float = 420.0) -> bool:
+    def place(self, item: str, preset: str, timeout: float = 600.0) -> bool:
         goal = PickPlace.Goal()
         goal.mode = PickPlace.Goal.PLACE
         goal.item = item
@@ -179,7 +179,7 @@ class RobotHandle:
                       'cleanup_pick': RobotState.PICKING}
 
     def manip(self, skill: str, item: str = '', location: str = '', params: str = '', task_id: str = '',
-              timeout: float = 420.0):
+              timeout: float = 600.0):
         """ManipTask 1건 (블로킹) → (code, items, stopped, message). 서버가 없으면 UNSUPPORTED (움직이지 않음)."""
         if not self._manip.server_is_ready():
             return 'UNSUPPORTED', [], True, 'manip_task 서버 없음'

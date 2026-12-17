@@ -35,6 +35,7 @@ def test_build_launch_command_defaults_and_options(tmp_path):
     assert kv['sensor_odom'] == 'false'
     assert kv['lidar_icp'] == 'false'
     assert kv['cooperative_transport'] == 'true'
+    assert kv['toolbox_direct_approach'] == 'true'
     assert kv['toolbox_supply_only'] == 'true'
     assert kv['apply_demo_inventory'] == 'true'
     assert kv['gui'] == 'true'
@@ -81,7 +82,7 @@ def test_build_launch_env_sets_defaults_and_overrides(tmp_path):
     assert env['DISPLAY'] == ':1'
     assert env['RMW_IMPLEMENTATION'] == 'rmw_fastrtps_cpp'
     assert env['FASTRTPS_DEFAULT_PROFILES_FILE'] == str(ROOT / 'fastdds_whitelist.xml')
-    assert env['REPAIR_ARM_WALL_TIMEOUT'] == '180.0'
+    assert env['REPAIR_ARM_WALL_TIMEOUT'] == '240.0'
     assert env['REPAIR_DETECT_TIMEOUT'] == '120.0'
     assert env['ISAAC_DIR'] == str(tmp_path / 'isaac')
     assert env['REPAIR_VISION_PYTHON'] == str(tmp_path / 'vpy')
