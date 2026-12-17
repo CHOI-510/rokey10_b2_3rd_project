@@ -4,6 +4,7 @@ import os
 import shlex
 from pathlib import Path
 import sys
+import tempfile
 
 import yaml
 
@@ -65,6 +66,9 @@ def main():
     system.add_argument('--layout', choices=('solo', 'two', 'three', 'three_nav', 'three_split'))
     system.add_argument('--fake', action='store_true')
     system.add_argument('--db-path', type=Path)
+    system.add_argument('--demo', action='store_true', help='Run the isolated simulation demo profile')
+    system.add_argument('--demo-timeline-reset', action=argparse.BooleanOptionalAction, default=None,
+                        help='Cold restart on Timeline Stop → Play (default on with --demo or supported three-host system)')
     system.add_argument('--apply-demo-inventory', action='store_true')
     system.add_argument('--gui', action=argparse.BooleanOptionalAction, default=None)
     system.add_argument('--web', action=argparse.BooleanOptionalAction, default=None)
@@ -88,6 +92,22 @@ def main():
     skill.add_argument('--robot', default='robot1')
     skill.add_argument('--item')
     args = parser.parse_args()
+
+    if args.command == 'system':
+        if args.demo and (args.db_path is not None or args.apply_demo_inventory):
+            parser.error('--demo uses a private YAML-seeded DB')
+        if args.demo_timeline_reset is None:
+            args.demo_timeline_reset = args.demo or (
+                args.layout == 'three' and args.host in ('gpu_a', 'gpu_b', 'ops', 'control')
+                and not args.fake and not args.headless
+                and args.db_path is None and not args.apply_demo_inventory)
+        if args.demo_timeline_reset:
+            args.layout = args.layout or 'solo'
+            allowed = {'solo': (None, 'gpu_a'), 'three': ('gpu_a', 'gpu_b', 'ops', 'control')}
+            if (args.fake or args.host not in allowed.get(args.layout, ())
+                    or (args.headless and args.host in (None, 'gpu_a'))
+                    or args.db_path is not None or args.apply_demo_inventory):
+                parser.error('Timeline reset requires a graphical GPU, solo or three layout, and a private YAML-seeded DB')
 
     validated_forward = args.command == 'system' and args.nav_profile == 'validated_forward'
     if validated_forward:
@@ -224,6 +244,8 @@ def main():
             argv.append('toolbox_batch_cleanup:=true')
         if args.toolbox_supply_only:
             argv += ['toolbox_supply_only:=true']
+        if args.demo and not args.demo_timeline_reset and host in ('gpu_a', 'ops'):
+            args.db_path = Path(tempfile.mkdtemp(prefix='repair-demo-manual-')) / 'demo.db'
         if args.db_path is not None:
             argv.append(f'db_path:={args.db_path.expanduser().resolve()}')
         if args.apply_demo_inventory:
@@ -284,6 +306,15 @@ def main():
             parser.error(f'unknown robot: {args.robot}')
         from request_capture import run_capture
         return run_capture(args.robot, item, pick=args.skill != 'toolbox.front_scan')
+    if getattr(args, 'demo_timeline_reset', False):
+        if args.layout == 'three':
+            if host != 'gpu_b':
+                from demo_distributed import run
+                return run(argv, ROOT, host)
+            os.environ['REPAIR_DEMO_VISION'] = '1'
+        else:
+            from demo_timeline import run
+            return run(argv, ROOT)
     try:
         os.execvp(argv[0], argv)
     except OSError as exc:

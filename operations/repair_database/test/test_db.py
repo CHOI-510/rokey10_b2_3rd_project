@@ -242,3 +242,26 @@ def test_legacy_and_new_tool_rows_merge_once(tmp_path):
         assert inv['toolbox_A']['count'] == 2 and inv['toolbox_B']['count'] == 3   # 두 번 세지 않음 (큰 값)
         assert 'tool_set_a' not in inv and 'tool_set_b' not in inv
         assert db.load_inventory(cfg)['inventory'] == inv                          # 다시 열어도 그대로
+
+
+def test_simulation_reset_clears_records_and_restores_initial_inventory(tmp_path):
+    with closing(RepairDB(str(tmp_path / 'reset.db'))) as db:
+        db.load_inventory(_CFG)
+        db.save_inventory('part_A', 1)
+        db.task_created(_Task('T001', ['part_A'], ['robot1']), 1)
+        db.event('info', 'old event')
+        db.equipment_done('lift_1', 'raise', '', 'SUCCESS', '', 1., 2.)
+        db.reset_simulation_records(_CFG)
+        assert db.tasks() == []
+        assert db.recent_events(10) == []
+        assert db.equipment_stats() == []
+        assert db.load_inventory(_CFG)['inventory']['part_A']['count'] == 5
+        assert db.next_task_seq() == 1
+
+
+def test_simulation_reset_rejects_missing_inventory_without_deleting_records(tmp_path):
+    with closing(RepairDB(str(tmp_path / 'reset.db'))) as db:
+        db.task_created(_Task('T001', ['part_A'], ['robot1']), 1)
+        with pytest.raises(ValueError):
+            db.reset_simulation_records({})
+        assert len(db.tasks()) == 1
