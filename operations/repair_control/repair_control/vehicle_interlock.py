@@ -85,10 +85,11 @@ class VehicleInterlock:
     def __init__(self, node, vehicle_ids, config):
         self.node = node
         self.max_pose_age = float(config['max_pose_age_s'])
+        self.max_pose_wall = float(config.get('max_pose_wall_s', max(self.max_pose_age, 5.0)))
         self.max_route_age = float(config['max_route_age_s'])
         self.margin = float(config['safety_margin_m'])
         if not all(math.isfinite(v) and v > 0
-                   for v in (self.max_pose_age, self.max_route_age, self.margin)):
+                   for v in (self.max_pose_age, self.max_pose_wall, self.max_route_age, self.margin)):
             raise ValueError('차량 동선 인터록 설정은 양수여야 합니다')
         self.footprint = _hull([tuple(p) for p in ConfigLoader().load('safety/navigation.yaml')['footprint_m']])
         self.routes = {}
@@ -137,7 +138,7 @@ class VehicleInterlock:
         if not self.pose_sim_time:
             return time.time_ns(), ''
         sample = self.clock_sample
-        if sample is None or now - sample[0] > self.max_pose_age:
+        if sample is None or now - sample[0] > self.max_pose_wall:
             return None, f'로봇 위치 시간 기준 없음 또는 만료 [{", ".join(sorted(self.node.robots))}]'
         return sample[1], ''
 
@@ -147,6 +148,7 @@ class VehicleInterlock:
         if err:
             return [], sorted(self.node.robots)
         occupied, unknown = [], []
+        wall_limit = self.max_pose_wall if self.pose_sim_time else self.max_pose_age
         for rid, robot in self.node.robots.items():
             sample = getattr(robot, 'map_pose_sample', None)
             if sample is None:
@@ -154,7 +156,7 @@ class VehicleInterlock:
                 continue
             received, stamp, x, y, yaw = sample
             source_age = (clock_now - stamp) / 1e9
-            if now - received > self.max_pose_age or not -0.25 <= source_age <= self.max_pose_age:
+            if now - received > wall_limit or not -0.25 <= source_age <= self.max_pose_age:
                 unknown.append(rid)
                 continue
             if self.pose_in_regions(x, y, yaw, regions):

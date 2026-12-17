@@ -18,8 +18,9 @@ vehicle_path_interlock:
   enabled: true
   pose_sim_time: true  # PC A use_sim_time과 동일한 시간축
   safety_margin_m: 0.75
-  max_pose_age_s: 1.0
-  max_route_age_s: 2.0
+  max_pose_age_s: 1.5
+  max_pose_wall_s: 5.0
+  max_route_age_s: 6.0
 
 equipment:
   lift_1:
