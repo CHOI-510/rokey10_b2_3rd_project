@@ -150,7 +150,9 @@ class ControlNode(Node):
             self, load_equipment(), lambda eid: EquipmentClient(self, eid, self.cb),
             bays={wp: c['lift'] for wp, c in self.locs['workplaces'].items() if c.get('lift')})
         self.monitor = StatusMonitor(self, self.cb)
-        if self.toolbox_staged and self.capabilities.profile == 'real' and move_backend == 'reservations':
+        staged_profile = self.capabilities.profile == 'real' or (
+            self.capabilities.profile == 'isaac_slots' and self.toolbox_direct_approach)
+        if self.toolbox_staged and staged_profile and move_backend == 'reservations':
             from .toolbox_pose import ToolboxPose
             self.toolbox_pose = ToolboxPose(self, self.cb)
 
