@@ -1,8 +1,11 @@
 """Opt-in Isaac scene and physical pick cycle for the retail trolley."""
+import time
+
 import numpy as np
 from pxr import Gf, Usd, UsdGeom
 
 import arm_link as arm
+from wrist_cam_bridge import WristCamBridge
 
 
 BOTTLES = ('washer_fluid', 'engine_oil')
@@ -140,3 +143,27 @@ class RetailTask(arm.ArmTask):
         if result == 'done':
             self.held.clear()
         return result
+
+
+class RetailColorBridge(WristCamBridge):
+    """Publish the demo preview separately from observation-triggered RGB-D."""
+
+    def __init__(self, node, robot_cfg, cfg):
+        super().__init__(node, robot_cfg, cfg)
+        self.color = node.create_publisher(self._Image, f'/{self.ns}/wrist_cam/color', 2)
+        self.next_color = 0.0
+
+    def publish_preview(self, sim_time_sec):
+        now = time.monotonic()
+        if now < self.next_color or not self.prepare_capture():
+            return
+        self.next_color = now + self.period
+        frame = np.asarray(self._ann_rgb.get_data())
+        if frame.ndim == 3 and frame.shape[2] >= 3 and frame.size:
+            rgb = np.ascontiguousarray(frame[:, :, :3], dtype=np.uint8)
+            msg = self._Image()
+            msg.header.stamp.sec, msg.header.stamp.nanosec = divmod(int(sim_time_sec * 1e9), 10**9)
+            msg.header.frame_id = self.optical_frame
+            msg.height, msg.width = rgb.shape[:2]
+            msg.encoding, msg.step, msg.data = 'rgb8', 3 * msg.width, rgb.tobytes()
+            self.color.publish(msg)

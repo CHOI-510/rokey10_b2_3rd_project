@@ -286,6 +286,11 @@ def main(resources):
     arms = []
     arms_by_name = {}
     from wrist_cam_bridge import WristCamBridge
+
+    retail_camera = None
+    if args.retail_tray_demo:
+        from retail_tray_demo import RetailColorBridge
+
     for context in robot_contexts(world, cfg):
         robot = context.robot_config
         arm = SkillExecutor(context, local_only=standalone is not None)
@@ -293,8 +298,11 @@ def main(resources):
         resources.callback(arm.close)
         arms.append(arm)
         arms_by_name[robot['name']] = arm
-        wcam = (WristCamBridge(arm.link.node, robot, cfg, local_only=not bool(args.live_exchange)) if standalone
-                else WristCamBridge(arm.link.node, robot, cfg))
+        if args.retail_tray_demo:
+            retail_camera = wcam = RetailColorBridge(arm.link.node, robot, cfg)
+        else:
+            wcam = WristCamBridge(arm.link.node, robot, cfg,
+                                  local_only=standalone is not None and not args.live_exchange)
         if not args.no_render:
             arm.toolbox_camera = wcam
         resources.callback(wcam.close)
@@ -471,6 +479,8 @@ def main(resources):
                     traceback.print_exc()
                     sys.stdout.flush()
                     raise
+            if retail_camera is not None:
+                retail_camera.publish_preview(world.current_time)
             if standalone is not None and standalone.step(arms[0]):
                 return
             for lidar in lidars:
