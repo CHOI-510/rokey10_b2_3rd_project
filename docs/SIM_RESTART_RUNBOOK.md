@@ -1,6 +1,21 @@
 # 시뮬레이션 Stop 후 처음부터 다시 실행
 
-이 절차는 **수동 콜드 재시작**이다. Isaac 창과 ROS 실행부를 모두 종료하고 새 프로세스로 다시 연다. Stop/Play만 누르는 핫 리셋이나 자동 노드 재시작은 구현하지 않았다. 테스트 DB 전용이며 실운용 DB에는 사용하지 않는다. 연결된 실물 로봇이 없는 시뮬레이션에서 실행한다.
+## 3대 PC 자동 초기화
+
+일반 `system --layout three` 실행은 Stop → Play 자동 초기화가 기본 활성화된다. 세 PC에서 같은 커밋, 로봇 목록, ROS 도메인과 활성화 관련 옵션을 사용한다. 전용 임시 DB를 사용하므로 실운용 DB나 연결된 실물 장비와 함께 실행하지 않는다.
+
+```bash
+# 비전 PC
+./run.sh system --layout three --host gpu_b --robots 1 --domain 141
+# 관제 노트북
+./run.sh system --layout three --host ops --robots 1 --domain 141
+# GPU A: Isaac 및 로봇 실행부
+./run.sh system --layout three --host gpu_a --robots 1 --domain 141
+```
+
+Isaac에서 처음 Play를 누르고 관제의 Ready를 확인한다. Pause → Play는 상태를 유지하고 Stop → Play는 DB를 백업하고 초기 재고를 복원한 뒤 세션을 재시작한다. GUI/Web 재연결과 Ready 게이트 및 이전 세션 격리는 기존 자동 초기화 경로를 따른다. 자동 초기화를 끄려면 **세 명령 모두** `--no-demo-timeline-reset`을 추가한다. `--demo` 및 `--demo-timeline-reset` 명시 옵션은 유지된다. fake, headless, 사용자 지정 DB 또는 `--apply-demo-inventory`는 기본 자동 활성화 대상이 아니다. 세 PC에 동일한 정책을 적용해야 하므로 이런 옵션으로 자동 초기화를 사용하지 않을 때도 세 명령 모두 `--no-demo-timeline-reset`을 지정한다. 다른 배치와 standalone의 기존 기본 동작도 유지된다.
+
+자동 초기화의 실제 멀티 PC 실행은 **NOT TESTED**다. 아래는 별도 실행부 등을 위한 수동 콜드 재시작 절차다.
 
 ## 첫 실행 전
 

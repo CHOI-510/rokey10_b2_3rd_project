@@ -68,7 +68,7 @@ def main():
     system.add_argument('--db-path', type=Path)
     system.add_argument('--demo', action='store_true', help='Run the isolated simulation demo profile')
     system.add_argument('--demo-timeline-reset', action=argparse.BooleanOptionalAction, default=None,
-                        help='Cold restart on Timeline Stop → Play (default on with --demo)')
+                        help='Cold restart on Timeline Stop → Play (default on with --demo or supported three-host system)')
     system.add_argument('--apply-demo-inventory', action='store_true')
     system.add_argument('--gui', action=argparse.BooleanOptionalAction, default=None)
     system.add_argument('--web', action=argparse.BooleanOptionalAction, default=None)
@@ -97,7 +97,10 @@ def main():
         if args.demo and (args.db_path is not None or args.apply_demo_inventory):
             parser.error('--demo uses a private YAML-seeded DB')
         if args.demo_timeline_reset is None:
-            args.demo_timeline_reset = args.demo
+            args.demo_timeline_reset = args.demo or (
+                args.layout == 'three' and args.host in ('gpu_a', 'gpu_b', 'ops', 'control')
+                and not args.fake and not args.headless
+                and args.db_path is None and not args.apply_demo_inventory)
         if args.demo_timeline_reset:
             args.layout = args.layout or 'solo'
             allowed = {'solo': (None, 'gpu_a'), 'three': ('gpu_a', 'gpu_b', 'ops', 'control')}
