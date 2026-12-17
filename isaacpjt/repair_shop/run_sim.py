@@ -316,7 +316,7 @@ def main(resources):
                 continue
             try:
                 lidars.append(PhysicsLidar(arm.link.node, stage, arm.rcfg,
-                                           noise_sigma=args.physics_lidar_noise_sigma))
+                                           noise_sigma=args.physics_lidar_noise_sigma, arm=arm))
             except (KeyError, ValueError) as exc:
                 print(f'[run_sim] {arm.rcfg["name"]} PhysX scan 비활성화: {exc}', flush=True)
     equipment = []
