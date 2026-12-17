@@ -100,11 +100,10 @@ def plan_route_waypoints(target, current_xy=None):
                     and math.hypot(target.x - px, target.y - py) > CORRIDOR_WAYPOINT_RADIUS_M):
                 waypoints.append((px, py, -math.pi / 2.0, CORRIDOR_WAYPOINT_RADIUS_M))
 
-    if dest_pocket is not None:
+    if dest_pocket is not None and current_xy is not None and all(math.isfinite(v) for v in current_xy[:2]):
         already_aligned = (
-            current_xy is not None
-            and all(math.isfinite(v) for v in current_xy[:2])
-            and (start_pocket == dest_pocket or _in_entry_lane(dest_pocket, float(current_xy[0]), float(current_xy[1])))
+            start_pocket == dest_pocket
+            or _in_entry_lane(dest_pocket, float(current_xy[0]), float(current_xy[1]))
         )
         if not already_aligned:
             px, py = _portal_xy(locations, dest_pocket)

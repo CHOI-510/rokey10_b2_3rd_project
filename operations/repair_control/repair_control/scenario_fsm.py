@@ -529,7 +529,8 @@ class ScenarioRunner:
                 robot.arm_safe = True
                 self._check()
             elif (self.node.locs['items'].get(item, {}).get('supply_skill') == 'stock_pick'
-                  and not self.node.capabilities.profile.startswith('fake')):
+                  and not self.node.capabilities.profile.startswith('fake')
+                  and getattr(self.node, 'toolbox_pose', None) is not None):
                 from .scenarios.stock_supply import scan_and_pick
 
                 def abort():

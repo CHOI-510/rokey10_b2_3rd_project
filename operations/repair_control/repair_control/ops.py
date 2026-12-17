@@ -711,7 +711,7 @@ class CleanupRunner(ScenarioRunner):
             if code in ('OK', 'NO_ITEMS') and (code == 'OK' or skill == 'table_scan'):
                 return code, items
             stage = f'{skill} {item} @ {location}'
-            robot.last_message = f'{code}: {robot.last_message}'
+            robot.last_message = f'{code}: {getattr(robot, "last_message", "")}'
             if self.db:
                 self.db.step(self.task.id, robot.id, stage, False, t0, time.time())
             recoveries = getattr(self.node, 'operator_recoveries', None)

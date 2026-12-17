@@ -74,7 +74,7 @@ class EquipmentManager:
         self.routes = dict(cfg.get('routes') or {})
         self.interlock = None
         interlock_config = cfg.get('vehicle_path_interlock') or {}
-        if interlock_config.get('enabled'):
+        if interlock_config.get('enabled') and hasattr(node, 'create_subscription'):
             from rclpy.clock import Clock, ClockType
 
             from .vehicle_interlock import VehicleInterlock
@@ -364,8 +364,9 @@ class EquipmentManager:
             elif self._lanes_closed(e, op, target):
                 with self.lock:
                     why = self._vehicle_route_problem(e)
-                if why:
-                    ok, msg = False, f'전송 전 인터록 · {why}'
+                    interlock_cancelled = e.interlock_stop
+                if why or interlock_cancelled:
+                    ok, msg = False, f'전송 전 인터록 · {why or "차량 경로 인터록 정지"}'
                 else:
                     sent = True
                     ok, msg = e.client.send(op, target, on_phase)
@@ -461,10 +462,7 @@ class EquipmentClient:
         goal = self._Goal()
         goal.operation, goal.target = op, target
         try:
-            with self._lock:
-                if self._cancel_pending:
-                    return False, '전송 전 취소'
-                fut = self.client.send_goal_async(goal, feedback_callback=lambda f: on_phase(f.feedback.phase))
+            fut = self.client.send_goal_async(goal, feedback_callback=lambda f: on_phase(f.feedback.phase))
             gh = wait_future(fut, self.accept_timeout)
             if gh is None:
                 # 수락 응답이 늦음 → 포기하되, 나중에라도 수락되면 그 goal 을 바로 취소 (장비가 혼자 움직이지 않게)

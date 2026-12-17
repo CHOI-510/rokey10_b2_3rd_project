@@ -94,6 +94,15 @@ def _scan_approach_and_pick(runner, robot, step, location, pose_tracker):
             runner._check()
 
     try:
+        if 'retail_shelf_scan' in node.locs.get('locations', {}):
+            scan_station = location_xyyaw(node.locs, 'retail_shelf_scan')
+            cur = wait_for_pose(lookup, check)
+            if cur is None or math.hypot(cur[0] - scan_station[0], cur[1] - scan_station[1]) > 0.25:
+                moving = True
+                if not robot.move_to_pose(location, scan_station):
+                    robot.last_message = 'retail_scan_approach_failed'
+                    return False
+                moving = False
         scan = wait_for_pose(lookup, check)
         if scan is None:
             robot.last_message = 'retail_scan_tf_unavailable'

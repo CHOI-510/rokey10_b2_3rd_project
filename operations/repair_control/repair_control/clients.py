@@ -285,7 +285,7 @@ class RobotHandle:
                 return False
             self.recovery_terminal = (
                 client in (self._pp, self._manip)
-                and res.status == GoalStatus.STATUS_ABORTED and not res.result.success
+                and getattr(res, 'status', None) == GoalStatus.STATUS_ABORTED and not res.result.success
                 and not self.arm_uncertain(self.last_message)
                 and not self.last_message.startswith(('busy', 'unsupported', 'stopped', 'canceled', 'goal_'))
                 and 'unavailable' not in self.last_message
@@ -310,11 +310,13 @@ class DetectClient:
 
         timeout 은 detect_server 의 snapshot_timeout(28 s) + 관측 자세 이동보다 길어야 한다."""
         cli = self.retail_top if retail_top else self.workbench_toolbox if workbench_toolbox else self.cli
-        robot = self.node.robots.get(robot_id)
+        node = getattr(self, 'node', None)
+        robot = node.robots.get(robot_id) if node is not None and hasattr(node, 'robots') else None
         if robot is not None:
             robot.recovery_terminal = False
         if not cli.wait_for_service(timeout_sec=3.0):
-            self.node.events.error(f'{cli.srv_name} 서버 없음', robot_id=robot_id)
+            if node is not None and hasattr(node, 'events'):
+                node.events.error(f'{cli.srv_name} 서버 없음', robot_id=robot_id)
             return None
         req = Detect.Request()
         req.robot_id = robot_id

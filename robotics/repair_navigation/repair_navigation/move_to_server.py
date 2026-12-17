@@ -165,8 +165,11 @@ class MoveToServer(Node):
 
             current_xy = None
             try:
-                current_xy = self._alignment.estimated_pose()[:2]
-            except (RuntimeError, TransformException):
+                est = self._alignment.estimated_pose()
+                cand = (float(est[0]), float(est[1]))
+                if all(math.isfinite(v) for v in cand):
+                    current_xy = cand
+            except (RuntimeError, TransformException, TypeError, ValueError, IndexError):
                 current_xy = None
             try:
                 waypoints, is_charge_route = plan_route_waypoints(target, current_xy)

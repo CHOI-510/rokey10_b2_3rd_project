@@ -20,10 +20,10 @@ locations:
   tool_rack_2:               {x: 7.14, y: -7.05, yaw: -1.5707963267948966, status: provisional}
   # 판매대 (PartsRack · 전구박스 · 엔진오일 · 워셔액)
   retail_shelf_scan:         {x: 12.3, y: -5.9, yaw: -1.5707963267948966, status: provisional}
-  retail_trolley_demo:       {x: 1.50, y: 1.34, yaw: 1.570796, status: provisional}
-  retail_shelf:              {x: 12.0, y: -6.200000000000001, yaw: -1.571, wait: retail_shelf_wait}
-  retail_shelf_wait:         {x: 13.900000000000004, y: -6.2, yaw: -1.571, status: provisional}
-  retail_shelf_search_start: {x: 11.0, y: -6.2, yaw: -1.571, status: provisional}
+  retail_trolley_demo:       {x: 1.50, y: 1.34, yaw: 1.570796, status: provisional, standalone_only: true}
+  retail_shelf:              {x: 12.3, y: -7.35, yaw: -1.571, wait: retail_shelf_wait}
+  retail_shelf_wait:         {x: 13.900000000000004, y: -7.35, yaw: -1.571, status: provisional}
+  retail_shelf_search_start: {x: 10.75, y: -7.35, yaw: -1.571, status: provisional}
   # 정비구역 1 · 리프트-작업대-로봇 · 대기는 조금 아래
   lift_1_tray:               {x: 1.538610038610038, y: 1.5152510000000001, yaw: 1.571454, wait: lift_1_wait}
   lift_1_wait:               {x: 1.538610038610038, y: -0.02, yaw: 1.571454, status: provisional}
