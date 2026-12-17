@@ -204,7 +204,7 @@ class MoveToServer(Node):
                 if approach.status != GoalStatus.STATUS_SUCCEEDED:
                     raise RuntimeError(f"Nav2 approach ended with status {approach.status}")
 
-            if route is not None or target.mode in ('', 'FINAL'):
+            if is_charge or target.mode in ('', 'FINAL'):
                 try:
                     self._alignment.settle(
                         goal_handle, goal.pose.pose, check

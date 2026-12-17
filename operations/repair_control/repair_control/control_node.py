@@ -316,12 +316,13 @@ class ControlNode(Node):
         if retail_error := retail_supply.request_error(self, items):
             return retail_error
         known = self.locs['items']
+        groups = {known.get(item, {}).get('request_group') for item in items}
+        if len(items) > 1 and (None in groups or len(groups) != 1 or len(set(items)) != len(items)):
+            return '공구상자 A/B만 함께 요청할 수 있습니다. 다른 품목은 한 번에 한 개씩 요청하세요.'
         stock_profiles = None
         for i in items:
             if i in known and not retail_supply.uses_retail_pickplace(self, i):
                 skill = known[i].get('supply_skill')
-                if skill == 'stock_pick' and len(items) != 1 and not self.capabilities.profile.startswith('fake'):
-                    return '재고 박스 공급은 한 번에 한 개만 요청할 수 있습니다'
                 if skill and (why := self.capabilities.check_item_supply(known[i], item_id=i)):
                     return why                      # 배정 · 이동 · 재고 차감 전에 거절
                 if skill == 'stock_pick' and not self.stock_validation and not self.capabilities.profile.startswith('fake'):

@@ -661,6 +661,7 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
             chk.setMinimumHeight(px(33))          # 옆 선택 칸과 높이 맞춤
             f.addRow(chk, rob)
             self.item_rows.append((item, chk, rob))
+            chk.toggled.connect(self._refresh_request_selection)
         b = _btn('작업 요청', self.on_request, 'primary')
         b.setMinimumHeight(px(48))
         f.addRow(b)
@@ -676,7 +677,7 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
             b = _btn(label, lambda _, c=cmd, it=items: self.on_ops(c, list(it)))
             b.setMinimumHeight(px(48))
             gl.addWidget(b, 1 + i // 2, i % 2)
-            self.ops_btns.append((b, need, label))
+            self.ops_btns.append((b, need, label, cmd))
         r = 1 + (len(ops_view.OPS_BUTTONS) + 1) // 2
         b = _btn('정비 완료 (세션)', lambda: self.node.call('done', self._done_req(self.workplace.currentText())),
                  'primary')
@@ -943,23 +944,38 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
         _fill(self.inv_table, rows)
         self.status_tabs.setTabText(self.inv_tab_index, f'재고 ⚠ {low}' if low else '재고')
 
+    def _refresh_request_selection(self):
+        status = self.node.status
+        caps = ops_view.caps_map(status.capabilities) if status is not None else {}
+        items = self.locs['items']
+        selected = [item for item, chk, _ in self.item_rows if chk.isChecked()]
+        group = items[selected[0]].get('request_group') if selected else None
+        for item, chk, robot in self.item_rows:
+            skill = items[item].get('supply_skill')
+            need = f'supply.{item}' if f'supply.{item}' in caps else f'skill.{skill}'
+            ready, reason = ops_view.button_state(need, caps)
+            compatible = not selected or item in selected or (group and items[item].get('request_group') == group)
+            chk.setEnabled(bool(ready and compatible))
+            robot.setEnabled(chk.isEnabled())
+            chk.setToolTip(reason or ('진열물품과 흡착 재고박스는 한 번에 한 개씩 요청하세요.'
+                                      if not group or not compatible else ''))
+
     def _refresh_ops(self, s):
         caps = ops_view.caps_map(s.capabilities)
         off = []
-        for b, need, label in self.ops_btns:
+        handoffs = [item for session in s.sessions if session.workplace == self.workplace.currentText()
+                    for item in session.handoffs]
+        for b, need, label, cmd in self.ops_btns:
             ok, why = ops_view.button_state(need, caps)
+            if cmd == 'CLEANUP' and not (handoffs and all(
+                    self.locs['items'].get(item, {}).get('request_group') == 'toolboxes' for item in handoffs)):
+                ok, why = False, '회수 가능한 공구상자 인계가 없습니다.'
             b.setEnabled(ok)
             b.setToolTip(why)
             if not ok:
                 off.append(label)
         self.ops_hint.setText(f'준비 안 된 기능: {", ".join(off)}' if off else '모든 기능 사용 가능')
-        for item, chk, rob in self.item_rows:                       # 공급 기술이 꺼진 품목은 선택 불가
-            sk = self.locs['items'][item].get('supply_skill')
-            need = 'feature.cooperative_transport' if sk == 'coop_transport' else f'skill.{sk}' if sk else ''
-            item_need = f'supply.{item}'
-            ok, why = ops_view.button_state(item_need if item_need in caps else need, caps)
-            chk.setEnabled(ok)
-            chk.setToolTip(why)
+        self._refresh_request_selection()
         _fill(self.session_table, [
             [_cell(x.workplace, bold=True), _cell(x.state), _cell('예' if x.maintenance_done else '-'),
              _cell(', '.join(x.robots) or '-'), _cell(', '.join(x.handoffs) or '-')] for x in s.sessions])

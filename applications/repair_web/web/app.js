@@ -233,7 +233,7 @@ function buildForms() {
   const wps = Object.keys(cfg.locations.workplaces);
   ui.workplace = wps[0];
   $('wpSeg').innerHTML = wps.map((w) => `<button type="button" data-wp="${esc(w)}">${esc(wpLabel(w))}<span class="bay" data-bay="${esc(w)}"></span></button>`).join('');
-  $('wpSeg').onclick = (e) => { const b = e.target.closest('button'); if (b) { ui.workplace = b.dataset.wp; markSeg(); } };
+  $('wpSeg').onclick = (e) => { const b = e.target.closest('button'); if (b) { ui.workplace = b.dataset.wp; markSeg(); if (status) renderOps(status); } };
 
   const robots = Object.keys(cfg.robots);
   const items = Object.entries(cfg.locations.items).filter(([, c]) => c.pick_from !== 'workplace' && !c.legacy && c.supply_skill !== 'coop_transport');   // 시험용(legacy) · 범퍼(운영 명령)는 목록 제외
@@ -246,7 +246,7 @@ function buildForms() {
         <option value="">자동</option>${robotsFor(c).map((r) => `<option value="${esc(r)}">${esc(cfg.robots[r].label || r)}</option>`).join('')}
       </select>
     </label>`).join('');
-  $('itemList').onchange = (e) => { const l = e.target.closest('.item'); if (l) l.classList.toggle('sel', l.querySelector('input').checked); };
+  $('itemList').onchange = (e) => { const l = e.target.closest('.item'); if (l) l.classList.toggle('sel', l.querySelector('input').checked); renderOps(status || {}); };
 
   $('sumRobots').innerHTML = robots.map((r) => `<button type="button" data-r="${r}">${esc(cfg.robots[r].label || r)}</button>`).join('');
   $('sumRobots').onclick = (e) => { const b = e.target.closest('button'); if (b) { ui.summonRobot = b.dataset.r; markSeg(); } };
@@ -262,6 +262,7 @@ function buildForms() {
       robot_ids: checked.map((i) => document.querySelector(`select[data-robot="${i}"]`).value),
     });
     document.querySelectorAll('#itemList input:checked').forEach((i) => { i.checked = false; i.closest('.item').classList.remove('sel'); });
+    renderOps(status || {});
   };
   $('btnSummon').onclick = () => {
     if (!ui.summonRobot) { toast('로봇을 선택하세요'); return; }
@@ -525,9 +526,15 @@ function renderEvents() {
 function renderOps(s) {
   const caps = Object.fromEntries((s.capabilities || []).map((c) => [c.name, c]));
   const unsupported = [];
+  const handoffs = (s.sessions || []).find((session) => session.workplace === ui.workplace)?.handoffs || [];
+  const canRecover = handoffs.length && handoffs.every((item) => cfg.locations.items[item]?.request_group === 'toolboxes');
+  const selected = [...document.querySelectorAll('#itemList input:checked')];
+  const group = cfg.locations.items[selected[0]?.value]?.request_group;
   document.querySelectorAll('#cmdBtns button').forEach((b) => {
     const need = OPS_BTN[+b.dataset.i][3], c = need && caps[need];
-    b.disabled = !!(c && !c.enabled); b.title = b.disabled ? `준비 안 됨 (${need})` : (c?.reason || '');
+    const noRecovery = OPS_BTN[+b.dataset.i][1] === 'CLEANUP' && !canRecover;
+    b.disabled = noRecovery || !!(c && !c.enabled);
+    b.title = noRecovery ? '회수 가능한 공구상자 인계가 없습니다.' : (c?.reason || '');
     if (b.disabled) unsupported.push(OPS_BTN[+b.dataset.i][0]);
   });
   $('cmdWp').textContent = wpLabel(ui.workplace);
@@ -537,7 +544,13 @@ function renderOps(s) {
     const need = c.supply_skill === 'coop_transport' ? 'feature.cooperative_transport' : `skill.${c.supply_skill}`;
     const capability = caps[`supply.${l.dataset.item}`] || caps[need];
     const off = !!(capability && !capability.enabled);
-    l.querySelector('input').disabled = off; l.style.opacity = off ? 0.5 : 1; l.title = off ? (capability.reason || `실행부 미준비: ${c.supply_skill}`) : '';
+    const input = l.querySelector('input');
+    const compatible = !selected.length || input.checked || (group && group === c.request_group);
+    input.disabled = off || !compatible;
+    l.querySelector('select').disabled = input.disabled;
+    l.style.opacity = input.disabled ? 0.5 : 1;
+    l.title = off ? (capability.reason || `실행부 미준비: ${c.supply_skill}`)
+      : (!compatible || !c.request_group ? '진열물품과 흡착 재고박스는 한 번에 한 개씩 요청하세요.' : '');
   });
   const sess = (s.sessions || []).map((x) => `<div class="sess"><div class="t"><b>${esc(wpLabel(x.workplace))}</b>`
     + `<span class="badge" style="color:#1f5fbf;background:#1f5fbf1a">${esc(x.state)}</span>${x.maintenance_done ? '<span class="badge" style="color:#1e8a4c;background:#1e8a4c1a">정비 완료</span>' : ''}</div>`

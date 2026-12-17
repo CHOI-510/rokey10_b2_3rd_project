@@ -115,8 +115,8 @@ items:
   # requires: 투핑거 = gripper (공구 · 공구상자 · 전구박스 · 범퍼 · 그 외), 흡착 = suction (재고 박스 대 · 소만)
   # 최종 운영 품목 (requires = 공급 하드웨어 · supply_skill = ManipTask 공급 기술 · cleanup_requires/cleanup_to = CLEANUP)
   #   cleanup_to 가 waste 이면 재고에 더하지 않는다 · tool_rack 이면 +1 (공구상자 반납)
-  toolbox_A: {requires: gripper, name: 공구상자 A, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack, supply_skill: rack_pick, cleanup_requires: gripper, cleanup_to: tool_rack}
-  toolbox_B: {requires: gripper, name: 공구상자 B, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack, supply_skill: rack_pick, cleanup_requires: gripper, cleanup_to: tool_rack}
+  toolbox_A: {request_group: toolboxes, requires: gripper, name: 공구상자 A, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack, supply_skill: rack_pick, cleanup_requires: gripper, cleanup_to: tool_rack}
+  toolbox_B: {request_group: toolboxes, requires: gripper, name: 공구상자 B, pick_from: tool_rack, place_preset: tray, return_to: tool_rack, return_preset: rack, supply_skill: rack_pick, cleanup_requires: gripper, cleanup_to: tool_rack}
   bulb_box: {requires: gripper, name: 전구박스, pick_from: retail_shelf, place_preset: tray, supply_skill: shelf_search_pick, cleanup_requires: gripper, cleanup_to: waste}
   engine_oil: {requires: gripper, name: 엔진오일통, pick_from: retail_shelf, place_preset: tray, supply_skill: shelf_search_pick, cleanup_requires: gripper, cleanup_to: waste}
   washer_fluid: {requires: gripper, name: 워셔액통, pick_from: retail_shelf, place_preset: tray, supply_skill: shelf_search_pick, cleanup_requires: gripper, cleanup_to: waste}
