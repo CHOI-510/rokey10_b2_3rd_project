@@ -7,8 +7,13 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'isaacpjt/repair_shop'))
 from shop_config import scene_path, toolbox_slots
 from unified_env import setup_unified_scene
+from worker_motion import restore_tablet_pose
 cfg = yaml.safe_load((REPO / 'isaacpjt/repair_shop/sim_config.yaml').read_text())
 stage = Usd.Stage.Open(str(scene_path(cfg)))
+restore_tablet_pose(stage, cfg['worker_tablet'])
+for prop in cfg['worker_tablet']['props']:
+    value = stage.GetPrimAtPath(prop).GetAttribute('xformOp:translate').Get()
+    assert list(value) == cfg['worker_tablet']['local_xyz_m']
 summary = setup_unified_scene(stage, {**cfg, 'robots': []})
 slots = toolbox_slots()
 assert set(summary['tool_table_items']) == set(slots)

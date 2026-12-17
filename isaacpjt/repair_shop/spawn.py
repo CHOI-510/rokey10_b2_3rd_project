@@ -168,4 +168,7 @@ def spawn_world(cfg):
             set_tray_surface_height(stage, cfg.get('tray_surface_height', 0.45))
         from customer_setup import add_customer
         add_customer(stage, cfg.get('customer', {}))
+    if cfg.get('worker_tablet'):
+        from worker_motion import restore_tablet_pose
+        restore_tablet_pose(get_current_stage(), cfg['worker_tablet'])
     return create_world(float(cfg.get('rendering_hz', 30.0)))

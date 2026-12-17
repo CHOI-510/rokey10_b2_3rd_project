@@ -1,7 +1,26 @@
 """Simulation-time walking routine for the service-area worker."""
 import math
 
-from pxr import Gf, Sdf, UsdGeom, UsdPhysics, UsdSkel, Vt
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdSkel, Vt
+
+
+def restore_tablet_pose(stage, config):
+    """Apply the source pose locally without moving the V2 workers or editing the base USD."""
+    animation = UsdSkel.Animation.Get(stage, config['animation'])
+    if not animation:
+        raise ValueError(f"Missing tablet animation: {config['animation']}")
+    rotations = animation.GetRotationsAttr().Get()
+    joints = list(animation.GetJointsAttr().Get())
+    props = [stage.GetPrimAtPath(path).GetAttribute('xformOp:translate') for path in config['props']]
+    if not all(props):
+        raise ValueError('Missing tablet translate attribute')
+    for name, quat in config['hand_quat_wxyz'].items():
+        index = next(i for i, joint in enumerate(joints) if str(joint).endswith('/' + name))
+        rotations[index] = Gf.Quatf(quat[0], Gf.Vec3f(*quat[1:])).GetNormalized()
+    with Usd.EditContext(stage, stage.GetSessionLayer()):
+        animation.GetRotationsAttr().Set(rotations)
+        for prop in props:
+            prop.Set(Gf.Vec3d(*config['local_xyz_m']))
 
 
 class WorkerWalkRunner:
