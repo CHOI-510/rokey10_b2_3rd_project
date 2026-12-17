@@ -31,7 +31,7 @@ from shop_config import asset_path  # noqa: E402
 # 경로는 환경변수로 바꿀 수 있다 (팀원 PC): COBOT3_SEG13_ASSET · COBOT3_FRONT_ARM_USD
 SEG13 = os.path.expanduser(os.environ.get('COBOT3_SEG13_ASSET', '~/3rd_project_ws/data/seg13/src/asset'))
 FRONT_ARM = os.path.expanduser(os.environ.get('COBOT3_FRONT_ARM_USD',
-                               '~/3rd_project_ws/src/repair_project/isaacpjt/repair_shop/assets/'
+                               'isaacpjt/assets/environment/repair_shop/'
                                'environment_setting_robot1_nav_05_front_arm.usd'))
 CAM_PRIM = '/World/robot1/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color'
 ITEM_PATH = '/World/items/grasp_test'

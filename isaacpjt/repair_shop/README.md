@@ -83,7 +83,7 @@ ros2 topic pub --once /robot1/arm_cmd std_msgs/String '{data: "t-4 stop"}'      
 `not_holding` · `already_holding` · `unknown_item` · `unknown_preset` · `busy` · `grasp_lost` (physics 모드) ·
 `home_failed` · `stop_home_failed` (동작 뒤 20 s 안에 접지 못함 → 팔 확인 전 주행 금지)
 
-통합 장면 · 에셋 USD 는 git 에 있다 (`assets/` · `repair_equipment/asset/`). 새 에셋은 상대경로로 (`tools/collect_scene.py`) · 장면 USD 는 고치기 전에 공지.
+통합 장면 · 에셋 USD 는 git 에 있다 (`assets/` · `facility/repair_equipment/asset/`). 새 에셋은 상대경로로 (`tools/collect_scene.py`) · 장면 USD 는 고치기 전에 공지.
 # PhysX LiDAR 거리 노이즈
 
 `run_isaac.sh --physics-lidar --physics-lidar-noise-sigma 0.02`처럼 설정한다.

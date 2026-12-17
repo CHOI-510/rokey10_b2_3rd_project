@@ -60,7 +60,7 @@ flowchart LR
 | 패키지 · 실행 파일 | 실행 위치 · launch | 역할 |
 |---|---|---|
 | `repair_control` `control_node` | PC B `pc_b` · `fake_all` | 관제 서비스, 배정, 작업 FSM, 장소 예약 · 구역 잠금, 장비 명령 검사, `/control/status` 발행 |
-| `repair_openrmf` `control_node` | PC B `repair_openrmf/rmf.launch.py` | 동일 관제에 RMF 백엔드 주입, RMF 요청 원장 및 위치·정지 진단 |
+| `repair_openrmf` `control_node` | PC B `extensions/repair_openrmf/rmf.launch.py` | 동일 관제에 RMF 백엔드 주입, RMF 요청 원장 및 위치·정지 진단 |
 | `repair_control` `cli` | 아무 PC | 관제 서비스 호출 · 상태 보기 · smoke |
 | `repair_gui` `worker_gui` | PC B `pc_b` | PyQt 관리자 화면 |
 | `rosbridge_websocket` + 정적 웹 | PC B `web.launch.py` (`web:=true`) | 작업자 태블릿 웹 |
@@ -112,7 +112,7 @@ sequenceDiagram
 
 ## 이동
 
-장소 · 도로망은 #85 새 지도 기준이다: 로봇 정차 지점만 `locations.yaml` 에 두고(27곳), RMF 도로망(`rmf_topology.yaml`)은 가운데 큰 길(차량 길 위)에 우측통행 일방 2차선 + 차선 변경 사다리 + 목적지 양방향 진입로 + 충전소 빗 구조다. `rmf_graph` 가 `shop_collision` 지도에서 외접원 0.688 m 여유와 충전소 왕복 도달을 검사한다. 그림: [README 지도](../README.md#map) · 다시 그리기 `repair_openrmf/tools/render_shop_map.py`.
+장소 · 도로망은 #85 새 지도 기준이다: 로봇 정차 지점만 `locations.yaml` 에 두고(27곳), RMF 도로망(`rmf_topology.yaml`)은 가운데 큰 길(차량 길 위)에 우측통행 일방 2차선 + 차선 변경 사다리 + 목적지 양방향 진입로 + 충전소 빗 구조다. `rmf_graph` 가 `shop_collision` 지도에서 외접원 0.688 m 여유와 충전소 왕복 도달을 검사한다. 그림: [README 지도](../README.md#map) · 다시 그리기 `extensions/repair_openrmf/tools/render_shop_map.py`.
 
 기본 경로는 `reservations` 백엔드와 로봇별 `MoveTo`다. 관제가 목적지를 예약하고 차 있으면 그 장소의 `wait` 지점에서 기다리게 한다.
 

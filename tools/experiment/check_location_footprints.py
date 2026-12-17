@@ -35,7 +35,7 @@ def read_pgm(path):
 
 
 def main():
-    map_path = REPO / "repair_navigation/maps/shop.yaml"
+    map_path = REPO / "robotics/repair_navigation/maps/shop.yaml"
     meta = yaml.safe_load(map_path.read_text(encoding="utf-8"))
     width, height, pixels = read_pgm(map_path.parent / meta["image"])
     if len(pixels) != width * height:

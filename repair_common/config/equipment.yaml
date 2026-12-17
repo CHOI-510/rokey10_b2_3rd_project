@@ -13,6 +13,8 @@
 #   그 구역에 로봇이 있거나 가는 중이면 명령 거절 ("로봇을 옮겨 주세요") · 다른 장비가 쓰는 중이어도 거절
 # start: 관제를 켤 때 가정하는 위치 (없으면 리프트 lowered · 차량 outside)
 
+vehicle_execution_timeout_s: 180.0
+
 equipment:
   lift_1:
     label: 리프트 1

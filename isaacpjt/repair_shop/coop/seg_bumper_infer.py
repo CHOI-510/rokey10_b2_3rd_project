@@ -1,7 +1,7 @@
 """seg13 YOLO 분할 모델로 한 장의 RGB 에서 지정 클래스(기본 front_bumper) 마스크를 뽑는 CLI.
 
 Isaac 내장 Python 에는 ultralytics 가 없어서, CoopTaskRunner 가 이 스크립트를 비전 venv
-(~/3rd_project_ws/envs/seg13) Python 으로 따로 실행한다 (repair_vision/synthetic/seg13_predict_api.py 와 같은 추론 규칙).
+(~/3rd_project_ws/envs/seg13) Python 으로 따로 실행한다 (robotics/repair_vision/synthetic/seg13_predict_api.py 와 같은 추론 규칙).
 
   <venv>/bin/python seg_bumper_infer.py --rgb in.png --out mask.npz [--cls front_bumper] [--weights best.pt]
 출력 npz: mask (HxW bool), conf, meta(json 문자열)

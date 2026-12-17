@@ -21,12 +21,13 @@ def _yaml(path):
 
 
 def _sim():
-    return _yaml('isaacpjt/repair_shop/sim_config.yaml')
+    return {**_yaml('isaacpjt/repair_shop/sim_config.yaml'),
+            **_yaml('repair_common/config/manipulation/skills.yaml')}
 
 
 @pytest.mark.parametrize('name', OWN)
 def test_one_file_per_asset(name):
-    found = [p for p in ROOT.glob(f'*/**/{OWN[name]["file"]}') if 'experiments' not in p.parts]
+    found = [p for p in ROOT.glob(f'*/**/{Path(OWN[name]["file"]).name}') if 'experiments' not in p.parts]
     assert found == [assets.asset_path(name)], f'{name}: 같은 에셋 파일은 {CAT["root"]} 에 한 벌만 둔다'
 
 
@@ -83,7 +84,9 @@ def test_supply_toolboxes_stand_in_front_of_the_rack():
 
 def test_spawn_matches_chargers():
     locs, robots = (_yaml(f'repair_common/config/{f}.yaml')[f] for f in ('locations', 'robots'))
-    for r in _sim()['robots']:
+    from repair_common.config_loader import ConfigLoader, RobotRegistry
+
+    for r in RobotRegistry(ConfigLoader(ROOT / 'repair_common/config')).simulation_instances():
         home = locs[robots[r['name']]['home']]
         assert r['spawn'][:2] == [home['x'], home['y']], f'{r["name"]}: sim_config spawn 과 충전소 좌표가 다르다'
 

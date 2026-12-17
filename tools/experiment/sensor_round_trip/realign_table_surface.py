@@ -19,7 +19,7 @@ from sensor_msgs.msg import LaserScan
 from tf2_ros import Buffer, TransformListener
 
 spec = importlib.util.spec_from_file_location(
-    'scan_refinement', 'repair_navigation/repair_navigation/scan_refinement.py')
+    'scan_refinement', 'robotics/repair_navigation/repair_navigation/scan_refinement.py')
 scan_refinement = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(scan_refinement)
 

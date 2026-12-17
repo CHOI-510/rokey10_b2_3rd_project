@@ -1,0 +1,14 @@
+name,class,test_mask_recall,test_mask_map50_95
+final_yolo26s-seg_640_e55_color,spanner,0.9604,0.8699
+final_yolo26s-seg_640_e55_color,socket_wrench,0.9522,0.8136
+final_yolo26s-seg_640_e55_color,drill,0.9561,0.9144
+final_yolo26s-seg_640_e55_color,bulb,0.9372,0.7881
+final_yolo26s-seg_640_e55_color,front_bumper,0.7692,0.8664
+final_yolo26s-seg_640_e55_color,rear_bumper,0.8,0.8771
+final_yolo26s-seg_640_e55_color,rear_left_tire,1.0,0.9521
+final_yolo26s-seg_640_e55_color,rear_left_rim,0.9417,0.8819
+final_yolo26s-seg_640_e55_color,hood,0.8663,0.9083
+final_yolo26s-seg_640_e55_color,front_left_door,0.9483,0.9426
+final_yolo26s-seg_640_e55_color,engine_cover,0.9675,0.9378
+final_yolo26s-seg_640_e55_color,right_engine_rail,0.9286,0.8984
+final_yolo26s-seg_640_e55_color,radiator_core,0.9967,0.926

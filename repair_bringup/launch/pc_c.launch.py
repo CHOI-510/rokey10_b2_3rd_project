@@ -5,7 +5,7 @@
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition, UnlessCondition
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import EnvironmentVariable, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -20,7 +20,8 @@ def generate_launch_description():
         DeclareLaunchArgument('device', default_value='cpu'),
         DeclareLaunchArgument('depth_fallback', default_value='off'),
         Node(package='repair_vision', executable='detect_server', output='screen',
-             parameters=[{'weights': LaunchConfiguration('weights'),
+             prefix=[EnvironmentVariable('REPAIR_VISION_PYTHON', default_value='')],
+             parameters=[{'use_sim_time': True, 'weights': LaunchConfiguration('weights'),
                           'toolbox_weights': LaunchConfiguration('toolbox_weights'),
                           'retail_weights': LaunchConfiguration('retail_weights'),
                           'device': LaunchConfiguration('device'),

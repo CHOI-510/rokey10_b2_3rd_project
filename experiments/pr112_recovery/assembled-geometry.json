@@ -1,0 +1,96 @@
+{
+  "robot1": {
+    "graph": "/World/Robot1ROS2",
+    "hardware": "gripper",
+    "tcp": "/World/robot1/gripper_center",
+    "arm_mount_chassis_xyz_m": [
+      0.25,
+      0.0,
+      0.5300000011920929
+    ],
+    "tcp_chassis_xyz_m": [
+      1.434249997138977,
+      0.4996999502182007,
+      0.5908498466014862
+    ],
+    "finger_joint_active": true,
+    "cameras": [
+      "/World/robot1/d455_mount_link/WristD455/RSD455/Camera_Pseudo_Depth",
+      "/World/robot1/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color",
+      "/World/robot1/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Left",
+      "/World/robot1/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Right"
+    ],
+    "articulation_roots": [
+      "/World/robot1/chassis_link"
+    ],
+    "tray_slots": {
+      "toolbox_A": "/World/robot1/mid_mount/arm_pedestal/slot_toolbox_A",
+      "toolbox_B": "/World/robot1/mid_mount/arm_pedestal/slot_toolbox_B",
+      "spare": "/World/robot1/mid_mount/arm_pedestal/slot_spare"
+    },
+    "tray_colliders": 29,
+    "physical_bindings": 29
+  },
+  "robot2": {
+    "graph": "/World/Robot2ROS2",
+    "hardware": "gripper",
+    "tcp": "/World/robot2/gripper_center",
+    "arm_mount_chassis_xyz_m": [
+      0.25,
+      0.0,
+      0.5300000011920929
+    ],
+    "tcp_chassis_xyz_m": [
+      1.434249997138977,
+      0.4996999502182007,
+      0.5908498466014862
+    ],
+    "finger_joint_active": true,
+    "cameras": [
+      "/World/robot2/d455_mount_link/WristD455/RSD455/Camera_Pseudo_Depth",
+      "/World/robot2/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color",
+      "/World/robot2/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Left",
+      "/World/robot2/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Right"
+    ],
+    "articulation_roots": [
+      "/World/robot2/chassis_link"
+    ],
+    "tray_slots": {
+      "toolbox_A": "/World/robot2/mid_mount/arm_pedestal/slot_toolbox_A",
+      "toolbox_B": "/World/robot2/mid_mount/arm_pedestal/slot_toolbox_B",
+      "spare": "/World/robot2/mid_mount/arm_pedestal/slot_spare"
+    },
+    "tray_colliders": 29,
+    "physical_bindings": 29
+  },
+  "robot3": {
+    "graph": "/World/Robot3ROS2",
+    "hardware": "suction",
+    "tcp": "/World/robot3/ur_tool0/suction_center",
+    "arm_mount_chassis_xyz_m": [
+      0.25,
+      0.0,
+      0.5300000011920929
+    ],
+    "tcp_chassis_xyz_m": [
+      1.4342499971389744,
+      0.4277000780105591,
+      0.5908499658107758
+    ],
+    "finger_joint_active": false,
+    "cameras": [
+      "/World/robot3/d455_mount_link/WristD455/RSD455/Camera_Pseudo_Depth",
+      "/World/robot3/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color",
+      "/World/robot3/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Left",
+      "/World/robot3/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Right"
+    ],
+    "articulation_roots": [
+      "/World/robot3/chassis_link"
+    ],
+    "tray_slots": {
+      "boxes": "/World/robot3/mid_mount/arm_pedestal/slot_boxes"
+    },
+    "tray_colliders": 5,
+    "physical_bindings": 5
+  }
+}

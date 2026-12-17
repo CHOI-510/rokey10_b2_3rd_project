@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>repair_navigation_vision</name>
+  <version>0.1.0</version>
+  <description>Read-only person and car detection for the Ridgeback driving cameras.</description>
+  <maintainer email="maintainers@example.com">Repair Project maintainers</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_python</buildtool_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>repair_common</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>vision_msgs</exec_depend>
+  <exec_depend>cv_bridge</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

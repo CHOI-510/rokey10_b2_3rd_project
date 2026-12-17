@@ -1,0 +1,2 @@
+name,model,stage,imgsz,epochs,batch,hyp,val_mask_map50_95,test_mask_map50_95,test_mask_map50,test_box_map50_95,test_mask_mean_recall,train_wall_min,speed_inference_ms
+final_yolo26s-seg_640_e55_color,yolo26s-seg,final,640,55,8,"{""optimizer"": ""SGD"", ""lr0"": 0.01, ""mosaic"": 0.0, ""close_mosaic"": 0, ""hsv_h"": 0.5, ""hsv_s"": 1.0, ""bgr"": 0.5, ""gray_p"": 0.25}",0.8912,0.8905,0.9698,0.9445,0.9249,93.1,3.62

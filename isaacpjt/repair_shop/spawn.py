@@ -5,15 +5,25 @@
        복제 방식(A) 설명은 clone_spawn.py · 새 로봇 USD 로 처음부터 만드는 방식(B)은 graphs.py (2차).
 """
 import os
+import sys
+from pathlib import Path
 
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, str(Path(HERE).parent))
 
 
-def load_config():
+def load_config(tray_profile=None):
+    from shop_config import apply_tray_profile, config, load_common, load_robot_instances
+
+    print(f'[Isaac] Common config: {config.directory}', flush=True)
+
     with open(os.path.join(HERE, 'sim_config.yaml'), encoding='utf-8') as f:
-        return yaml.safe_load(f)
+        cfg = yaml.safe_load(f)
+    cfg.update(load_common('manipulation/skills.yaml'))
+    cfg['robots'] = load_robot_instances()
+    return apply_tray_profile(cfg, tray_profile)
 
 
 def select_robots(cfg, selection):
@@ -62,18 +72,19 @@ def active_robot_configs(cfg, stage):
 
 def spawn_world(cfg):
     from pxr import Usd
-    from isaacsim.core.api import World
+    from simulation.core.world_factory import create_world
     from isaacsim.core.utils.stage import get_current_stage, open_stage
 
-    env = cfg.get('env_usd', '')
-    path = env if os.path.isabs(env) else os.path.join(HERE, env)
-    if env:
+    from shop_config import asset_path, scene_path
+
+    if cfg.get('env_usd') or cfg.get('env_asset'):
+        base_scene = path = str(scene_path(cfg))
         if not os.path.isfile(path):
             raise FileNotFoundError(f'공유 장면 USD가 없습니다: {path}')
         ucfg = cfg.get('unified_env') or {}
         if ucfg.get('enabled', False):
             from unified_env import ensure_front_arm_usd
-            path = ensure_front_arm_usd(path, arm_forward=float(ucfg.get('arm_forward_m', 0.25)), versioned=True)
+            path = ensure_front_arm_usd(path, arm_forward=float(ucfg['arm_forward_m']), versioned=True)
         if cfg.get('spawn_from_config', False):
             from clone_spawn import build_spawn_scene
             path = build_spawn_scene(path, cfg)      # robot1 → robot2~N 복제 (장면 열기 전에 파일로)
@@ -82,6 +93,19 @@ def spawn_world(cfg):
         # The EKF owns odom -> base_link. Disable that one publisher in older
         # copies of the shared scene as well, while keeping odom and laser TF.
         stage = get_current_stage()
+        if 'standalone_spawn' in cfg:
+            from pxr import UsdGeom
+            from clone_spawn import _spawn_matrix
+
+            robot, = cfg['robots']
+            root = UsdGeom.Xformable(stage.GetPrimAtPath(robot['prim']))
+            if not root:
+                raise ValueError('standalone robot prim is missing')
+            start = _spawn_matrix(robot['spawn'])
+            destination = _spawn_matrix(cfg['standalone_spawn'])
+            transform = root.GetLocalTransformation() * start.GetInverse() * destination
+            with Usd.EditContext(stage, stage.GetSessionLayer()):
+                root.MakeMatrixXform().Set(transform)
         if cfg.get('tool_layout', {}).get('enabled', False):
             from tool_setup import spawn_tool_layout
             spawn_tool_layout(stage, cfg['tool_layout'])
@@ -108,6 +132,27 @@ def spawn_world(cfg):
         if missing:
             raise RuntimeError(f'[spawn] 요청한 로봇의 Prim 또는 그래프를 열 수 없습니다: {missing}')
     cfg['robots'] = active
+    if active and cfg.get('env_asset') and not cfg.get('env_usd') and (cfg.get('unified_env') or {}).get('enabled', False):
+        from nav_camera import restore_front_d455
+
+        source = next(robot for robot in active if not robot.get('clone_from'))
+        stage = get_current_stage()
+        for robot in active:
+            restore_front_d455(stage, robot, base_scene, source['prim'])
+    if 'standalone_spawn' in cfg:
+        stage = get_current_stage()
+        with Usd.EditContext(stage, stage.GetSessionLayer()):
+            graph_path = active[0].get('graph')
+            if graph_path:
+                graph = stage.GetPrimAtPath(graph_path)
+                if graph:
+                    if cfg.get('standalone_toolbox_drive'):
+                        laser_tf = stage.GetPrimAtPath(f'{graph_path}/LaserTF')
+                        frame = laser_tf.GetAttribute('inputs:childFrameId').Get() if laser_tf else None
+                        if not frame:
+                            raise ValueError('Standalone tooling requires the authored LaserTF frame')
+                        active[0]['standalone_laser_frame'] = frame
+                    graph.SetActive(False)
     if (cfg.get('unified_env') or {}).get('enabled', False):
         from unified_env import setup_unified_scene
         setup_unified_scene(get_current_stage(), cfg)          # #43 통일 하드웨어 · 공구함 · 베이스 트레이 · 범퍼 거치대
@@ -117,15 +162,10 @@ def spawn_world(cfg):
     if (cfg.get('shop_design') or {}).get('enabled', True):
         stage = get_current_stage()
         from shop_design import apply_design_layer
-        apply_design_layer(stage, os.path.join(HERE, 'assets', 'shop_design.usda'))
+        apply_design_layer(stage, str(asset_path('shop_design')))
         with Usd.EditContext(stage, stage.GetSessionLayer()):
             from tray_setup import set_tray_surface_height
             set_tray_surface_height(stage, cfg.get('tray_surface_height', 0.45))
         from customer_setup import add_customer
         add_customer(stage, cfg.get('customer', {}))
-    render_hz = float(cfg.get('rendering_hz', 30.0))
-    world = World(
-        physics_dt=1.0 / 240.0, rendering_dt=1.0 / render_hz, stage_units_in_meters=1.0,
-    )
-    # TODO(2차 · B 방식): 새 로봇 USD 를 참조로 spawn + graphs.build_robot_graph 로 그래프 생성
-    return world
+    return create_world(float(cfg.get('rendering_hz', 30.0)))

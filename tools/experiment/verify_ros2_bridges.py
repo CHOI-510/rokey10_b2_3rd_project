@@ -4,7 +4,7 @@
 ROS 2 Jazzy DDS 통합 검증:
 1. DetectServer(/vision/detect): 스냅샷 RGB + Depth + CameraInfo + /robot1/tf 수신 → base_link 3D 좌표 변환 검증
 2. CooperativeBridgeServer(/cooperative_transport): Mock Isaac(/coop_cmd ↔ /coop_result)와 연동해
-   lift_1 · lift_2 협동 운반 성공 및 취소 시 양쪽 정지 확인(STOPPING) 프로토콜 검증
+   lift_1 운반 성공, lift_2 미검증 경로 차단 및 취소 시 양쪽 정지 확인(STOPPING) 프로토콜 검증
 """
 import math
 import threading
@@ -151,14 +151,14 @@ def main():
             assert res.pose.header.frame_id == 'robot1/base_link'
             assert math.isclose(res.pose.pose.position.z, 0.95 + 0.50, abs_tol=0.02), res.pose.pose.position
 
-        # 2) lift_1_tray · lift_2_tray 협동 운반 브리지 E2E 검증
+        # 2) lift_1_tray 운반 성공 및 lift_2_tray 출발 전 차단
         for idx, recv in enumerate(('lift_1_tray', 'lift_2_tray'), start=1):
             phases = []
             goal = CooperativeTransport.Goal(
                 task_id=f'T00{idx}',
                 leader_id='robot1',
                 follower_id='robot2',
-                pickup_location='stock',
+                pickup_location='coop_stage_leader',
                 receiving_location=recv,
                 leader_home='charge_A',
                 follower_home='charge_B',
@@ -174,6 +174,11 @@ def main():
             while not res_fut.done():
                 time.sleep(0.02)
             wrapped = res_fut.result()
+            if recv == 'lift_2_tray':
+                assert wrapped.status == GoalStatus.STATUS_ABORTED
+                assert '잠금 구역 미검증' in wrapped.result.message
+                assert not phases and wrapped.result.stock_at_pickup
+                continue
             assert wrapped.status == GoalStatus.STATUS_SUCCEEDED
             assert wrapped.result.success and wrapped.result.leader_stopped and wrapped.result.follower_stopped
             assert wrapped.result.returned_home and not wrapped.result.stock_at_pickup
@@ -184,7 +189,7 @@ def main():
             task_id='T009',
             leader_id='robot1',
             follower_id='robot2',
-            pickup_location='stock',
+            pickup_location='coop_stage_leader',
             receiving_location='lift_1_tray',
             leader_home='charge_A',
             follower_home='charge_B',

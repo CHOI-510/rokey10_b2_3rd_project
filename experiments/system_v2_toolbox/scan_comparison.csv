@@ -1,0 +1,5 @@
+run_id,scenario,sample_sim_s,item,rank,confidence,backprojected_world_x_m,backprojected_world_y_m,median_optical_depth_m
+run_20261217T011631Z_IsaacSim16_toolbox_baseline,cpu_replay_of_isaac_capture,51.808336035,toolbox_A,1,0.938401,4.257850,-8.021601,2.937148
+run_20261217T011631Z_IsaacSim16_toolbox_baseline,cpu_replay_of_isaac_capture,51.808336035,toolbox_A,2,0.925686,5.192986,-8.021626,2.972229
+run_20261217T011631Z_IsaacSim16_toolbox_baseline,cpu_replay_of_isaac_capture,51.808336035,toolbox_B,1,0.922036,7.120296,-8.021691,3.049981
+run_20261217T011631Z_IsaacSim16_toolbox_baseline,cpu_replay_of_isaac_capture,51.808336035,toolbox_B,2,0.919056,6.184791,-8.021661,3.010541

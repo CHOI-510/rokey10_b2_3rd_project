@@ -25,7 +25,7 @@ from std_srvs.srv import Empty
 from tf2_ros import Buffer, TransformException, TransformListener
 
 spec = importlib.util.spec_from_file_location(
-    'odom_compare', 'repair_navigation/repair_navigation/tools/odom_compare.py')
+    'odom_compare', 'robotics/repair_navigation/repair_navigation/tools/odom_compare.py')
 compare = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(compare)
 run = Path(os.environ['EXPERIMENT_RUN_DIR'])
@@ -45,8 +45,8 @@ fresh = {}
 runs = []
 locations = yaml.safe_load(Path('repair_common/config/locations.yaml').read_text())['locations']
 robots = yaml.safe_load(Path('repair_common/config/robots.yaml').read_text())['robots']
-scene = yaml.safe_load(Path('isaacpjt/repair_shop/sim_config.yaml').read_text())
-spawn = tuple(next(robot['spawn'] for robot in scene['robots'] if robot['name']=='robot1'))
+locations = yaml.safe_load(Path('repair_common/config/locations.yaml').read_text())['locations']
+spawn = tuple(locations[robots['robot1']['home']][axis] for axis in ('x', 'y', 'yaw'))
 legs = []
 scan = None
 scans = []
@@ -269,7 +269,7 @@ no_motion = node.create_client(Empty, ns+'request_nomotion_update')
 client = ActionClient(node, MoveTo, ns+'move_to')
 planner = ActionClient(node, ComputePathToPose, ns+'compute_path_to_pose')
 def preflight_scan():
-    spec=importlib.util.spec_from_file_location('scan_refinement','repair_navigation/repair_navigation/scan_refinement.py')
+    spec=importlib.util.spec_from_file_location('scan_refinement','robotics/repair_navigation/repair_navigation/scan_refinement.py')
     implementation=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(implementation)
     if len(scans)<4 or 'grid' not in static_map:

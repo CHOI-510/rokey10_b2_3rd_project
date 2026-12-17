@@ -168,6 +168,9 @@ def test_requestable_items_have_stock_rows_and_robots():
     """요청 가능한 품목은 재고 행이 있어야 하고(없으면 재고 검사를 건너뛴다), requires 에 맞는 로봇이 있어야 한다."""
     hardware = {r.get('hardware') for r in ROBOTS['robots'].values()}
     for name, c in LOCS['items'].items():
+        if c.get('legacy'):
+            assert name not in INV['inventory'], name
+            continue
         if c['pick_from'] == 'workplace':
             continue
         assert name in INV['inventory'], f'{name}: inventory.yaml 행 없음'

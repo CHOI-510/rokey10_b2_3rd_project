@@ -230,7 +230,7 @@ sys.exit(demo.main())
         self.check_result(process, 1, 'FAIL', 'missing_current_pass')
 
     def test_repo_default_front_bumper_asset(self):
-        repo_assets = demo.REPO_ROOT / 'repair_equipment' / 'asset'
+        repo_assets = demo._REPO_ASSETS_DIR
         self.assertTrue((repo_assets / 'Front_Bumper.usd').is_file())
         self.assertTrue((repo_assets / 'Sonata_Maintenance_V5.usda').is_file())
         with patch.dict(os.environ, {}, clear=True):

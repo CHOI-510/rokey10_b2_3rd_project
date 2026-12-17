@@ -1,0 +1,44 @@
+wrist:
+  prim_suffix: d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color
+  optical_frame: d455_camera_optical_frame
+request_ttl_wall_s: 2.0
+profiles:
+  toolbox_front:
+    model: toolbox_AB
+    scan: single
+    aim: optical_forward_ik
+    settle_sim_s: 0.10
+    approach_standoff_m: 0.80
+    min_depth_pixels: 30
+    seed_max_age_sim_s: 300.0
+  toolbox_top:
+    model: toolbox_AB
+    scan: single_depth
+    aim: optical_down_ik
+    height_above_table_m: 0.55
+    rearward_offset_m: 0.12
+    settle_frames: 30
+  workbench_empty_slot:
+    scan: single_depth
+    home_deg: [0, -95, 130, 55, 90, 0]
+    tilt_deg: 45.0
+    distance_horizontal_m: 0.80
+    obstacle_max_h_m: 0.30
+    reach_m: 1.15
+    # Map location -> reviewed carry pose, loaded bounds, travel/tolerance limits and reserved zones.
+    # Empty keeps the stationary placement path.
+    mobile_approaches: {}
+  workbench_top:
+    model: item_registry
+    scan: single
+    aim: joints
+    via: table_clear
+    target_deg: [18.0, -82.0, 56.0, -64.0, -90.0, 18.0]
+    near_target_deg: 25.0
+    settle_sim_s: 0.10
+  tray:
+    scan: false
+    aim: seated_pose_and_live_geometry
+  bumper:
+    scan: false
+    aim: cooperative_backend

@@ -11,7 +11,7 @@
 | 재고 초기값 · 최소 수량 · 시연 재고(`demo`) | `repair_common/config/inventory.yaml` |
 | 실행부 준비 여부(UNSUPPORTED 거절) | `repair_common/config/capabilities.yaml` |
 | 작업 유형(로봇 수 · 단계별 hw · rmf_bid · 필요 기능) · 명령 | `repair_common/config/task_types.yaml` |
-| RMF waypoint · lane (모든 정차 장소) | `repair_openrmf/config/rmf_topology.yaml` |
+| RMF waypoint · lane (모든 정차 장소) | `extensions/repair_openrmf/config/rmf_topology.yaml` |
 | RMF 허용 목적지 | `rmf.launch.py` 가 topology 에서 생성 (`rmf_allowed_waypoints`) |
 | RMF 협동 stage · route_zones | `repair_common/config/cooperative_policy.yaml` |
 | 자동 대피 refuge · 작업별 경로 구역 | `locations.yaml` (`refuge_*` · zones `bumper_route_west/road/rack` `waste_route`) · `cooperative_policy.yaml` `cooperative.tasks` |
@@ -22,7 +22,7 @@
 
 ## 장소 (#85 새 지도 · 12/16)
 
-로봇이 서는 자리만 둔다 (27곳 · 물건 위치는 `sim_config.yaml`). 그림은 [README 지도](../README.md#map) · `python3 repair_openrmf/tools/render_shop_map.py`.
+로봇이 서는 자리만 둔다 (27곳 · 물건 위치는 `sim_config.yaml`). 그림은 [README 지도](../README.md#map) · `python3 extensions/repair_openrmf/tools/render_shop_map.py`.
 
 | 구역 | 장소 | 품목 · 용도 |
 |---|---|---|
@@ -34,7 +34,7 @@
 | 공용 범퍼 거치대 | `bumper_rack_park_1/2` | 정비구역 1 · 2 공용 · `lift_1` park(정비 중 대기 칸) 겸용 · 정비구역 2 는 park 없음 → 운반 후 복귀 |
 | 쓰레기통 · 충전 · 대피 | `waste` · `waste_wait` · `charge_A ~ D` · `refuge_west` · `refuge_east` | 정리 · 충전 · 자동 대피 |
 
-RMF 도로망은 가운데 큰 길 우측통행 2차선(`eb_*` → 동쪽 · `wb_*` ← 서쪽 · 같은 x 사다리) + 목적지 양방향 진입로다. 좌표를 바꾸면 `python3 -m pytest repair_openrmf/test` 의 `rmf_graph` 시험이 lane 여유(외접원 0.688 m) · 충전소 왕복을 다시 검사한다.
+RMF 도로망은 가운데 큰 길 우측통행 2차선(`eb_*` → 동쪽 · `wb_*` ← 서쪽 · 같은 x 사다리) + 목적지 양방향 진입로다. 좌표를 바꾸면 `python3 -m pytest extensions/repair_openrmf/test` 의 `rmf_graph` 시험이 lane 여유(외접원 0.688 m) · 충전소 왕복을 다시 검사한다.
 
 ## 시연 재고 반영
 
@@ -61,12 +61,12 @@ ros2 launch repair_bringup pc_b.launch.py apply_demo_inventory:=true   # 이번 
 
 | 바꾸는 것 | 고치는 곳 (한 군데) |
 |---|---|
-| 물품 · 장비 파일, 크기, 질량 | `repair_equipment/asset/` 의 파일 + `repair_common/config/assets.yaml` |
+| 물품 · 장비 파일, 크기, 질량 | `facility/repair_equipment/asset/` 의 파일 + `repair_common/config/assets.yaml` |
 | 로봇이 서는 자리 | `repair_common/config/locations.yaml` (충전소는 `sim_config.yaml` 의 `spawn` 도) |
 | 범퍼 거치대 · 운반 모서리 | `isaacpjt/repair_shop/sim_config.yaml` 의 `bumper_transport` |
-| 장면 USD | 지도를 다시 만든다: `python3 tools/layout/scene_map.py --write repair_navigation/maps` |
+| 장면 USD | 지도를 다시 만든다: `python3 tools/layout/scene_map.py --write robotics/repair_navigation/maps` |
 
-- 에셋 파일은 `repair_equipment/asset/` 에 한 벌만 둔다. 다른 폴더에 복사하지 않는다.
+- 에셋 파일은 `facility/repair_equipment/asset/` 에 한 벌만 둔다. 다른 폴더에 복사하지 않는다.
 - 코드에는 경로와 좌표를 적지 않는다. Isaac 코드는 `shop_config.asset_path('toolbox_A')` · `shop_config.location('charge_A')` 를 쓴다.
 - **PR 을 올리기 전에** 최신 main 을 합치고 아래 두 개를 실행한다. PR 마다 자동으로도 돈다.
 

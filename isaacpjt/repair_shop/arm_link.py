@@ -34,7 +34,7 @@ ARM_RESULT = 'arm_result'
 
 # ── ROS ──────────────────────────────────────────────────────────
 class ArmLink:
-    def __init__(self, ns: str):
+    def __init__(self, ns: str, *, local_only=False):
         if rclpy is None:
             raise ImportError('rclpy 가 없습니다 (isaacsim.ros2.bridge 확장을 먼저 켜세요)')
         if not rclpy.ok():
@@ -42,7 +42,8 @@ class ArmLink:
         self.ns = ns
         self.node = rclpy.create_node(f'isaac_arm_link_{ns}')
         self.pub = self.node.create_publisher(String, f'/{ns}/{ARM_RESULT}', 10)
-        self.node.create_subscription(String, f'/{ns}/{ARM_CMD}', self._on_cmd, 10)
+        if not local_only:
+            self.node.create_subscription(String, f'/{ns}/{ARM_CMD}', self._on_cmd, 10)
         self._queue = []
         self._seen = set()           # 같은 id 두 번 실행 방지
         self._stops = set()          # 중단 요청된 id
@@ -54,7 +55,8 @@ class ArmLink:
             self._stops.add(parts[0])
             print(f'[arm_link] ← {parts[0]} stop')
             return
-        if len(parts) >= 2 and parts[1] == 'pick_cv':
+        if len(parts) >= 2 and parts[1] in ('pick_cv', 'toolbox_approach_cv', 'toolbox_batch_pick_cv'):
+            op = parts[1].removesuffix('_cv')
             # main observed_pick: "<id> pick_cv <item> <sec> <nsec> x y z qx qy qz qw" (base_link, 검증 끝난 관측)
             # → #43 실행부의 CV 파지점(cv_pose)으로 넘긴다
             if len(parts) != 12:
@@ -66,13 +68,13 @@ class ArmLink:
                 print(f'[arm_link] pick_cv 숫자 오류 무시: "{msg.data}"')
                 return
             yaw = float(np.arctan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz)))
-            parts = [parts[0], 'pick', parts[2], repr(x), repr(y), repr(z), repr(yaw)]
-        if len(parts) < 3 or parts[1] not in ('pick', 'place'):
+            parts = [parts[0], op, parts[2], repr(x), repr(y), repr(z), repr(yaw)]
+        if len(parts) < 3 or parts[1] not in ('pick', 'place', 'toolbox_approach', 'toolbox_batch_pick', 'toolbox_batch_return'):
             print(f'[arm_link] 형식 오류 무시: "{msg.data}"')
             return
         cid, op, arg = parts[0], parts[1], parts[2]
         cv_pose = None
-        if op == 'pick' and len(parts) >= 6:
+        if op in ('pick', 'toolbox_approach', 'toolbox_batch_pick') and len(parts) >= 6:
             try:
                 cx, cy, cz = float(parts[3]), float(parts[4]), float(parts[5])
                 cyaw = float(parts[6]) if len(parts) >= 7 else None
@@ -107,6 +109,21 @@ class ArmLink:
 
 
 # ── 동작 뒤 접기 · 응답 (run_sim.RobotArm) ─────────────────────────
+def toolbox_slot_seated(robot_cfg, payload):
+    """Compare the live payload against the settled pose recorded at insertion."""
+    slot_prim = robot_cfg.get('base_tray_slots', {}).get(payload.get('item_id'))
+    slot = world_pose(slot_prim) if slot_prim else None
+    if slot is None or not payload.get('in_base_tray'):
+        return False
+    slot_pos, slot_q = slot
+    mesh = _mesh_center_and_z_bounds_world(payload['item'])
+    body = world_pose(payload['item_rb'])
+    expected = slot_pos + q_rot(slot_q, payload['toolbox_slot_center'])
+    expected_q = q_mul(slot_q, payload['toolbox_slot_orientation'])
+    return (mesh is not None and body is not None and np.linalg.norm(mesh[0] - expected) <= 0.015
+            and abs(float(np.dot(body[1], expected_q))) >= np.cos(np.deg2rad(2.5)))
+
+
 def home_result(pending, r):
     """접기 결과 r ('done' · 'fail' · 'running'=시간 초과)을 반영한 응답. 못 접었으면 성공으로 알리지 않는다."""
     if pending is None or r == 'done':
@@ -217,6 +234,8 @@ def top_z(path):
     """prim 경계상자 윗면 z (트레이 · 책상 표면 높이). 모양 없는 빈 Xform(표시용)이면 None."""
     from pxr import Usd, UsdGeom
     prim = _stage().GetPrimAtPath(path)
+    if not prim:
+        return None
     cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_])
     rng = cache.ComputeWorldBound(prim).ComputeAlignedRange()
     return None if rng.IsEmpty() else rng.GetMax()[2]
@@ -278,12 +297,12 @@ def q_rot(q, v):
 
 
 # ── pick / place 단계 ─────────────────────────────────────────────
-def robot_base_path(rcfg):
+def robot_base_path(rcfg, stage=None):
     """주행하면 실제로 움직이는 몸체 prim. /World/robotN 루트는 스폰 자리에 남아 있어서 쓰면 안 됨."""
     if rcfg.get('base_prim'):
         return rcfg['base_prim']
     from pxr import Usd
-    root = _stage().GetPrimAtPath(rcfg.get('prim', ''))
+    root = (stage if stage is not None else _stage()).GetPrimAtPath(rcfg.get('prim', ''))
     if root and root.IsValid():
         for prim in Usd.PrimRange(root):
             if prim.GetName() in ('base_link', 'chassis_link'):
@@ -298,14 +317,16 @@ def robot_base_path(rcfg):
 TOOLBOX_ITEMS = ('toolbox_A', 'toolbox_B')
 TOOLBOX_BODY_DEPTH = 0.05  # Top face to the closed pad center, meters.
 
-TOOL_TABLE_Z = 0.80   # 공구 정리대(/World/ToolTable) 상판 · 작업자 작업대(Tray1/2)는 place_targets.tray z − 0.02 (0.45 m)
 
 
 # 0.80m 공구함 상판 모서리 회피용 고공 경유 자세 및 후방 베이스 트레이 선회 경유 자세 (task-876 실물리 검증 통과 값)
-_TABLE_CLEAR_Q = np.deg2rad([18.0, -100.0, 75.0, 115.0, 90.0, -24.0])
-_BASE_TRAY_VIA_Q = np.deg2rad([160.0, -95.0, 105.0, 80.0, 90.0, 0.0])
-_SIDE_FRONT_VIA_Q = np.deg2rad([20.0, -100.0, 50.0, -40.0, -90.0, 0.0])
-_SIDE_REAR_VIA_Q = np.deg2rad([115.0, -95.0, 90.0, -85.0, -90.0, 0.0])
+from shop_config import robot_model
+
+_WAYPOINTS = robot_model()['waypoints_deg']
+_TABLE_CLEAR_Q = np.deg2rad(_WAYPOINTS['table_clear'])
+_BASE_TRAY_VIA_Q = np.deg2rad(_WAYPOINTS['tray_via'])
+_SIDE_FRONT_VIA_Q = np.deg2rad(_WAYPOINTS['side_front'])
+_SIDE_REAR_VIA_Q = np.deg2rad(_WAYPOINTS['side_rear'])
 
 _LOCAL_MESH_PTS_CACHE = {}
 
@@ -546,7 +567,11 @@ class ArmTask:
 
     # 단계 목록 = (이름, 함수) · 함수는 'running' | 'done' | 'fail'
     def _plan(self):
-        if self.op == 'pick':
+        from arm_skills import grasp, tray, workbench
+
+        if self.op in ('tray_load', 'tray_retrieve'):
+            return self._plan_tray_stage(tray)
+        if self.op in ('pick', 'grasp'):
             item = self.cfg['items'].get(self.arg)
             if item is None:
                 return self._fail_plan('unknown_item')
@@ -572,56 +597,11 @@ class ArmTask:
             if self.arg in TOOLBOX_ITEMS and self._cv_pose_world() is None:
                 return self._fail_plan('toolbox_cv_pose_required')
 
-            if not self.attach and self.approach == 'side':
-                plan = [
-                    ('open_pre', lambda: self.m.gripper(False)),
-                    ('side_clear', lambda: self.m.goto_joints(_SIDE_FRONT_VIA_Q)),
-                    ('side_pre_high', lambda: self._goto_side_item(-0.15, 0.10)),
-                    ('side_pre', lambda: self._goto_side_item(-0.15, 0.0)),
-                    ('side_in', lambda: self._goto_side_item(0.0, 0.0)),
-                    ('close', lambda: self.m.gripper(True)),
-                    ('grab', self._grab_side),
-                    ('lift', lambda: self._goto_side_item(0.0, 0.16)),
-                    ('check', self._check_grasp),
-                ]
-                if self.pick_to_base_tray and self.rcfg.get('base_tray_prim'):
-                    plan.extend([
-                        ('side_lift_clear', lambda: self.m.goto_joints(_SIDE_FRONT_VIA_Q)),
-                        ('side_tray_via', lambda: self.m.goto_joints(_SIDE_REAR_VIA_Q)),
-                        ('side_tray_above', lambda: self._goto_side_base_tray(0.0, 0.15)),
-                        ('side_tray_down', lambda: self._goto_side_base_tray(0.0, 0.015)),
-                        ('side_tray_open', lambda: self.m.gripper(False)),
-                        ('side_tray_back', lambda: self._goto_side_base_tray(-0.13, 0.015)),
-                        ('side_tray_up', lambda: self._goto_side_base_tray(-0.13, 0.16)),
-                        ('side_return_via', lambda: self.m.goto_joints(_SIDE_REAR_VIA_Q)),
-                        ('mark_base_tray', self._mark_in_base_tray),
-                    ])
-                return plan
 
-            plan = [
-                ('open_pre', lambda: self.m.gripper(False)),
-                ('table_clear', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
-                ('above', lambda: self._goto_item(self.arm['approach_height'])),
-                ('down', lambda: self._goto_item(0.0)),
-                ('close', lambda: self.m.gripper(True)),
-                ('grab', self._grab),
-                ('lift', lambda: self._goto_item(self.arm['lift_height'])),
-                ('check', self._check_grasp),
-            ]
-            # PR #35 검증 구간: 책상(0.80m ToolTable)에서 물리 파지 후 고공 선회를 거쳐 로봇 베이스 상판 트레이에 안착
-            if not self.attach and self.pick_to_base_tray and self.rcfg.get('base_tray_prim'):
-                plan.extend([
-                    ('lift_clear', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
-                    ('tray_via', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
-                    # 공구를 쥔 채 손목 회전은 트레이 위 고공(상판 +0.55m)에서 끝내고, 이후엔 자세 고정 수직 하강만 한다.
-                    ('base_tray_high', lambda: self._goto_base_tray(0.55)),
-                    ('base_tray_above', lambda: self._goto_base_tray(0.14)),
-                    ('base_tray_down', lambda: self._goto_base_tray(self._tray_release_height())),
-                    ('base_tray_open', lambda: self.m.gripper(False)),
-                    ('base_tray_up', lambda: self._goto_base_tray(0.15)),
-                    ('tray_return_via', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
-                    ('mark_base_tray', self._mark_in_base_tray),
-                ])
+            side = not self.attach and self.approach == 'side'
+            plan = grasp.side_grasp(self, _SIDE_FRONT_VIA_Q) if side else grasp.top_grasp(self, _TABLE_CLEAR_Q)
+            if self.op == 'pick' and not self.attach and self.pick_to_base_tray and self.rcfg.get('base_tray_prim'):
+                plan += self._tray_steps(tray, loading=True)
             return plan
 
         target = self.cfg['place_targets'].get(self.arg)
@@ -630,59 +610,39 @@ class ArmTask:
         if not self.held.get('item'):
             return self._fail_plan('not_holding')
         self.target = target
-
-        # PR #40 검증 구간: 로봇 베이스 트레이 -> 작업자 초록 작업대(0.45 m) 또는 공구 테이블(0.80 m) 역방향 물리 파지·안착
         if self.held.get('in_base_tray'):
+            if self.op == 'workbench_place':
+                return self._fail_plan('retrieve_tray_first')
+            plan = self._tray_steps(tray, loading=False)
             if self.held.get('approach') == 'side':
-                return [
-                    ('open_pre', lambda: self.m.gripper(False)),
-                    ('tray_side_via', lambda: self.m.goto_joints(_SIDE_REAR_VIA_Q)),
-                    ('tray_side_pre_high', lambda: self._goto_side_tray_item(-0.13, 0.13)),
-                    ('tray_side_pre', lambda: self._goto_side_tray_item(-0.13, 0.0)),
-                    ('tray_side_in', lambda: self._goto_side_tray_item(0.0, 0.0)),
-                    ('tray_side_close', lambda: self.m.gripper(True)),
-                    ('tray_side_grab', self._grab_from_tray),
-                    ('tray_side_lift', lambda: self._goto_side_tray_item(0.0, 0.20)),
-                    ('tray_side_clear', lambda: self.m.goto_joints(_SIDE_REAR_VIA_Q)),
-                    ('table_side_fwd', lambda: self.m.goto_joints(_SIDE_FRONT_VIA_Q)),
-                    ('place_side_above', lambda: self._goto_side_place(0.0, 0.14)),
-                    ('place_side_down', lambda: self._goto_side_place(0.0, 0.015)),
-                    ('open', lambda: self.m.gripper(False)),
-                    ('release', self._release),
-                    ('place_side_back', lambda: self._goto_side_place(-0.14, 0.015)),
-                    ('place_side_up', lambda: self._goto_side_place(-0.14, 0.15)),
-                    ('verify_place', self._verify_place),
-                    ('table_side_end', lambda: self.m.goto_joints(_SIDE_FRONT_VIA_Q)),
-                    ('home', self.m.home),
-                ]
-            return [
-                ('open_pre', lambda: self.m.gripper(False)),
-                ('tray_pick_via', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
-                ('tray_pick_above', lambda: self._goto_base_tray_item(0.14)),
-                ('tray_pick_down', lambda: self._goto_base_tray_item(0.0)),
-                ('tray_pick_close', lambda: self.m.gripper(True)),
-                ('tray_pick_grab', self._grab_from_tray),
-                ('tray_pick_lift', lambda: self._goto_base_tray_item(0.18)),
-                ('tray_pick_check', self._check_toolbox_regrasp),
-                ('tray_pick_clear', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
-                ('table_clear_fwd', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
-                ('above', lambda: self._goto_place(self.arm['approach_height'])),
-                ('down', lambda: self._goto_place(0.0)),
-                ('open', lambda: self.m.gripper(False)),
-                ('release', self._release),
-                ('up', lambda: self._goto_place(self.arm['approach_height'])),
-                ('verify_place', self._verify_place),
-                ('table_clear_end', lambda: self.m.goto_joints(_TABLE_CLEAR_Q)),
-                ('home', self.m.home),
-            ]
+                return plan + workbench.place_side(self, _SIDE_FRONT_VIA_Q)
+            return plan + workbench.place_top(self, _TABLE_CLEAR_Q)
+        if self.op == 'workbench_place':
+            if self.held.get('approach') == 'side':
+                return workbench.place_side(self, _SIDE_FRONT_VIA_Q)
+            return workbench.place_top(self, _TABLE_CLEAR_Q)
+        return workbench.place_direct(self)
 
-        return [('above', lambda: self._goto_place(self.arm['approach_height'])),
-                ('down', lambda: self._goto_place(0.0)),
-                ('open', lambda: self.m.gripper(False)),
-                ('release', self._release),
-                ('up', lambda: self._goto_place(self.arm['approach_height'])),
-                ('verify_place', self._verify_place),
-                ('home', self.m.home)]
+    def _tray_steps(self, tray, *, loading):
+        if getattr(self, 'approach', self.held.get('approach')) == 'side':
+            if loading:
+                return tray.load_side(self, _SIDE_FRONT_VIA_Q, _SIDE_REAR_VIA_Q)
+            return tray.retrieve_side(self, _SIDE_REAR_VIA_Q)
+        if loading:
+            return tray.load_top(self, _TABLE_CLEAR_Q, _BASE_TRAY_VIA_Q)
+        return tray.retrieve_top(self, _BASE_TRAY_VIA_Q)
+
+    def _plan_tray_stage(self, tray):
+        if self.attach or not self.rcfg.get('base_tray_prim') or not self.held.get('item'):
+            return self._fail_plan('physical_tray_state_required')
+        loading = self.op == 'tray_load'
+        if loading == bool(self.held.get('in_base_tray')):
+            return self._fail_plan('invalid_tray_state')
+        if loading and self.held.get('item_id') in TOOLBOX_ITEMS:
+            return self._fail_plan('toolbox_pocket_insertion_required')
+        self.arg = self.held.get('item_id', self.arg)
+        self.approach = self.held.get('approach', 'top')
+        return self._tray_steps(tray, loading=loading)
 
     def _rel(self, offset):
         """로봇 기준 [앞, 왼쪽, 높이(바닥 기준)] → 월드 좌표."""
@@ -841,10 +801,12 @@ class ArmTask:
         return q_mul(q_yaw, ref_quat)
 
     def _surface_below(self, z):
-        """물체(z) 바로 아래 작업면: 공구 정리대 0.80 m 또는 작업자 작업대(place_targets.tray z − 0.02 = 0.45 m)."""
+        """물체(z) 바로 아래 작업면: 공구 정리대의 USD 상판 또는 작업자 작업대(place_targets.tray z − 0.02 = 0.45 m)."""
         tray = float(((self.cfg.get('place_targets') or {}).get('tray') or {}).get('offset', [0, 0, 0.47])[2]) - 0.02
-        below = [s for s in (TOOL_TABLE_Z, tray) if s <= z + 0.01]
-        return max(below) if below else min(TOOL_TABLE_Z, tray)
+        table = top_z('/World/ToolTable/Top')
+        surfaces = (table, tray) if table is not None else (tray,)
+        below = [s for s in surfaces if s <= z + 0.01]
+        return max(below) if below else min(surfaces)
 
     # pick
     def _goto_item(self, dz):
@@ -941,22 +903,28 @@ class ArmTask:
         """PR #40 일반화 역방향 하역: 베이스 트레이 안 물체가 주행 중 어떤 위치·각도로 놓여 있든 실시간 PCA로 재정렬 파지한다."""
         tray_quat = q_mul(self.base_yaw, np.array([0.0, 1.0, 0.0, 0.0], dtype=float))
         if self.held.get('item_id') in TOOLBOX_ITEMS:
-            saved = self.held.get('toolbox_tray_pose')
-            if saved is None:
+            saved = self.held.get('toolbox_slot_pose')
+            slot_prim = self.rcfg.get('base_tray_slots', {}).get(self.held['item_id'])
+            slot = world_pose(slot_prim) if slot_prim else None
+            if saved is None or slot is None:
                 self.reason = 'toolbox_tray_pose_unverifiable'
                 return 'fail'
+            slot_pos, slot_q = slot
             if not getattr(self, '_toolbox_tray_checked', False):
-                mc = _mesh_center_and_z_bounds_world(self.held['item'])
-                expected = self.base_p + q_rot(self.base_yaw, self.held['toolbox_settled_center'])
-                if mc is None or np.linalg.norm(mc[0] - expected) > 0.015:
+                if not toolbox_slot_seated(self.rcfg, self.held):
                     self.reason = 'toolbox_tray_drift_unverifiable'
                     return 'fail'
                 self._toolbox_tray_checked = True
-            pos = self.base_p + q_rot(self.base_yaw, saved[0])
-            return self.m.goto(pos + np.array([0., 0., dz]), q_mul(self.base_yaw, saved[1]))
+            pos = slot_pos + q_rot(slot_q, saved[0])
+            return self.m.goto(pos + np.array([0., 0., dz]), q_mul(slot_q, saved[1]))
         if not hasattr(self, '_tray_item_pos') or self._tray_item_pos is None:
             tray_prim = self.rcfg.get('base_tray_prim', '')
             plate_prim = f'{tray_prim}/plate' if tray_prim else ''
+            tray = world_pose(plate_prim) or world_pose(tray_prim)
+            tz = top_z(plate_prim) or top_z(tray_prim) or (float(tray[0][2]) if tray else None)
+            if tz is None:
+                self.reason = 'tray_surface_missing'
+                return 'fail'
             gen = self._compute_generalized_top_grasp(self.held.get('item', ''), tray_quat, min_surf_z=None)
             if gen is not None:
                 self._tray_item_pos, self._tray_item_quat = gen
@@ -981,8 +949,20 @@ class ArmTask:
         # 그리퍼를 연 뒤 실제로 트레이 안에 안착했는지 확인하고서만 적재 완료로 기록한다 (떨어지면 실패)
         tray_prim = self.rcfg.get('base_tray_prim', '')
         item = self.held.get('item', '')
-        box = _live_world_aabb(tray_prim) if tray_prim else None
+        slot_size = self.rcfg.get('base_tray_slot_size')
+        slot = world_pose(tray_prim) if slot_size else None
+        box = _live_world_aabb(tray_prim) if tray_prim and not slot_size else None
         mc = _mesh_center_and_z_bounds_world(item) if item else None
+        if mc is not None and slot is not None:
+            c, z_lo, _ = mc
+            local = q_rot(q_inv(slot[1]), c - slot[0])
+            if (abs(local[0]) > slot_size[0] / 2 or abs(local[1]) > slot_size[1] / 2
+                    or abs(z_lo - slot[0][2]) > 0.015):
+                self.reason = 'pocket_settle_failed'
+                self.held.clear()
+                return 'fail'
+            self.held.update(in_base_tray=True, item_id=self.arg, approach=self.approach)
+            return 'done'
         if box is None or mc is None:
             self.reason = 'tray_settle_unverifiable'
             self.held.clear()
@@ -1316,6 +1296,9 @@ class ArmTask:
                 pos = p[0].copy()
                 top = top_z(self.target['prim'])             # 모양 있으면 윗면, 빈 Xform 이면 그 높이
                 pos[2] = (top if top is not None else pos[2])
+            pos = self._apply_scan_slot(pos)
+            if pos is None:
+                return 'fail'
             self._place_surface_z = float(pos[2])
             pos[2] += self.target.get('above', 0.03)
             if self.held.get('item_id') in TOOLBOX_ITEMS:
@@ -1324,6 +1307,18 @@ class ArmTask:
                 pos[2] -= q_rot(self.quat, self.held['offset'][0])[2]
             self._place_pos = pos
         return self.m.goto(self._place_pos + np.array([0.0, 0.0, dz]), place_q)
+
+    def _apply_scan_slot(self, pos):
+        item = self.held.get('item_id')
+        if self.arg == 'rack' and item in TOOLBOX_ITEMS:
+            rack = self.cfg['unified_env']['toolbox_table_items'][item]
+            pos[:2] = rack['xy']
+            surface = top_z('/World/ToolTable/Top')
+            if surface is None:
+                self.reason = 'toolbox_return_surface_unverifiable'
+                return None
+            pos[2] = surface
+        return pos
 
     def _verify_place(self):
         """하역 후(그리퍼를 연 뒤 팔을 들어 올린 시점) 물체가 목표 표면 위에 남아 있는지 확인한다."""

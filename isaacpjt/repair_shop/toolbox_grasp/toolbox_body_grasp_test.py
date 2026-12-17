@@ -38,9 +38,12 @@ ap.add_argument('--gui', action='store_true')
 ap.add_argument('--items', default=None, help='A+B 연속 시험: 예 toolbox_A,toolbox_B (waypoint-scan 전용)')
 ap.add_argument('--current-scene', action='store_true', help='현재 GPU 장면의 실제 공구상자와 책상 배치 사용')
 ap.add_argument('--waypoint-scan', action='store_true', help='임시 웨이포인트 스캔과 바퀴 주행을 포함한 시험')
+ap.add_argument('--capture-front', action='store_true', help='정면 RGB-D와 카메라 변환만 저장')
+ap.add_argument('--approach-goal', type=float, nargs=3, metavar=('X', 'Y', 'YAW'),
+                help='정면 인식이 계산한 world 접근 목표만 단독 실행 (--current-scene --waypoint-scan 필요)')
 ap.add_argument('--attempt-pick', action='store_true', help='정면 검출 이후 기존 상공 파지 시험도 시도')
-ap.add_argument('--vision-python', default=str(Path.home() / '3rd_project_ws/envs/seg13/bin/python'))
-ap.add_argument('--vision-weights', default=str(Path.home() / '3rd_project_ws/data/models/toolbox_AB_seg_best.pt'))
+ap.add_argument('--vision-python', default=os.environ.get('REPAIR_TOOLBOX_VISION_PYTHON'))
+ap.add_argument('--vision-weights', default=os.environ.get('REPAIR_TOOLBOX_WEIGHTS'))
 ap.add_argument('--standoff', type=float, default=None, help='로봇 차체 중심 ↔ 상자 중심 앞뒤 거리 (m). 기본: 걸기 0.95 · 위에서 집기 0.80 (더 가까이 서서 팔꿈치가 위로 접히게)')
 ap.add_argument('--lateral', type=float, default=0.0, help='상자가 로봇 기준 왼쪽(+)으로 치우친 양 (m)')
 ap.add_argument('--hook-frac', type=float, default=0.40, help='구멍 높이 비율 (0=몸통 윗면, 1=바 윗면)')
@@ -106,6 +109,20 @@ ap.add_argument('--probe-pad', action='store_true', help='클램프 후 바 위�
 ap.add_argument('--res', type=int, nargs=2, default=[640, 480])
 ap.add_argument('--timeout', type=float, default=240.0, help='전체 시뮬 시간 상한 (s)')
 args, kit_args = ap.parse_known_args()
+if args.current_scene and not (args.waypoint_scan and args.capture_front) and args.approach_goal is None:
+    if not args.vision_weights or not Path(args.vision_weights).expanduser().is_file():
+        ap.error('toolbox model missing: set --vision-weights or REPAIR_TOOLBOX_WEIGHTS')
+    if not args.vision_python:
+        ap.error('set --vision-python or REPAIR_TOOLBOX_VISION_PYTHON to a Python with ultralytics')
+    args.vision_python = os.path.expanduser(args.vision_python)
+    args.vision_weights = str(Path(args.vision_weights).expanduser().resolve())
+    if not os.access(args.vision_python, os.X_OK):
+        ap.error(f'vision Python is not executable: {args.vision_python}')
+if (args.capture_front or args.approach_goal is not None) and (
+        not args.current_scene or not args.waypoint_scan or args.items):
+    ap.error('independent front/approach stage requires --current-scene --waypoint-scan and a single item')
+if args.capture_front and args.approach_goal is not None:
+    ap.error('select one independent stage')
 if args.current_scene:
     args.contact_log = True
 if args.body_grasp:
@@ -139,7 +156,7 @@ def log(msg):
 
 
 # ── 장면: robot1 만 · 보관 위치 앞에 정차 ────────────────────────────────
-cfg = load_config()
+cfg = load_config('pocket' if args.slot_clear is None else 'stable')
 cfg['grasp_mode'] = 'physics'
 # main(#52 병합 후)은 공구상자를 toolbox_table_items 에 두고 tool_table_set 으로 고른다. 이전 구조(tool_table_items)도 지원.
 ITEMS_KEY = 'tool_table_items'
@@ -153,16 +170,6 @@ for v in cfg.values():
         break
 if item_cfg is None:
     raise SystemExit(f'sim_config 에서 {args.item} 항목을 찾지 못함')
-if args.current_scene:
-    # GPU 장면 USD의 실제 world bound 기준. 장면이 바뀌면 재측정해야 한다.
-    item_cfg = dict(item_cfg)
-    item_cfg['xy'] = [4.233466, -8.08] if args.item == 'toolbox_A' else [6.183466, -8.08]
-    item_cfg['prim'] = '/World/Toolboxes/ToolBox_A1' if args.item == 'toolbox_A' else '/World/Toolboxes/ToolBox_B1'
-    for v in cfg.values():
-        if isinstance(v, dict) and 'toolbox_table_items' in v:
-            v['tool_table_set'] = 'toolbox'
-            v['toolbox_table_items'] = {}
-    args.standoff = 0.80
 store_xy = np.array(item_cfg['xy'], float)                      # 관제가 주는 '보관 위치'
 log(f'관제 보관 위치 {args.item}: xy={store_xy.tolist()}')
 # 교란은 실제 물체만 옮긴다 (CV 가 찾아야 함 · 로봇 정차 위치는 보관 위치 기준 그대로)
@@ -179,8 +186,12 @@ base_xy = store_xy - fwd * args.standoff - left * args.lateral
 if args.waypoint_scan:
     if not args.current_scene:
         raise SystemExit('--waypoint-scan requires --current-scene')
-    import yaml
-    wp = yaml.safe_load((HERE / 'scan_waypoint.yaml').read_text())
+    from shop_config import load_common, location
+    profile = load_common('manipulation/observation_profiles.yaml')['profiles']['toolbox_front']
+    x, y, yaw = location('toolbox_scan')
+    wp = {'scan_waypoint': {'x': x, 'y': y, 'yaw': yaw},
+          'approach_standoff_m': profile['approach_standoff_m'],
+          'min_depth_pixels': profile['min_depth_pixels']}
     yaw_r = float(wp['scan_waypoint']['yaw'])
     fwd = np.array([math.cos(yaw_r), math.sin(yaw_r)])
     left = np.array([-fwd[1], fwd[0]])
@@ -188,7 +199,8 @@ if args.waypoint_scan:
 r1 = next(r for r in cfg['robots'] if r['name'] == 'robot1')
 orig_spawn = list(r1['spawn'])                                # 장면 USD 안 robot1 위치 (clone_spawn 기준)
 if args.current_scene:
-    source = Usd.Stage.Open(str(SHOP / cfg['env_usd']))
+    from shop_config import scene_path
+    source = Usd.Stage.Open(str(scene_path(cfg)))
     source_matrix = UsdGeom.Xformable(source.GetPrimAtPath(r1['prim'])).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
     pos = source_matrix.ExtractTranslation()
     direction = source_matrix.TransformDir(Gf.Vec3d(1, 0, 0))
@@ -216,20 +228,6 @@ world = spawn_world(cfg)
 from isaacsim.core.utils.stage import get_current_stage  # noqa: E402
 
 stage = get_current_stage()
-if args.current_scene:
-    # 시험 세션에서만 상판을 작업자 트레이 높이로 조정하고 물품도 함께 옮긴다.
-    table = stage.GetPrimAtPath('/World/ToolTable')
-    tx = UsdGeom.Xformable(table)
-    table_matrix = tx.GetLocalTransformation()
-    tx.MakeMatrixXform().Set(table_matrix * Gf.Matrix4d().SetScale(Gf.Vec3d(1., 1., 0.5625)))
-    for path in ('/World/Toolboxes/ToolBox_A1', '/World/Toolboxes/ToolBox_A2',
-                 '/World/Toolboxes/ToolBox_B1', '/World/Toolboxes/ToolBox_B2'):
-        prim = stage.GetPrimAtPath(path)
-        if prim.IsValid():
-            xf = UsdGeom.Xformable(prim)
-            box_matrix = xf.GetLocalTransformation()
-            xf.MakeMatrixXform().Set(box_matrix * Gf.Matrix4d().SetTranslate(Gf.Vec3d(0., 0.32, -0.35)))
-    log('시험 세션: 책상 상판 z=0.45m · 공구상자 y +0.32m / z -0.35m')
 rcfg = cfg['robots'][0]
 from clone_spawn import _spawn_matrix  # noqa: E402
 _rp = stage.GetPrimAtPath(rcfg['prim'])
@@ -424,7 +422,7 @@ if args.contact_log:
     from omni.physx import get_physx_simulation_interface
     from pxr import PhysicsSchemaTools, PhysxSchema
     with Usd.EditContext(stage, stage.GetSessionLayer()):
-        contact_items = ([f'/World/Toolboxes/ToolBox_{a}{n}' for a in ('A', 'B') for n in (1, 2)]
+        contact_items = ([cfg['items'][item]['prim'] for item in ('toolbox_A', 'toolbox_B')]
                          if args.waypoint_scan else [item_prim])
         for p in contact_items:
             PhysxSchema.PhysxContactReportAPI.Apply(stage.GetPrimAtPath(resolve_rigid_body_path(p))).CreateThresholdAttr().Set(0.0)
@@ -478,7 +476,7 @@ if args.current_scene:
     mat_api = UsdPhysics.MaterialAPI.Apply(material.GetPrim())
     mat_api.CreateStaticFrictionAttr().Set(1.10)
     mat_api.CreateDynamicFrictionAttr().Set(1.05)
-    physical_items = ([f'/World/Toolboxes/ToolBox_{a}{n}' for a in ('A', 'B') for n in (1, 2)]
+    physical_items = ([cfg['items'][item]['prim'] for item in ('toolbox_A', 'toolbox_B')]
                       if args.waypoint_scan else [item_prim])
     for item_path in physical_items:
         target = stage.GetPrimAtPath(resolve_rigid_body_path(item_path))
@@ -686,6 +684,32 @@ def tcp_frame_vectors():
     app_ /= np.linalg.norm(app_)
     return app_, close, R.T @ (pl - np.array(p_tcp)), R.T @ (pr - np.array(p_tcp))
 
+
+
+def run_approach(goal):
+    from contextlib import closing
+    from toolbox_grasp.mecanum_approach import approach_frames
+
+    with closing(approach_frames(motion, f'{rprim}/base_link', goal, lambda: sim_t[0])) as drive:
+        while True:
+            try:
+                next(drive)
+            except StopIteration as done:
+                arrived, dist, dyaw = done.value
+                break
+            step()
+    log(f'접근 주행: arrived={arrived} 거리오차={dist:.3f} m yaw오차={math.degrees(dyaw):.1f}°')
+    if not arrived:
+        finish('approach_drive_timeout')
+
+
+if args.approach_goal is not None:
+    _iter = 0
+    if not run('drive_home', lambda: motion.goto_joints(np.deg2rad([0, -95, 130, 55, 90, 0])), 20):
+        finish('drive_home_failed')
+    result['approach_goal'] = args.approach_goal
+    run_approach(args.approach_goal)
+    finish()
 
 
 # ── 대상별 순차 실행 (같은 시뮬 안에서 A → 평행이동 → B) ─────────────────

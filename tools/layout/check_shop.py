@@ -5,7 +5,7 @@
   python3 tools/layout/check_shop.py            # 어긋나면 종료 코드 1
 
 1. 에셋: 파일 한 벌 · 목록의 크기와 실제 크기 · 장면이 목록의 파일을 쓰는지
-2. 지도: repair_navigation/maps 가 지금 장면과 같은지 (다르면 scene_map.py --write repair_navigation/maps)
+2. 지도: robotics/repair_navigation/maps 가 지금 장면과 같은지 (다르면 scene_map.py --write robotics/repair_navigation/maps)
 3. 장소: 로봇이 섰을 때 구조물과 겹치지 않는지
 4. 범퍼 협동 운반: 두 로봇과 범퍼가 지나는 자리가 비어 있는지
 """
@@ -43,7 +43,7 @@ def size(stage, prim):
 
 def check_assets(assets, scene):
     cat = assets.load_assets()
-    files = {v['file']: k for k, v in cat['assets'].items() if v.get('file') and not v.get('external')}
+    files = {Path(v['file']).name: k for k, v in cat['assets'].items() if v.get('file') and not v.get('external')}
     for f, name in files.items():
         path = assets.asset_path(name)
         same = [p for p in ROOT.glob(f'*/**/{f}') if 'experiments' not in p.parts]
@@ -100,7 +100,7 @@ def main():
     shop = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(shop)
     cfg = yaml.safe_load((SHOP / 'sim_config.yaml').read_text(encoding='utf-8'))
-    check_assets(shop, SHOP / cfg['env_usd'])
+    check_assets(shop, shop.scene_path(cfg))
 
     stage = scene_map.load_stage()
     for k, m in scene_map.build(stage).items():

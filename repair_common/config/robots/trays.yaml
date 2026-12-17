@@ -1,0 +1,20 @@
+# Dimensions from #52. Coordinates are [xmin, xmax, ymin, ymax, depth] in mid_mount, m.
+default: pocket
+profiles:
+  stable: {pedestal: column}
+  pocket:
+    pedestal: tray
+    arm_raise_m: 0.25
+    default_slots: {gripper: spare, suction: boxes}
+    assets: {gripper: pedestal_gripper, suction: pedestal_suction}
+layouts:
+  gripper:
+    toolbox_A: [-0.636, -0.300, -0.280, -0.119, 0.13]
+    toolbox_B: [-0.636, -0.300, -0.099, 0.062, 0.13]
+    spare: [-0.636, -0.300, 0.085, 0.280, 0.04]
+  suction:
+    boxes: [-0.580, -0.300, -0.360, 0.360, 0.10]
+surface:
+  static_friction: 2.0
+  dynamic_friction: 1.8
+  toolbox_chamfer_m: 0.010

@@ -3,13 +3,15 @@
 import numpy as np
 
 from arm_link import q_inv, q_mul, q_rot, world_pose
+from shop_config import robot_model
 
 # 전방 공구 테이블(0.80m) 및 후방 베이스 트레이(z≈0.31m) 시드 + 측면 수평 파지(드릴) 다중 시드 지원
 _GRASP_SEED = np.deg2rad([22, -65, 68, 87, 90, -22])
 _REAR_TRAY_SEED = np.deg2rad([160, -65, 95, 60, 90, 0])
 _SIDE_FRONT_SEED = np.deg2rad([20, -70, 95, -115, -90, 0])
 _SIDE_REAR_SEED = np.deg2rad([120, -70, 95, -115, -90, 0])
-_HOME = np.deg2rad([0, -95, 130, 55, 90, 0])
+_MODEL = robot_model()
+_HOME = np.deg2rad(_MODEL['home_deg'])
 
 
 class ArmMotion:
@@ -43,7 +45,8 @@ class ArmMotion:
             raise ValueError(f'로봇 아래 articulation root가 {len(roots)}개입니다')
 
         robot = Articulation(str(roots[0].GetPath()))
-        config = interface_config_loader.load_supported_motion_policy_config('UR10e', 'RMPflow')
+        policy = _MODEL['motion_policy']
+        config = interface_config_loader.load_supported_motion_policy_config(policy['robot'], policy['policy'])
         self.ik = LulaKinematicsSolver(config['robot_description_path'], config['urdf_path'])
         prefix = 'ur_' if 'ur_shoulder_pan_joint' in robot.dof_names else ''
         self.arm = np.array([robot.dof_names.index(prefix + name)
@@ -52,7 +55,7 @@ class ArmMotion:
         self.limits = np.column_stack((lower.numpy()[0], upper.numpy()[0]))
 
         if self.robot_cfg.get('hardware') != 'suction':
-            finger_name = 'gripper_finger_joint'
+            finger_name = _MODEL['wrist_finger_joint']
             finger_index = robot.dof_names.index(finger_name)
             finger_path = next(prim.GetPath() for prim in prims if prim.GetName() == finger_name)
             opened, closed = self.limits[finger_index]

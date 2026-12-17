@@ -1,0 +1,14 @@
+# Baseline geometry matched against nav2_params and the baked tray in the CPU contract.
+footprint_m: [[0.52, 0.42], [0.52, -0.42], [-0.52, -0.42], [-0.52, 0.42]]
+profiles:
+  baseline: {}
+  anticipatory:
+    local_window_m: 10
+    path_prune_m: 4.0
+    prediction_steps: 64
+    inflation_radius_m: 0.85
+    max_velocity: [1.0, 0.65, 1.5]
+    min_velocity: [-0.45, -0.65, -1.5]
+    max_accel: [1.0, 1.0, 2.5]
+    max_decel: [-1.4, -1.4, -2.5]
+    stop_polygon_m: [[0.90, 0.55], [0.90, -0.55], [-0.72, -0.55], [-0.72, 0.55]]

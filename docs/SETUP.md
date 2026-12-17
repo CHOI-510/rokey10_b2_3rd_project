@@ -98,7 +98,7 @@ REPAIR_SMOKE_DIR=$(mktemp -d) ./test.sh --smoke                  # 기록은 임
 
 smoke 는 로봇 운반 · 회수만 본다. 장비는 GUI 버튼으로 따로 ([TESTING](TESTING.md)).
 
-작업자 웹까지: `fake_all.launch.py web:=true` → 같은 네트워크에서 `http://<PC IP>:8080`. ROS 없이 화면만: `cd repair_web/web && python3 -m http.server 8080` → `?demo=1`.
+작업자 웹까지: `fake_all.launch.py web:=true` → 같은 네트워크에서 `http://<PC IP>:8080`. ROS 없이 화면만: `cd applications/repair_web/web && python3 -m http.server 8080` → `?demo=1`.
 
 ### 3-2. 한 PC · 내 파트만 진짜 (집 · 주말)
 

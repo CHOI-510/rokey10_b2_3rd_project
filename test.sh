@@ -8,14 +8,14 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "== 단위 테스트 =="
 REPAIR_CONFIG_DIR="$REPO/repair_common/config" \
-PYTHONPATH="$REPO/repair_common:$REPO/repair_control:$REPO/repair_database:$REPO/repair_gui:${PYTHONPATH:-}" \
-  python3 -m pytest -q "$REPO/repair_common/test" "$REPO/repair_control/test" "$REPO/repair_database/test" "$REPO/repair_gui/test"
+PYTHONPATH="$REPO/repair_common:$REPO/operations/repair_control:$REPO/operations/repair_database:$REPO/applications/repair_gui:${PYTHONPATH:-}" \
+  python3 -m pytest -q "$REPO/repair_common/test" "$REPO/operations/repair_control/test" "$REPO/operations/repair_database/test" "$REPO/applications/repair_gui/test"
 
 if [ "${1:-}" = "--smoke" ]; then
   echo "== smoke (fake_all, gui:=false) =="
   command -v ros2 >/dev/null || { echo "ros2 없음 → source setup_env.sh b local 먼저"; exit 1; }
   LOG=/tmp/repair_smoke_launch.log
-  LAUNCH_ARGS=(gui:=false)
+  LAUNCH_ARGS=(gui:=false apply_demo_inventory:=true)
   if [ -n "${REPAIR_SMOKE_DIR:-}" ]; then
     mkdir -p -- "$REPAIR_SMOKE_DIR"
     LOG="$REPAIR_SMOKE_DIR/repair_smoke_launch.log"

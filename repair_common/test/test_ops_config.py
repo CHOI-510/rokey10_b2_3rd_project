@@ -2,6 +2,7 @@
 from pathlib import Path
 
 import yaml
+from repair_common.config_loader import ConfigLoader, RobotRegistry
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMON = ROOT / 'repair_common/config'
@@ -13,10 +14,10 @@ def _y(path):
 
 
 def test_sim_config_ids_match_control_config():
-    locs, sim = _y(COMMON / 'locations.yaml'), _y(SIM)
+    locs, sim = _y(COMMON / 'locations.yaml'), _y(COMMON / 'manipulation/skills.yaml')
     robots = _y(COMMON / 'robots.yaml')['robots']
     assert set(sim.get('items', {})) <= set(locs['items']), '관제에 없는 Isaac 품목'
-    for spec in sim['robots']:                                        # 장착 · 충전소 좌표가 robots.yaml · locations.yaml 과 같아야 한다
+    for spec in RobotRegistry(ConfigLoader(COMMON)).simulation_instances():
         cfg = robots[spec['name']]
         assert spec['hardware'] == cfg['hardware']
         home = locs['locations'][cfg['home']]

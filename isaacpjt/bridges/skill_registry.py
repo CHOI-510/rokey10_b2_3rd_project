@@ -1,0 +1,78 @@
+"""Dispatch existing Isaac skills without importing ROS application packages."""
+
+from arm_link import ArmTask
+
+
+def create_task(executor, cid, operation, item, pose, *, held=None, occupied_slot=None):
+    if held is None:
+        held = executor.held
+    if operation == 'pick' and not executor.local_only:
+        from shop_config import load_common
+
+        if load_common('locations.yaml')['items'].get(item, {}).get('legacy'):
+            raise ValueError('retired_item')
+    args = (cid, operation, item, executor.motion, executor.rcfg, executor.cfg, held)
+    if executor.rcfg.get('hardware') == 'suction':
+        if operation in ('pick', 'place'):
+            from arm_skills.suction_transfer import SuctionTransfer
+
+            return SuctionTransfer(*args, executor=executor, cv_pose=pose)
+        if operation in ('grasp', 'tray_load', 'tray_retrieve', 'workbench_place'):
+            raise ValueError('suction_operation_requires_pick_place')
+    retail_items = ('engine_oil', 'washer_fluid', 'bulb_box')
+    if operation in ('pick', 'grasp', 'retail_pick') and item in retail_items:
+        if item == 'bulb_box':
+            raise ValueError('item_wider_than_gripper_opening')
+        if operation != 'retail_pick' or not executor.local_only:
+            raise ValueError('retail_pick_requires_surveyed_dock_and_top_observation')
+        if pose is None or not executor.readiness()['stowed']:
+            raise ValueError('retail_pick_requires_stow_and_recorded_top_pose')
+        from retail_grasp.retail_runtime import RetailPick
+        return RetailPick(*args, cv_pose=pose, world=executor.world, camera=None)
+    if held.get('item_id') in retail_items and operation in ('retail_place', 'place'):
+        if operation != 'retail_place' or not executor.local_only or not executor.toolbox_camera:
+            raise ValueError('retail_place_requires_verified_receiving_path_and_observation')
+        from arm_link import q_rot, robot_base_path, world_pose
+        from arm_skills.worker_tray import worker_tray_surface
+        from retail_grasp.retail_place import RetailReplayPlace
+
+        base = world_pose(robot_base_path(executor.rcfg))
+        target = executor.cfg['place_targets'].get(item)
+        if base is None or not target or 'offset' not in target:
+            raise ValueError('retail_place_requires_registered_workbench')
+        worker_tray_surface(base[0] + q_rot(base[1], target['offset']))
+        return RetailReplayPlace(*args, world=executor.world, camera=None,
+                                 cam_path=executor.toolbox_camera.cam_prim)
+    if operation == 'tray_load' and (suspended := executor.held.pop('suspended_toolbox', None)):
+        return suspended.resume(cid, operation)
+    if operation == 'toolbox_approach':
+        if item not in ('toolbox_A', 'toolbox_B') or not executor.readiness()['stowed']:
+            raise ValueError('toolbox_approach_requires_stow')
+    if operation in ('toolbox_approach', 'pick', 'grasp', 'precision_observe', 'precision_recognize', 'near_align') and item in ('toolbox_A', 'toolbox_B'):
+        from toolbox_grasp.runtime import ToolboxPick
+
+        print(f'[toolbox] TOOLBOX_PICK_START {executor.rcfg["name"]} {item}', flush=True)
+        return ToolboxPick(*args, cv_pose=pose, world=executor.world, camera=executor.toolbox_camera,
+                           occupied_slot=occupied_slot,
+                           node=executor.link.node if operation == "toolbox_approach" else None)
+    mobile = None
+    if operation == 'place' and item.startswith('worker_tray_mobile:'):
+        from shop_config import load_common
+
+        place = item.partition(':')[2]
+        profile = load_common('manipulation/observation_profiles.yaml')['profiles']['workbench_empty_slot']
+        setup = profile.get('mobile_approaches', {}).get(place)
+        if not setup:
+            raise ValueError('worker_tray_mobile_calibration_missing')
+        mobile = executor.link.node, setup, place
+        item = 'tray'
+        args = (cid, operation, item, executor.motion, executor.rcfg, executor.cfg, held)
+    if (operation == 'place' and item == 'tray' and executor.cfg.get('tray_profile') == 'pocket'
+            and executor.held.get('item_id') in ('toolbox_A', 'toolbox_B')
+            and executor.held.get('in_base_tray')):
+        from arm_skills.worker_tray import WorkerTrayPlace
+
+        return WorkerTrayPlace(*args, cv_pose=pose, mobile=mobile)
+    if mobile:
+        raise ValueError('worker_tray_mobile_requires_seated_toolbox')
+    return ArmTask(*args, cv_pose=pose)

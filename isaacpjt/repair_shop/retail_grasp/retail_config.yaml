@@ -1,0 +1,89 @@
+# 진열대(PartsRack) 품목 스캔 → 접근 → 위에서 집기 → 로봇 트레이 spare 홈 → 작업자 트레이 시험 설정.
+# 품목 크기·질량은 repair_common/config/assets.yaml, 로봇 정차 자리는 locations.yaml 이 원본이다. 여기에는 적지 않는다.
+
+# ── 스캔 웨이포인트 (임시) ──────────────────────────────────────────────
+# Nav2 담당자가 진열대가 카메라에 모두 보이는 자리를 확정하면 이 값만 교체한다 (map/world, m · rad).
+# 시험 스크립트도 관제 연동 코드도 이 파일의 scan_waypoint 만 읽는다. --scan-waypoint X Y YAW 로 일회성 덮어쓰기도 된다.
+scan_waypoint: {x: 12.3, y: -5.9, yaw: -1.5707963267948966, status: provisional}
+
+# ── 진열대 장면 ─────────────────────────────────────────────────────────
+rack:
+  root: /World/PartsRack
+  # 층 판 = <root>/Shelf<n> (윗면이 그 층 바닥). 아래 이름 규칙으로 층 · 품목을 찾는다.
+  shelf_pattern: 'Shelf{level}'
+  # 품목 prim 이름 규칙 (정규식). 그룹: level, col, row(Front|Rear|Depth3)
+  item_prims:
+    bulb_box:     '^Box_(?P<level>\d)_(?P<col>\d)(?P<row>_Depth3)?$'
+    engine_oil:   '^EngineOil_L(?P<level>\d)_C(?P<col>\d)_(?P<row>Front|Rear)$'
+    washer_fluid: '^WasherFluid_L(?P<level>\d)_C(?P<col>\d)_(?P<row>Front|Rear)$'
+  # 대상 층 = 1·2·3층 (index 0·1·2). 4층(index 3)은 팔이 닿기 어려워 인식 · 파지에서 제외한다 (에셋은 그대로 둠, 환경 담당자와 협의 예정).
+  levels: [0, 1, 2]
+  # 앞줄(로봇에 가까운 줄)이 같은 층 · 같은 열에 남아 있으면 뒷줄 품목은 잡지 않는다 (앞줄이 비면 잡는다).
+  block_lateral_m: 0.12             # 이 가로 거리 안에 더 가까운 품목이 있으면 가려진 것으로 본다 (품목 반폭 + 손 여유)
+  # 로봇이 서는 쪽 = 진열대 +y (locations.yaml retail_shelf yaw -1.571). 진열대 앞 가장자리 y (장면 Shelf 판의 y 최댓값)는 실행 때 읽는다.
+  approach_side: +y
+
+# ── 스캔 자세 ───────────────────────────────────────────────────────────
+# 카메라 높이 · 기울기(아래로 deg). 1~3층 품목이 한 화면에 들어오고 바닥이 덜 보이게 정한다.
+scan_pose: {tilt_deg: 0.0, cam_height_m: 1.05, forward_m: 0.30}
+
+# ── 접근 ────────────────────────────────────────────────────────────────
+approach:
+  standoff_by_level: {0: 1.0, 1: 1.0, 2: 0.9}   # 층(index)별 차체-품목 거리. 없으면 standoff_m
+  standoff_m: 1.00          # 로봇 차체 중심 ↔ 품목 중심 앞뒤 거리 (공구상자와 같은 값)
+  v_max: 0.25
+  w_max: 0.35
+  pos_tol_m: 0.04
+  drive_timeout_s: 90
+  # 진열대 앞 가장자리와 차체 앞면 사이 최소 여유 (이보다 가까우면 주행 거부)
+  min_front_gap_m: 0.15
+
+# ── 비전 ────────────────────────────────────────────────────────────────
+vision:
+  weights_group: retail_3cls        # repair_vision/model_catalog.py 의 그룹 이름
+  confidence: 0.35
+  min_depth_pixels: 30
+  # 근접 재관측: 정차 뒤 카메라를 품목 높이로 내려 같은 모델로 한 번 더 보고 발자국(중심 · yaw)을 맞춘다. 실패하면 원거리 스캔 값으로 진행.
+  close_scan: true
+  close_scan_dist_m: 0.55           # 카메라 ↔ 품목 앞면 수평 거리
+
+# ── 파지 ────────────────────────────────────────────────────────────────
+grasp:
+  # 닫힌 패드 중심 높이 = 품목 바닥 + frac × 높이. 윗면에서 pad_top_margin 보다 가까우면 윗면 아래로 내린다.
+  height_frac: 0.60
+  height_frac_by_item: {engine_oil: 0.72}   # 손바닥이 병 윗면에 닿지 않게 윗쪽을 잡는다 (캐니스터 0.258 m)
+  pad_half_len_m: 0.030             # 패드 길이 절반 (실행 때 패드 충돌 상자에서 읽은 값으로 덮어쓴다)
+  hand_radius_margin_m: 0.07        # 손목 · 카메라 마운트 반지름 여유 (손 윗끝 = 가장 높은 링크 원점 + 이 값)
+  # 링크 캡슐 반지름(m): 후보 자세마다 FK 로 팔뚝~그리퍼를 캡슐로 만들어 위 · 아래 판과 간격을 잰다 (실측 충돌 로그로 정함)
+  link_radius_m: {forearm: 0.08, wrist: 0.09, gripper: 0.13}
+  link_clearance_margin_m: 0.02     # 캡슐-판 최소 간격 (이 이상이어야 후보 통과)
+  td_dz_m: 0.023                    # 닫히는 동안 패드가 손끝 방향으로 미끄러지는 양 (공구상자 측정값)
+  pad_top_margin_m: 0.025           # 하강 전 패드 아래끝 ↔ 품목 윗면 여유
+  open_margin_m: 0.012              # 한쪽 손가락 여유 (열린 폭 − 품목 폭 ≥ 2 × margin 이어야 내려간다)
+  ceiling_margin_m: 0.025           # 손(손목 포함) 윗끝 ↔ 위층 판 아래면 여유
+  # 손 기울기 후보(deg): 수직(0)이 천장 틈에 안 들어가면 로봇 쪽으로 기울여 손목 윗부분을 판 앞 가장자리 밖으로 뺀다. 앞에서부터 처음 통과하는 값을 쓴다.
+  tilt_candidates_deg: [0, 35, 50, 55, 60, 63, 66, 69, 72, 75, 78, 81]
+  approach_out_candidates_m: [0.30, 0.15, 0.08, 0.04]   # 먼 것부터, 팔이 닿는 첫 값 사용
+  pre_dist_max_m: 0.18              # 하강(접근축) 시작 거리 상한
+  approach_out_m: 0.30              # 판 아래로 들어가기 전에 거치는 진열대 밖 중간 자세 (하강 시작점에서 로봇 쪽으로 수평 거리)
+  lift_m: 0.035                     # 판 가장자리를 넘기려고 곧게 올리는 높이 (천장 틈 안에서)
+  retreat_extra_m: 0.10             # 품목 중심이 판 앞 가장자리에서 떨어진 거리 + 품목 반지름 + 이 값 만큼 곧게 빼낸다
+  clamp_force_n: 5.0                # 양쪽 패드 접촉력이 이 값을 넘으면 닫힘 정지 (공구상자 시험과 같은 값)
+  squeeze_rad: 0.03
+  retreat_mode: up                  # 슬롯 방출 뒤 후퇴: side(수평으로 먼저) | axis(접근축 반대로)
+  # 층별 덮어쓰기 (index): 3층(2)은 팔이 닿는 한계라 하강 시작 · 진열대 밖 경유 거리를 짧게
+  level_overrides:
+    2: {pre_dist_max_m: 0.08, approach_out_candidates_m: [0.04], link_clearance_margin_m: 0.05, q3_max_deg: 0.0}
+  # 닫힘축 후보: 짧은 변 수직(0°) 먼저, 막히면 이만큼 비튼 축도 (그 방향 품목 폭이 열린 폭에 들어올 때만). 모서리 접촉 파지가 되므로 작은 각만.
+  closing_yaw_offsets_deg: [0, 15, -15]
+  search_budget_s: 150
+  ik_seeds: 400
+  lift_check_m: 0.02                # 쥐고 올린 뒤 품목이 이만큼 올라와야 파지 성공
+  carry_clear_m: 0.20               # 운반 중 품목 바닥 ↔ 로봇 트레이 윗면 최소 높이
+  max_joint_travel_deg: 200         # 한 번의 연속 운반 경로에서 어느 관절도 이 이상 돌지 않는다 (350° 돌기 방지)
+  slot: spare                       # 로봇 트레이 별도 홈 이름 (coop/robot_hardware.py TRAY_LAYOUTS['gripper'])
+
+# ── 작업자 트레이 ───────────────────────────────────────────────────────
+# 놓는 동작은 arm_link.ArmTask 'place tray' 를 그대로 쓴다 (공구상자와 같은 경로). PR #114 가 병합되면 그 스캔 · 빈 자리 선택이 자동 적용된다.
+worker_tray:
+  preset: tray
