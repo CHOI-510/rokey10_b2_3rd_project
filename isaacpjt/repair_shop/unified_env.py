@@ -1043,8 +1043,13 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
         if rcfg.get('hardware', 'gripper') == 'suction':
             reqs += [f'{rp}/ur_tool0/SuctionTool', f'{rp}/ur_tool0/suction_center']
         else:
-            reqs += [f'{rp}/gripper_left_inner_finger_pad/collisions/rubber_cap_taper',
-                     f'{rp}/gripper_right_inner_finger_pad/collisions/rubber_cap_taper']
+            pad_cap_kind = (ucfg.get('robot_hardware') or {}).get('pad_cap', 'flat')
+            if pad_cap_kind == 'taper':
+                reqs += [f'{rp}/gripper_left_inner_finger_pad/collisions/rubber_cap_taper',
+                         f'{rp}/gripper_right_inner_finger_pad/collisions/rubber_cap_taper']
+            elif pad_cap_kind == 'flat':
+                reqs += [f'{rp}/gripper_left_inner_finger_pad/collisions/rubber_cap_layer',
+                         f'{rp}/gripper_right_inner_finger_pad/collisions/rubber_cap_layer']
         for req_sub in reqs:
             if not stage.GetPrimAtPath(req_sub).IsValid():
                 errors.append(f'[{rn}] 필수 하드웨어 prim 누락: {req_sub}')

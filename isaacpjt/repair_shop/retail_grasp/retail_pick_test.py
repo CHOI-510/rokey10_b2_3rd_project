@@ -187,7 +187,7 @@ result['row'] = row_info
 made = rr.prepare_items(stage, cfg_r)
 if made:
     log(f'정적 큐브 {len(made)}개를 세션 레이어에서 강체로 변경 (전구박스)')
-motion = SmoothArmMotion(world, rcfg, cfg, empty_cart_speed=0.78, carry_cart_speed=0.32, ang_speed=1.65, empty_joint_speed=2.10, carry_joint_speed=0.72)
+motion = SmoothArmMotion(world, rcfg, cfg)
 motion.attach_physics(world)
 world.reset()
 RP = rcfg['prim']

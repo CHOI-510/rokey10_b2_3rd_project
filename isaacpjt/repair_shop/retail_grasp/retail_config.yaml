@@ -37,8 +37,8 @@ scan_pose: {tilt_deg: 0.0, cam_height_m: 1.05, forward_m: 0.30}
 approach:
   standoff_by_level: {0: 1.0, 1: 1.0, 2: 0.9}   # 층(index)별 차체-품목 거리. 없으면 standoff_m
   standoff_m: 1.00          # 로봇 차체 중심 ↔ 품목 중심 앞뒤 거리 (공구상자와 같은 값)
-  v_max: 0.60
-  w_max: 0.85
+  v_max: 0.40               # manipulation/motion.yaml shelf_approach 기준과 통일
+  w_max: 0.55
   pos_tol_m: 0.04
   drive_timeout_s: 90
   # 진열대 앞 가장자리와 차체 앞면 사이 최소 여유 (이보다 가까우면 주행 거부)

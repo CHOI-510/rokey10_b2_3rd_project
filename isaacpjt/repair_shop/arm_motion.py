@@ -115,7 +115,7 @@ class ArmMotion:
         command = previous + np.clip(target - previous, -max_step, max_step)
         self.robot.set_dof_position_targets(command, dof_indices=indices)
 
-    def goto(self, pos, quat) -> str:
+    def goto(self, pos, quat, *, cart_speed: float = None) -> str:
         """TCP의 월드 위치와 자세를 한 프레임씩 목표에 맞춘다."""
         if not self._ready():
             return 'fail'
@@ -337,18 +337,30 @@ class SmoothArmMotion(ArmMotion):
         world,
         robot_cfg,
         cfg,
-        empty_cart_speed: float = 0.56,
-        carry_cart_speed: float = 0.22,      # 공구 운반 중 관성 미끄럼 방지 (68683c5 이전 검증값 복원)
-        ang_speed: float = 1.25,
-        empty_joint_speed: float = 1.75,
-        carry_joint_speed: float = 0.48,     # 공구 운반 중 관성 미끄럼 방지 (68683c5 이전 검증값 복원)
+        empty_cart_speed: float = None,
+        carry_cart_speed: float = None,
+        ang_speed: float = None,
+        empty_joint_speed: float = None,
+        carry_joint_speed: float = None,
     ):
         super().__init__(world, robot_cfg, cfg)
-        self.empty_cart_speed = float(empty_cart_speed)
-        self.carry_cart_speed = float(carry_cart_speed)
-        self.ang_speed = float(ang_speed)
-        self.empty_joint_speed = float(empty_joint_speed)
-        self.carry_joint_speed = float(carry_joint_speed)
+        m_doc = (cfg.get('motion') if isinstance(cfg, dict) else None)
+        if not m_doc:
+            try:
+                from shop_config import load_motion
+                m_doc = load_motion()
+            except Exception:  # noqa: BLE001
+                m_doc = {}
+        arm_m = (m_doc or {}).get('arm') or {}
+        scale = float(arm_m.get('speed_scale', 1.0))
+        self.speed_scale = scale
+        self.empty_cart_speed = float(empty_cart_speed) if empty_cart_speed is not None else float(arm_m.get('empty_cart_speed_mps', 0.45)) * scale
+        self.carry_cart_speed = float(carry_cart_speed) if carry_cart_speed is not None else float(arm_m.get('carry_cart_speed_mps', 0.20)) * scale
+        self.touchdown_cart_speed = float(arm_m.get('touchdown_cart_speed_mps', 0.08))
+        self.ang_speed = float(ang_speed) if ang_speed is not None else float(arm_m.get('ang_speed_rad_s', 1.05)) * scale
+        self.empty_joint_speed = float(empty_joint_speed) if empty_joint_speed is not None else float(arm_m.get('empty_joint_speed_rad_s', 1.30)) * scale
+        self.carry_joint_speed = float(carry_joint_speed) if carry_joint_speed is not None else float(arm_m.get('carry_joint_speed_rad_s', 0.45)) * scale
+        self.orbit_joint_speed = float(arm_m.get('orbit_joint_speed_rad_s', 0.95)) * scale
         self.phys_t = 0.0
         self._seg = None
         self._interp = None
@@ -437,7 +449,7 @@ class SmoothArmMotion(ArmMotion):
         e, _, _ = self._pose_error(q, p_des, r_des)
         return q, (float(np.linalg.norm(e[:3])), float(np.linalg.norm(e[3:])))
 
-    def goto(self, pos, quat) -> str:
+    def goto(self, pos, quat, *, cart_speed: float = None) -> str:
         if not self._ready():
             return 'fail'
         pos, quat = np.asarray(pos, dtype=float), np.asarray(quat, dtype=float)
@@ -450,7 +462,8 @@ class SmoothArmMotion(ArmMotion):
         if tcp is None or base is None:
             return 'fail'
 
-        key = ('cart', tuple(np.round(pos, 4)), tuple(np.round(quat, 4)))
+        spd_key = None if cart_speed is None else round(float(cart_speed), 4)
+        key = ('cart', tuple(np.round(pos, 4)), tuple(np.round(quat, 4)), spd_key)
         if self._seg is None or self._seg['key'] != key:
             self._seg_base = (np.array(base[0], dtype=float), np.array(base[1], dtype=float))
             self.ik.set_robot_base_pose(*self._seg_base)
@@ -458,9 +471,11 @@ class SmoothArmMotion(ArmMotion):
             p0, r0 = self._tcp_from_q(q0)
             dist = float(np.linalg.norm(pos - p0))
             ang = 2.0 * np.arccos(np.clip(abs(float(np.dot(r0, quat))), 0.0, 1.0))
-            c_spd = self.carry_cart_speed if (self._gripping and not self.attach) else self.empty_cart_speed
+            c_spd = float(cart_speed) if cart_speed is not None else (
+                self.carry_cart_speed if (self._gripping and not self.attach) else self.empty_cart_speed
+            )
             a_spd = min(self.ang_speed, 2.2 * c_spd) if (self._gripping and not self.attach) else self.ang_speed
-            T = max(0.32, 1.875 * dist / max(0.05, c_spd), 1.875 * ang / max(0.1, a_spd))
+            T = max(0.32, 1.875 * dist / max(0.03, c_spd), 1.875 * ang / max(0.1, a_spd))
             self._seg = {'kind': 'cart', 'key': key, 't0': self.phys_t, 'T': T, 'p0': p0, 'r0': r0, 'p1': pos, 'r1': quat}
             self._ik_prev = q0.copy()
 

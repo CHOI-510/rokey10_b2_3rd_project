@@ -319,7 +319,7 @@ def place_sequence(task):
             motion._seg = None
             log(f'{item_id}: 테이블 바닥 접촉 감지 (바닥 z={bottom_z:.4f}, 테이블 {tray_top:.4f})')
             return 'done'
-        return motion.goto(pos_pd, q_pd)
+        return motion.goto(pos_pd, q_pd, cart_speed=getattr(motion, 'touchdown_cart_speed', None))
 
     if not (yield from run('place_down', place_down_touch, 30)):
         finish('place_down_failed')

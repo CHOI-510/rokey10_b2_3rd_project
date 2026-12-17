@@ -64,10 +64,10 @@ unified_env:
     gap_m: 0.002
     divider_y_m: -0.08
     target_y_m: {tool: -0.16, cargo: 0.08}
-  robot_hardware:                   # PR #35 · PR #36 100% 동일 공용 하드웨어 (4대 로봇 전부 적용)
-    pad_cap: taper                  # 2F-140 공용 테이퍼 고무패드 (상단 2mm -> 손끝 5mm)
+  robot_hardware:                   # repair_common/config/manipulation/motion.yaml 과 동기화된 공용 하드웨어 (4대 로봇 적용)
+    pad_cap: flat                   # 2F-140 공용 2mm 평면 고무패드 (순개구 124.5mm: 공구상자·전구박스·범퍼 손잡이 호환)
     cap_layer_m: 0.002
-    cap_taper_m: 0.003
+    cap_taper_m: 0.0
     mimic_freq: 25000.0
     mimic_damping: 0.7
     pad_mu: 3.00
@@ -138,9 +138,9 @@ unified_env:
       bumper_detect: seg            # seg = 리더 손목 카메라 + seg13 AI 분할(front_bumper)로 범퍼 대략 위치 포착 → 마커 사전 위치 · stand = 거치대 설정값
       seg_python: ~/3rd_project_ws/envs/seg13/bin/python   # ultralytics 있는 비전 venv (Isaac Python 에는 없음)
       grasp_perception: marker      # marker = 손목 카메라 ArUco 인식으로 손잡이·범퍼 자세 추정 (GT 는 오차 기록용) · gt = 기존 시뮬 좌표
-      observe_descent_speed: 0.7    # 마커 관측 자세로 내려갈 때 팔 관절 속도(rad/s). 빠르면 오버슈트로 손이 범퍼를 침
+      observe_descent_speed: 0.55    # 마커 관측 자세로 내려갈 때 팔 관절 속도(rad/s). 빠르면 오버슈트로 손이 범퍼를 침
       corner_turn: true             # 모서리에서 대형 제자리 90° 회전 후 앞으로 주행 (false = 기존 옆걸음 경로)
-      free_arm_scale: 1.6           # 빈 손 이동 구간(접근·복귀) 팔 속도 배율 (상한 3.0 rad/s) — 접촉·운반 구간은 1.0
+      free_arm_scale: 1.25           # 빈 손 이동 구간(접근·복귀) 팔 속도 배율 (상한 3.0 rad/s) — 접촉·운반 구간은 1.0
       carry_v_mps: 0.34             # 운반 직선 속도 (상향 시험은 COOP_CARRY_V 로)
       carry_w_rad_s: 0.20
       gather_v_mps: 1.15

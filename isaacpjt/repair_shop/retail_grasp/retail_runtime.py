@@ -820,7 +820,7 @@ def sequence(task):
     if abs(z_carry - P_out[2]) > 0.005 or float(np.max(np.abs(chain[1] - q_meas))) > math.radians(2.0):
         if not (yield from run('carry_up', lambda: motion.goto_joints(chain[1]), 20)):
             finish('carry_up_failed')
-    vmax = 1.55
+    vmax = float(getattr(motion, 'orbit_joint_speed', 0.95))
     seg = [float(np.max(np.abs(chain[i + 1] - chain[i]))) for i in range(1, len(chain) - 1)]
     Ltot = sum(seg)
     if Ltot > 1e-6:

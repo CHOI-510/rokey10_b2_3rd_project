@@ -123,7 +123,7 @@ def sequence(task, store_xy):
     table_z_guess = task._surface_below(task.cv_world[2])
     args = SimpleNamespace(current_scene=True, body_grasp=True, body_grip_depth=.05, hook_frac=.40,
                            td_up=.005, td_dz=.023, elbow_up=True, lift=.12, td_squeeze=0.,
-                           carry_z=.40, carry_speed=1.2, carry_blend_m=.06,
+                           carry_z=.40, carry_speed=float(getattr(self.m, 'orbit_joint_speed', 0.95)), carry_blend_m=.06,
                            occupied=task.occupied_slot, occ_bias=.005, no_slot_track=False,
                            timeout=math.inf, search_mm=6.)
     result = {'stages': {}}

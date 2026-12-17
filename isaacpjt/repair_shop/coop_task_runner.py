@@ -343,7 +343,8 @@ class CoopTaskRunner:
         # 대형 추종 지연이 이 값(mm)을 넘으면 기준 궤적 진행을 멈춰 로봇이 따라잡게 한다 (0 = 끔)
         self.track_gov_mm = float(env.get('COOP_TRACK_GOV_MM', ccfg.get('track_governor_mm', 150.0)))
         # 속도: 빈 손 이동 구간만 팔 속도를 배율로 올리고, 운반 속도는 따로 지정 (접촉·운반 구간 팔 속도는 그대로)
-        self.free_scale = float(env.get('COOP_FREE_SCALE', ccfg.get('free_arm_scale', 1.6)))
+        arm_m = ((cfg.get('motion') or {}).get('arm') or {})
+        self.free_scale = float(env.get('COOP_FREE_SCALE', arm_m.get('coop_free_arm_scale', ccfg.get('free_arm_scale', 1.25)))) * float(arm_m.get('speed_scale', 1.0))
         self.carry_v = float(env.get('COOP_CARRY_V', ccfg.get('carry_v_mps', 0.34)))
         self.carry_w = float(env.get('COOP_CARRY_W', ccfg.get('carry_w_rad_s', 0.20)))
         self.free_gather_v = float(env.get('COOP_GATHER_V', ccfg.get('gather_v_mps', 1.15)))
@@ -357,7 +358,7 @@ class CoopTaskRunner:
         # 범퍼 대략 위치: seg = 손목 카메라 + seg13 AI 분할(front_bumper)로 포착, stand = 거치대 설정값만 사용
         self.bumper_detect = str(env.get('COOP_BUMPER_DETECT', ccfg.get('bumper_detect', 'stand'))).lower()
         self.gather_half_flank = float(env.get('COOP_HALF_FLANK_M', ccfg.get('gather_half_flank_m', 1.24)))
-        self.observe_descent_speed = float(env.get('COOP_OBS_DESCENT_SPEED', ccfg.get('observe_descent_speed', 0.7)))
+        self.observe_descent_speed = float(env.get('COOP_OBS_DESCENT_SPEED', arm_m.get('coop_observe_descent_rad_s', ccfg.get('observe_descent_speed', 0.55))))
         self.seg_python = os.path.expanduser(os.environ.get(
             'COBOT3_SEG13_PYTHON', str(ccfg.get('seg_python', '~/3rd_project_ws/envs/seg13/bin/python'))))
         self.snap_dir = env.get('COOP_SNAP_DIR', '')
