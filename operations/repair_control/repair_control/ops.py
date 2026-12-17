@@ -209,14 +209,18 @@ class Ops:
         n = self.node
         if not robot_ids or any(r not in n.robots for r in robot_ids):
             return False, '', 'INVALID', f'해제할 로봇 지정 필요: {robot_ids}'
-        done = []
-        for rid in robot_ids:
-            r = n.robots[rid]
-            if r.control_override == 'QUARANTINED' or getattr(r, 'holding', ''):
-                self.release_quarantine(r)
-                r.holding = ''
-                self.node.reservations.unlock_zones(f'{r.id}:manip')
-                done.append(rid)
+        with n.lock:
+            if any(n.robots[rid].state == RobotState.WAIT_OPERATOR
+                   or rid in getattr(getattr(n, 'operator_recoveries', None), 'pending', {}) for rid in robot_ids):
+                return False, '', 'REJECTED', '작업자 확인 탭에서 해당 실패 단계를 처리하세요'
+            done = []
+            for rid in robot_ids:
+                r = n.robots[rid]
+                if r.control_override == 'QUARANTINED' or getattr(r, 'holding', ''):
+                    self.release_quarantine(r)
+                    r.holding = ''
+                    self.node.reservations.unlock_zones(f'{r.id}:manip')
+                    done.append(rid)
         return True, '', 'OK', f'격리 해제: {", ".join(done) or "대상 없음"}'
 
     def release_quarantine(self, robot):
@@ -657,7 +661,10 @@ class CleanupRunner(ScenarioRunner):
             self._finish(TaskState.SUCCESS, '정리 완료 (NO_ITEMS 확인)')
         except Cancelled:
             robot.guard = None
-            self._go_home(robot, '취소')
+            if robot.arm_safe and not robot.holding:
+                self._go_home(robot, '취소')
+            else:
+                self._quarantine_arm(robot)
             self._finish(TaskState.CANCELED, '취소됨 (트레이 확인 필요)')
         except Aborted as e:
             self.log.error(str(e), robot_id=robot.id, task_id=t.id, category='task')
@@ -666,9 +673,34 @@ class CleanupRunner(ScenarioRunner):
             robot.guard = None
             robot.task_id = ''
 
+    def _cleanup_manip(self, robot, skill, item, location):
+        while True:
+            self._check()
+            t0 = time.time()
+            generation = getattr(self.node, 'estop_generation', 0)
+            robot.recovery_terminal = False
+            code, items = self.manip_call(robot, skill, item, location)
+            if code in ('OK', 'NO_ITEMS') and (code == 'OK' or skill == 'table_scan'):
+                return code, items
+            stage = f'{skill} {item} @ {location}'
+            robot.last_message = f'{code}: {robot.last_message}'
+            if self.db:
+                self.db.step(self.task.id, robot.id, stage, False, t0, time.time())
+            recoveries = getattr(self.node, 'operator_recoveries', None)
+            if recoveries is None or generation != getattr(self.node, 'estop_generation', 0):
+                return code, items
+            choice = recoveries.wait(self.task, robot, skill, item, stage)
+            if choice == 'complete':
+                robot.holding = item if skill == 'cleanup_pick' else ''
+                return 'OK', []
+            if choice == 'cancel':
+                raise Cancelled()
+            if choice != 'retry':
+                return code, items
+
     def _scan(self, robot, tray):
         self._check()
-        code, items = self.manip_call(robot, 'table_scan', '', tray)
+        code, items = self._cleanup_manip(robot, 'table_scan', '', tray)
         if code == 'NO_ITEMS':
             return 'OK', []
         if code != 'OK':
@@ -696,13 +728,15 @@ class CleanupRunner(ScenarioRunner):
             n.events.warn(f'{item}: 정리 대상 아님 (cleanup_to 없음 · 장착 불일치)', robot_id=robot.id, task_id=t.id,
                           category='task')
             return
-        code, _ = self.manip_call(robot, 'cleanup_pick', item, tray)
+        code, _ = self._cleanup_manip(robot, 'cleanup_pick', item, tray)
         if code != 'OK':
             raise Aborted(f'{item} 집기 실패 ({code})')
         self._exec(robot, Step('move', dest))
-        code, _ = self.manip_call(robot, 'drop', item, dest)
+        code, _ = self._cleanup_manip(robot, 'drop', item, dest)
         if code != 'OK':
             raise Aborted(f'{item} 놓기 실패 ({code})')
+        if robot.holding == item:
+            robot.holding = ''
         if dest != 'waste':
             n.inventory.put(item)                       # waste 품목은 재고에 더하지 않는다
         n.sessions.mark_cleaned(t.workplace, item, t.id, robot.id)

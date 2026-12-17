@@ -1,3 +1,6 @@
 freshness_wall_s: 2.0
 poll_period_wall_s: 0.5
 max_pose_xy_variance_m2: 0.25
+# Same stationary limits as Nav2 terminal alignment.
+recovery_stop_speed_mps: 0.03
+recovery_stop_turn_radps: 0.06

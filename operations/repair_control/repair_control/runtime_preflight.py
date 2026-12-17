@@ -4,6 +4,7 @@ import json
 import math
 import time
 
+from nav_msgs.msg import Odometry
 from rclpy.clock import Clock, ClockType
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan
@@ -20,7 +21,10 @@ class RuntimePreflight:
         self.node, self.robot = node, robot
         self.timeout = config['freshness_wall_s']
         self.max_variance = config['max_pose_xy_variance_m2']
+        self.recovery_stop_speed = config['recovery_stop_speed_mps']
+        self.recovery_stop_turn = config['recovery_stop_turn_radps']
         self.samples = {}
+        self.recovery_load = None
         self.drive = None
         self.drive_reason = 'no gate reply'
         self.duplicate_move_server = False
@@ -36,6 +40,13 @@ class RuntimePreflight:
         node.create_subscription(String, names.ns(robot.id, 'arm_readiness'), self._arm, 10, callback_group=cb)
         node.create_subscription(LaserScan, names.ns(robot.id, 'scan'), self._scan,
                                  qos_profile_sensor_data, callback_group=cb)
+        # Both existing navigation backends supply one of these odometry streams.
+        for topic in (names.ISAAC_ODOM, 'odometry/filtered'):
+            node.create_subscription(
+                Odometry, names.ns(robot.id, topic),
+                lambda msg, topic=topic: self._recovery_odom(topic, msg),
+                qos_profile_sensor_data, callback_group=cb,
+            )
         node.create_timer(config['poll_period_wall_s'], self._poll, callback_group=cb,
                           clock=Clock(clock_type=ClockType.STEADY_TIME))
 
@@ -73,10 +84,14 @@ class RuntimePreflight:
             data = json.loads(msg.data)
             identified = (data['robot'] == self.robot.id and data['model'] == 'ur10e_mobile'
                           and data['hardware'] == self.robot.hardware)
-            valid = (identified and len(data['joints_rad']) == 6 and all(map(math.isfinite, data['joints_rad']))
+            idle_stowed = (identified and len(data['joints_rad']) == 6 and all(map(math.isfinite, data['joints_rad']))
                      and (data['hardware'] == 'suction' or math.isfinite(data['finger_rad']))
-                     and data['stowed'] is True and data['busy'] is False and data['load'] == 'empty')
-            self._sample('arm', data['sim_time'], valid)
+                     and data['stowed'] is True and data['busy'] is False)
+            self._sample('arm', data['sim_time'], idle_stowed and data['load'] == 'empty')
+            self._sample('recovery_arm', data['sim_time'],
+                         idle_stowed and data.get('recovery_idle') is True)
+            if self.samples.get('recovery_arm', (None,))[0] == data['sim_time']:
+                self.recovery_load = (data['sim_time'], data['load'], data.get('item_id', ''))
             if identified and data['load'] in ('empty', 'tray', 'gripper', 'unconfirmed'):
                 self._sample('arm_load', data['sim_time'], True)
                 if self.samples.get('arm_load', (None,))[0] == data['sim_time']:
@@ -84,6 +99,29 @@ class RuntimePreflight:
         except (ValueError, KeyError, TypeError):
             self.samples.pop('arm', None)
             self.samples.pop('arm_load', None)
+            self.samples.pop('recovery_arm', None)
+
+    def _recovery_odom(self, topic, msg):
+        twist = msg.twist.twist
+        speed = math.hypot(twist.linear.x, twist.linear.y)
+        turn = abs(twist.angular.z)
+        self._sample(topic, self._stamp(msg.header),
+                     speed <= self.recovery_stop_speed and turn <= self.recovery_stop_turn)
+
+    def recovery_ready(self, load, item, since):
+        now = time.monotonic()
+        for key in ('localization', 'scan', 'recovery_arm'):
+            sample = self.samples.get(key)
+            if not sample or not sample[2] or now - sample[1] > self.timeout:
+                return False
+        odom = [self.samples.get(topic) for topic in (names.ISAAC_ODOM, 'odometry/filtered')]
+        fresh = [sample for sample in odom if sample and sample[1] > since and now - sample[1] <= self.timeout]
+        if not fresh or any(not sample[2] for sample in fresh):
+            return False
+        arm = self.samples['recovery_arm']
+        return bool(arm[1] > since and self.recovery_load == (arm[0], load, item)
+                    and not self.duplicate_move_server and self.drive and self.drive[0]
+                    and self.drive[1] > since and now - self.drive[1] <= self.timeout)
 
     def observed_load(self):
         """Recent executor load for operator diagnostics."""

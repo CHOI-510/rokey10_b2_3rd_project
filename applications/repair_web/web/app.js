@@ -9,7 +9,7 @@ const DEMO = new URLSearchParams(location.search).has('demo');
 const ROBOT_STATE = [
   ['충전 대기', '#1e8a4c'], ['이동', '#1f5fbf'], ['인식', '#5b3aa6'], ['집기', '#1f5fbf'], ['놓기', '#1f5fbf'],
   ['대기', '#b7791f'], ['막힘', '#b7791f'], ['실패', '#c8362f'], ['비상정지', '#c8362f'],
-  ['양보 중', '#b7791f'], ['연결 없음', '#5b6b82']];
+  ['양보 중', '#b7791f'], ['연결 없음', '#5b6b82'], ['작업자 확인 필요', '#b7791f']];
 const TASK_STATE = [
   ['접수', '#5b6b82', '#eef2f7'], ['진행 중', '#1a54a8', '#e6effc'], ['정비 중', '#8a5a00', '#fff0c2'],
   ['완료', '#1e6b3f', '#e4f5ea'], ['실패', '#a3312a', '#fde8e6'], ['로봇 배정 대기', '#8a5a00', '#fff0c2'],
@@ -445,19 +445,30 @@ function render() {
   // 작업
   tasks.forEach((t) => { if (t.state === 2) seenAssist.add(t.task_id); });
   $('taskSummary').textContent = `성공 ${s.tasks_success ?? 0} · 실패 ${s.tasks_failed ?? 0}`;
-  $('taskList').innerHTML = [...tasks].reverse().slice(0, 8).map((t) => {
+  const recoveryByTask = new Map();
+  for (const entry of s.operator_recoveries || []) {
+    const entries = recoveryByTask.get(entry.task_id) || [];
+    entries.push(entry);
+    recoveryByTask.set(entry.task_id, entries);
+  }
+  const taskRows = [...tasks].reverse();
+  taskRows.sort((a, b) => Number(recoveryByTask.has(b.task_id)) - Number(recoveryByTask.has(a.task_id)));
+  $('taskList').innerHTML = taskRows.slice(0, Math.max(8, recoveryByTask.size)).map((t) => {
     const [txt, fg, bg] = TASK_STATE[t.state] || [t.state, '#5b6b82', '#eef2f7'];
     const items = (t.items || []).map((i) => (cfg.locations.items[i.item] || {}).name || i.item).join(', ');
     const p = progIndex(t);
     const btns = (t.state === 2 ? `<button class="dark" data-act="done" data-id="${esc(t.task_id)}" type="button">정비 완료 → 회수</button>` : '')
       + (t.state < 3 || t.state === 5 ? `<button class="ghost" data-act="cancel" data-id="${esc(t.task_id)}" type="button">취소</button>` : '');
+    const recovery = (recoveryByTask.get(t.task_id) || []).map((entry) =>
+      `<div class="step"><b>작업자 확인이 필요합니다</b> · ${esc(entry.robot_id)} · ${esc(entry.stage)} · ${esc(entry.reason)}</div>`
+    ).join('');
     return `<div class="task ${t.state === 2 ? 'assist' : ''} ${t.state >= 3 && t.state !== 5 ? 'done' : ''}">
       <div class="top"><b style="font-size:15px;color:var(--ink)">${esc(t.task_id)}</b>
         <span class="badge" style="color:${fg};background:${bg}">${txt}</span>
         <span>${esc(wpLabel(t.workplace))} · ${esc(items)}</span><span class="r">${btns}</span></div>
       <div class="prog">${PROG.map((_, i) => `<div class="${i < p ? 'on' : i === p ? 'cur' : ''}"></div>`).join('')}</div>
       <div class="progl">${PROG.map((n, i) => `<span style="${i === p ? 'color:#1a54a8;font-weight:700' : ''}">${n}</span>`).join('')}</div>
-      <div class="step">${esc(t.step)} · 로봇 ${esc((t.robots || []).join(', ') || '-')}</div></div>`;
+      <div class="step">${esc(t.step)} · 로봇 ${esc((t.robots || []).join(', ') || '-')}</div>${recovery}</div>`;
   }).join('') || '<div class="step">아직 작업이 없어요</div>';
 
   // 재고

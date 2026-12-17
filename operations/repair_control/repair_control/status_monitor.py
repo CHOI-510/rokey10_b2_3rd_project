@@ -47,6 +47,9 @@ class StatusMonitor:
         msg.estop = n.estop
         msg.robots = [r.to_msg() for r in n.robots.values()]
         msg.tasks = n.tasks.to_msgs()
+        recoveries = getattr(n, 'operator_recoveries', None)
+        if recoveries is not None:
+            msg.operator_recoveries = recoveries.snapshot()
         msg.locations = self._locations()
         msg.inventory = n.inventory.to_msgs()
         msg.equipment = n.equipment.to_msgs()
