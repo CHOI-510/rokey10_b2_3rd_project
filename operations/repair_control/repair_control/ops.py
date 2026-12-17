@@ -625,7 +625,8 @@ class CleanupRunner(ScenarioRunner):
         threading.Thread(target=self._run_safe, daemon=True).start()
 
     def _shuffle_workbench(self):
-        if os.environ.get(names.WORKBENCH_SHUFFLE_ENV) != '1':
+        if (os.environ.get(names.WORKBENCH_SHUFFLE_ENV, '1') != '1'
+                or getattr(getattr(self.node, 'capabilities', None), 'profile', '') in ('fake', 'fake_slots')):
             return
         from std_srvs.srv import Trigger
 

@@ -311,7 +311,7 @@ def main(resources):
     from shop_config import names
 
     shuffle = None
-    if (os.environ.get(names.WORKBENCH_SHUFFLE_ENV) == '1'
+    if (os.environ.get(names.WORKBENCH_SHUFFLE_ENV, '1') == '1'
             and standalone is None and not args.retail_tray_demo):
         from workbench_shuffle import WorkbenchShuffle
 
