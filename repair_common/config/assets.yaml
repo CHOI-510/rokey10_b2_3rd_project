@@ -20,7 +20,8 @@ assets:
   toolbox_A: {file: objects/toolbox_A/Toolbox_A_Gripper.usda, size_m: [0.324, 0.137, 0.250], body_width_m: 0.110, mass_kg: 0.8, source_commit: bf15de0670c7ffb86c7c1b901e54c6f467308f40, sha256: e39b34c0aad2bc6a2a5f006d58c0a2845e6e0bd1696d07c495869bc3a44f6bdb, verification: UNVERIFIED}
   toolbox_B: {file: objects/toolbox_B/Toolbox_B_Gripper.usda, size_m: [0.324, 0.138, 0.250], body_width_m: 0.110, mass_kg: 0.8, source_commit: bf15de0670c7ffb86c7c1b901e54c6f467308f40, sha256: 6af3401548a1834369e05ce81d8356c3d90a4cbf63219036981b43cedb3e427d, verification: UNVERIFIED}
   # 판매대
-  bulb_box: {scene_prim: '/World/PartsRack/Box_*', size_m: [0.140, 0.140, 0.140]}
+  # 100 mm 큐브. 2층 단일 선반 장면의 Box_* 도 같은 크기로 맞춘다 (check_shop 이 검사).
+  bulb_box: {scene_prim: '/World/PartsRack/Box_*', size_m: [0.100, 0.100, 0.100]}
   engine_oil: {file: objects/engine_oil/Oil_Canister.usda, size_m: [0.159, 0.081, 0.258], mass_kg: 1.0, source_commit: 25a6976d8db405b360323b8705afe723b0f188c4, sha256: fa75bae101b985f5b3c761cbdf87377600d57b2c318eeb9d5f0fbc40c50ad6e0, verification: UNVERIFIED}
   washer_fluid: {file: objects/washer_fluid/WasherFluid_Graspable.usda, size_m: [0.065, 0.105, 0.225], mass_kg: 0.45, source_commit: 25a6976d8db405b360323b8705afe723b0f188c4, sha256: 797d44d8ade679c43fbaa277beae27a77572fb21033a40f0c83714abcab1bf00, verification: UNVERIFIED}
   # 부품창고 (흡착)
