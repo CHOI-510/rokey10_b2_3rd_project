@@ -38,6 +38,9 @@ for bad in ([('front_bumper', 2)], [('front_bumper', 1), ('driver', 1)]):
 assert len(got) == 1 and not n.tasks.tasks
 r = ask([('driver', 1)])                                   # 폐기 품목은 거절
 assert r.accepted is False and not n.tasks.tasks, vars(r)
+for mixed in ([('toolbox_A', 1), ('stock_box_l', 1)], [('stock_box_l', 2)]):
+    r = ask(mixed)
+    assert r.accepted is False and '한 번에 한 개씩' in r.message and not n.tasks.tasks, vars(r)
 n.inventory.adjust('toolbox_A', 1)
 r = ask([('toolbox_A', 1)])                                # 일반 요청은 그대로
 assert r.accepted and len(n.tasks.tasks) == 1, vars(r)

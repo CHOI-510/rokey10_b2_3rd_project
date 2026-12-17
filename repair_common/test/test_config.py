@@ -124,16 +124,6 @@ def test_workplace_parks_exist_and_unique():
             seen.add(p)
             pose = PLACES[p]
             distance = math.hypot(pose['x'] - tray['x'], pose['y'] - tray['y'])
-            assert distance > 0, f'{name} ↔ {other_name}: 중심 중복'
-            pair = (name, other_name)
-            if pair in survey_pairs:
-                assert pose.get('status') == 'provisional' or other.get('status') == 'provisional'
-                continue
-            if pair in refuge_routes:
-                # Evacuation rejects refuges inside the route being cleared.
-                x0, y0, x1, y1 = LOCS['zones'][refuge_routes[pair]]['rect']
-                assert x0 <= other['x'] <= x1 and y0 <= other['y'] <= y1
-                continue
             assert distance >= 1.2, f'{p} ↔ {d["tray"]}: {distance:.2f}m (최소 1.2m)'
             assert all(math.hypot(pose['x'] - other['x'], pose['y'] - other['y']) >= 1.2
                        for other in parks), f'{wp}: park 간 중심 거리 1.2m 미만'

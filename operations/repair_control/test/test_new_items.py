@@ -9,6 +9,7 @@ from fakes import FakeNode, wait_until
 from repair_common.config_loader import load_inventory, load_locations
 from repair_control.scenario_fsm import ScenarioRunner
 from repair_control.scenarios import retail_supply
+from repair_database.db import RepairDB
 from repair_interfaces.msg import TaskState
 
 NEW_ITEMS = ('toolbox_A', 'toolbox_B', 'bulb_box', 'engine_oil', 'washer_fluid', 'stock_box_s', 'stock_box_l')
@@ -35,7 +36,8 @@ def test_new_items_registered_with_zero_stock():
 
 @pytest.mark.parametrize('item', NEW_ITEMS)
 def test_new_item_full_cycle(item):
-    node = FakeNode(profile='fake_slots' if ITEMS[item].get('supply_skill') == 'stock_pick' else 'real')
+    stock = ITEMS[item].get('supply_skill') == 'stock_pick'
+    node = FakeNode(profile='fake_slots' if stock else 'real', db=RepairDB(':memory:') if stock else None)
     node.inventory.items[item]['count'] = 1
     spec = ITEMS[item]
     task, (robot,) = _start(node, [item])
@@ -68,7 +70,7 @@ def test_allocator_matches_mixed_hardware_independently_of_request_policy():
 
 @pytest.mark.parametrize('item', retail_supply.BOTTLES)
 def test_retail_place_failure_keeps_stock_out(item):
-    node = FakeNode(profile='fake_slots' if ITEMS[item].get('supply_skill') == 'stock_pick' else 'real')
+    node = FakeNode()
     node.inventory.items[item]['count'] = 1
     for r in node.robots.values():
         r.place = lambda *_: False                                             # 집은 뒤 적치 실패
@@ -80,7 +82,7 @@ def test_retail_place_failure_keeps_stock_out(item):
 
 
 def test_pick_failure_returns_new_item_stock():
-    node = FakeNode(detect_fail=('stock_box_l',), profile='fake_slots')                               # 비전 매핑 전 실제 인식 실패와 같은 경로
+    node = FakeNode(detect_fail=('stock_box_l',), profile='fake_slots', db=RepairDB(':memory:'))                               # 비전 매핑 전 실제 인식 실패와 같은 경로
     node.inventory.items['stock_box_l']['count'] = 1
     task, _ = _start(node, ['stock_box_l'])
     assert wait_until(lambda: task.finished())

@@ -1,6 +1,7 @@
 """장비 수동 조작 — 명령 검사 · 안전 규칙 · 상태 기억 · 정지 · 비상정지 (ROS 없이)."""
 import threading
 import time
+from types import SimpleNamespace
 
 from fakes import _Log, wait_until
 from repair_interfaces.msg import BayState, EquipmentState
@@ -62,6 +63,7 @@ class Node:
         self.estop = False
         self.events = _Log()
         self.tasks = FakeTasks()
+        self.capabilities = SimpleNamespace(profile='fake')
 
 
 BAYS = {wp: c['lift'] for wp, c in load_locations()['workplaces'].items()}
@@ -81,7 +83,26 @@ def make(**clients):
     def factory(eid):
         made[eid] = clients.get(eid) or FakeClient()
         return made[eid]
-    return EquipmentManager(node, legacy_equipment_config(), factory, BAYS), made, node
+    return EquipmentManager(node, load_equipment(), factory, BAYS), made, node
+
+
+
+def test_isaac_vehicle_command_fails_closed_without_live_route():
+    from repair_control.reservations import Reservations
+
+    node = Node()
+    node.capabilities.profile = 'real'
+    node.cb = None
+    node.create_subscription = lambda *args, **kwargs: None
+    node.mover = SimpleNamespace(name='reservations')
+    node.reservations = Reservations(load_locations()['zones'])
+    client = FakeClient()
+    manager = EquipmentManager(node, load_equipment(), lambda _: client, BAYS)
+
+    accepted, reason = manager.command('car_1', 'enter', 'lift_1')
+
+    assert not accepted and '실시간 차량 경로 정보 없음' in reason
+    assert not client.calls and not node.reservations.zone_snapshot()
 
 
 def place(m, **where):
@@ -410,7 +431,7 @@ def test_stop_during_command_accept_is_not_lost(monkeypatch):
             return True
     c = _client_with(monkeypatch, Slow)
     node = Node()
-    m = EquipmentManager(node, legacy_equipment_config(), lambda eid: c if eid == 'lift_1' else FakeClient(), BAYS)
+    m = EquipmentManager(node, load_equipment(), lambda eid: c if eid == 'lift_1' else FakeClient(), BAYS)
     holder = {}
     th = threading.Thread(target=lambda: holder.update(r=m.command('lift_1', 'raise')))
     th.start()
