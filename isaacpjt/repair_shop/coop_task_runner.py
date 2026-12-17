@@ -27,7 +27,7 @@ if str(COOP_DIR) not in sys.path:
     sys.path.insert(0, str(COOP_DIR))
 
 from arm_link import q_inv, q_mul, q_rot, resolve_rigid_body_path, world_pose  # noqa: E402
-from shop_config import asset_path, load_locations, location  # noqa: E402
+from shop_config import asset_path, bumper_route_zones, load_common, load_locations, location  # noqa: E402
 from dual_grasp_planner import (  # noqa: E402
     compute_adaptive_flank_goals,
     compute_optimal_dual_grasp,
@@ -358,7 +358,8 @@ class CoopTaskRunner:
         self.bumper_detect = str(env.get('COOP_BUMPER_DETECT', ccfg.get('bumper_detect', 'stand'))).lower()
         self.gather_half_flank = float(env.get('COOP_HALF_FLANK_M', ccfg.get('gather_half_flank_m', 1.24)))
         self.observe_descent_speed = float(env.get('COOP_OBS_DESCENT_SPEED', ccfg.get('observe_descent_speed', 0.7)))
-        self.seg_python = os.path.expanduser(str(ccfg.get('seg_python', '~/3rd_project_ws/envs/seg13/bin/python')))
+        self.seg_python = os.path.expanduser(os.environ.get(
+            'COBOT3_SEG13_PYTHON', str(ccfg.get('seg_python', '~/3rd_project_ws/envs/seg13/bin/python'))))
         self.snap_dir = env.get('COOP_SNAP_DIR', '')
         self._snap_queue: list = []
         self._snap_done: set = set()
@@ -434,17 +435,13 @@ class CoopTaskRunner:
         x, y = self.cfg['unified_env']['bumper_transport']['corridor_xy']
         return float(x), float(y)
 
-    def _resolve_stands(self, receiving_loc: str) -> Tuple[dict, dict]:
-        bcfg = self.cfg['unified_env']['bumper_transport']       # 좌표 기본값을 코드에 두지 않는다 (없으면 바로 실패)
-        pickup = bcfg['pickup_stand']
-        recvs = bcfg['receiving_stands']
-        if receiving_loc in recvs:
-            recv = recvs[receiving_loc]
-        elif 'lift_2' in receiving_loc and 'lift_2_tray' in recvs:
-            recv = recvs['lift_2_tray']
-        else:
-            recv = recvs['lift_1_tray']
-        return pickup, recv
+    def _resolve_stands(self, pickup_loc: str, receiving_loc: str) -> Tuple[dict, dict]:
+        bumper_route_zones(pickup_loc, receiving_loc)
+        bcfg = self.cfg['unified_env']['bumper_transport']
+        try:
+            return bcfg['pickup_stand'], bcfg['receiving_stands'][receiving_loc]
+        except KeyError as exc:
+            raise ValueError(f'Isaac 범퍼 거치대 바인딩 누락: {exc}') from exc
 
     # ── 보조: 범퍼 자세 · IK 주기 · 구간 재계획 · 기록 ─────────────────
     def _bumper_pose(self, ctx: dict):
@@ -656,6 +653,11 @@ class CoopTaskRunner:
                 self._emit_done(cid, False, True, True, True, True, f'없는 로봇 ID: {lid},{fid}')
                 return
             try:
+                pickup_st, recv_st = self._resolve_stands(pickup_loc, recv_loc)
+            except ValueError as exc:
+                self._emit_done(cid, False, True, True, True, True, str(exc))
+                return
+            try:
                 L = self._get_handle(lid)
                 F = self._get_handle(fid)
             except Exception as exc:  # noqa: BLE001
@@ -669,7 +671,6 @@ class CoopTaskRunner:
             if hasattr(self.arms_by_name[fid].motion, 'coop_paused'):
                 self.arms_by_name[fid].motion.coop_paused = True
 
-            pickup_st, recv_st = self._resolve_stands(recv_loc)
             bcfg = ((self.cfg.get('unified_env') or {}).get('bumper_transport') or {})
             bpath = bcfg.get('bumper_rb_prim') or bcfg.get('bumper_prim', '/World/coop_bumper')
             bp_pose = None if self._marker_mode() else world_pose(bpath)
@@ -870,7 +871,8 @@ class CoopTaskRunner:
 
     @staticmethod
     def _cam_prim(robot) -> str:
-        return f'{robot.prim_path}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color'
+        wrist = load_common('manipulation/observation_profiles.yaml')['wrist']
+        return f'{robot.prim_path}/{wrist["prim_suffix"]}'
 
     def _cam_pose(self, robot):
         """카메라 월드 자세 (OpenCV 광학 축). 팔이 정지한 상태에서 읽는다 (로봇 기구학 + 몸통 위치)."""

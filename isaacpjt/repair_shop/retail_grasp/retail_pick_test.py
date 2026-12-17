@@ -30,7 +30,11 @@ ap.add_argument('--out', required=True)
 ap.add_argument('--item', default='engine_oil', choices=['bulb_box', 'engine_oil', 'washer_fluid'])
 ap.add_argument('--gui', action='store_true')
 ap.add_argument('--vision-python', default=str(Path.home() / '3rd_project_ws/envs/seg13/bin/python'))
-ap.add_argument('--vision-weights', default=str(Path.home() / 'Downloads/shop_sets_weights_v2/retail_3cls_seg_v2_best.pt'))
+sys.path.insert(0, str(HERE.parent))
+from shop_config import load_common
+retail_model = load_common('vision/models.yaml')['groups']['retail_3cls']
+ap.add_argument('--vision-weights', default=os.getenv(retail_model['env']) or str(
+    Path.home() / 'Downloads/shop_sets_weights_v2' / retail_model['checkpoint']))
 ap.add_argument('--config', default=str(HERE / 'retail_config.yaml'))
 ap.add_argument('--scan-waypoint', type=float, nargs=3, metavar=('X', 'Y', 'YAW'), default=None, help='retail_config.yaml scan_waypoint 일회성 덮어쓰기')
 ap.add_argument('--standoff', type=float, default=None)
@@ -61,6 +65,7 @@ from PIL import Image  # noqa: E402
 from pxr import Gf, Usd, UsdGeom  # noqa: E402
 
 import retail_plan as rp  # noqa: E402
+from shop_config import scene_path  # noqa: E402
 from spawn import load_config, spawn_world  # noqa: E402
 
 OUT = Path(args.out)
@@ -84,7 +89,7 @@ def finish(reason=None):
     log(f'RESULT: {result["verdict"]} reason={reason}')
     LOG.close()
     if args.gui:
-        for _ in range(300):
+        for _ in range(45):
             app.update()
     code = 0 if reason is None else 1
     sys.stdout.flush()
@@ -110,8 +115,13 @@ log(f'스캔 웨이포인트(임시) {wp}')
 # ── 장면: robot1 만 · 스캔 웨이포인트에 세운다 (toolbox_grasp 시험과 같은 방식) ──
 cfg = load_config()
 cfg['grasp_mode'] = 'physics'
+# 이 시험은 100 mm 전구박스를 잡을 수 있도록 패드 캡을 2 mm 평면으로 바꾼다.
+# 실제 2F-140 패드 사이 순개구 128.5 mm - 캡 2×2 mm = 124.5 mm 로, 100 mm + 2×12 mm 여유를 통과한다.
+retail_hw = cfg_r.get('retail_hardware') or {}
+if retail_hw:
+    cfg.setdefault('unified_env', {}).setdefault('robot_hardware', {}).update(retail_hw)
 r1 = next(r for r in cfg['robots'] if r['name'] == 'robot1')
-source = Usd.Stage.Open(str(SHOP / cfg['env_usd']))
+source = Usd.Stage.Open(str(scene_path(cfg)))
 M0 = UsdGeom.Xformable(source.GetPrimAtPath(r1['prim'])).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
 d0 = M0.TransformDir(Gf.Vec3d(1, 0, 0))
 orig_spawn = [float(M0.ExtractTranslation()[0]), float(M0.ExtractTranslation()[1]), math.atan2(d0[1], d0[0])]
@@ -140,40 +150,56 @@ from arm_motion import SmoothArmMotion  # noqa: E402
 import retail_runtime as rr  # noqa: E402
 import retail_scan as rs  # noqa: E402
 
-# ── 줄 선택: far(안쪽 먼 줄) 시험은 같은 열의 가까운 줄 품목을 비활성화해 노출 ──
+# ── 줄 선택: far(안쪽 먼 줄) 시험은 로봇 쪽 가까운 줄 전체를 비활성화해 노출 ──
+# 대상 품목뿐 아니라 같은 층의 모든 가까운 줄 품목을 숨긴다. 다른 종류가 앞을 가려
+# 'target blocked by front row' 로 끝나는 일을 막고, 순수하게 먼 줄 도달만 시험한다.
 row_removed = []
-if args.row == 'far':
+row_extra = 0.0
+row_info = {'request': args.row, 'removed_near': row_removed, 'extra_standoff_m': row_extra}
+if args.row:
     root_path = cfg_r['rack']['root']
     root_prim = stage.GetPrimAtPath(root_path)
     names = [c.GetName() for c in root_prim.GetChildren() if c.IsActive()]
-    found = rp.find_item_prims(names, args.item, cfg_r)
-    cand = []
-    for nm, info in found.items():
-        if info['level'] != args.level:
-            continue
-        pr = stage.GetPrimAtPath(f'{root_path}/{nm}')
-        tr = UsdGeom.Xformable(pr).ComputeLocalToWorldTransform(Usd.TimeCode.Default()).ExtractTranslation()
-        cand.append((float(tr[1]), nm, info['col']))
-    if not cand:
+    items = {}
+    for item_name in rp.RETAIL_ITEMS:
+        for nm, info in rp.find_item_prims(names, item_name, cfg_r).items():
+            if info['level'] != args.level:
+                continue
+            pr = stage.GetPrimAtPath(f'{root_path}/{nm}')
+            tr = UsdGeom.Xformable(pr).ComputeLocalToWorldTransform(Usd.TimeCode.Default()).ExtractTranslation()
+            items[nm] = {'item': item_name, **info, 'x': float(tr[0]), 'y': float(tr[1])}
+    if not items:
         raise SystemExit(f'row_table_empty: L{args.level} {args.item}')
-    near_y = max(y for y, _n, _c in cand)
-    near = [(y, n, c) for y, n, c in cand if abs(y - near_y) < 0.05]
-    if len(near) == len(cand):
-        raise SystemExit(f'row_table_incomplete: L{args.level} {args.item} 후보 {cand}')
-    with Usd.EditContext(stage, stage.GetSessionLayer()):
-        for _y, nm, _c in near:
-            stage.GetPrimAtPath(f'{root_path}/{nm}').SetActive(False)
-    row_removed.extend(nm for _y, nm, _c in near)
-    far_y = max(y for y, _n, _c in cand if abs(y - near_y) >= 0.05)
-    log(f'[row] far 대상: 로봇 쪽 가까운 줄 {len(near)}개 비활성화 {[nm for _y, nm, _c in near]} (남은 줄 y={far_y:.3f})')
-elif args.row == 'near':
-    log('[row] near 대상: 로봇 쪽 가까운 줄을 그대로 사용')
-result['row'] = {'request': args.row, 'removed_near': row_removed}
+    near_y = max(v['y'] for v in items.values())
+    near = {nm: v for nm, v in items.items() if abs(v['y'] - near_y) < 0.05}
+    far = {nm: v for nm, v in items.items() if abs(v['y'] - near_y) >= 0.05}
+    target_far = {nm: v for nm, v in far.items() if v['item'] == args.item}
+    target_near = {nm: v for nm, v in near.items() if v['item'] == args.item}
+    if args.row == 'far':
+        if not target_far:
+            raise SystemExit(f'row_table_incomplete: L{args.level} {args.item} 안쪽 줄 없음 · 후보 {sorted(items)}')
+        if not far:
+            raise SystemExit(f'row_table_incomplete: L{args.level} {args.item} 두 줄이 구분되지 않음 · 후보 {sorted(items)}')
+        with Usd.EditContext(stage, stage.GetSessionLayer()):
+            for nm in near:
+                stage.GetPrimAtPath(f'{root_path}/{nm}').SetActive(False)
+        row_removed.extend(sorted(near))
+        far_y = min(v['y'] for v in target_far.values())
+        near_target_y = min(v['y'] for v in target_near.values()) if target_near else near_y
+        row_extra = 0.0  # 2층 단일 선반은 level_standoff(1.0 m)로도 앞면 여유 >= 0.22 m 를 확보한다
+        row_info.update({'removed_near': row_removed, 'near_y': near_y, 'far_y': far_y, 'extra_standoff_m': row_extra})
+        log(f'[row] far 대상: 가까운 줄 {len(near)}개 비활성화 {row_removed} · '
+            f'먼 줄 y={far_y:.3f} · 차체 추가 후진 {row_extra:.3f} m')
+    else:
+        if not target_near:
+            raise SystemExit(f'row_table_incomplete: L{args.level} {args.item} 가까운 줄 없음 · 후보 {sorted(items)}')
+        log('[row] near 대상: 로봇 쪽 가까운 줄을 그대로 사용')
+result['row'] = row_info
 
 made = rr.prepare_items(stage, cfg_r)
 if made:
     log(f'정적 큐브 {len(made)}개를 세션 레이어에서 강체로 변경 (전구박스)')
-motion = SmoothArmMotion(world, rcfg, cfg)
+motion = SmoothArmMotion(world, rcfg, cfg, empty_cart_speed=0.78, carry_cart_speed=0.32, ang_speed=1.65, empty_joint_speed=2.10, carry_joint_speed=0.72)
 motion.attach_physics(world)
 world.reset()
 RP = rcfg['prim']
@@ -186,7 +212,7 @@ def step(n=1, render=None):
         if args.gui and render is None:
             world.step(render=False)
             _gui_n[0] += 1
-            if _gui_n[0] % 8 == 0:
+            if _gui_n[0] % 12 == 0:
                 world.render()
         else:
             world.step(render=bool(args.gui) if render is None else render)
@@ -201,7 +227,7 @@ if args.gui and args.shot_camera:
     from omni.kit.viewport.utility import get_active_viewport  # noqa: E402
     with Usd.EditContext(stage, stage.GetSessionLayer()):
         cam_ = UsdGeom.Camera.Define(stage, '/World/RetailShotCam')
-        cam_.CreateFocalLengthAttr(26.0)
+        cam_.CreateFocalLengthAttr(20.0)
         cam_.CreateClippingRangeAttr(Gf.Vec2f(0.05, 200.0))
     vp_ = get_active_viewport()
     if vp_ is not None:
@@ -227,7 +253,7 @@ def shot_view(phase, focus):
     if not shot['ok']:
         return
     target = np.asarray(focus, float)
-    eye = target + (np.array([2.5, 2.4, 1.15]) if phase == 'pick' else np.array([1.7, 3.0, 1.65]))
+    eye = target + (np.array([3.2, 3.6, 1.85]) if phase == 'pick' else np.array([2.4, 3.6, 2.15]))
     with Usd.EditContext(stage, stage.GetSessionLayer()):
         xf = UsdGeom.Xformable(stage.GetPrimAtPath('/World/RetailShotCam'))
         xf.ClearXformOpOrder()
@@ -249,7 +275,8 @@ def run(name, fn, timeout=30.0):
     return False
 
 
-step(120, render=False)
+step(24, render=False)
+shot_view('pick', np.array([float(wp['x']), float(wp['y']) - 1.5, 0.95]))
 levels = rr.rack_levels(stage, cfg_r)
 log('진열대 층: ' + ', '.join(f'{k}: 윗면 {v["top"]:.2f} 천장 {v["ceiling"]} 앞y {v["front_y"]:.2f}' for k, v in levels.items()))
 L, W, H = rp.item_dims(args.item)
@@ -366,7 +393,7 @@ except ValueError as exc:
     finish(str(exc))
 if not run('scan_pose', lambda: motion.goto_joints(q_scan), 25):
     finish('scan_pose_unreachable')
-step(30)
+step(8)
 # 진열대 전체가 카메라에 들어오는지 (사용자 요구: 스캔 웨이포인트에서 서랍이 모두 보여야 함)
 rack_lo = min(l['x'][0] for l in levels.values())
 rack_hi = max(l['x'][1] for l in levels.values())
@@ -391,8 +418,13 @@ from leader_follower_ctrl import MecanumFormationDriver, RIDGEBACK_WHEEL_NAMES  
 yaw_r = float(wp['yaw'])
 fwd = np.array([math.cos(yaw_r), math.sin(yaw_r)])
 lvl_sel = _level_of(far['shelf_z'])
-standoff = float(args.standoff) if args.standoff is not None else float(cfg_r['approach'].get('standoff_by_level', {}).get(lvl_sel, cfg_r['approach']['standoff_m']))
-log(f'선택 품목 층 {lvl_sel} (index) → 정차 거리 {standoff:.2f} m')
+level_standoff = float(cfg_r['approach'].get('standoff_by_level', {}).get(lvl_sel, cfg_r['approach']['standoff_m']))
+if args.standoff is not None:
+    standoff = float(args.standoff)
+else:
+    standoff = level_standoff + row_extra
+log(f'선택 품목 층 {lvl_sel} (index) → 정차 거리 {standoff:.2f} m (층 {level_standoff:.2f} + 줄 {row_extra:.2f})')
+result['row']['standoff_m'] = standoff
 goal = approach_goal(far['center'], yaw_r, standoff)
 box = _live_world_aabb(robot_base_path(rcfg))
 front_gap = None
@@ -430,7 +462,7 @@ log(f'접근 주행: arrived={arrived} 거리오차 {dist:.3f} m yaw오차 {math
 result['stages']['approach'] = {'arrived': bool(arrived), 'dist_err_m': float(dist), 'goal': list(goal), 'front_gap_m': front_gap}
 if not arrived:
     finish('approach_drive_timeout')
-step(120)
+step(16)
 
 # ── 3) 근접 재관측 ─────────────────────────────────────────────────────
 fit = far
@@ -520,9 +552,9 @@ set_world_pose(held['item_rb'], np.array([new_item_xy[0], new_item_xy[1], ip[2]]
 motion.robot.set_dof_positions(q_dof_)
 motion.robot.set_dof_position_targets(q_dof_)
 motion.robot.set_dof_velocities(np.zeros((1, len(names))))
-step(240)
+step(24)
 motion.reset_interpolation()
-step(30)
+step(8)
 _p2_ = motion.robot.get_world_poses()[0]
 _p2_ = np.asarray(_p2_.numpy() if hasattr(_p2_, 'numpy') else _p2_, float).reshape(-1, 3)[0]
 _it_ = world_pose(held['item_rb'])[0]
@@ -561,7 +593,7 @@ result['stages']['place'] = {'ok': bool(pt.ok), 'reason': pt.reason, 'sim_s': ro
 log(f'place(작업자 트레이) 종료 ok={pt.ok} reason={pt.reason!r} · {sim_t[0] - t_pl:.1f}s · 충돌 {pt.collisions[:3]}')
 if not pt.ok:
     finish(pt.reason or 'place_failed')
-step(120)
+step(20)
 fp, _ = world_pose(rr.resolve_rigid_body_path(item_prim))
 on_tray = None
 box = _live_world_aabb(tray_prim)

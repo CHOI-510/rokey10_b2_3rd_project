@@ -1,0 +1,25 @@
+# Labels read from the supplied model names. Paths are environment/launch inputs.
+groups:
+  toolbox_AB:
+    env: REPAIR_TOOLBOX_WEIGHTS
+    classes: {toolbox_A: toolbox_A, toolbox_B: toolbox_B}
+  retail_3cls:
+    env: REPAIR_RETAIL_WEIGHTS
+    checkpoint: retail_3cls_seg_v2_best.pt
+    classes: {bulb_box: bulb_box, engine_oil: engine_oil, washer_fluid: washer_fluid}
+  stock_boxes:
+    env: REPAIR_STOCK_BOX_WEIGHTS
+    # Supply approved label mappings for stock_box_l/stock_box_s with the calibrated workflow.
+    classes: {}
+  seg13:
+    env: SEG13_WEIGHTS
+    classes:
+      driver: drill
+      wrench: spanner
+      part_A: socket_wrench
+      socket_wrench: socket_wrench
+      spanner: spanner
+      drill: drill
+      bulb: bulb
+      front_bumper: front_bumper
+      rear_bumper: rear_bumper

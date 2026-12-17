@@ -1,0 +1,21 @@
+diff --git a/isaacpjt/repair_shop/run_sim.py b/isaacpjt/repair_shop/run_sim.py
+index df5021a..38364b8 100644
+--- a/isaacpjt/repair_shop/run_sim.py
++++ b/isaacpjt/repair_shop/run_sim.py
+@@ -377,6 +377,16 @@ def main(resources):
+                     ps.pose.orientation.y = float(bp[1][2])
+                     ps.pose.orientation.z = float(bp[1][3])
+                     gt_pub.publish(ps)
++        if all(arm.readiness()['stowed'] for arm in arms):
++            sys.path.insert(0, '/dev/shm/pr112_recovery')
++            from capture_hardware import capture_hardware
++            try:
++                capture_hardware(world, simulation_app, arms)
++            except Exception:
++                import traceback
++                traceback.print_exc()
++                raise
++            return
+         if args.sim_telemetry_file and wall >= next_telemetry:
+             next_telemetry = wall + 0.5
+             try:

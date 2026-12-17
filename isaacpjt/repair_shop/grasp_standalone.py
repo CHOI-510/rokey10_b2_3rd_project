@@ -1,6 +1,6 @@
 """실제 마찰 파지 standalone 테스트 (Isaac Sim 전용 · ROS / Nav2 없음)
 
-정차한 통합 robot1 이 스패너(repair_equipment/asset/spanner_Wrench.usda)를
+정차한 통합 robot1 이 스패너(isaacpjt/assets/objects/legacy/spanner_Wrench.usda)를
 접근 → 닫기 → 들기 → 잠시 유지 하고, 물체가 실제로 올라와 유지됐는지 PASS / FAIL 로 판정한다.
 
 실행 (ROS 쪽 setup_env.sh 를 source 하지 않은 터미널 · 먼저 게인 복사본 생성은 아래 '준비' 참고)
@@ -8,7 +8,7 @@
   cd ~/3rd_project_ws/src/repair_project
   $ISAAC/python.sh isaacpjt/repair_shop/grasp_standalone.py --headless
   $ISAAC/python.sh isaacpjt/repair_shop/grasp_standalone.py                  # GUI 로 보면서
-  $ISAAC/python.sh isaacpjt/repair_shop/grasp_standalone.py --headless --usd isaacpjt/repair_shop/assets/environment_setting_robot1_nav_05.usd --no-gain-check   # 원본 게인 비교
+  $ISAAC/python.sh isaacpjt/repair_shop/grasp_standalone.py --headless --usd isaacpjt/assets/environment/repair_shop/environment_setting_robot1_nav_05.usd --no-gain-check   # 원본 게인 비교
   GUI(--headless 없음): 창이 열린 뒤 정지 상태로 대기한다 (world.reset / play 를 부르지 않음). 툴바의 Play 를 누르면 그때
     World 생성 · 물리 초기화 · 파지 시험이 시작된다. 시험 중 Pause 하면 멈춰 있고 자동으로 다시 재생하지 않는다.
     Stop 을 누르면 시험을 중단(reason=stopped_by_user)하고 자동 재생하지 않는다 (다시 하려면 스크립트를 다시 실행).
@@ -54,7 +54,7 @@ sys.path.insert(0, HERE)
 from shop_config import asset_path  # noqa: E402
 REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
 
-DEFAULT_USD = os.path.join(HERE, 'assets', 'environment_setting_robot1_nav_05_gripper_gain.usd')
+DEFAULT_USD = str(asset_path('repair_shop').with_name('environment_setting_robot1_nav_05_gripper_gain.usd'))
 DEFAULT_ITEM_USD = str(asset_path('wrench'))
 GAIN_JOINT = '/World/robot1/joints/gripper_finger_joint'
 EXPECTED_GAIN = {'drive:angular:physics:stiffness': 37.51957, 'drive:angular:physics:damping': 0.00125,

@@ -14,8 +14,12 @@ def _yaml(relative_path):
 def test_new_item_ids_connect_inventory_vision_and_isaac_assets():
     inventory = _yaml('repair_common/config/inventory.yaml')['inventory']
     locations = _yaml('repair_common/config/locations.yaml')['items']
-    sim = _yaml('isaacpjt/repair_shop/sim_config.yaml')
+    sim = _yaml('repair_common/config/manipulation/skills.yaml')
     isaac_items = sim['items']
+    scene = _yaml('isaacpjt/repair_shop/sim_config.yaml')['unified_env']
+    trays = _yaml('repair_common/config/robots/trays.yaml')
+    assert set(ITEM_IDS[:2]) <= trays['layouts']['gripper'].keys()
+    assert trays['profiles']['pocket']['default_slots']['gripper'] in trays['layouts']['gripper']
     from repair_common.assets import asset_path
     from repair_vision.model_catalog import ITEM_TO_MODEL
 
@@ -23,19 +27,18 @@ def test_new_item_ids_connect_inventory_vision_and_isaac_assets():
     assert set(ITEM_IDS) <= locations.keys()
     assert set(ITEM_IDS) <= isaac_items.keys()
     assert set(ITEM_IDS) <= ITEM_TO_MODEL.keys()
-    assert set(ITEM_IDS) <= sim['unified_env']['manipulation_profiles'].keys()
 
     for item in ITEM_IDS:
         assert locations[item]['pick_from'] == inventory[item]['location']
         assert inventory[item]['count'] == 0
         assert isaac_items[item]['prim'].startswith('/World/')
-        assert sim['unified_env']['manipulation_profiles'][item]['tray_target'] in {'tool', 'cargo'}
         if item == 'bulb_box':
             assert isaac_items[item]['blocked_reason'] == 'missing_item_usd'
             continue
         assert isaac_items[item]['asset'] == item
+        assert isaac_items[item]['approach'] == 'top'
         assert asset_path(item).is_file()
 
-    assert sim['unified_env']['tool_table_set'] == 'toolbox'
-    assert set(ITEM_IDS[:2]) <= sim['unified_env']['toolbox_table_items'].keys()
+    assert scene['tool_table_set'] == 'toolbox'
+    assert set(ITEM_IDS[:2]) <= scene['toolbox_table_items'].keys()
     assert 'stock_box_s' not in ITEM_TO_MODEL and 'stock_box_l' not in ITEM_TO_MODEL

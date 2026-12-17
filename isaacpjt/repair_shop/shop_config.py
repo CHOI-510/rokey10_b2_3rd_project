@@ -5,20 +5,81 @@
 import importlib.util
 from pathlib import Path
 
-import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMMON = REPO_ROOT / 'repair_common'
 
-_spec = importlib.util.spec_from_file_location('shop_assets', COMMON / 'repair_common' / 'assets.py')
-_assets = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_assets)
+def _load_module(name):
+    spec = importlib.util.spec_from_file_location(f'shop_{name}', COMMON / 'repair_common' / f'{name}.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
-load_assets, asset, asset_path, size_m = _assets.load_assets, _assets.asset, _assets.asset_path, _assets.size_m
+
+_config = _load_module('config_loader')
+_assets = _load_module('assets')
+names = _load_module('names')
+config = _config.ConfigLoader()
+_assets_file = config.directory / 'assets.yaml'
+_registry = _assets.AssetRegistry(_assets_file)
+asset, asset_path = _registry.spec, _registry.resolve
+
+
+def load_assets(path=None):
+    return _assets.load_assets(path or _assets_file)
+
+
+def size_m(name):
+    return _assets.size_m(name, _registry.catalog)
+
+
+def scene_path(config):
+    if config.get("env_usd"):
+        return (Path(__file__).parent / config["env_usd"]).resolve()
+    return asset_path(config["env_asset"])
+
+
+def load_common(name):
+    data = config.load(name)
+    if name == 'vision/streams.yaml':
+        # Compatibility for the current Isaac forward-camera publisher.
+        data['navigation']['image_suffix'] = names.NAV_CAM_RGB
+    return data
+
+
+def bumper_route_zones(pickup, receiving):
+    return _config.bumper_route_zones(
+        load_common('cooperative_policy.yaml'), load_common('locations.yaml'), pickup, receiving)
+
+
+def robot_model():
+    return load_common('robots/robot_models.yaml')['ur10e_mobile']
+
+
+def apply_tray_profile(config, name=None):
+    catalog = load_common('robots/trays.yaml')
+    name = name or catalog['default']
+    profile = catalog['profiles'][name]
+    unified = config['unified_env']
+    model = robot_model()
+    unified['arm_forward_m'] = model['arm_forward_m']
+    unified['robot_hardware']['arm_raise_m'] = model['arm_raise_m']
+    unified['robot_hardware']['pedestal'] = profile['pedestal']
+    if name == 'pocket':
+        if not unified['enabled'] or config['grasp_mode'] != 'physics':
+            raise ValueError('pocket tray requires unified physical hardware')
+        if model['arm_raise_m'] != profile['arm_raise_m']:
+            raise ValueError('configured arm mount does not match the baked pocket tray')
+    config['tray_profile'] = name
+    return config
+
+
+def load_robot_instances():
+    return _config.RobotRegistry(config).simulation_instances()
 
 
 def load_locations() -> dict:
-    return yaml.safe_load((COMMON / 'config' / 'locations.yaml').read_text(encoding='utf-8'))['locations']
+    return _config.LocationRegistry(config).entries
 
 
 def location(name: str) -> tuple:

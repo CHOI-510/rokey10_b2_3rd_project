@@ -1,7 +1,10 @@
 # ── 1) 관찰 자세 · 손목 카메라 ───────────────────────────────────────────
 if not run('open', lambda: motion.gripper(False), 10):
     finish('gripper_open_failed')
-table_z_guess = 0.45 if args.current_scene else 0.80
+from arm_link import top_z
+table_z_guess = top_z('/World/ToolTable/Top')
+if table_z_guess is None:
+    finish('tool_table_surface_missing')
 from arm_link import _TABLE_CLEAR_Q  # noqa: E402
 if args.current_scene:
     # L/S 박스 시험과 같이 카메라의 광축을 수평 정면으로 정렬한다.
@@ -10,57 +13,17 @@ if args.current_scene:
     if not run('front_home', lambda: motion.goto_joints(home), 20):
         finish('front_home_failed')
     cam_path = f'{rprim}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color'
-    cp, cq = world_pose(cam_path)
-    tp, tq = world_pose(rcfg['tcp_prim'])
-    tool_r = _quat_to_rotm(tq)
-    rel_p = tool_r.T @ (np.asarray(cp) - np.asarray(tp))
-    rel_r = tool_r.T @ _quat_to_rotm(cq)
-    # 광축을 전방에서 25도 아래로 기울여 위에서 상자를 바라본다.
-    tilt = math.radians(8.0 if args.waypoint_scan else 25.0)
-    forward3 = np.append(fwd, 0.)
-    up3 = np.array([0., 0., 1.])
-    desired_cam = np.column_stack((np.append(-left, 0.), math.sin(tilt) * forward3 + math.cos(tilt) * up3,
-                                   -math.cos(tilt) * forward3 + math.sin(tilt) * up3))
-    desired_tool = desired_cam @ rel_r.T
-    camera_pos = (np.array([*base_xy, 1.05]) + np.append(fwd * 0.30, 0.) if args.waypoint_scan
-                  else np.array([*store_xy, table_z_guess + 0.55]) - np.append(fwd * 0.55, 0.))
-    front_pos = camera_pos - desired_tool @ rel_p
-    front_q = _rotm_to_quat(desired_tool)
-    if _iter == 0:   # 정면 관측·스캔 영상은 첫 대상에서만 (이후 대상은 같은 검출 결과 재사용)
-        base_pose = world_pose(motion.base)
-        motion.ik.set_robot_base_pose(*base_pose)
-        tool_q = q_mul(front_q, q_inv(motion.tcp_rotation))
-        tool_pos = front_pos - q_rot(tool_q, motion.tcp_offset)
-        # J1은 0으로 고정하고 나머지 다섯 축으로 광축·높이·전방 거리를 푼다.
-        # 카메라의 좌우 위치는 고정하지 않아 손목 장착 오프셋을 흡수한다.
-        solutions = []
-        axes = np.array([np.append(fwd, 0.), [0., 0., 1.]])
-        for shoulder, elbow, wrist in [(-75, 95, -90), (-95, 130, 0), (-65, 68, -22), (-70, 80, 0)]:
-            q = np.deg2rad([0, shoulder, elbow, -110, -90, wrist]).astype(float)
-            for _ in range(120):
-                err, _, _ = motion._pose_error(q, front_pos, front_q)
-                e = np.r_[axes @ err[:3], err[3:]]
-                if np.linalg.norm(e[:2]) < 0.012 and np.linalg.norm(e[2:]) < 0.05:
-                    break
-                jac = np.empty((5, 5))
-                for j in range(1, 6):
-                    q1 = q.copy(); q1[j] += 1e-5
-                    e1, _, _ = motion._pose_error(q1, front_pos, front_q)
-                    jac[:, j - 1] = (np.r_[axes @ e1[:3], e1[3:]] - e) / 1e-5
-                q[1:] -= jac.T @ np.linalg.solve(jac @ jac.T + 0.01 ** 2 * np.eye(5), e)
-                q[1:] = np.clip(q[1:], motion.limits[motion.arm][1:, 0], motion.limits[motion.arm][1:, 1])
-            if np.linalg.norm(e[:2]) < 0.012 and np.linalg.norm(e[2:]) < 0.05 and motion._within_limits(motion.arm, q):
-                limits = motion.limits[motion.arm]
-                for j in range(1, 6):
-                    equivalent = [q[j] + 2 * math.pi * k for k in range(-2, 3)
-                                  if limits[j, 0] <= q[j] + 2 * math.pi * k <= limits[j, 1]]
-                    q[j] = min(equivalent, key=lambda angle: abs(angle - home[j]))
-                solutions.append(q.copy())
-        if not solutions:
-            finish('front_observe_no_ik')
-        # 어깨를 뒤로 접는 기존 HOME 분기를 우선한다.
-        solution = min(solutions, key=lambda q: 4.0 * abs(q[1] - home[1]) + np.linalg.norm(q[2:] - home[2:]))
-        log(f'정면 관측 IK J1={math.degrees(solution[0]):.1f}° · 후보 {len(solutions)}개')
+    if _iter == 0:
+        from toolbox_grasp.front_scan import front_scan_joints
+        camera_position = (None if args.waypoint_scan else
+                           np.array([*store_xy, table_z_guess + 0.55]) - np.append(fwd * 0.55, 0.))
+        try:
+            solution = front_scan_joints(
+                motion, rcfg, cam_path, home=home, view_origin=base_xy, forward=fwd,
+                camera_position=camera_position, tilt_deg=8.0 if args.waypoint_scan else 25.0,
+            )
+        except ValueError as exc:
+            finish(str(exc))
         log(f'정면 관측 목표 관절(deg)={np.round(np.rad2deg(solution), 1).tolist()}')
         if not run('front_observe', lambda: motion.goto_joints(solution), 20):
             log(f'정면 관측 실제 관절(deg)={np.round(np.rad2deg(motion._positions(motion.arm)), 1).tolist()}')
@@ -78,13 +41,24 @@ if args.current_scene:
         image_path = OUT / 'front_rgb.png'
         Image.fromarray(front_rgb[..., :3].astype(np.uint8)).save(image_path)
     if args.waypoint_scan:
-        from scan_geometry import project_mask_center, choose_target, approach_goal
-        from leader_follower_ctrl import MecanumFormationDriver, RIDGEBACK_WHEEL_NAMES
+        from toolbox_grasp.front_recognition import project_detections, select_approach
         if _iter == 0:   # 스캔·추론은 첫 대상에서만
             front_depth = np.asarray(ann_front_depth.get_data(), np.float32)
             if front_depth.shape != front_rgb.shape[:2]:
                 finish('scan_depth_invalid')
             np.save(OUT / 'front_depth.npy', front_depth)
+            camera_prim = UsdGeom.Camera(stage.GetPrimAtPath(cam_path))
+            focal = 640 * float(camera_prim.GetFocalLengthAttr().Get()) / float(camera_prim.GetHorizontalApertureAttr().Get())
+            cp, cq = world_pose(cam_path)
+            camera = {
+                'intrinsics': [focal, focal, 320., 240.],
+                'rotation': _quat_to_rotm(cq).tolist(), 'position': np.asarray(cp).tolist(),
+                'robot_xy': base_xy.tolist(), 'forward': fwd.tolist(), 'yaw': yaw_r,
+                'standoff': float(wp['approach_standoff_m']), 'min_depth_pixels': int(wp['min_depth_pixels']),
+            }
+            (OUT / 'front_camera.json').write_text(json.dumps(camera, indent=2))
+            if args.capture_front:
+                finish()
             scan_dir = OUT / 'scan_detections'
             clean_env = os.environ.copy()
             for key in ('PYTHONPATH', 'PYTHONHOME', 'LD_LIBRARY_PATH', 'LD_PRELOAD', 'PYTHONNOUSERSITE'):
@@ -93,54 +67,27 @@ if args.current_scene:
                 subprocess.run([args.vision_python, str(HERE / 'scan_inference.py'), '--image', str(image_path),
                                 '--weights', args.vision_weights, '--output', str(scan_dir)],
                                capture_output=True, text=True, timeout=60, check=True, env=clean_env)
-                records = json.loads((scan_dir / 'detections.json').read_text())
             except (OSError, subprocess.SubprocessError, ValueError) as exc:
                 log(f'웨이포인트 추론 오류: {exc}; stderr={getattr(exc, "stderr", "")}')
                 finish('scan_inference_error')
-            camera_prim = UsdGeom.Camera(stage.GetPrimAtPath(cam_path))
-            focal = 640 * float(camera_prim.GetFocalLengthAttr().Get()) / float(camera_prim.GetHorizontalApertureAttr().Get())
-            cp, cq = world_pose(cam_path)
-            detected = []
-            for record in records:
-                try:
-                    xyz = project_mask_center(np.load(scan_dir / record['mask']), front_depth, focal, focal, 320., 240.,
-                                              _quat_to_rotm(cq), cp, int(wp['min_depth_pixels']))
-                    detected.append({**record, 'world': xyz.tolist()})
-                except ValueError as exc:
-                    log(f'깊이 유효하지 않은 검출 제외: {record} {exc}')
+            detected = project_detections(
+                scan_dir, front_depth, camera, int(wp['min_depth_pixels']),
+                lambda record, error: log(f'깊이 유효하지 않은 검출 제외: {record} {error}'),
+            )
             log(f'웨이포인트 개별 검출: {detected}')
             (OUT / 'scan_world.json').write_text(json.dumps(detected, indent=2))
         try:
-            selected = choose_target(detected, args.item, base_xy)
+            selected, store_xy, goal = select_approach(
+                detected, args.item, base_xy, fwd, yaw_r, float(wp['approach_standoff_m']),
+            )
         except ValueError:
             finish('scan_target_not_detected')
-        # 정면 깊이는 상자 앞면이다. 110 mm 몸통의 중심을 향해 절반 보정한다.
-        store_xy = np.asarray(selected['world'][:2]) + fwd * 0.055
-        goal = approach_goal(store_xy, yaw_r, float(wp['approach_standoff_m']))
         log(f'선택={selected} · 목표 상자 중심={store_xy.tolist()} · 임시 접근 목표={goal}')
         if not run('drive_home', lambda: motion.goto_joints(home), 20):
             finish('drive_home_failed')
-        names = list(motion.robot.dof_names)
-        wheels = np.array([names.index(w) for w in RIDGEBACK_WHEEL_NAMES], np.int32)
-        driver = MecanumFormationDriver(goal[:2], goal[2], v_max=0.25, w_max=0.35, pos_tol_m=0.04)
-        start_drive = sim_t[0]
-        arrived = False
-        while sim_t[0] - start_drive < 90:
-            bp, bq = world_pose(f'{rprim}/base_link')
-            rot = _quat_to_rotm(bq)
-            heading = math.atan2(rot[1, 0], rot[0, 0])
-            rates, arrived, dist, dyaw = driver.compute(np.asarray(bp[:2]), heading)
-            motion.robot.set_dof_velocity_targets(rates, dof_indices=wheels)
-            if arrived:
-                break
-            step()
-        motion.robot.set_dof_velocity_targets(np.zeros(4), dof_indices=wheels)
-        log(f'접근 주행: arrived={arrived} 거리오차={dist:.3f} m yaw오차={math.degrees(dyaw):.1f}°')
-        if not arrived:
-            finish('approach_drive_timeout')
-        step(120)
+        run_approach(goal)
         # 판정용 prim만 선택한다. 위 목표와 파지 계획에는 GT를 사용하지 않는다.
-        choices = [f'/World/Toolboxes/ToolBox_{args.item[-1]}{i}' for i in (1, 2)]
+        choices = [cfg['items'][args.item]['prim']]
         actual = min(choices, key=lambda p: np.linalg.norm(np.asarray(world_pose(p)[0][:2]) - store_xy))
         if np.linalg.norm(np.asarray(world_pose(actual)[0][:2]) - store_xy) > 0.40:
             finish('selected_item_not_associated_for_validation')
@@ -206,69 +153,50 @@ if depth.size == 0:
     finish('no_depth')
 Image.fromarray(rgb[..., :3].astype(np.uint8)).save(OUT / 'wrist_rgb.png')
 
-cam = UsdGeom.Camera(cam_prim)
-fl = cam.GetFocalLengthAttr().Get()
-hap = cam.GetHorizontalApertureAttr().Get()
-fx = W * fl / hap
-fy_ = fx
-cxp, cyp = W / 2.0, H / 2.0
-M = UsdGeom.Xformable(cam_prim).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
-Rc = np.array([[M[i][j] for j in range(3)] for i in range(3)]).T   # 열 = 카메라 축 (USD 행벡터 규약)
-tc = np.array(M.ExtractTranslation(), float)
-uu, vv = np.meshgrid(np.arange(W), np.arange(H))
-ok = np.isfinite(depth) & (depth > 0.30) & (depth < 3.0)          # 0.30 m 이내 = 자기 손가락
-zc = depth[ok]
-xc = (uu[ok] - cxp) / fx * zc
-yc = (vv[ok] - cyp) / fy_ * zc
-pc_cam = np.stack([xc, -yc, -zc], 1)                     # USD 카메라: -Z 시선 · +Y 위
-Rn = Rc / np.linalg.norm(Rc, axis=0)
-pts = pc_cam @ Rn.T + tc
+from toolbox_grasp.precision import depth_points_world
+
+pts = depth_points_world(depth, cam_prim)
 
 # ── 2) CV: 테이블 평면 · 높이층 · 손잡이 바 ────────────────────────────
-near = np.linalg.norm(pts[:, :2] - store_xy, axis=1) < 0.40
-P = pts[near]
-hz, edges = np.histogram(P[:, 2], bins=np.arange(0.3, 1.6, 0.005))
-z_table = float(edges[np.argmax(hz)] + 0.0025)            # 가장 많은 층 = 테이블 상판
-obj = P[(P[:, 2] > z_table + 0.02) & (P[:, 2] < z_table + 0.45)]   # 공구상자 높이 범위
-if len(obj) < 200:
-    finish(f'cv_no_object (n={len(obj)})')
-# 연결: 보관 위치에 가장 가까운 덩어리 (xy 격자 연결 성분)
-g = 0.01
-ij = np.floor(obj[:, :2] / g).astype(int)
-cells = {}
-for k, c in enumerate(map(tuple, ij)):
-    cells.setdefault(c, []).append(k)
-seed = min(cells, key=lambda c: np.linalg.norm((np.array(c) + 0.5) * g - store_xy))
-comp, stack = {seed}, [seed]
-while stack:
-    c = stack.pop()
-    for dx in (-1, 0, 1):
-        for dy in (-1, 0, 1):
-            n = (c[0] + dx, c[1] + dy)
-            if n in cells and n not in comp:
-                comp.add(n)
-                stack.append(n)
-obj = obj[[k for c in comp for k in cells[c]]]
-hz, edges = np.histogram(obj[:, 2], bins=np.arange(z_table, obj[:, 2].max() + 0.01, 0.005))
-z_top = float(np.percentile(obj[:, 2], 99.5))
 if args.body_grasp:
-    # 상자 윗면(최상단 6 mm 층)의 양 끝 중점 → 몸통 중심·긴 축 (손잡이 없음)
-    bar = obj[obj[:, 2] > z_top - 0.006]
-    if len(bar) < 30:
-        finish(f'cv_no_body_top (n={len(bar)})')
-    c0_ = bar[:, :2].mean(0)
-    evals, evecs = np.linalg.eigh(np.cov((bar[:, :2] - c0_).T))
-    u_bar = evecs[:, 1]
-    pa_ = (bar[:, :2] - c0_) @ u_bar
-    pp_ = (bar[:, :2] - c0_) @ evecs[:, 0]
-    bar_len = float(np.percentile(pa_, 99) - np.percentile(pa_, 1))
-    bar_wid = float(np.percentile(pp_, 99) - np.percentile(pp_, 1))
-    cv_center_raw = c0_.copy()
-    c_bar = c0_ + u_bar * float(np.percentile(pa_, 99) + np.percentile(pa_, 1)) / 2 + evecs[:, 0] * float(np.percentile(pp_, 99) + np.percentile(pp_, 1)) / 2
-    top_band = bar
-    bar_wid_top = bar_wid
-    z_shell = z_top
+    from toolbox_grasp.errors import GraspFailed
+    from toolbox_grasp.precision import refine_body
+
+    try:
+        cv, obj, bar = refine_body(pts, store_xy, args.hook_frac, diagnostics=True)
+    except GraspFailed as exc:
+        finish(str(exc))
+    c_bar, u_bar = np.asarray(cv['bar_center_xy']), np.asarray(cv['bar_axis_xy'])
+    z_table, z_shell, z_top = cv['z_table'], cv['z_shell_top'], cv['z_bar_top']
+    z_hook, bar_len, bar_wid_top = cv['z_hook'], cv['bar_len'], cv['bar_width_top']
+    bar_wid = cv['bar_width']
 else:
+    near = np.linalg.norm(pts[:, :2] - store_xy, axis=1) < 0.40
+    P = pts[near]
+    hz, edges = np.histogram(P[:, 2], bins=np.arange(0.3, 1.6, 0.005))
+    z_table = float(edges[np.argmax(hz)] + 0.0025)            # 가장 많은 층 = 테이블 상판
+    obj = P[(P[:, 2] > z_table + 0.02) & (P[:, 2] < z_table + 0.45)]   # 공구상자 높이 범위
+    if len(obj) < 200:
+        finish(f'cv_no_object (n={len(obj)})')
+    # 연결: 보관 위치에 가장 가까운 덩어리 (xy 격자 연결 성분)
+    g = 0.01
+    ij = np.floor(obj[:, :2] / g).astype(int)
+    cells = {}
+    for k, c in enumerate(map(tuple, ij)):
+        cells.setdefault(c, []).append(k)
+    seed = min(cells, key=lambda c: np.linalg.norm((np.array(c) + 0.5) * g - store_xy))
+    comp, stack = {seed}, [seed]
+    while stack:
+        c = stack.pop()
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                n = (c[0] + dx, c[1] + dy)
+                if n in cells and n not in comp:
+                    comp.add(n)
+                    stack.append(n)
+    obj = obj[[k for c in comp for k in cells[c]]]
+    hz, edges = np.histogram(obj[:, 2], bins=np.arange(z_table, obj[:, 2].max() + 0.01, 0.005))
+    z_top = float(np.percentile(obj[:, 2], 99.5))
     # 몸통 윗면 = 바 높이보다 4 cm 이상 낮은 층 중 점이 가장 많은 층
     lower = edges[:-1] < z_top - 0.04
     z_shell = float(edges[:-1][lower][np.argmax(hz[lower])] + 0.0025)
@@ -293,13 +221,13 @@ else:
         bar_wid_top = float(np.percentile(pp, 99) - np.percentile(pp, 1))
     else:
         bar_wid_top = float('nan')
-body = obj[obj[:, 2] < z_shell + 0.01]
-body_c = body[:, :2].mean(0) if len(body) else c_bar
-z_hook = z_shell + args.hook_frac * (z_top - z_shell)
-cv = {'z_table': z_table, 'z_shell_top': z_shell, 'z_bar_top': z_top, 'bar_center_xy': c_bar.tolist(),
-      'bar_axis_xy': u_bar.tolist(), 'bar_len': bar_len, 'bar_width': bar_wid, 'z_hook': z_hook,
-      'window_h_est': z_top - z_shell - bar_wid, 'n_obj': int(len(obj)), 'n_bar': int(len(bar)),
-      'body_center_xy': body_c.tolist(), 'bar_center_raw_xy': cv_center_raw.tolist(), 'bar_width_top': bar_wid_top, 'n_top': int(len(top_band))}
+    body = obj[obj[:, 2] < z_shell + 0.01]
+    body_c = body[:, :2].mean(0) if len(body) else c_bar
+    z_hook = z_shell + args.hook_frac * (z_top - z_shell)
+    cv = {'z_table': z_table, 'z_shell_top': z_shell, 'z_bar_top': z_top, 'bar_center_xy': c_bar.tolist(),
+          'bar_axis_xy': u_bar.tolist(), 'bar_len': bar_len, 'bar_width': bar_wid, 'z_hook': z_hook,
+          'window_h_est': z_top - z_shell - bar_wid, 'n_obj': int(len(obj)), 'n_bar': int(len(bar)),
+          'body_center_xy': body_c.tolist(), 'bar_center_raw_xy': cv_center_raw.tolist(), 'bar_width_top': bar_wid_top, 'n_top': int(len(top_band))}
 result['cv'] = cv
 _pg, _qg, _ = item_state()
 _xg = _quat_to_rotm(_qg)[:2, 0]

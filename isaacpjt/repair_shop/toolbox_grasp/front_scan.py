@@ -4,14 +4,18 @@ import numpy as np
 
 from arm_link import _quat_to_rotm, _rotm_to_quat, q_rot, robot_base_path, world_pose, yaw_quat
 
-FRONT_HOME = np.deg2rad([0, -95, 130, 55, 90, 0])
+from shop_config import robot_model
+
+FRONT_HOME = np.deg2rad(robot_model()['home_deg'])
 
 
-def front_scan_joints(motion, rcfg, cam_path):
-    home = FRONT_HOME
+def front_scan_joints(motion, rcfg, cam_path, *, home=FRONT_HOME,
+                      view_origin=None, forward=None, camera_position=None, tilt_deg=8.0):
     base_p, base_q = world_pose(robot_base_path(rcfg))
-    base_xy = base_p[:2]
+    base_xy = base_p[:2] if view_origin is None else view_origin
     fwd = q_rot(yaw_quat(base_q), np.array([1., 0., 0.]))[:2]
+    if forward is not None:
+        fwd = np.asarray(forward)
     left = np.array([-fwd[1], fwd[0]])
     cp, cq = world_pose(cam_path)
     tp, tq = world_pose(rcfg['tcp_prim'])
@@ -19,13 +23,15 @@ def front_scan_joints(motion, rcfg, cam_path):
     rel_p = tool_r.T @ (np.asarray(cp) - np.asarray(tp))
     rel_r = tool_r.T @ _quat_to_rotm(cq)
     # PR #106 웨이포인트 스캔은 광축을 전방에서 8도 아래로 기울인다.
-    tilt = math.radians(8.0)
+    tilt = math.radians(tilt_deg)
     forward3 = np.append(fwd, 0.)
     up3 = np.array([0., 0., 1.])
     desired_cam = np.column_stack((np.append(-left, 0.), math.sin(tilt) * forward3 + math.cos(tilt) * up3,
                                    -math.cos(tilt) * forward3 + math.sin(tilt) * up3))
     desired_tool = desired_cam @ rel_r.T
-    camera_pos = np.array([*base_xy, 1.05]) + np.append(fwd * 0.30, 0.)
+    camera_pos = camera_position
+    if camera_pos is None:
+        camera_pos = np.array([*base_xy, 1.05]) + np.append(fwd * 0.30, 0.)
     front_pos = camera_pos - desired_tool @ rel_p
     front_q = _rotm_to_quat(desired_tool)
     base_pose = world_pose(motion.base)

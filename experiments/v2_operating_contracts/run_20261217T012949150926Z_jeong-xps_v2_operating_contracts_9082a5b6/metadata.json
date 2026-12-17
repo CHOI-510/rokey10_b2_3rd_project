@@ -1,0 +1,48 @@
+{
+  "run_id": "run_20261217T012949150926Z_jeong-xps_v2_operating_contracts_9082a5b6",
+  "experiment": "v2_operating_contracts",
+  "host": "jeong-xps",
+  "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.39",
+  "cpu_count": 12,
+  "cpu_model": "Intel(R) Core(TM) i7-8750H CPU @ 2.20GHz",
+  "ram_mib": 23691.44140625,
+  "gpu": "0, NVIDIA GeForce GTX 1050 Ti with Max-Q Design, 0, 4096, 5",
+  "ros_distro": "jazzy",
+  "ros_domain_id": "136",
+  "rmw": "rmw_fastrtps_cpp",
+  "isaac_version": null,
+  "branch": "fix/v2-operating-contracts",
+  "commit": "8dc5a9e4fd5a64e95c3ed9f5a81a921d5d108391",
+  "dirty": true,
+  "dirty_paths": "M applications/repair_web/web/app.js\n M facility/repair_equipment/repair_equipment/equipment_bridge_server.py\n M isaacpjt/repair_shop/coop_task_runner.py\n M isaacpjt/repair_shop/equipment_link.py\n M isaacpjt/repair_shop/shop_config.py\n M isaacpjt/repair_shop/spawn.py\n M operations/repair_control/repair_control/control_node.py\n M operations/repair_control/repair_control/ops.py\n M repair_bringup/launch/robot.launch.py\n M repair_bringup/launch/up.launch.py\n M repair_bringup/test/test_spawn_bringup.py\n M repair_common/config/cooperative_policy.yaml\n M repair_common/config/equipment.yaml\n M repair_common/config/vision/streams.yaml\n M repair_common/repair_common/assets.py\n M repair_common/repair_common/config_loader.py\n M repair_common/repair_common/names.py\n M repair_common/repair_common/nav_profile.py\n M repair_common/test/test_v2_runtime_contract.py\n M robotics/repair_manipulator/repair_manipulator/cooperative_bridge_server.py\n M robotics/repair_navigation/repair_navigation/vision_slowdown.py\n M robotics/repair_navigation_vision/package.xml\n M robotics/repair_navigation_vision/repair_navigation_vision/nav_camera_detector.py\n M robotics/repair_navigation_vision/repair_navigation_vision/person_detector.py\n M robotics/repair_vision/repair_vision/core/role_contracts.py\n M robotics/repair_vision/repair_vision/core/role_status.py\n M run.sh\n M tools/system_v2/preflight.py",
+  "issue": null,
+  "purpose": "시연 운영 계약 회귀 검사",
+  "hypothesis": "lift_1 유지, lift_2 미검증 차단, 공통 설정과 토픽 일치",
+  "condition": "CPU 정적 검사 및 단위 테스트, Isaac 미실행",
+  "command": [
+    "bash",
+    "/tmp/repair-v2-check.sh"
+  ],
+  "cwd": "/tmp/repair-v2-contracts",
+  "started": "2026-12-17T01:29:49.206741+00:00",
+  "sampling_interval_s": 1.0,
+  "storage": "local: jeong-xps",
+  "wall_elapsed_s": 0.707,
+  "finished": "2026-12-17T01:29:49.914060+00:00",
+  "exit_code": 127,
+  "status": "FAIL",
+  "bytes": 336838,
+  "evidence_directory": "/tmp/repair-v2-runs/v2_operating_contracts/run_20261217T012949150926Z_jeong-xps_v2_operating_contracts_9082a5b6",
+  "software": {
+    "python": "3.12.3",
+    "ros": "Jazzy",
+    "node": "24.13.0 when available"
+  },
+  "unmeasured": [
+    "Isaac physics",
+    "clearance_m",
+    "GPU runtime",
+    "DDS E2E"
+  ],
+  "raw_log_bytes": 98
+}

@@ -1,0 +1,157 @@
+{
+  "robot1": {
+    "arm": {
+      "robot": "robot1",
+      "model": "ur10e_mobile",
+      "hardware": "gripper",
+      "sim_time": 0.4750000247731805,
+      "joints_rad": [
+        5.883919129701098e-07,
+        -1.658030390739441,
+        2.2689309120178223,
+        0.959929883480072,
+        1.5708003044128418,
+        -9.678247806732543e-06
+      ],
+      "finger_rad": 7.202538085948618e-07,
+      "stowed": true,
+      "busy": false,
+      "load": "empty"
+    },
+    "tcp": "/World/robot1/gripper_center",
+    "chassis_world_m": [
+      -8.49911880493164,
+      -8.40145492553711,
+      0.024403661489486694
+    ],
+    "tray_world_m": [
+      -8.681044578552246,
+      -8.619937896728516,
+      0.5114028453826904
+    ],
+    "tray_colliders": 29,
+    "materials": [
+      [
+        "/World/robot1/mid_mount/arm_pedestal/rubber_mat",
+        2.0,
+        1.7999999523162842
+      ]
+    ],
+    "cameras": [
+      "/World/robot1/chassis_link/FrontD455/RSD455/Camera_Pseudo_Depth",
+      "/World/robot1/chassis_link/FrontD455/RSD455/Camera_OmniVision_OV9782_Color",
+      "/World/robot1/chassis_link/FrontD455/RSD455/Camera_OmniVision_OV9782_Left",
+      "/World/robot1/chassis_link/FrontD455/RSD455/Camera_OmniVision_OV9782_Right",
+      "/World/robot1/d455_mount_link/WristD455/RSD455/Camera_Pseudo_Depth",
+      "/World/robot1/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color",
+      "/World/robot1/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Left",
+      "/World/robot1/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Right"
+    ],
+    "surface_gripper_d6_joints": []
+  },
+  "robot2": {
+    "arm": {
+      "robot": "robot2",
+      "model": "ur10e_mobile",
+      "hardware": "gripper",
+      "sim_time": 1.541666747070849,
+      "joints_rad": [
+        2.973448772536358e-06,
+        -1.6580264568328857,
+        2.268930435180664,
+        0.959929883480072,
+        1.5707942247390747,
+        7.865632142056711e-06
+      ],
+      "finger_rad": 7.230442520267388e-07,
+      "stowed": true,
+      "busy": false,
+      "load": "empty"
+    },
+    "tcp": "/World/robot2/gripper_center",
+    "chassis_world_m": [
+      -5.899901390075684,
+      -8.399748802185059,
+      0.024400435388088226
+    ],
+    "tray_world_m": [
+      -6.082446575164795,
+      -8.617714881896973,
+      0.5113989114761353
+    ],
+    "tray_colliders": 29,
+    "materials": [
+      [
+        "/World/robot2/mid_mount/arm_pedestal/rubber_mat",
+        2.0,
+        1.7999999523162842
+      ]
+    ],
+    "cameras": [
+      "/World/robot2/chassis_link/FrontD455/RSD455/Camera_Pseudo_Depth",
+      "/World/robot2/chassis_link/FrontD455/RSD455/Camera_OmniVision_OV9782_Color",
+      "/World/robot2/chassis_link/FrontD455/RSD455/Camera_OmniVision_OV9782_Left",
+      "/World/robot2/chassis_link/FrontD455/RSD455/Camera_OmniVision_OV9782_Right",
+      "/World/robot2/d455_mount_link/WristD455/RSD455/Camera_Pseudo_Depth",
+      "/World/robot2/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color",
+      "/World/robot2/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Left",
+      "/World/robot2/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Right"
+    ],
+    "surface_gripper_d6_joints": []
+  },
+  "robot3": {
+    "arm": {
+      "robot": "robot3",
+      "model": "ur10e_mobile",
+      "hardware": "suction",
+      "sim_time": 2.6083334693685174,
+      "joints_rad": [
+        5.093755589768989e-06,
+        -1.6579846143722534,
+        2.268927574157715,
+        0.959929347038269,
+        1.570799469947815,
+        -2.0677471184171736e-06
+      ],
+      "finger_rad": null,
+      "stowed": true,
+      "busy": false,
+      "load": "empty"
+    },
+    "tcp": "/World/robot3/ur_tool0/suction_center",
+    "chassis_world_m": [
+      -3.2986204624176025,
+      -8.402983665466309,
+      0.024732686579227448
+    ],
+    "tray_world_m": [
+      -3.2992517948150635,
+      -8.592469215393066,
+      0.4519609808921814
+    ],
+    "tray_colliders": 5,
+    "materials": [
+      [
+        "/World/robot3/mid_mount/arm_pedestal/rubber_mat",
+        2.0,
+        1.7999999523162842
+      ]
+    ],
+    "cameras": [
+      "/World/robot3/chassis_link/FrontD455/RSD455/Camera_Pseudo_Depth",
+      "/World/robot3/chassis_link/FrontD455/RSD455/Camera_OmniVision_OV9782_Color",
+      "/World/robot3/chassis_link/FrontD455/RSD455/Camera_OmniVision_OV9782_Left",
+      "/World/robot3/chassis_link/FrontD455/RSD455/Camera_OmniVision_OV9782_Right",
+      "/World/robot3/d455_mount_link/WristD455/RSD455/Camera_Pseudo_Depth",
+      "/World/robot3/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color",
+      "/World/robot3/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Left",
+      "/World/robot3/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Right"
+    ],
+    "surface_gripper_d6_joints": [
+      "/World/robot3/SuctionJoints/cup0",
+      "/World/robot3/SuctionJoints/cup1",
+      "/World/robot3/SuctionJoints/cup2",
+      "/World/robot3/SuctionJoints/cup3"
+    ]
+  }
+}

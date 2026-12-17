@@ -8,7 +8,7 @@ from pxr import Usd, UsdGeom, UsdPhysics
 sys.path.insert(0, 'isaacpjt/repair_shop')
 from lift_setup import spawn_lift
 
-path = 'isaacpjt/repair_shop/assets/environment_setting_robot1_nav_05_spawn.usda'
+path = 'isaacpjt/assets/environment/repair_shop/environment_setting_robot1_nav_05_spawn.usda'
 stage = Usd.Stage.Open(path)
 assert stage, path
 for eid, config in (

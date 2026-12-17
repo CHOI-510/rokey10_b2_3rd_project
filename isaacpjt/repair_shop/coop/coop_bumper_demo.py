@@ -31,7 +31,10 @@ COOP_DIR = Path(__file__).resolve().parent
 REPAIR_SHOP_DIR = COOP_DIR.parent
 PERC_DIR = REPAIR_SHOP_DIR / 'perception'
 REPO_ROOT = REPAIR_SHOP_DIR.parents[1]
-_REPO_ASSETS_DIR = REPO_ROOT / 'repair_equipment' / 'asset'
+sys.path.insert(0, str(REPAIR_SHOP_DIR))
+from shop_config import asset_path
+
+_REPO_ASSETS_DIR = asset_path('front_bumper').parent
 
 
 def _default_assets_dir() -> str:
@@ -408,7 +411,8 @@ def spawn_front_bumper(stage, bumper_xy, stand_z: float, assets_dir: str, requir
                        station_yaw_deg: float = 90.0, yaw_offset_deg: float = 0.0) -> dict:
     """Front_Bumper.usd를 임의 거치소 방위각(station_yaw_deg) 위 실차 정자세(+ 배치 오차)로 배치한다."""
     fpath = os.path.join(assets_dir, 'Front_Bumper.usd')
-    sonata = os.path.join(assets_dir, 'Sonata_Maintenance_V5.usda')
+    sonata = (str(asset_path('car')) if Path(assets_dir).resolve() == _REPO_ASSETS_DIR
+              else os.path.join(assets_dir, 'Sonata_Maintenance_V5.usda'))
     if not os.path.isfile(fpath):
         raise FileNotFoundError(f'Front_Bumper.usd not found: {fpath}')
 

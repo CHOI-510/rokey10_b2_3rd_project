@@ -1,0 +1,257 @@
+{
+  "item": "washer_fluid",
+  "verdict": "PASS",
+  "reason": null,
+  "stages": {
+    "rack_view": {
+      "corners_px": [
+        [
+          610.7441430625645,
+          265.5035661176145
+        ],
+        [
+          610.7502727210193,
+          235.41956711355385
+        ],
+        [
+          77.47841624454236,
+          265.130305949814
+        ],
+        [
+          77.49508612946954,
+          235.23842605391792
+        ]
+      ],
+      "inside": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "far_detections": [
+      {
+        "class": "engine_oil",
+        "confidence": 0.8792068958282471,
+        "mask": "mask_000.npy",
+        "world": [
+          12.996593344750615,
+          -8.815543476669124,
+          0.9915874228969459
+        ],
+        "n_points": 512
+      },
+      {
+        "class": "engine_oil",
+        "confidence": 0.8513290286064148,
+        "mask": "mask_001.npy",
+        "world": [
+          12.524682174953954,
+          -8.814536189577582,
+          0.9916004341043848
+        ],
+        "n_points": 485
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8174579739570618,
+        "mask": "mask_002.npy",
+        "world": [
+          12.047810156235784,
+          -8.809923664585913,
+          0.9183146167530782
+        ],
+        "n_points": 153
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.8095205426216125,
+        "mask": "mask_003.npy",
+        "world": [
+          11.11171450857259,
+          -8.809898316804071,
+          0.9160075737822254
+        ],
+        "n_points": 209
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.79974365234375,
+        "mask": "mask_004.npy",
+        "world": [
+          11.579348020146243,
+          -8.809911026130893,
+          0.9149180782821974
+        ],
+        "n_points": 179
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.7990188598632812,
+        "mask": "mask_005.npy",
+        "world": [
+          13.94179813245603,
+          -8.813518369338126,
+          0.9671285574983564
+        ],
+        "n_points": 307
+      },
+      {
+        "class": "bulb_box",
+        "confidence": 0.7918081283569336,
+        "mask": "mask_006.npy",
+        "world": [
+          10.63654134327441,
+          -8.809885389944942,
+          0.9168757895657206
+        ],
+        "n_points": 242
+      },
+      {
+        "class": "washer_fluid",
+        "confidence": 0.7375936508178711,
+        "mask": "mask_007.npy",
+        "world": [
+          13.471799022276647,
+          -8.808110398888113,
+          0.9745660306958196
+        ],
+        "n_points": 249
+      }
+    ],
+    "far_vs_gt": {
+      "prim": "/World/PartsRack/WasherFluid_L1_C6_Front",
+      "center_err_mm": 4.653970167818946,
+      "gt_center": [
+        13.479997634887695,
+        -8.859999656677246,
+        0.8600001335144043
+      ],
+      "gt_asset_yaw_deg": 0.0
+    },
+    "approach": {
+      "arrived": true,
+      "dist_err_m": 0.03997278135253019,
+      "goal": [
+        13.484484846811505,
+        -7.861234309451824,
+        -1.5707963267948966
+      ],
+      "front_gap_m": 0.22882072806183906
+    },
+    "pick": {
+      "ok": true,
+      "reason": "",
+      "sim_s": 16.65,
+      "collisions": []
+    },
+    "worker_tray_target": {
+      "workplace": "lift_1",
+      "location": "lift_1_tray",
+      "prim": "/World/Tray1/Top"
+    },
+    "tray_cv": {
+      "center_xy": [
+        3.1482063018559954,
+        2.388214535810504
+      ],
+      "yaw_long": 0.0,
+      "extent_m": [
+        0.41338185860766785,
+        0.27268550087496024
+      ],
+      "top_z": 0.7363062436566261,
+      "n": 4037
+    },
+    "place": {
+      "ok": true,
+      "reason": "",
+      "sim_s": 32.75,
+      "info": {
+        "tray_cv": {
+          "center_xy": [
+            3.1482063018559954,
+            2.388214535810504
+          ],
+          "yaw_long_deg": 0.0,
+          "top_z": 0.7363062436566261
+        },
+        "worker_tray": {
+          "name": "Tray1",
+          "prim": "/World/Tray1/Top",
+          "top_z": 0.44999999925494194,
+          "xy": [
+            1.9401807474113522,
+            2.6001988992085248
+          ]
+        },
+        "final": {
+          "item": [
+            1.9396026134490967,
+            2.6044836044311523,
+            0.4500001072883606
+          ],
+          "tilt_deg": 1.2919939687890481e-05,
+          "on_worker_tray": true
+        }
+      },
+      "collisions": []
+    },
+    "final": {
+      "item": [
+        1.9396026134490967,
+        2.6044836044311523,
+        0.4500001072883606
+      ],
+      "on_worker_tray": {
+        "tray": "/World/Tray1/Top",
+        "item_z": 0.4500001072883606,
+        "tray_top_z": 0.44999999925494194
+      }
+    }
+  },
+  "args": {
+    "out": "/tmp/retail_v5_gui_washer_fluid_far",
+    "item": "washer_fluid",
+    "gui": true,
+    "vision_python": "/home/rokey/3rd_project_ws/envs/seg13/bin/python",
+    "vision_weights": "/home/rokey/Downloads/retail_3cls_seg_v2_best.pt",
+    "config": "/home/rokey/3rd_project_ws_retail_v5/isaacpjt/repair_shop/retail_grasp/retail_config.yaml",
+    "scan_waypoint": null,
+    "standoff": null,
+    "min_front_gap": null,
+    "level": 1,
+    "row": "far",
+    "workplace": "lift_1",
+    "scan_pose": null,
+    "no_close_scan": true,
+    "shot_camera": true,
+    "no_place": false,
+    "scan_only": false,
+    "timeout": 600.0
+  },
+  "row": {
+    "request": "far",
+    "removed_near": [
+      "Box_1_0_Depth3",
+      "Box_1_1_Depth3",
+      "Box_1_2_Depth3",
+      "Box_1_3_Depth3",
+      "EngineOil_L1_C4_Rear",
+      "EngineOil_L1_C5_Rear",
+      "WasherFluid_L1_C6_Rear",
+      "WasherFluid_L1_C7_Rear"
+    ],
+    "extra_standoff_m": 0.0,
+    "near_y": -8.649999999999999,
+    "far_y": -8.86,
+    "standoff_m": 1.0
+  },
+  "cv_pose": [
+    0.9992352633434086,
+    0.0395517106690573,
+    1.0517176183017267,
+    3.1424487753820243
+  ],
+  "sim_time_s": 68.679
+}

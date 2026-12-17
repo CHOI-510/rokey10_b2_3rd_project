@@ -1,0 +1,29 @@
+{
+ "run_id": "seg13_local_s_final_20261213_152047",
+ "experiment": "vision_seg13_train",
+ "host": "dbwlghks321-MS-7D77",
+ "start": "2026-12-13T15:20:47+09:00",
+ "train_end": "2026-12-13T16:54:02+09:00",
+ "git_sha": "fccb66f82fe22cb274e1090c9aa8b24578e13b31",
+ "branch": "main",
+ "dirty": true,
+ "dirty_note": "repair_vision/synthetic/ 미추적(스크립트 복사본을 artifacts/에 보존)",
+ "env": {
+  "gpu": "RTX 4060 Ti 8GB (Isaac Sim 과 공유)",
+  "torch": "2.11.0+cu128",
+  "ultralytics": "8.4.236",
+  "python": "3.12.3"
+ },
+ "train_exit": "학습 정상 완료(DONE.json). 학습 프로세스의 후처리 보고서 단계가 /content 경로 오류로 exit=1 → 경로 수정 후 --stage report 재실행 exit=0",
+ "external_paths": {
+  "logs": "~/3rd_project_ws/data/seg13/local_logs/",
+  "weights": "~/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/ (best.pt/last.pt 각 23MB)",
+  "dataset": "~/3rd_project_ws/data/seg13/ds_10k",
+  "env": "~/3rd_project_ws/envs/seg13"
+ },
+ "related_runs": [
+  "run_20261212T131721041683Z_dbwlghks321-MS-7D77_vision_seg13_gen_b31ffa88",
+  "run_20261212T135015445411Z_dbwlghks321-MS-7D77_vision_seg13_gen_717809c5",
+  "run_20261212T142936605266Z_dbwlghks321-MS-7D77_vision_seg13_convert_7e218d55"
+ ]
+}

@@ -27,7 +27,10 @@ import sys
 from pxr import Usd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ASSETS = os.path.join(HERE, '..', 'assets')
+sys.path.insert(0, os.path.dirname(HERE))
+from shop_config import asset_path
+
+ASSETS = str(asset_path('repair_shop').parent)
 DEFAULT_SRC = os.path.join(ASSETS, 'environment_setting_robot1_nav_05.usd')
 DEFAULT_DST = os.path.join(ASSETS, 'environment_setting_robot1_nav_05_gripper_gain.usd')
 OFFICIAL_DST = os.path.join(ASSETS, 'environment_setting_robot1_nav_05_gripper_official.usd')

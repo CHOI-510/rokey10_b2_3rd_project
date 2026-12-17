@@ -57,6 +57,7 @@ class PlanTest(unittest.TestCase):
     def test_dims_from_assets(self):
         L, W, H = rp.item_dims('engine_oil')
         self.assertAlmostEqual((L, W, H), (0.159, 0.081, 0.258), places=3)
+        self.assertAlmostEqual(rp.item_dims('bulb_box'), (0.100, 0.100, 0.100), places=3)
 
     def test_grasp_closes_across_short_side(self):
         plan = rp.grasp_plan('engine_oil', 0.0, open_width_m=0.14, cfg=self.cfg)
@@ -64,10 +65,14 @@ class PlanTest(unittest.TestCase):
         self.assertAlmostEqual(plan['width_m'], 0.081)
         self.assertLess(plan['grasp_h_m'], plan['item_h_m'] - 0.03)
 
-    def test_bulb_box_rejected_by_opening(self):
+    def test_bulb_box_100mm_needs_124mm_opening(self):
+        # 100 mm + 양쪽 12 mm 여유 = 124 mm. 2 mm 평면 캡의 실제 순개구 124.5 mm 로 통과한다.
         with self.assertRaises(ValueError) as cm:
-            rp.grasp_plan('bulb_box', 0.0, open_width_m=0.14, cfg=self.cfg)
+            rp.grasp_plan('bulb_box', 0.0, open_width_m=0.123, cfg=self.cfg)
         self.assertIn('item_wider_than_gripper_opening', str(cm.exception))
+        plan = rp.grasp_plan('bulb_box', 0.0, open_width_m=0.1245, cfg=self.cfg)
+        self.assertAlmostEqual(plan['width_m'], 0.100)
+        self.assertAlmostEqual(plan['closing_yaw'], math.pi / 2)
 
     def test_ceiling_check(self):
         ok, info = rp.ceiling_check(0.258, 0.16, 0.74, 0.20, self.cfg)

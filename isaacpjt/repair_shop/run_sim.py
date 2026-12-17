@@ -11,6 +11,8 @@
 0.5차: 장면(env_usd) 하나 = 우현 맵 장면 + 상엽 팔 동작. 팔은 /<ns>/arm_cmd 를 받으면 ArmTask 로 실행.
 """
 import argparse
+import json
+import math
 import sys
 from contextlib import ExitStack
 from importlib.util import find_spec
@@ -23,11 +25,15 @@ from spawn import load_config, select_robots
 
 parser = argparse.ArgumentParser(description='Run the Isaac repair shop scene')
 parser.add_argument('--nav-camera', action='store_true', help='Publish front D455 RGB for each active robot')
+parser.add_argument('--nav-camera-depth', action='store_true', help='Publish front D455 RGB, aligned depth, calibration and optical TF')
 parser.add_argument('--headless', action='store_true', help='Run without opening the Isaac GUI')
 parser.add_argument('--wrist-camera', action='store_true', help='Publish RGB-D from a preconfigured wrist D455')
 parser.add_argument('--scene-usd', help='Use a separate, preconfigured scene USD')
 parser.add_argument('--environment', choices=('legacy', 'unified'), default='legacy',
                     help='Opt into the trial payload and tray layout')
+parser.add_argument('--live-exchange', help=argparse.SUPPRESS)
+parser.add_argument('--skill-plan', help='Standalone stage YAML; requires one robot and rendering')
+parser.add_argument('--tray-profile', choices=('pocket',))
 parser.add_argument('--robots', help='Comma-separated robot names from sim_config.yaml')
 parser.add_argument('--navigation-robots',
                     help='Comma-separated subset of spawned robots with navigation enabled')
@@ -41,6 +47,8 @@ parser.add_argument('--physics-lidar-noise-sigma', type=float, default=0.0,
                     help='Gaussian distance noise sigma in meters (PhysX lidar only; default: 0)')
 parser.add_argument('--play-on-start', action='store_true',
                     help='Start the timeline after scene initialization (automated validation)')
+parser.add_argument('--no-worker-walk', action='store_true', help='Disable worker walking without removing workers')
+parser.add_argument('--no-cctv', action='store_true', help='Skip surveillance cameras for a sensor-only run')
 parser.add_argument('--no-render', action='store_true',
                     help='Skip RTX rendering steps for high-speed headless physics integration tests')
 parser.add_argument('--sim-telemetry-file', default='',
@@ -55,7 +63,7 @@ if args.physics_lidar_noise_sigma and not args.physics_lidar:
     parser.error('--physics-lidar-noise-sigma requires --physics-lidar')
 if args.physics_lidar:
     kit_args.append('--/app/useFabricSceneDelegate=false')
-cfg = load_config()
+cfg = load_config(args.tray_profile) if args.tray_profile else load_config()
 if args.scene_usd:
     from pathlib import Path
 
@@ -78,6 +86,32 @@ if args.navigation_robots is not None:
     navigation_robots = set(names)
     if not names or len(names) != len(navigation_robots) or navigation_robots - spawned:
         parser.error('--navigation-robots must be a nonempty, unique subset of spawned robots')
+standalone = None
+if args.live_exchange and not args.skill_plan:
+    parser.error('--live-exchange requires --skill-plan')
+if args.skill_plan:
+    from shop_config import location
+    from standalone_plan import StandalonePlan, read_plan
+
+    if len(spawned) != 1 or args.no_render or args.sensor_odom:
+        parser.error('--skill-plan requires one robot, rendering, and no sensor odometry')
+    if not cfg['spawn_from_config'] or cfg.get('build_graphs') or args.scene_usd:
+        parser.error('--skill-plan requires the registered runtime scene and configured spawn')
+    try:
+        plan = read_plan(args.skill_plan, cfg, live=bool(args.live_exchange))
+        cfg['standalone_spawn'] = location(plan['start_at'])
+        cfg['standalone_fixture'] = plan.get('fixture')
+    except (OSError, KeyError, ValueError, TypeError, yaml.YAMLError) as exc:
+        parser.error(f'--skill-plan: {exc}')
+    # spawn_world disables the standalone robot's drive graph, including LaserTF.
+    navigation_robots = set()
+    cfg['standalone_toolbox_drive'] = any(stage['skill'] == 'toolbox_approach' for stage in plan['stages'])
+    standalone = StandalonePlan(plan['stages'], exchange=args.live_exchange)
+    cfg['unified_env']['bumper_transport']['enabled'] = False
+
+if args.no_worker_walk or standalone is not None:
+    cfg.setdefault('worker_walk', {})['enabled'] = False
+
 cfg['require_selected_robots'] = args.robots is not None or args.sensor_odom
 if args.sensor_odom:
     if find_spec('sensor_input') is None:
@@ -101,157 +135,33 @@ if args.sensor_odom:
 elif args.sensor_config:
     parser.error('--sensor-config requires --sensor-odom')
 
-from isaacsim import SimulationApp  # noqa: E402
+from simulation.core.simulation_app import create_simulation_app
+from simulation.core.simulation_loop import simulation_steps
+from simulation.robots.robot_factory import robot_contexts
 
-simulation_app = SimulationApp({
-    'headless': args.headless,
-    'enable_cameras': True,
-    'enable_motion_bvh': True,
-    'extra_args': kit_args,
-})
+simulation_app = create_simulation_app(
+    headless=args.headless, enable_cameras=True, enable_motion_bvh=True, extra_args=kit_args)
 
 try:
     # SimulationApp 생성 이후에만 omni / isaacsim 모듈 import 가능
     from isaacsim.core.utils.extensions import enable_extension  # noqa: E402
 
     enable_extension('isaacsim.ros2.bridge')
+    if any(robot.get('hardware') == 'suction' for robot in cfg['robots']):
+        enable_extension('isaacsim.robot.surface_gripper')
     if not args.no_render:
         enable_extension('isaacsim.sensors.rtx')
     simulation_app.update()                      # bridge 가 켜진 뒤에 rclpy import (arm_link)
 
     import time  # noqa: E402
 
-    from arm_link import (ArmLink, ArmTask, HomeTimer, home_result, q_mul, q_rot, set_world_pose,  # noqa: E402
-                          world_pose)
-    try:
-        from arm_motion import SmoothArmMotion as ArmMotion  # noqa: E402
-    except ImportError:
-        from arm_motion import ArmMotion  # noqa: E402
+    from arm_link import world_pose
+    from bridges.manipulator_bridge import SkillExecutor
     from graphs import build_robot_graph  # noqa: E402
     from spawn import spawn_world  # noqa: E402
 except BaseException:
     simulation_app.close()
     raise
-
-
-class RobotArm:
-    """로봇 1대의 팔 명령 처리 (명령 받기 → ArmTask 실행 → 팔 접기 → 결과 보내기).
-
-    주행 중 팔이 몸체 밖으로 나가 있으면 Nav2 footprint 밖이라 부딪힌다.
-    그래서 시작할 때와 pick / place 가 끝날 때마다 home(주행 자세)으로 접은 뒤 결과를 보낸다.
-    잡은 공구는 동작이 없는 동안(주행 중)에도 매 프레임 그리퍼를 따라간다.
-    """
-
-    def __init__(self, world, rcfg, cfg):
-        self.link = ArmLink(rcfg['name'])
-        self.motion = ArmMotion(world, rcfg, cfg)
-        if hasattr(self.motion, 'attach_physics'):
-            self.motion.attach_physics(world)
-        self.world = world
-        self.rcfg, self.cfg = rcfg, cfg
-        self.attach = cfg.get('grasp_mode', 'attach') == 'attach'
-        self.held = {}
-        self.task = None
-        self.toolbox_camera = None
-        self.pending = None
-        self.coop_locked = False
-        self._start_home()
-
-    def _start_home(self):
-        if hasattr(self.motion, 'reset_interpolation'):
-            self.motion.reset_interpolation()
-        self.homing = True
-        self.home_timer = None                # Play 후 첫 프레임부터 셈
-
-    def _follow(self):
-        if not (self.attach and self.held.get('item') and 'offset' in self.held):
-            return
-        tcp = world_pose(self.rcfg['tcp_prim'])
-        if tcp is None:
-            return
-        dp, dq = self.held['offset']
-        set_world_pose(self.held['item'], tcp[0] + q_rot(tcp[1], dp), q_mul(tcp[1], dq))
-
-    def _busy(self):
-        nxt = self.link.take()
-        if nxt:
-            self.link.reply(nxt[0], False, 'busy')
-
-    def step(self):
-        self.link.spin()
-        if hasattr(self.motion, 'coop_paused'):
-            self.motion.coop_paused = bool(self.coop_locked)
-        if self.coop_locked:
-            self._busy()
-            return
-        if self.homing:
-            if self.home_timer is None:
-                self.home_timer = HomeTimer(self.world.current_time, time.monotonic())
-            r = self.motion.home()
-            self._follow()
-            now = time.monotonic()
-            left = self.home_timer.remaining(self.world.current_time, now)
-            if now >= getattr(self, '_home_diag_t', 0.0):           # 진단: 접기 진행 상황 5 s 마다
-                self._home_diag_t = now + 5.0
-                print(f'[run_sim] {self.rcfg["name"]} 팔 접기 {r} · 남은 {left:.1f}s '
-                      f'· pending={self.pending}', flush=True)
-            if r == 'running' and left > 0:
-                self._busy()
-                return
-            if r != 'done':
-                print(f'[run_sim] {self.rcfg["name"]} 팔 접기 {r} (timeout 또는 fail)', flush=True)
-            # 접힌 것까지 확인돼야 ok · stopped. 못 접었으면 주행하면 안 되므로 home_failed · stop_home_failed
-            if r == 'done' and self.rcfg['name'] == 'robot3':
-                print('[run_sim] robot3 팔 접기 완료 (home=done)', flush=True)
-            self.pending = home_result(self.pending, r)
-            self.homing = False
-            if self.toolbox_camera is not None:
-                self.toolbox_camera.scan_home_result(r)
-            if self.pending:
-                self.link.reply(*self.pending)
-                self.pending = None
-            return
-        if self.task is None:
-            if self.toolbox_camera is not None and self.toolbox_camera.scan_id is not None:
-                self._busy()
-                return
-            self._follow()
-            cmd = self.link.take()
-            if cmd:
-                cid, op, arg = cmd[0], cmd[1], cmd[2]
-                cv_pose = cmd[3] if len(cmd) >= 4 else None
-                if self.link.stop_requested(cid):       # 기다리는 동안 중단됨 → 움직이지 않고 응답
-                    self.link.reply(cid, False, 'stopped')
-                    return
-                if self.rcfg.get('hardware') == 'suction' and op in ('pick', 'place'):
-                    self.link.reply(cid, False, 'suction_grasp_not_implemented')
-                    return
-                if op == 'pick' and arg in ('toolbox_A', 'toolbox_B'):
-                    from toolbox_grasp.runtime import ToolboxPick
-                    print(f'[toolbox] TOOLBOX_PICK_START {self.rcfg["name"]} {arg}', flush=True)
-                    self.task = ToolboxPick(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held,
-                                            cv_pose=cv_pose, world=self.world, camera=self.toolbox_camera)
-                else:
-                    self.task = ArmTask(cid, op, arg, self.motion, self.rcfg, self.cfg, self.held, cv_pose=cv_pose)
-            return
-        if self.link.stop_requested(self.task.cid):     # 관제 취소 · 비상정지 → 지금 동작 버리고 접은 뒤 응답
-            reason = 'stopped'
-            if hasattr(self.task, 'close'):
-                self.task.close()
-                reason = 'toolbox_stop_unverifiable'
-            self.pending = (self.task.cid, False, reason)
-            self.task = None
-            self._start_home()
-            return
-        self.task.step(self.world.current_time)
-        if self.task.done:
-            print(f'[run_sim] {self.rcfg["name"]} {self.task.cid} 동작 종료 ok={self.task.ok} '
-                  f'reason={self.task.reason!r} → 접기 시작', flush=True)
-            self.pending = (self.task.cid, self.task.ok, self.task.reason)
-            self.task = None
-            self._start_home()
-        else:
-            self._busy()
 
 
 def main(resources):
@@ -284,7 +194,41 @@ def main(resources):
                                  **sensor_configs[robot['name']])
             resources.callback(sensor.close)
             sensors.append(sensor)
+    suction_paths = {}
+    if (cfg.get('unified_env') or {}).get('enabled', False):
+        from isaacsim.core.utils.stage import get_current_stage
+        from pxr import Usd
+        from robot_hardware import install_surface_gripper
+
+        stage = get_current_stage()
+        with Usd.EditContext(stage, stage.GetSessionLayer()):
+            for robot in cfg['robots']:
+                if robot.get('hardware') == 'suction':
+                    suction_paths[robot['name']] = install_surface_gripper(stage, robot['prim'])
     world.reset()
+    suction_views = {}
+    if suction_paths:
+        from isaacsim.robot.surface_gripper import GripperView
+
+        for robot_name, path in suction_paths.items():
+            view = GripperView(paths=path)
+            view.set_surface_gripper_properties(
+                max_grip_distance=[0.012], coaxial_force_limit=[900.0],
+                shear_force_limit=[450.0], retry_interval=[0.5])
+            suction_views[robot_name] = view
+        print(f'[run_sim] SurfaceGripper: {suction_paths}', flush=True)
+    if fixture := cfg.get('standalone_fixture'):
+        from arm_link import resolve_rigid_body_path, set_world_pose
+
+        item = cfg['items'][fixture['item']]
+        if item.get('blocked_reason') or item.get('teleport'):
+            raise ValueError('fixture requires an existing physically graspable item')
+        body = resolve_rigid_body_path(item['prim'])
+        if world_pose(body) is None:
+            raise ValueError(f'fixture item missing: {body}')
+        half = fixture["yaw_rad"] / 2
+        set_world_pose(body, fixture["world_xyz_m"], [math.cos(half), 0, 0, math.sin(half)])
+        print(f'[standalone] FIXTURE_APPLIED item={fixture["item"]}; no grasp or seating asserted', flush=True)
     for sensor in sensors:
         sensor.reset()
     if args.export_collision_maps:
@@ -304,7 +248,7 @@ def main(resources):
             raise
         return
 
-    if not args.no_render:
+    if not args.no_render and not args.no_cctv and standalone is None:
         try:
             from cctv_setup import install_cctv
 
@@ -318,18 +262,25 @@ def main(resources):
 
     arms = []
     arms_by_name = {}
-    wrist_cams = []
     from wrist_cam_bridge import WristCamBridge
-    for robot in cfg['robots']:
-        arm = RobotArm(world, robot, cfg)
-        resources.callback(arm.link.close)
+    for context in robot_contexts(world, cfg):
+        robot = context.robot_config
+        arm = SkillExecutor(context, local_only=standalone is not None)
+        arm.surface_gripper = suction_views.get(robot['name'])
+        resources.callback(arm.close)
         arms.append(arm)
         arms_by_name[robot['name']] = arm
-        wcam = WristCamBridge(arm.link.node, robot, cfg)
+        wcam = (WristCamBridge(arm.link.node, robot, cfg, local_only=not bool(args.live_exchange)) if standalone
+                else WristCamBridge(arm.link.node, robot, cfg))
         if not args.no_render:
             arm.toolbox_camera = wcam
         resources.callback(wcam.close)
-        wrist_cams.append((arm, wcam))
+
+    clock_pub = None
+    if args.live_exchange:
+        from rosgraph_msgs.msg import Clock
+
+        clock_pub = arms[0].link.node.create_publisher(Clock, '/clock', 10)
 
     coop_runner = None
     if ((cfg.get('unified_env') or {}).get('bumper_transport') or {}).get('enabled', False):
@@ -342,6 +293,7 @@ def main(resources):
 
     mode_publishers = []
     gt_pose_publishers = []
+    arm_health = []
     drive_session = uuid4().hex
     active_mode = 'sensor' if args.sensor_odom else 'ground_truth'
     for arm in arms:
@@ -351,6 +303,8 @@ def main(resources):
         mode_publishers.append((publisher, String(data=f'{mode}:{drive_session}')))
         gt_pub = arm.link.node.create_publisher(PoseStamped, f'/{name}/sim_gt_pose', 10)
         gt_pose_publishers.append((arm, gt_pub))
+        if standalone is None:
+            arm_health.append((arm, arm.link.node.create_publisher(String, f'/{name}/arm_readiness', 10)))
 
     lidars = []
     if args.physics_lidar:
@@ -358,34 +312,35 @@ def main(resources):
         from physics_lidar import PhysicsLidar
         stage = omni.usd.get_context().get_stage()
         for arm in arms:
-            if arm.rcfg['name'] not in navigation_robots:
+            if arm.rcfg['name'] not in navigation_robots and not cfg.get('standalone_toolbox_drive'):
                 continue
             try:
                 lidars.append(PhysicsLidar(arm.link.node, stage, arm.rcfg,
-                                           noise_sigma=args.physics_lidar_noise_sigma))
+                                           noise_sigma=args.physics_lidar_noise_sigma, arm=arm))
             except (KeyError, ValueError) as exc:
                 print(f'[run_sim] {arm.rcfg["name"]} PhysX scan 비활성화: {exc}', flush=True)
     equipment = []
-    if equip_cfg:                            # 리프트 · 차량 명령 수신 (/<장비>/equip_cmd)
+    if equip_cfg and standalone is None:     # 리프트 · 차량 명령 수신 (/<장비>/equip_cmd)
         from equipment_link import EquipmentRunner
         for eid, ec in equip_cfg.items():
             runner = EquipmentRunner(eid, ec)
             resources.callback(runner.link.close)
             equipment.append(runner)
-    if args.nav_camera:
+    if args.nav_camera or args.nav_camera_depth:
         if args.no_render:
-            print('[run_sim] --nav-camera requires rendering', flush=True)
+            print('[run_sim] Front D455 RGB/RGB-D unavailable: --no-render disables camera rendering', flush=True)
         else:
             try:
                 from nav_camera import enable_rgb
 
-                enable_rgb(cfg['robots'], load_config())
+                depth_nodes = {arm.rcfg['name']: arm.link.node for arm in arms} if args.nav_camera_depth else None
+                enable_rgb(cfg['robots'], load_config(), depth_nodes=depth_nodes)
             except Exception as exc:
                 print(f'[run_sim] Front camera setup failed: {exc}', flush=True)
 
     print(f'[run_sim] 로봇 {[r["name"] for r in cfg["robots"]]} · grasp_mode={cfg.get("grasp_mode", "attach")}')
 
-    if args.play_on_start:
+    if args.play_on_start or standalone is not None:
         world.play()
 
     if sensors:
@@ -411,12 +366,17 @@ def main(resources):
     next_heartbeat = 0.0
     next_gt_pose = 0.0
     next_telemetry = 0.0
-    step_idx = 0
-    while simulation_app.is_running():
-        step_idx += 1
-        # --no-render 모드에서는 물리 8스텝당 1회만 가벼운 앱 틱(OmniGraph/ROS 브리지 갱신)을 돌려 고속 검증한다.
-        do_render = (not args.no_render) or (step_idx % 8 == 0)
-        world.step(render=do_render)
+    telemetry_items = {}
+    if args.sim_telemetry_file:
+        from shop_config import load_common
+
+        locations = load_common('locations.yaml')['items']
+        telemetry_items = {name: entry['prim'] for name, entry in cfg['items'].items()
+                           if name in locations and not locations[name].get('legacy') and entry.get('prim')}
+        telemetry_items['coop_bumper'] = (
+            ((cfg.get('unified_env') or {}).get('bumper_transport') or {}).get('bumper_rb_prim')
+            or '/World/coop_bumper')
+    for _ in simulation_steps(simulation_app, world, no_render=args.no_render):
         wall = time.monotonic()
         if wall >= next_gt_pose:
             next_gt_pose = wall + 0.04
@@ -440,7 +400,6 @@ def main(resources):
         if args.sim_telemetry_file and wall >= next_telemetry:
             next_telemetry = wall + 0.5
             try:
-                import json
                 from arm_link import robot_base_path
                 snap = {'sim_time': float(world.current_time), 'robots': {}, 'items': {}}
                 for a in arms:
@@ -452,15 +411,9 @@ def main(resources):
                         'tray_pos': tp[0].round(4).tolist() if tp is not None else None,
                         'held_in_base_tray': bool(a.held.get('in_base_tray')),
                         'coop_locked': bool(a.coop_locked),
+                        'arm_readiness': a.readiness(),
                     }
-                bumper_rb = (((cfg.get('unified_env') or {}).get('bumper_transport') or {}).get('bumper_rb_prim')
-                             or '/World/coop_bumper')
-                for ikey, ipath in (
-                    ('driver', '/World/items/driver'),
-                    ('wrench', '/World/items/wrench'),
-                    ('socket_wrench', '/World/items/socket_wrench'),
-                    ('coop_bumper', bumper_rb),
-                ):
+                for ikey, ipath in telemetry_items.items():
                     ip = world_pose(ipath)
                     if ip is not None:
                         snap['items'][ikey] = ip[0].round(4).tolist()
@@ -474,8 +427,16 @@ def main(resources):
         if wall >= next_heartbeat:
             for publisher, message in mode_publishers:
                 publisher.publish(message)
+            if world.is_playing():
+                for arm, publisher in arm_health:
+                    publisher.publish(String(data=json.dumps(arm.readiness())))
             next_heartbeat = wall + 0.2
         if world.is_playing():
+            if clock_pub:
+                clock = Clock()
+                stamp = int(world.current_time * 1e9)
+                clock.clock.sec, clock.clock.nanosec = divmod(stamp, 10**9)
+                clock_pub.publish(clock)
             if coop_runner is not None:
                 coop_runner.step()
             for a in arms:
@@ -487,8 +448,8 @@ def main(resources):
                     traceback.print_exc()
                     sys.stdout.flush()
                     raise
-            for arm_obj, wcam in wrist_cams:
-                wcam.step(arm_obj, world.current_time)
+            if standalone is not None and standalone.step(arms[0]):
+                return
             for lidar in lidars:
                 lidar.step(world.current_time)
         sim_time = world.current_time if world.is_playing() else None

@@ -3,8 +3,8 @@
 진열대(`/World/PartsRack`) 정면 웨이포인트에서 카메라로 스캔 → 요청 품목 검출 → **Nav2 없이** 메카넘 주행으로 그 품목과 같은 축까지 접근 →
 손으로 파지 → 로봇 트레이 `spare` 홈에 적재 → **트레이 안 품목을 CV 로 다시 잡아** 작업자 트레이(`/World/Tray1|2`)에 올려둔다.
 
-> 상태: **단독 시험 단계** (관제/통합은 하지 않음). 대상은 **1·2·3층(index 0·1·2)의 워셔액 · 엔진오일**. 4층(index 3)은 인식하지 않는다(에셋은 그대로).
-> 전구박스는 그리퍼 개구보다 커서 안전 거부된다 (크기 축소 요청 예정).
+> 상태: **단독 시험 단계** (관제/통합은 하지 않음). 대상은 **2층 단일 선반(`Shelf1`, index 1)의 엔진오일 · 워셔액 · 100 mm 전구박스 3종**.
+> 2 mm 평면 패드 캡(`pad_cap: flat`, 순개구 124.5 mm)과 100 mm 전구박스로 3종 모두 실제 GUI 검증을 통과했다 (`experiments/retail_display_grasp_v5/report.md`).
 
 ## Isaac Sim 에서 시험
 
@@ -23,7 +23,7 @@ isaacpjt/repair_shop/retail_grasp/run.sh --out /tmp/retail_oil --item engine_oil
 
 ## 인식 · 선택 규칙
 
-- 층: `retail_config.yaml` `rack.levels: [0,1,2]` 만 인식. 4층(index 3)은 z 범위 필터로 제외 (에셋 삭제는 환경 세팅 담당과 협의 후).
+- 층: `retail_config.yaml` `rack.levels: [1]` (2층 단일 선반 `Shelf1`). 1·3·4층 판과 품목은 장면에서 제거했다.
 - 뒷줄 규칙: 같은 층 · 같은 열에서 **로봇 쪽(앞줄)에 다른 품목이 있으면 뒷줄 품목은 고르지 않는다**. 앞줄이 비어 있으면 뒷줄을 잡는다 (`blocked_by_front`, `choose_detection`).
   - `--row far --item <품목> --level <층>` 시험 도구는 정적 점유 때문에 가려진 안쪽 줄을 보기 위해 같은 층의 가까운 줄 `*_Rear` 품목 prim 을 세션 레이어에서 비활성화한다. 이는 **시험 전용 장면 조작**이며 관제 동작이 아니다.
   - 작업자 트레이 목적지는 `locations.yaml` 의 `workplaces.<workplace>.tray` → `locations.<이름>` 정차 위치와 `retail_config.yaml` 의 `worker_tray.tray_prim_by_workplace.<workplace>` prim 을 명시적으로 대응시킨다. `Tray1/Tray2` 위치로 자동 선택하지 않는다.
@@ -59,7 +59,22 @@ isaacpjt/repair_shop/retail_grasp/run.sh --out /tmp/retail_oil --item engine_oil
 
 ## 검증 결과 · 한계
 
-기록은 `experiments/retail_display_grasp_v4/` (v4: 명시 작업장 → 트레이 매핑 · `engine_oil` 앞/뒤줄 6회 GUI 검증) · `experiments/retail_display_grasp_v3/` (v3: 3층 팔꿈치 가지 품목별 분리 후 재검증) · `experiments/retail_display_grasp_v2/` (v2: 2품목 × 3층 전체 흐름) · `experiments/retail_display_grasp/` (초기 파지·트레이 시험) 참고. 최종 일괄 시험 요약은 아래.
+기록은 `experiments/retail_display_grasp_v5/` (v5: 2층 단일 선반 · 100 mm 전구박스 · 앞쪽 바닥 밀착 안착 · 3종 GUI 검증) · `experiments/retail_display_grasp_v4/` (v4: 명시 작업장 → 트레이 매핑 · `engine_oil` 앞/뒤줄 6회 GUI 검증) · `experiments/retail_display_grasp_v3/` (v3: 3층 팔꿈치 가지 품목별 분리 후 재검증) · `experiments/retail_display_grasp_v2/` (v2: 2품목 × 3층 전체 흐름) · `experiments/retail_display_grasp/` (초기 파지·트레이 시험) 참고. 최종 일괄 시험 요약은 아래.
+
+### 2층 단일 선반 · 100 mm 전구박스 · 앞쪽 바닥 밀착 안착 3종 GUI 검증 (`v5`, 2026-12-17 15:33–16:12 KST, RTX 5080)
+
+2층 단일 선반(`Shelf1`) · 100 mm `bulb_box` · 2 mm 평면 패드 캡 · `far` 줄 `+0.07 m` 뒷벽 이격 · 정사각형 좌우 평행 축(`180°`) · `carry_drop: false` · 작업자 테이블 앞쪽(`near_edge_inset_m: 0.16`) 바닥 밀착 안착으로 3종(`--level 1 --row far`)을 실제 GUI(`--gui --shot-camera`)에서 각 1회 검증했다. **3/3 PASS (충돌 0건 · 기울기 ≤ 0.0003°)**. 상세는 `experiments/retail_display_grasp_v5/report.md`.
+
+| 품목 | 층 / 줄 | run 해시 | 판정 | 접근 자세 (yaw / tilt / 간격) | 최종 안착 (`Tray1`) · 기울기 | wall |
+|---|---|---|---|---|---|---|
+| `engine_oil` | 2층(1) / far | `0b095c0b` | **PASS** | 135° / 35° / 0.167 m | `[1.940, 2.610, 0.450]` · 0.0003° | 161 s |
+| `washer_fluid` | 2층(1) / far | `9952bba3` | **PASS** | 0° / 0° / 0.159 m | `[1.940, 2.604, 0.450]` · 0.00001° | 179 s |
+| `bulb_box` (100 mm) | 2층(1) / far | `f2785d6f` | **PASS** | 180° / 35° / 0.037 m | `[1.936, 2.600, 0.500]` · 0.00001° | 155 s |
+
+- 순수 계산 단위시험 15/15, `./test.sh` 280 passed (1 skipped), `tools/layout/check_shop.py` 통과.
+- `task.slot_provider` 훅은 그대로 유지해 작업자 트레이 PR과 바로 연동할 수 있다.
+
+### (이전 기록) `experiments/retail_display_grasp_v4/` (v4: 명시 작업장 → 트레이 매핑 · `engine_oil` 앞/뒤줄 6회 GUI 검증) · `experiments/retail_display_grasp_v3/` (v3: 3층 팔꿈치 가지 품목별 분리 후 재검증) · `experiments/retail_display_grasp_v2/` (v2: 2품목 × 3층 전체 흐름) · `experiments/retail_display_grasp/` (초기 파지·트레이 시험) 참고. 최종 일괄 시험 요약은 아래.
 
 ### 명시 작업장 트레이 매핑 · 앞/뒤줄 6회 GUI 검증 (`v4`, 2026-12-17 12:40–13:05 KST)
 
@@ -126,9 +141,9 @@ isaacpjt/repair_shop/retail_grasp/run.sh --out /tmp/retail_oil --item engine_oil
 
 한계 (정직하게):
 
-- **안쪽 줄(`--row far`)은 1·2·3층 모두 FAIL** 이다. 정적 점유를 피하려고 같은 층 가까운 줄 prim 을 비활성화하는 시험 전용 조작을 쓰며, 정차 위치가 진열대에 더 가까워 계획/클램프 실패가 난다. 3층 far 는 기본 앞면 여유 하한(0.150 m)에 못 미쳐 테스트용 `--min-front-gap 0.08` 로 실행했다.
+- (v4 4층 진열대 기준) 4층 구조에서는 안쪽 줄(`--row far`)이 1·2·3층 모두 FAIL이었으나, v5 2층 단일 선반(`Shelf1`) + 뒷벽 이격(`+0.07 m`) + `standoff 1.00 m` 에서는 3종 모두 `far` PASS. 정적 점유를 피하려고 같은 층 가까운 줄 prim 을 비활성화하는 시험 전용 조작을 쓰며, 정차 위치가 진열대에 더 가까워 계획/클램프 실패가 난다. 3층 far 는 기본 앞면 여유 하한(0.150 m)에 못 미쳐 테스트용 `--min-front-gap 0.08` 로 실행했다.
 - 3층(index 2)은 로봇 어깨 높이(0.73 m)에서 팔이 닿는 한계라 접근 자세 후보가 거의 없다(engine_oil 기울기 63° · washer_fluid 50°). v3 에서 품목별 J3 가지 제한으로 두 품목 모두 통과했지만 `engine_oil` 3층 2회 · `washer_fluid` 3층 1회 재시험뿐이라 반복 통계는 부족하다. 품목별 J3 제한은 현재 배치(C4·C7)에서 관측한 결과이므로 배치가 바뀌면 재검증해야 한다.
-- 전구박스는 한 변 140 mm > 열린 폭 119 mm → `item_wider_than_gripper_opening` 로 안전 거부. 에셋 축소 후 재시험 필요.
+- (v5에서 해소) 전구박스는 100 mm 축소 + 2 mm 평면 패드 캡(순개구 124.5 mm)으로 `f2785d6f` PASS. 단, 3종 모두 각 1회 실행이며 `--row near` 및 다품목 연속 배치는 미검증.
 - 근접 스캔(`close_scan`)은 꺼둠(`--no-close-scan`), 원거리 맞춤만 사용.
 - Nav2 대신 작업자 트레이 앞 위치로의 이동은 시험에서 순간이동(teleport)으로 대체했다 (물리 주행 아님).
 - 한 번에 한 품목만 시험했다. 여러 품목을 하나씩 올릴 때의 슬롯 선택(`worker_tray_index` · `slot_offsets_left_m`)은 NOT TESTED.

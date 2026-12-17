@@ -1,0 +1,229 @@
+"""Dispatch System V2 commands to existing ROS and Isaac entry points."""
+import argparse
+import os
+import shlex
+from pathlib import Path
+import sys
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def robot_list(count, parser):
+    path = ROOT / 'repair_common/config/robots.yaml'
+    config = yaml.safe_load(path.read_text(encoding='utf-8'))
+    active = config['active']
+    if count is None:
+        return ','.join(active)
+    available = [*active, *(name for name in config['robots'] if name not in active)]
+    if not 1 <= count <= len(available):
+        parser.error(f'--robots must be between 1 and {len(available)}')
+    return ','.join(available[:count])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, epilog='Additional commands: check, build (handled by run.sh)')
+    commands = parser.add_subparsers(dest='command', required=True)
+    for command in ('sim', 'navigation', 'system'):
+        sub = commands.add_parser(command)
+        sub.add_argument('--robots', type=int)
+        sub.add_argument('--domain', type=int, default=int(os.getenv('ROS_DOMAIN_ID', '136')))
+    for command in ('sim', 'system'):
+        sub = commands.choices[command]
+        sub.add_argument('--headless', action='store_true')
+        sub.add_argument('--nav-camera', action='store_true', help='Publish front D455 RGB')
+        sub.add_argument('--nav-camera-depth', action='store_true', help='Publish front D455 RGB-D, calibration and TF')
+        sub.add_argument('--no-worker-walk', action='store_true', help='Disable worker walking in Isaac')
+        sub.add_argument('--sensor-config', type=Path, help='Existing Isaac sensor calibration YAML')
+    system = commands.choices['system']
+    system.add_argument('--wheel-kinematics-file', type=Path, help='Existing ROS wheel calibration YAML')
+    system.add_argument('--lidar-icp', action='store_true')
+    system.add_argument('--scan-refine', action='store_true')
+    system.add_argument('--terminal-recovery', action='store_true')
+    system.add_argument('--nav2-params-file', type=Path, help='Verified Nav2 YAML (replaces nav-profile)')
+    system.add_argument('--move-to-params-file', type=Path, help='Verified MoveTo ROS parameter YAML')
+    system.add_argument('--isolated-local-escape', action='store_true')
+    system.add_argument('--isolated-escape-body-bounds', help='Measured stowed footprint as [xmin,ymin,xmax,ymax] in m')
+    system.add_argument('--forward-vision', action='store_true')
+    system.add_argument('--no-cctv', action='store_true', help='Disable surveillance cameras for sensor-only validation')
+    system.add_argument('--vision-slowdown', action='store_true')
+    system.add_argument('--nav-vision-weights', type=Path, help='Local YOLO11n weights on the navigation host')
+    standalone = commands.add_parser('standalone')
+    standalone.add_argument('--plan', type=Path, required=True)
+    standalone.add_argument('--tray-profile', choices=('pocket',), default='pocket')
+    standalone.add_argument('--domain', type=int, required=True)
+    standalone.add_argument('--headless', action='store_true')
+    standalone.add_argument('--live', action='store_true')
+    commands.choices['sim'].add_argument('--tray-profile', choices=('pocket',))
+    commands.choices['navigation'].add_argument('--nav-profile', choices=('baseline', 'anticipatory'), default='baseline')
+    system.add_argument('--nav-profile', choices=('baseline', 'anticipatory'), default='baseline')
+    system.add_argument('--tray-profile', choices=('pocket',), default='pocket')
+    system.add_argument('--host', choices=('gpu_a', 'gpu_b', 'ops', 'control'))
+    system.add_argument('--layout', choices=('solo', 'two', 'three', 'three_nav', 'three_split'))
+    system.add_argument('--fake', action='store_true')
+    system.add_argument('--db-path', type=Path)
+    system.add_argument('--apply-demo-inventory', action='store_true')
+    system.add_argument('--gui', action=argparse.BooleanOptionalAction, default=None)
+    system.add_argument('--web', action=argparse.BooleanOptionalAction, default=None)
+    system.add_argument('--play-on-start', action=argparse.BooleanOptionalAction, default=None)
+    system.add_argument('--toolbox-direct-approach', action='store_true')
+    system.add_argument('--cooperative-transport', action='store_true')
+    system.add_argument('--toolbox-supply-only', action='store_true')
+    system.add_argument('--toolbox-batch-cleanup', action='store_true')
+    vision = commands.add_parser('vision')
+    vision.add_argument('--role', required=True, choices=('manipulation', 'navigation', 'surveillance'))
+    scenario = commands.add_parser('scenario')
+    scenario.add_argument('scenario', choices=('toolbox_supply', 'retail_supply'))
+    scenario.add_argument('--item', required=True)
+    skill = commands.add_parser('skill')
+    skill.add_argument('skill')
+    skill.add_argument('--robot', default='robot1')
+    skill.add_argument('--item')
+    args = parser.parse_args()
+
+    if args.command == 'system' and (
+            bool(args.sensor_config) != bool(args.wheel_kinematics_file)
+            or (args.lidar_icp and not args.sensor_config)
+            or (args.fake and args.sensor_config)):
+        parser.error('sensor mode requires both calibration files and real navigation')
+    for name in ('sensor_config', 'wheel_kinematics_file'):
+        path = getattr(args, name, None)
+        if path is not None and not path.is_file():
+            parser.error(f'calibration file missing: {path}')
+
+    if args.command == 'system':
+        if args.terminal_recovery and not (args.sensor_config and args.scan_refine):
+            parser.error('--terminal-recovery requires sensor mode and --scan-refine')
+        for path in (args.nav2_params_file, args.move_to_params_file):
+            if path is not None and not path.is_file():
+                parser.error(f'parameter file missing: {path}')
+
+    if args.command == 'system' or (args.command == 'standalone' and args.live):
+        from overlay import verify
+
+        try:
+            verify(ROOT)
+        except (LookupError, RuntimeError) as exc:
+            parser.exit(2, f'Overlay error: {exc}\n')
+    if hasattr(args, 'domain'):
+        if not 0 <= args.domain <= 232:
+            parser.error('ROS domain must be 0–232')
+        os.environ['ROS_DOMAIN_ID'] = str(args.domain)
+    count = getattr(args, 'robots', None)
+    robots = robot_list(count, parser) if count is not None or args.command in ('sim', 'system') else ''
+    isaac_args = []
+    if getattr(args, 'headless', False):
+        isaac_args.append('--headless')
+    play = getattr(args, 'play_on_start', None)
+    if play is True or (play is None and getattr(args, 'headless', False)):
+        isaac_args.append('--play-on-start')
+    if getattr(args, 'sensor_config', None):
+        isaac_args += ['--physics-lidar', '--sensor-config', str(args.sensor_config.resolve())]
+    if getattr(args, 'nav_camera_depth', False):
+        isaac_args.append('--nav-camera-depth')
+    elif getattr(args, 'nav_camera', False):
+        isaac_args.append('--nav-camera')
+    if getattr(args, 'no_worker_walk', False):
+        isaac_args.append('--no-worker-walk')
+    launch = ['ros2', 'launch', 'repair_bringup']
+    if args.command == 'standalone':
+        argv = [str(ROOT / 'isaacpjt/repair_shop/run_isaac.sh'), '--robots', 'robot1',
+                '--tray-profile', args.tray_profile, '--skill-plan', str(args.plan.resolve())]
+        if args.headless:
+            argv += ['--headless']
+        if args.live:
+            from live_detection import run
+            return run(argv, args.plan.resolve(), ROOT)
+    elif args.command == 'sim':
+        argv = [str(ROOT / 'isaacpjt/repair_shop/run_isaac.sh'), '--wrist-camera']
+        if robots:
+            argv += ['--robots', robots]
+        if args.tray_profile:
+            argv += ['--tray-profile', args.tray_profile]
+        argv += isaac_args
+        if args.sensor_config:
+            argv += ['--sensor-odom']
+    elif args.command == 'navigation':
+        argv = launch + ['pc_a.launch.py', f'robots:={robots}', 'fake_manip:=true', 'equipment:=false', f'nav_profile:={args.nav_profile}']
+    elif args.command == 'system':
+        layout = args.layout or ('two' if args.host else 'solo')
+        host = 'ops' if args.host == 'control' else args.host or 'gpu_a'
+        argv = launch + ['up.launch.py', f'layout:={layout}', f'host:={host}', f'robots:={robots}', f'nav_profile:={args.nav_profile}']
+        argv += [f'tray_profile:={args.tray_profile}']
+        if args.no_cctv:
+            isaac_args.append('--no-cctv')
+        if isaac_args:
+            argv += [f'isaac_args:={shlex.join(isaac_args)}']
+        if args.sensor_config:
+            argv += ['sensor_odom:=true', f'wheel_kinematics_file:={args.wheel_kinematics_file.resolve()}']
+        if args.lidar_icp:
+            argv += ['lidar_icp:=true']
+        for name in ('nav2_params_file', 'move_to_params_file'):
+            if path := getattr(args, name):
+                argv.append(f'{name}:={path.resolve()}')
+        for flag in ('scan_refine', 'terminal_recovery', 'isolated_local_escape',
+                     'forward_vision', 'vision_slowdown'):
+            if getattr(args, flag):
+                argv.append(f'{flag}:=true')
+        if args.isolated_escape_body_bounds:
+            argv.append(f'isolated_escape_body_bounds:={args.isolated_escape_body_bounds}')
+        if args.nav_vision_weights:
+            argv.append(f'nav_vision_weights:={args.nav_vision_weights.resolve()}')
+        if args.toolbox_direct_approach:
+            if args.fake:
+                parser.error('--toolbox-direct-approach requires the real Pocket simulation')
+            argv += ['toolbox_direct_approach:=true']
+        if args.cooperative_transport:
+            argv += ['cooperative_transport:=true']
+        if args.toolbox_batch_cleanup:
+            argv.append('toolbox_batch_cleanup:=true')
+        if args.toolbox_supply_only:
+            argv += ['toolbox_supply_only:=true']
+        if args.db_path is not None:
+            argv.append(f'db_path:={args.db_path.expanduser().resolve()}')
+        if args.apply_demo_inventory:
+            argv.append('apply_demo_inventory:=true')
+        if args.fake:
+            argv += ['use_fake:=true', 'isaac:=false']
+        for name in ('gui', 'web'):
+            enabled = getattr(args, name)
+            if enabled is None and args.fake:
+                enabled = False
+            if enabled is not None:
+                argv.append(f'{name}:={str(enabled).lower()}')
+    elif args.command == 'vision':
+        if args.role == 'manipulation':
+            argv = launch + ['pc_c.launch.py']
+        else:
+            argv = ['ros2', 'run', 'repair_vision', f'{args.role}_vision']
+    elif args.command == 'scenario':
+        allowed = {'toolbox_supply': ('toolbox_A', 'toolbox_B'),
+                   'retail_supply': ('bulb_box', 'engine_oil', 'washer_fluid')}
+        if args.item not in allowed[args.scenario]:
+            parser.error(f'{args.item}: invalid for {args.scenario}')
+        argv = ['ros2', 'run', 'repair_control', 'cli', 'request', args.item]
+    else:
+        if args.skill == 'retail.oil_grasp':
+            if args.item and args.item != 'engine_oil':
+                parser.error('retail.oil_grasp requires engine_oil')
+            item = 'engine_oil'
+        elif args.skill in ('toolbox.front_scan', 'toolbox.grasp'):
+            item = args.item or 'toolbox_A'
+            if item not in ('toolbox_A', 'toolbox_B'):
+                parser.error(f'{args.skill} requires toolbox_A or toolbox_B')
+        else:
+            parser.exit(2, f'{args.skill}: independent execution is unavailable.\n')
+        robots_cfg = ROOT / 'repair_common/config/robots.yaml'
+        if args.robot not in yaml.safe_load(robots_cfg.read_text(encoding='utf-8'))['robots']:
+            parser.error(f'unknown robot: {args.robot}')
+        from request_capture import run_capture
+        return run_capture(args.robot, item, pick=args.skill != 'toolbox.front_scan')
+    try:
+        os.execvp(argv[0], argv)
+    except OSError as exc:
+        parser.exit(1, f"{argv[0]}: {exc.strerror}\n")
+
+
+if __name__ == '__main__':
+    sys.exit(main())

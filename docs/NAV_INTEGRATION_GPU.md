@@ -60,7 +60,7 @@ Isaac 터미널 로그, `nvidia-smi dmon -s um -d 1 > gpu.csv`, bag, Run 디렉�
 GPU Play에서 robot1/2의 실제 wheel joint 순서와 동일한 rank 3 구동 행렬을 확인했다. robot1 입력과 wheel YAML의 초기값은 아래 경로에 보존한다. IMU 분산은 실제 Isaac 정지 데이터 180개(2.983 sim s)에서 계산했으며 유효 구름 반경과 covariance는 INITIAL / UNCALIBRATED다.
 
 - Isaac: isaacpjt/repair_shop/config/robot1_sensor_input_initial.yaml
-- ROS: repair_navigation/params/robot1_wheel_kinematics_initial.yaml
+- ROS: robotics/repair_navigation/params/robot1_wheel_kinematics_initial.yaml
 
 위 두 파일의 절대경로를 각각 Isaac의 --sensor-config 및 ROS의 wheel_kinematics_file에 지정한다. 정지 상태에서 실제 Isaac IMU·JointState, Wheel Odometry, EKF 출력과 odom → base_link를 확인했다. 주행은 미검증이다. sensor_odom 기본값은 false이며 여러 대의 센서 설정은 별도로 확인해야 한다.
 

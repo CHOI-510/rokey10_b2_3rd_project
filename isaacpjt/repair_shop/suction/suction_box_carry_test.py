@@ -29,6 +29,7 @@ ap.add_argument('--box', default='StockBox_1_1_1_L',
 ap.add_argument('--carry', choices=['tray', 'hand'], default='tray',
                 help='tray = 베이스 트레이에 싣고 주행(기본) · hand = 팔에 든 채 주행. 낮은 박스(S, 높이 0.15)는 팔 뒤쪽 낮은 트레이에 못 놓으므로 hand 사용')
 ap.add_argument('--headless', action='store_true')
+ap.add_argument('--tray-profile', choices=['stable', 'pocket'], help='Shared robot tray profile')
 ap.add_argument('--no-render', action='store_true', help='world.step(render=False): 물리만 진행(결과는 렌더 켠 실행과 같음: 둘 다 1/240 s 제어 주기)')
 ap.add_argument('--out', default='/tmp/suction_box_carry_run')
 ap.add_argument('--coaxial-limit', type=float, default=900.0, help='Surface Gripper 축방향 힘 한계 N (시뮬 파라미터, 실제 흡착력 아님)')
@@ -53,9 +54,10 @@ enable_extension('isaacsim.robot.surface_gripper')
 app.update()
 
 import numpy as np  # noqa: E402
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics  # noqa: E402
+from pxr import Gf, Usd, UsdGeom, UsdPhysics  # noqa: E402
 
 from spawn import load_config, select_robots, spawn_world  # noqa: E402
+from shop_config import robot_model  # noqa: E402
 from leader_follower_ctrl import RIDGEBACK_WHEEL_NAMES, MecanumFormationDriver  # noqa: E402
 
 OUT = Path(args.out)
@@ -70,7 +72,9 @@ TABLE_Z = 0.45                    # 작업자 트레이(Tray1) 상판 (#76 에�
 TRAY1 = (0.9, 2.1, 5.2, 6.0)      # Tray1 x_min x_max y_min y_max
 CORRIDOR_Y = 2.93                 # 선반 앞 -> Tray1 앞 주행 통로 (Station1 y>=3.6 · 로봇 폭 0.78 → 비어 있음)
 DROP_X, DROP_Y = 2.9, 5.6         # Tray1 앞 정차 (서쪽을 봄)
-ATTACH = [(sx * CUP_XY, sy * CUP_XY) for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1))]
+
+
+from suction.grip_state import SuctionCommand
 
 
 def log(msg):
@@ -122,7 +126,7 @@ def ROT(a):
 
 
 # ───────────────────────── 장면 준비 ─────────────────────────
-cfg = load_config()
+cfg = load_config(args.tray_profile)
 select_robots(cfg, 'robot1,robot3')                      # robot3 = 흡착 하드웨어 (robot1 은 복제 원본이라 같이 연다)
 world = spawn_world(cfg)
 world.set_simulation_dt(physics_dt=1.0 / 240.0, rendering_dt=1.0 / 240.0)   # world.step 1회 = 물리 1스텝 -> 렌더 켬/끔 모두 제어 주기 240 Hz
@@ -186,50 +190,10 @@ with Usd.EditContext(stage, stage.GetSessionLayer()):
         if stage.GetPrimAtPath(g).IsValid():
             stage.GetPrimAtPath(g).SetActive(False)
 
-    # (2) Surface Gripper + 컵 4개 부착점 (D6, 컵 끝면, 전진축 Z). 툴 형상(SuctionTool)은 unified_env 가 이미 장착함
-    assert stage.GetPrimAtPath(f'{ROBOT}/ur_tool0/SuctionTool').IsValid(), 'robot3 에 흡착 툴이 없음 (robots[].hardware: suction 확인)'
-    from usd.schema.isaac import robot_schema
-    robot_schema.CreateSurfaceGripper(stage, SG)
-    jroot = f'{ROBOT}/SuctionJoints'
-    UsdGeom.Scope.Define(stage, jroot)
-    jpaths = []
-    t0p, t0q = world_pose(stage, f'{ROBOT}/ur_tool0')
-    w3p, w3q = world_pose(stage, f'{ROBOT}/ur_wrist_3_link')
-    t0R, w3R = qmat(t0q), qmat(w3q)
-    for i, (sx, sy) in enumerate(ATTACH):
-        jp = stage.DefinePrim(f'{jroot}/cup{i}', 'PhysicsJoint')
-        robot_schema.ApplyAttachmentPointAPI(jp)
-        jp.GetAttribute('isaac:forwardAxis').Set('Z')
-        jp.GetAttribute('isaac:clearanceOffset').Set(0.004)
-        for ax in ('transX', 'transY', 'transZ', 'rotX', 'rotY', 'rotZ'):
-            UsdPhysics.LimitAPI.Apply(jp, ax)
-        for ax in ('transX', 'transY'):
-            jp.GetAttribute(f'limit:{ax}:physics:low').Set(1.0)
-            jp.GetAttribute(f'limit:{ax}:physics:high').Set(-1.0)       # 잠금
-        jp.GetAttribute('limit:transZ:physics:low').Set(0.0)
-        jp.GetAttribute('limit:transZ:physics:high').Set(0.004)
-        for ax in ('rotX', 'rotY', 'rotZ'):
-            jp.GetAttribute(f'limit:{ax}:physics:low').Set(-2.0)
-            jp.GetAttribute(f'limit:{ax}:physics:high').Set(2.0)
-        for ax, k, d in (('transZ', 20000.0, 200.0), ('rotX', 2000.0, 20.0), ('rotY', 2000.0, 20.0), ('rotZ', 2000.0, 20.0)):
-            dr = UsdPhysics.DriveAPI.Apply(jp, ax)
-            dr.CreateStiffnessAttr(k)
-            dr.CreateDampingAttr(d)
-        j = UsdPhysics.Joint(jp)
-        j.CreateBody0Rel().SetTargets([Sdf.Path(f'{ROBOT}/ur_tool0')])
-        j.CreateLocalPos0Attr(Gf.Vec3f(sx, sy, TOOL_LEN))
-        j.CreateLocalRot0Attr(Gf.Quatf(1, 0, 0, 0))
-        # body1 = wrist_3 (같은 점을 가리키도록 프레임 일치). 없으면 world 고정 joint 가 되어 Closing 에서 멈춘다. 흡착 시 플러그인이 대상 박스로 교체
-        j.CreateBody1Rel().SetTargets([Sdf.Path(f'{ROBOT}/ur_wrist_3_link')])
-        p_l = w3R.T @ (t0p + t0R @ np.array([sx, sy, TOOL_LEN]) - w3p)
-        j.CreateLocalPos1Attr(Gf.Vec3f(*map(float, p_l)))
-        qr = mat_q(w3R.T @ t0R)
-        j.CreateLocalRot1Attr(Gf.Quatf(float(qr[0]), float(qr[1]), float(qr[2]), float(qr[3])))
-        j.CreateExcludeFromArticulationAttr(True)
-        j.CreateBreakForceAttr(3.4e38)
-        j.CreateBreakTorqueAttr(3.4e38)
-        jpaths.append(jp.GetPath())
-    stage.GetPrimAtPath(SG).GetRelationship(robot_schema.Relations.ATTACHMENT_POINTS.name).SetTargets(jpaths)
+    from robot_hardware import install_surface_gripper
+
+    assert stage.GetPrimAtPath(f'{ROBOT}/ur_tool0/SuctionTool').IsValid()
+    install_surface_gripper(stage, ROBOT, tool_len=TOOL_LEN, cup_xy=CUP_XY)
 
 world.reset()
 
@@ -242,7 +206,8 @@ roots = [p for p in Usd.PrimRange(stage.GetPrimAtPath(ROBOT)) if p.HasAPI(UsdPhy
 art = Articulation(str(roots[0].GetPath()))
 dof = list(art.dof_names)
 wheel_idx = np.array([dof.index(w) for w in RIDGEBACK_WHEEL_NAMES], np.int32)
-lcfg = interface_config_loader.load_supported_motion_policy_config('UR10e', 'RMPflow')
+policy = robot_model()['motion_policy']
+lcfg = interface_config_loader.load_supported_motion_policy_config(policy['robot'], policy['policy'])
 ik = LulaKinematicsSolver(lcfg['robot_description_path'], lcfg['urdf_path'])
 arm_idx = np.array([dof.index('ur_' + n) for n in ik.get_joint_names()], np.int32)
 lo, hi = art.get_dof_limits()
@@ -419,18 +384,15 @@ class Seq:
             self.q_cmd = st['q0'] + a * (st['q1'] - st['q0'])
             fin = self.t - st['t0'] >= st['T'] + 0.3
         elif k == 'grip':
-            if self.t - self.st['t0'] < dt * 1.5:
-                gv.apply_gripper_action([1.0 if s['close'] else -1.0])
-            status = str(gv.get_surface_gripper_status()[0])
+            if 'grip' not in self.st:
+                self.st['grip'] = SuctionCommand(gv, BOX, s['close'])
+            result, status, objects = self.st['grip'].step()
             el = self.t - self.st['t0']
-            if s['close'] and status in ('2', 'Closed') and el > 0.3:
+            if result == 'done' and el > 0.3:
                 fin = True
-                self.ev('흡착 완료', status=status, objs=gv.get_gripped_objects()[0])
-            elif not s['close'] and status in ('0', 'Open') and el > 0.3:
-                fin = True
-                self.ev('해제 완료', status=status)
-            elif el > s.get('timeout', 3.0):
-                self.fail = f'{s["name"]}: 그리퍼 상태 {status}'
+                self.ev('흡착 완료' if s['close'] else '해제 완료', status=status, objs=objects)
+            elif result == 'unexpected_target' or el > s.get('timeout', 3.0):
+                self.fail = f'{s["name"]}: 그리퍼 상태 {status}, 대상 {objects}'
         elif k == 'wait':
             fin = self.t - self.st['t0'] >= s['T']
         elif k == 'drive':
@@ -745,3 +707,4 @@ if seq.rows:
 log(f'RESULT ok={res["ok"]} fail={seq.fail} box={res["box_final"]} on_worker_tray={res["on_worker_tray"]} '
     f'disturbed={disturbed} sim={seq.t:.1f}s wall={wall:.1f}s')
 app.close()
+raise SystemExit(0 if res["ok"] else 1)

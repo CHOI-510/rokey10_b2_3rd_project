@@ -1,13 +1,16 @@
 """Publish one planar scan of the live PhysX collision scene per robot."""
 import math
 
+import numpy as np
+
 from omni.physx import get_physx_scene_query_interface
 from pxr import Gf
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan
 
-from arm_link import q_rot, world_pose
+from arm_link import _live_mesh_points_world, q_rot, toolbox_slot_seated, world_pose
 from physics_lidar_noise import add_distance_noise
+from shop_config import load_common
 
 
 def _build_directions(beam_count):
@@ -24,19 +27,43 @@ class PhysicsLidar:
     ANGLE_INCREMENT = math.tau / BEAM_COUNT
     DIRECTIONS = _build_directions(BEAM_COUNT)
 
-    def __init__(self, node, stage, robot, noise_sigma=0.0):
+    def __init__(self, node, stage, robot, noise_sigma=0.0, *, arm=None):
+        self.arm = arm
+        self.footprint = np.asarray(load_common('safety/navigation.yaml')['footprint_m'], dtype=float)
         self.root = robot['prim']
         self.chassis = f'{self.root}/chassis_link'
         self.sensor = f'{self.chassis}/RtxLidar'
         laser_tf = stage.GetPrimAtPath(f'{robot["graph"]}/LaserTF')
-        if not stage.GetPrimAtPath(self.sensor) or not laser_tf:
-            raise ValueError(f'{robot["name"]}: PhysX scan requires the lidar mount and LaserTF node')
-        self.frame = laser_tf.GetAttribute('inputs:childFrameId').Get()
+        self.frame = (laser_tf.GetAttribute('inputs:childFrameId').Get() if laser_tf
+                      else robot.get('standalone_laser_frame'))
+        if not stage.GetPrimAtPath(self.sensor) or not self.frame:
+            raise ValueError(f'{robot["name"]}: PhysX scan requires the lidar mount and LaserTF frame')
         self.publisher = node.create_publisher(LaserScan, f'/{robot["name"]}/scan', qos_profile_sensor_data)
         self.query = get_physx_scene_query_interface()
         self.noise_sigma = noise_sigma
         self.next_scan = 0.0
         self.previous_time = 0.0
+
+    def _inside_footprint(self, points):
+        edges = np.roll(self.footprint, -1, axis=0) - self.footprint
+        offsets = np.atleast_2d(points)[:, None, :] - self.footprint
+        cross = edges[:, 0] * offsets[..., 1] - edges[:, 1] * offsets[..., 0]
+        return bool(np.all(cross >= 0) or np.all(cross <= 0))
+
+    def _seated_bodies(self, chassis_position, axes):
+        if self.arm is None or self.arm.cfg.get('tray_profile') != 'pocket':
+            return set()
+        loads = [self.arm.held, *self.arm.toolbox_slots.values()]
+        loads = [load for load in loads if load.get('toolbox_slot_center') is not None]
+        if not loads or not self.arm.readiness()['stowed']:
+            return set()
+        bodies = set()
+        for load in loads:
+            if toolbox_slot_seated(self.arm.rcfg, load):
+                vertices = _live_mesh_points_world(load['item'])
+                if vertices is not None and self._inside_footprint((vertices - chassis_position) @ axes):
+                    bodies.add(load['item_rb'])
+        return bodies
 
     def step(self, sim_time):
         if sim_time < self.previous_time:
@@ -54,6 +81,9 @@ class PhysicsLidar:
         # The shared scene publishes an unrotated laser frame under base_link.
         axis_x = q_rot(chassis_pose[1], [1.0, 0.0, 0.0])
         axis_y = q_rot(chassis_pose[1], [0.0, 1.0, 0.0])
+        axes = np.column_stack((axis_x, axis_y))
+        seated = self._seated_bodies(chassis_pose[0], axes)
+        sensor_xy = (sensor_pose[0] - chassis_pose[0]) @ axes
         msg = LaserScan()
         msg.header.frame_id = self.frame
         msg.header.stamp.sec = int(sim_time)
@@ -75,6 +105,10 @@ class PhysicsLidar:
                 nonlocal distance
                 hit_path = str(hit.rigid_body)
                 is_self = hit_path == self.root or hit_path.startswith(own_prefix)
+                if hit_path in seated:
+                    # Only the in-footprint return from this verified load belongs to the robot.
+                    # Keep raycast_all traversing the ray to find the next, external surface.
+                    is_self = self._inside_footprint(sensor_xy + hit.distance * np.array([x, y]))
                 if not is_self and hit.distance >= self.RANGE_MIN:
                     distance = min(distance, hit.distance)
                 return True

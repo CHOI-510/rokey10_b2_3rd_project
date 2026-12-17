@@ -31,7 +31,7 @@ def main():
     matrix = [10., -10., -5., 10., 10., 5., 10., 10., -5., 10., -10., 5.]
     ekf_command = [
         "/opt/ros/jazzy/lib/robot_localization/ekf_node", *common,
-        "--params-file", "repair_navigation/params/ekf_sensor.yaml", "-r", "/tf:=tf",
+        "--params-file", "robotics/repair_navigation/params/ekf_sensor.yaml", "-r", "/tf:=tf",
     ]
     rclpy.init()
     node = rclpy.create_node("synthetic_input", namespace=namespace)

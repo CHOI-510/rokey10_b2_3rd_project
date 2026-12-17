@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_REPO_MODEL_WEIGHTS = _REPO_ROOT / 'repair_vision' / 'models' / 'best.pt'
+_REPO_MODEL_WEIGHTS = _REPO_ROOT / 'robotics/repair_vision' / 'models' / 'best.pt'
 _LEGACY_LOCAL_WEIGHTS = '~/3rd_project_ws/data/seg13/local_root/runs/local/final_yolo26s-seg_640_e55_color/weights/best.pt'
 
 

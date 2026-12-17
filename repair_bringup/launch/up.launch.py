@@ -3,13 +3,13 @@
   ros2 launch repair_bringup up.launch.py                          # 기본 배치(two) · host 는 IP 로 자동
   ros2 launch repair_bringup up.launch.py layout:=three host:=gpu_b # 비전 전용 GPU 노트북
   ros2 launch repair_bringup up.launch.py layout:=solo use_fake:=true isaac:=false   # 노트북 한 대 fake
-  ros2 launch repair_bringup up.launch.py layout:=two host:=ops move_backend:=rmf    # 관제 + RMF
 
 순서: sim 역할이면 Isaac(run_isaac.sh)을 같이 띄운다 → wait_ready 가 /clock · 이 PC 로봇의 scan 을 확인 →
 그때 Nav2 · 팔 서버 · 비전을 켠다 (다른 PC 의 Isaac 을 기다리는 것도 같은 게이트). 관제는 바로 뜬다.
 use_fake:=true 면 Isaac 없이 게이트도 건너뛴다. 배치 · 역할 설명은 repair_common/config/deploy.yaml.
 """
 import os
+import shlex
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
@@ -24,7 +24,10 @@ from launch_ros.actions import Node
 from repair_common import deploy
 from repair_common.config_loader import _config_dir, load_robots
 
-PASS_NAV = ('scan_refine', 'lidar_icp', 'sensor_odom', 'manip_task', 'require_sim_mode')
+PASS_NAV = ('scan_refine', 'terminal_recovery', 'nav2_params_file', 'move_to_params_file',
+            'lidar_icp', 'sensor_odom', 'manip_task', 'require_sim_mode', 'nav_profile',
+            'wheel_kinematics_file', 'isolated_local_escape', 'isolated_escape_body_bounds',
+            'forward_vision', 'vision_slowdown', 'nav_vision_weights')
 
 
 def _repo_root():
@@ -51,6 +54,12 @@ def setup(context):
     cfg = deploy.load()
     layout = arg('layout') or cfg.get('default_layout', 'two')
     robots = [r.strip() for r in arg('robots').split(',') if r.strip()] or list(load_robots().get('active') or [])
+    if on('isolated_local_escape') and (robots != ['robot1'] or not on('sensor_odom')):
+        raise RuntimeError('isolated_local_escape requires robots:=robot1 sensor_odom:=true')
+    if on('vision_slowdown') and not on('forward_vision'):
+        raise RuntimeError('vision_slowdown requires forward_vision')
+    if on('use_fake') and (on('sensor_odom') or on('forward_vision')):
+        raise RuntimeError('sensor_odom and forward_vision require real navigation')
     host = arg('host') or deploy.guess_host(layout, cfg)
     if not host:
         raise RuntimeError(f'host:= 를 지정하세요 · {layout} 배치의 PC: {", ".join(cfg["layouts"][layout])} '
@@ -68,7 +77,26 @@ def setup(context):
             script = _repo_root() / 'isaacpjt/repair_shop/run_isaac.sh'
             if not script.exists():
                 raise RuntimeError(f'run_isaac.sh 없음: {script} (REPAIR_REPO=<repo> 로 지정)')
-            out.append(ExecuteProcess(cmd=['bash', str(script), *arg('isaac_args').split()],
+            isaac_args = shlex.split(arg('isaac_args'))
+            if any(x.split('=')[0] in ('--robots', '--sensor-odom') for x in isaac_args):
+                raise RuntimeError('Use robots:= and sensor_odom:= in up.launch.py')
+            if any(x.split('=')[0] == '--scene-usd' for x in isaac_args):
+                raise RuntimeError('Operational launch requires the Common scene matched to the Nav2 map')
+            if robots:
+                isaac_args += ['--robots', ','.join(robots)]
+            if arg('tray_profile'):
+                if any(x.split('=')[0] == '--tray-profile' for x in isaac_args):
+                    raise RuntimeError('Specify the tray profile using tray_profile:=')
+                isaac_args += ['--tray-profile', arg('tray_profile')]
+            if on('sensor_odom'):
+                isaac_args += ['--sensor-odom']
+            rgb = '--nav-camera'
+            rgbd = '--nav-camera-depth'
+            if rgbd in isaac_args or on('vision_slowdown'):
+                isaac_args = [x for x in isaac_args if x not in (rgb, rgbd)] + [rgbd]
+            elif rgb in isaac_args or on('forward_vision'):
+                isaac_args = [x for x in isaac_args if x != rgb] + [rgb]
+            out.append(ExecuteProcess(cmd=['bash', str(script), *isaac_args],
                                       name='isaac', output='screen'))
         out.append(_launch('repair_equipment', 'fake_equipment.launch.py',
                            {'real': '' if fake else 'lift_1,lift_2,car_1,car_2'}))
@@ -78,14 +106,15 @@ def setup(context):
     if 'control' in roles:
         common = {'gui': arg('gui'), 'web': arg('web'), 'db_path': arg('db_path'),
                   'cooperative_transport': arg('cooperative_transport'), 'real_mode': arg('real_mode')}
-        if arg('move_backend') == 'rmf':
-            out.append(_launch('repair_openrmf', 'rmf.launch.py',
-                               {**common, 'robots': ','.join(robots), 'profile': 'fake' if fake else 'live', 'cooperative': arg('cooperative_transport')}))
-        else:
-            out.append(_launch('repair_bringup', 'pc_b.launch.py',
-                               {**common, 'robots': ','.join(robots), 'web_port': arg('web_port'),
-                                'toolbox_supply_only': arg('toolbox_supply_only'),
-                                'apply_demo_inventory': arg('apply_demo_inventory')}))
+        out.append(_launch('repair_bringup', 'pc_b.launch.py',
+                           {**common, 'robots': ','.join(robots), 'web_port': arg('web_port'),
+                            'toolbox_direct_approach': arg('toolbox_direct_approach'),
+                            'toolbox_supply_only': arg('toolbox_supply_only'),
+                            'toolbox_batch_cleanup': arg('toolbox_batch_cleanup'),
+                            'toolbox_staged': str(arg('tray_profile') == 'pocket').lower(),
+                            'capabilities_profile': 'fake' if fake else 'real',
+                            'runtime_preflight': arg('runtime_preflight'),
+                            'apply_demo_inventory': arg('apply_demo_inventory')}))
 
     # ── 2단계: Isaac 이 돌기 시작한 뒤 (주행 · 팔 · 비전)
     later = []
@@ -94,6 +123,7 @@ def setup(context):
         for rid in mine:
             la = {'ns': rid, 'nav': str(nav).lower(), 'manip': str(arm).lower(), 'use_fake': arg('use_fake')}
             la.update({k: arg(k) for k in PASS_NAV})
+            la['toolbox_seed'] = str(arg('tray_profile') == 'pocket').lower()
             later.append(_launch('repair_bringup', 'robot.launch.py', la))
     if 'vision' in roles:
         later.append(_launch('repair_bringup', 'pc_c.launch.py',
@@ -124,10 +154,11 @@ def generate_launch_description():
         d('robots', default_value='', description='쉼표 목록 · 비우면 robots.yaml active · 모든 PC 가 같게'),
         d('use_fake', default_value='false', description='Isaac 없이 fake 주행 · 팔 · 비전 · 장비'),
         d('isaac', default_value='true', description='sim 역할 PC 에서 Isaac 도 이 launch 로 띄움 (false = 따로 실행)'),
+        d('tray_profile', default_value='pocket', choices=['pocket']),
+        d('nav_profile', default_value='baseline', choices=['baseline', 'anticipatory']),
         d('isaac_args', default_value='', description='run_isaac.sh 에 넘길 인자 (예: --headless)'),
         d('wait_ready', default_value='true', description='/clock · scan 확인 뒤 주행 · 팔 · 비전 시작'),
         d('ready_timeout', default_value='600', description='Isaac 로딩 기다리는 최대 초'),
-        d('move_backend', default_value='reservations', choices=['reservations', 'rmf']),
         d('real_mode', default_value='false', description='true 면 provisional(추정) 좌표 이동 거절 · 실측 확정 뒤 켬'),
         d('cooperative_transport', default_value='false'),
         d('gui', default_value='true'),
@@ -135,7 +166,10 @@ def generate_launch_description():
         d('web_port', default_value='8080'),
         d('db_path', default_value=os.path.expanduser('~/.ros/repair.db')),
         d('apply_demo_inventory', default_value='false'),
+        d('runtime_preflight', default_value='true'),
+        d('toolbox_direct_approach', default_value='false'),
         d('toolbox_supply_only', default_value='false'),
+        d('toolbox_batch_cleanup', default_value='false'),
         d('weights', default_value=''),
         d('toolbox_weights', default_value=''),
         d('retail_weights', default_value=''),
@@ -143,8 +177,18 @@ def generate_launch_description():
         d('depth_fallback', default_value='off', choices=['off', 'model_missing', 'all']),
         d('manip_task', default_value='false'),
         d('scan_refine', default_value='false'),
+        d('terminal_recovery', default_value='', choices=['', 'true', 'false']),
+        d('nav2_params_file', default_value=''),
+        d('move_to_params_file', default_value=''),
         d('lidar_icp', default_value='false'),
         d('sensor_odom', default_value='false'),
+        d('isolated_local_escape', default_value='false', choices=['true', 'false']),
+        d('isolated_escape_body_bounds', default_value=''),
+        d('forward_vision', default_value='false', choices=['true', 'false']),
+        d('vision_slowdown', default_value='false', choices=['true', 'false']),
+        d('nav_vision_weights', default_value=''),
+        d('wheel_kinematics_file', default_value=str(
+            Path(get_package_share_directory('repair_navigation')) / 'params/wheel_kinematics.yaml')),
         d('require_sim_mode', default_value='true'),
         OpaqueFunction(function=setup),
     ])

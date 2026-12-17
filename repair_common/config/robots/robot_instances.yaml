@@ -1,0 +1,9 @@
+# Isaac prim bindings. ROS IDs and hardware are resolved from robots.yaml.
+instances:
+  robot1:
+    prim: /World/robot1
+    graph: /World/Robot1ROS2
+    tcp_prim: /World/robot1/gripper_center
+  robot2: {clone_from: robot1}
+  robot3: {clone_from: robot1}
+  robot4: {clone_from: robot1}

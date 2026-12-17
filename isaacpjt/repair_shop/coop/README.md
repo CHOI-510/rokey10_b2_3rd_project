@@ -23,12 +23,12 @@
 - 전방 팔 배치 USD (`../tools/make_robot_layout_usd.py` 생성본):
   - `COBOT3_FRONT_ARM_USD=<environment_setting_robot1_nav_05_front_arm.usd 경로>`
 - 정비 부품 USD 에셋 폴더 (`Front_Bumper.usd`, `Sonata_Maintenance_V5.usda` 포함):
-  - 저장소 내 `repair_equipment/asset/`에 두 파일이 모두 포함되어 있어 미지정 시 자동 사용된다.
+  - 저장소 내 `facility/repair_equipment/asset/`에 두 파일이 모두 포함되어 있어 미지정 시 자동 사용된다.
   - 별도 폴더를 쓸 때만 `COBOT3_SEG13_ASSET=<asset 폴더>` 지정.
 - 세그멘테이션 추론 Python 및 학습 가중치(`yolo26s-seg`, 비전 파트 PR #34 공용):
   - `COBOT3_SEG13_WEIGHTS=<best.pt 경로>`
     - `.gitignore` 정책상 모델 가중치(`*.pt`)는 Git 제외 대상이므로 팀 외부 공유본(`yolo26s-seg` 13종 학습본)을 받는다.
-    - 저장소 내 `repair_vision/models/best.pt`에 두면 환경변수 없이도 자동 탐색된다.
+    - 저장소 내 `robotics/repair_vision/models/best.pt`에 두면 환경변수 없이도 자동 탐색된다.
   - `COBOT3_SEG13_PYTHON=<seg13 venv python 경로>`
     - Isaac Sim Python과 분리해 CPU 전용(`CUDA_VISIBLE_DEVICES=""`)으로 `ultralytics`를 실행하는 가상환경이다.
     - 새 장비에서는 아래와 같이 생성할 수 있다:
@@ -133,8 +133,8 @@ PG_GUI=1 ./run_case.sh --mode pick_transport_place --pose-source seg --grasp-mod
 ### IsaacSim16 물리 재현
 
 저장소 루트에서 1절의 환경변수를 IsaacSim16의 실제 경로로 설정한 뒤 아래를
-실행한다(`COBOT3_SEG13_ASSET`은 기본값 `repair_equipment/asset` 사용 가능,
-`best.pt`를 `repair_vision/models/best.pt`에 두면 `COBOT3_SEG13_WEIGHTS`도
+실행한다(`COBOT3_SEG13_ASSET`은 기본값 `facility/repair_equipment/asset` 사용 가능,
+`best.pt`를 `robotics/repair_vision/models/best.pt`에 두면 `COBOT3_SEG13_WEIGHTS`도
 생략 가능). 실행별 기록 디렉터리는 자동 생성되며 두 실행은 순차적으로 진행된다.
 
 ```bash

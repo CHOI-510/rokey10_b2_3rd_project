@@ -19,8 +19,8 @@ export COBOT3_SEG13_ASSET="$HOME/rokey_cobot3_assets/asset"
 |---|---|
 | `drill.usda` | `sim_config.yaml`의 driver, SEG13 에셋 루트 |
 | `socket_wrench.usda` | socket_wrench, SEG13 에셋 루트 |
-| `spanner_Wrench.usda` | wrench, 저장소 `repair_equipment/asset` (`assets.yaml`) |
-| `Front_Bumper.usd` | 범퍼, 저장소 `repair_equipment/asset` (`assets.yaml`) |
+| `spanner_Wrench.usda` | wrench, 저장소 `facility/repair_equipment/asset` (`assets.yaml`) |
+| `Front_Bumper.usd` | 범퍼, 저장소 `facility/repair_equipment/asset` (`assets.yaml`) |
 | `Sonata_Maintenance_V5.usda` | 장비 에셋 디렉터리, 리프트 및 재질 참조 |
 | `assets/environment_setting_robot1_nav_05.usd` | 기본 장면, Isaac repair_shop 기준 |
 

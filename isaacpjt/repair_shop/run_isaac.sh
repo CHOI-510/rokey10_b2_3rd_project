@@ -60,5 +60,25 @@ BRIDGE_LIB="$ISAAC_DIR/exts/isaacsim.ros2.bridge/jazzy/lib"
 export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$BRIDGE_LIB"
 echo "[run_isaac] DOMAIN=$ROS_DOMAIN_ID  ISAAC=$ISAAC_DIR  REPO=$REPO_DIR"
 cd "$REPO_DIR"
-set -o pipefail                     # tee 를 거쳐도 Isaac 의 실패 코드가 그대로 나오게
-"$ISAAC_DIR/python.sh" isaacpjt/repair_shop/run_sim.py "$@" 2>&1 | tee "${ISAAC_LOG_PATH:-/tmp/run_sim.log}"
+# The vendor python.sh launches another process. Use a private process group so
+# ROS launch shutdown reaches Isaac as well as this wrapper.
+stop_isaac() {
+    local signal="$1" attempts
+    kill -s "$signal" -- "-$isaac_pid" 2>/dev/null || return
+    for attempts in {1..20}; do
+        kill -0 -- "-$isaac_pid" 2>/dev/null || return
+        sleep 0.1
+    done
+    kill -TERM -- "-$isaac_pid" 2>/dev/null || return
+    for attempts in {1..20}; do
+        kill -0 -- "-$isaac_pid" 2>/dev/null || return
+        sleep 0.1
+    done
+    kill -KILL -- "-$isaac_pid" 2>/dev/null || true
+}
+env --default-signal=INT,TERM setsid "$ISAAC_DIR/python.sh" isaacpjt/repair_shop/run_sim.py "$@" \
+    > >(tee "${ISAAC_LOG_PATH:-/tmp/run_sim.log}") 2>&1 &
+isaac_pid=$!
+trap 'stop_isaac INT; wait "$isaac_pid" 2>/dev/null; exit 130' INT
+trap 'stop_isaac TERM; wait "$isaac_pid" 2>/dev/null; exit 143' TERM
+wait "$isaac_pid"

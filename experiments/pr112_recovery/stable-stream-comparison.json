@@ -1,0 +1,60 @@
+{
+  "main-stable": {
+    "run_id": "run_20261216T101428426931Z_jeong_pr112-main-stable_fce88e0b",
+    "condition": "Isaac 5.1.0, headless, no-render, robot1, stable, ground truth",
+    "timebase": "simulation seconds",
+    "measured": {
+      "clock_sim_s": [
+        19.445834347,
+        19.50833435,
+        19.570834354
+      ],
+      "odom_sim_s": [
+        19.383334344,
+        19.445834347,
+        19.50833435
+      ],
+      "odom_xy_m": [
+        5.5313000635609536e-05,
+        -3.71935099060031e-05
+      ],
+      "scan_sim_s": [
+        19.258334337,
+        19.383334344,
+        19.50833435
+      ],
+      "scan_beams": 360
+    },
+    "static_tf_sample": null,
+    "command_exit_code": 1
+  },
+  "fixed-stable": {
+    "run_id": "run_20261216T101547142559Z_jeong_pr112-fixed-stable_3614420c",
+    "condition": "Isaac 5.1.0, headless, no-render, robot1, stable, ground truth",
+    "timebase": "simulation seconds",
+    "measured": {
+      "scan_sim_s": [
+        25.25833465,
+        25.383334657,
+        25.508334663
+      ],
+      "scan_beams": 360,
+      "clock_sim_s": [
+        25.383334657,
+        25.44583466,
+        25.508334663
+      ],
+      "odom_sim_s": [
+        25.383334657,
+        25.44583466,
+        25.508334663
+      ],
+      "odom_xy_m": [
+        5.054462469009379e-05,
+        -4.768583802052669e-06
+      ]
+    },
+    "static_tf_sample": null,
+    "command_exit_code": 1
+  }
+}

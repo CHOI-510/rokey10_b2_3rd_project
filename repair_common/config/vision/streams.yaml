@@ -1,0 +1,4 @@
+navigation:
+  model_env: REPAIR_NAV_VISION_WEIGHTS
+surveillance:
+  model_env: REPAIR_CCTV_VISION_WEIGHTS

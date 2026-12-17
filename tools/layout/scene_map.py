@@ -17,7 +17,7 @@ from pxr import Usd, UsdGeom, UsdPhysics
 
 ROOT = Path(__file__).resolve().parents[2]
 SHOP = ROOT / 'isaacpjt/repair_shop'
-MAPS = ROOT / 'repair_navigation/maps'
+MAPS = ROOT / 'robotics/repair_navigation/maps'
 RES, ORIGIN, WIDTH, HEIGHT = 0.05, (-21.0, -13.0), 1000, 520
 BANDS = {'shop': (0.595, 0.605), 'shop_collision': (0.05, 1.50)}      # 레이저 평면(0.60) · 충돌 높이 [m] · #85 PhysX 지도와 맞는 값
 SUB = 4                                                             # 격자 한 칸을 나눠 그리는 배수
@@ -29,7 +29,8 @@ def load_stage(path=None, runtime=True):
         if str(p) not in sys.path:
             sys.path.insert(0, str(p))
     cfg = yaml.safe_load((SHOP / 'sim_config.yaml').read_text(encoding='utf-8'))
-    stage = Usd.Stage.Open(str(path or SHOP / cfg['env_usd']))
+    from shop_config import scene_path
+    stage = Usd.Stage.Open(str(path or scene_path(cfg)))
     if runtime:
         import lift_setup
         import unified_env

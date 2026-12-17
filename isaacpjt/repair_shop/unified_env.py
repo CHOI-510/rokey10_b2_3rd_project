@@ -7,7 +7,7 @@
    - 모든 활성 로봇(robot1~4)에 동일한 런타임 하드웨어 조립:
      UR10e 받침대 라이저(+0.25m), 2F-140 테이퍼 고무패드(2->5mm), mimic 보강(25000/0.7),
      공식 팔/그리퍼 force drive, 차체 상판 베이스 트레이(/World/items/place_tray_<robotN>)
-   - 긴 테이블 공구함(/World/ToolTable, 상판 z=0.80m) 기존 더미 블록(Tool0~2) 비활성화 후
+   - 긴 테이블 공구함(/World/ToolTable, 상판 z=0.45m) 기존 더미 블록(Tool0~2) 비활성화 후
      설정으로 선택한 공구 또는 공구상자 세트 배치
    - 지정 픽업 구역(LargeWarehouse~PartsRack 사이 코너: [-13.20, 9.40], yaw=90°)에
      범퍼 픽업 거치대(/World/items/fixture_bumper_stand) + 전방 범퍼 1개(/World/coop_bumper) 배치
@@ -38,12 +38,11 @@ for _p in (str(HERE), str(COOP_DIR), str(TOOLS_DIR)):
         sys.path.insert(0, _p)
 
 import robot_hardware  # noqa: E402
-from shop_config import asset_path, with_asset  # noqa: E402
+from shop_config import asset_path, load_common, robot_model, with_asset  # noqa: E402
 
 SEG13_ASSET_DIR = Path(
     os.path.expanduser(os.environ.get('COBOT3_SEG13_ASSET', '~/3rd_project_ws/data/seg13/src/asset'))
 )
-EQUIP_ASSET_DIR = REPO_ROOT / 'repair_equipment' / 'asset'
 
 OFFICIAL_ARM_DRIVES = {
     'ur_shoulder_pan_joint': (17226.220703125, 0.5742073655128479, 330.0),
@@ -425,7 +424,7 @@ def _resolve_asset_path(usd_spec: str) -> Optional[Path]:
     p = Path(raw)
     if p.is_file():
         return p.resolve()
-    for base in (HERE, EQUIP_ASSET_DIR, SEG13_ASSET_DIR, Path.home() / 'Downloads' / 'asset'):
+    for base in (HERE, SEG13_ASSET_DIR):
         cand = (base / raw).resolve()
         if cand.is_file():
             return cand
@@ -782,12 +781,22 @@ def spawn_dynamic_item(
 
 
 def _selected_tool_table_items(ucfg: dict) -> dict:
-    table_set = ucfg.get('tool_table_set', 'tools')
+    table_set = ucfg.get('tool_table_set', 'toolbox')
     if table_set == 'tools':
         return ucfg.get('tool_table_items') or {}
     if table_set == 'toolbox':
         return ucfg.get('toolbox_table_items') or {}
     raise ValueError(f'unified_env.tool_table_set={table_set!r}: tools 또는 toolbox 필요')
+
+
+def tool_table_surface_z(stage):
+    top = stage.GetPrimAtPath('/World/ToolTable/Top')
+    if top and top.IsActive():
+        cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
+        bounds = cache.ComputeWorldBound(top).ComputeAlignedRange()
+        if not bounds.IsEmpty():
+            return float(bounds.GetMax()[2])
+    return None
 
 
 def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
@@ -813,7 +822,7 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
 
     # 1. 모든 활성 로봇(robot1~N) 공용 하드웨어 조립
     hw = ucfg.get('robot_hardware') or {}
-    arm_raise = float(hw.get('arm_raise_m', 0.25))
+    arm_raise = float(hw.get('arm_raise_m', robot_model()['arm_raise_m']))
     mimic_freq = float(hw.get('mimic_freq', 25000.0))
     mimic_damp = float(hw.get('mimic_damping', 0.7))
     pad_cap = str(hw.get('pad_cap', 'taper'))
@@ -832,7 +841,8 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
         deinst = robot_hardware.deinstance_link_visuals(stage, rprim)
         kind = str(rcfg.get('hardware', 'gripper'))      # gripper = 2F-140 투핑거 · suction = 4컵 흡착
         pedestal = str(hw.get('pedestal', 'column'))      # column = 기존 기둥 라이저 · tray = 일체형 블록 + 홈
-        ped = robot_hardware.raise_arm_mount(stage, rprim, arm_raise, pedestal=kind if pedestal == 'tray' else 'column')
+        ped = robot_hardware.raise_arm_mount(stage, rprim, arm_raise, pedestal=kind if pedestal == 'tray' else 'column',
+                                             require_baked=cfg.get('tray_profile') == 'pocket')
         print(f'[unified_env] {rname}: hardware={kind} pedestal={((ped or {}).get("pedestal") or {}).get("kind")}', flush=True)
         mimic_n, caps, suction = 0, None, None
         if kind == 'suction':
@@ -859,8 +869,11 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
         configure_robot_drives(stage, rprim, finger_max_f=finger_max_f)
         if ped and (ped.get('pedestal') or {}).get('slots'):                   # 일체형 트레이: 첫 홈을 기본 놓는 곳으로
             slots = ped['pedestal']['slots']
-            tray_info = {'tray_prim': next(iter(slots.values()))['prim'], 'slots': slots}
+            default_slot = robot_hardware.POCKET['default_slots'][kind]
+            tray_info = {'tray_prim': slots[default_slot]['prim'], 'slots': slots}
+            rcfg['base_tray_slot_size'] = slots[default_slot]['size_m']
             rcfg['base_tray_slots'] = {k: v['prim'] for k, v in slots.items()}
+            rcfg['base_tray_slot_sizes'] = {k: v['size_m'] for k, v in slots.items()}
         else:
             tray_info = build_robot_base_tray(stage, rprim, rname)
         rcfg['base_tray_prim'] = tray_info['tray_prim']
@@ -874,7 +887,7 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
             'suction_tool': suction,
         }
 
-    # 2. 긴 공구함 테이블(/World/ToolTable, 상판 z=0.80m) 더미 비활성화 + 3종 물체 배치
+    # 2. 긴 공구함 테이블(/World/ToolTable, 상판 z=0.45m) 더미 비활성화 + 3종 물체 배치
     table_prim = stage.GetPrimAtPath('/World/ToolTable')
     disabled_placeholders = []
     if table_prim and table_prim.IsValid():
@@ -896,13 +909,20 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
     if removed_prims:
         print(f'[unified_env] 장애물 prim 비활성화: {removed_prims}', flush=True)
 
-    table_top_z = 0.80
-    top_prim = stage.GetPrimAtPath('/World/ToolTable/Top')
-    if top_prim and top_prim.IsValid():
-        bbc = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ['default', 'render'])
-        rng = bbc.ComputeWorldBound(top_prim).ComputeAlignedRange()
-        if not rng.IsEmpty():
-            table_top_z = float(rng.GetMax()[2])
+    # Keep authored collision geometry in the map and PhysX while excluding display props from RGB-D.
+    with Usd.EditContext(stage, stage.GetSessionLayer()):
+        for path in ucfg.get('hide_prims', ()):
+            prop = UsdGeom.Imageable(stage.GetPrimAtPath(path))
+            if not prop:
+                print(f'[unified_env] 렌더링에서 숨길 수 없는 prim: {path}', flush=True)
+                continue
+            prop.MakeInvisible()
+            print(f'[unified_env] RGB-D 렌더링에서 장식용 prim 숨김: {path}', flush=True)
+
+    table_top_z = tool_table_surface_z(stage)
+
+    if tool_specs and table_top_z is None:
+        raise ValueError("Missing tool table surface: /World/ToolTable/Top")
 
     for item_id, spec in tool_specs.items():
         spec = with_asset(spec)
@@ -1011,7 +1031,8 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
     # 1) 로봇 하드웨어 검증
     for rcfg in cfg.get('robots', []):
         rn, rp = rcfg['name'], rcfg['prim']
-        reqs = [f'{rp}/d455_mount_link/WristD455/RSD455/Camera_OmniVision_OV9782_Color']
+        wrist = load_common('manipulation/observation_profiles.yaml')['wrist']
+        reqs = [f'{rp}/{wrist["prim_suffix"]}']
         if tray_ped:
             reqs.append(f'{rp}/mid_mount/arm_pedestal/block')
         else:
@@ -1034,6 +1055,9 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
 
     # 2) 긴 공구함 테이블(/World/ToolTable) 선택 세트 지지 검사
     tt_lo, tt_hi = static_obstacles['ToolTable']
+    table_top_z = tool_table_surface_z(stage)
+    if tool_specs and table_top_z is None:
+        errors.append('공구 정리대 상판 누락: /World/ToolTable/Top')
     for dummy in ('Tool0', 'Tool1', 'Tool2'):
         dp = stage.GetPrimAtPath(f'/World/ToolTable/{dummy}')
         if dp and dp.IsValid() and dp.IsActive():
@@ -1047,8 +1071,8 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
         lo, hi = np.array(rng.GetMin(), float), np.array(rng.GetMax(), float)
         if not (lo[0] >= tt_lo[0] + 0.05 and hi[0] <= tt_hi[0] - 0.05 and lo[1] >= tt_lo[1] + 0.03 and hi[1] <= tt_hi[1] - 0.03):
             errors.append(f'공구함 물체 {item_id} 상판 이탈 위험: item={lo[:2]}..{hi[:2]}, table={tt_lo[:2]}..{tt_hi[:2]}')
-        if not (0.79 <= lo[2] <= 0.85):
-            errors.append(f'공구함 물체 {item_id} 바닥 높이 비정상: z_min={lo[2]:.3f}')
+        if table_top_z is not None and not (-0.01 <= lo[2] - table_top_z <= 0.05):
+            errors.append(f'공구함 물체 {item_id} 바닥 높이 비정상: z_min={lo[2]:.3f}, 상판={table_top_z:.3f}')
     checks['tool_table_items_verified'] = list(tool_specs)
 
     # 3) 범퍼 픽업/수령 거치대(리프트 개수=2개 일치) 및 2대 협동 대형 정차·통로 여유 검사

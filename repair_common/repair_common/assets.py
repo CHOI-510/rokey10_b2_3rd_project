@@ -7,11 +7,13 @@ from pathlib import Path
 
 import yaml
 
-CONFIG = Path(__file__).resolve().parents[1] / 'config' / 'assets.yaml'
-
 
 def load_assets(path=None) -> dict:
-    return yaml.safe_load(Path(path or CONFIG).read_text(encoding='utf-8'))
+    if path is None:
+        from .config_loader import ConfigLoader
+
+        return ConfigLoader().load('assets.yaml')
+    return yaml.safe_load(Path(path).read_text(encoding='utf-8'))
 
 
 def repo_root() -> Path:
@@ -21,7 +23,8 @@ def repo_root() -> Path:
 
 
 def asset(name: str, catalog=None) -> dict:
-    items = (catalog or load_assets())['assets']
+    data = load_assets() if catalog is None else catalog
+    items = {**data['assets'], **data.get('scene_assets', {})}
     if name not in items:
         raise KeyError(f'assets.yaml 에 없는 물품: {name} (등록된 것: {", ".join(sorted(items))})')
     return items[name]
@@ -29,7 +32,7 @@ def asset(name: str, catalog=None) -> dict:
 
 def asset_path(name: str, catalog=None) -> Path:
     """USD 절대 경로. 저장소 파일이 없으면 다른 폴더를 찾지 않고 바로 실패한다."""
-    catalog = catalog or load_assets()
+    catalog = load_assets() if catalog is None else catalog
     spec = asset(name, catalog)
     if not spec.get('file'):
         raise ValueError(f'{name}: USD 파일이 따로 없는 물품 (장면 안 prim: {spec.get("scene_prim")})')
@@ -44,3 +47,16 @@ def asset_path(name: str, catalog=None) -> Path:
 
 def size_m(name: str, catalog=None) -> tuple:
     return tuple(float(v) for v in asset(name, catalog)['size_m'])
+
+
+class AssetRegistry:
+    """Snapshot of catalog metadata shared by ROS and Isaac callers."""
+
+    def __init__(self, config_path=None):
+        self.catalog = load_assets(config_path)
+
+    def spec(self, name):
+        return asset(name, self.catalog)
+
+    def resolve(self, name):
+        return asset_path(name, self.catalog)

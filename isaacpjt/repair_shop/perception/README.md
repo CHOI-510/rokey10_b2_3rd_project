@@ -18,7 +18,7 @@
 ## 준비
 - 팔 전방 장착 USD: `../tools/make_robot_layout_usd.py` 로 만든 `environment_setting_robot1_nav_05_front_arm.usd`.
   경로가 다르면 `COBOT3_FRONT_ARM_USD=<경로>` 를 지정한다.
-- 소켓렌치, 드릴 에셋(seg13): 경로가 다르면 `COBOT3_SEG13_ASSET=<asset 폴더>` 를 지정한다. 스패너는 레포의 `repair_equipment/asset` 을 쓴다.
+- 소켓렌치, 드릴 에셋(seg13): 경로가 다르면 `COBOT3_SEG13_ASSET=<asset 폴더>` 를 지정한다. 스패너는 레포의 `facility/repair_equipment/asset` 을 쓴다.
 - Isaac Sim 실행 경로: `ISAAC=<isaacsim 폴더>` (기본값은 작성자 PC 경로).
 
 ## 베이스 트레이 모드 (`--tray-mount base`)
