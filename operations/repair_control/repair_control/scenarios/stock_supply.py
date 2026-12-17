@@ -24,7 +24,8 @@ def scan_and_pick(runner, robot, item, abort):
         robot.last_message = reason
         return False
 
-    if (getattr(node.mover, 'name', '') != 'reservations' or profile.get('arm_path_surveyed') is not True
+    path_allowed = profile.get('arm_path_surveyed') is True or node.stock_validation
+    if (getattr(node.mover, 'name', '') != 'reservations' or not path_allowed
             or not location or robot.location != location or node.reservations.snapshot().get(location) != robot.id):
         return fail('stock_approach_unavailable')
     rect = node.reservations.zones.get(zone, {}).get('rect')

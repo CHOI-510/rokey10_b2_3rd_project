@@ -79,7 +79,7 @@ class Observation:
                     if arm.rcfg.get('hardware') != 'suction' or arm.held:
                         raise ValueError('stock observation requires an empty suction robot')
                     profile = load_common('manipulation/skills.yaml')['suction_transfers'][arm.rcfg['name']][stock]
-                    if profile.get('arm_path_surveyed') is not True:
+                    if profile.get('arm_path_surveyed') is not True and not arm.cfg.get('stock_validation'):
                         raise ValueError('stock observation requires a station survey')
                     base = world_pose(robot_base_path(arm.rcfg))
                     if base is None:

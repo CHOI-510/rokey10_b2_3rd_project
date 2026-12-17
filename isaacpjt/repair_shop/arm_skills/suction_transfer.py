@@ -650,7 +650,8 @@ class SuctionTransfer(ArmTask):
         except (RuntimeError, IndexError, TypeError, AttributeError):
             self.inflight = True
             return self._fail_plan('suction_gripper_not_open_unverifiable')
-        if self.camera is None or self.calibration.get('arm_path_surveyed') is not True:
+        if self.camera is None or (self.calibration.get('arm_path_surveyed') is not True
+                                   and not self.cfg.get('stock_validation')):
             return self._fail_plan('suction_station_survey_required')
         try:
             self.tray = self.calibration['tray_surface_prim']

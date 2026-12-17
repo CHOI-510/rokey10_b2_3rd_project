@@ -57,6 +57,9 @@ def setup(context):
     layout = arg('layout') or cfg.get('default_layout', 'two')
     robots = [r.strip() for r in arg('robots').split(',') if r.strip()] or list(load_robots().get('active') or [])
     fake = on('use_fake')
+    stock_validation = on('stock_validation')
+    if stock_validation and (fake or on('real_mode')):
+        raise RuntimeError('stock_validation requires the Isaac simulation backend')
     sensor_odom = (arg('sensor_odom') or str(not fake)).lower() == 'true'
     if on('isolated_local_escape') and (robots != ['robot1'] or not sensor_odom):
         raise RuntimeError('isolated_local_escape requires robots:=robot1 sensor_odom:=true')
@@ -116,7 +119,7 @@ def setup(context):
             if not script.exists():
                 raise RuntimeError(f'run_isaac.sh 없음: {script} (REPAIR_REPO=<repo> 로 지정)')
             isaac_args = shlex.split(arg('isaac_args'))
-            if any(x.split('=')[0] in ('--robots', '--sensor-odom', '--sensor-config') for x in isaac_args):
+            if any(x.split('=')[0] in ('--robots', '--sensor-odom', '--sensor-config', '--stock-validation') for x in isaac_args):
                 raise RuntimeError('Use robots:= and sensor_odom:= in up.launch.py')
             if any(x.split('=')[0] == '--scene-usd' for x in isaac_args):
                 raise RuntimeError('Operational launch requires the Common scene matched to the Nav2 map')
@@ -126,6 +129,8 @@ def setup(context):
                 if any(x.split('=')[0] == '--tray-profile' for x in isaac_args):
                     raise RuntimeError('Specify the tray profile using tray_profile:=')
                 isaac_args += ['--tray-profile', arg('tray_profile')]
+            if stock_validation:
+                isaac_args += ['--stock-validation']
             if on('play_on_start') and '--play-on-start' not in isaac_args:
                 isaac_args += ['--play-on-start']
             if sensor_odom:
@@ -155,6 +160,7 @@ def setup(context):
                             'toolbox_batch_cleanup': arg('toolbox_batch_cleanup'),
                             'toolbox_staged': str(arg('tray_profile') == 'pocket').lower(),
                             'capabilities_profile': capabilities_profile,
+                            'stock_validation': arg('stock_validation'),
                             'runtime_preflight': arg('runtime_preflight'),
                             'apply_demo_inventory': arg('apply_demo_inventory')}))
 
@@ -209,6 +215,7 @@ def generate_launch_description():
         d('isaac_args', default_value='', description='run_isaac.sh 에 넘길 인자 (예: --headless)'),
         d('wait_ready', default_value='true', description='/clock · scan 확인 뒤 주행 · 팔 · 비전 시작'),
         d('ready_timeout', default_value='600', description='Isaac 로딩 기다리는 최대 초'),
+        d('stock_validation', default_value='false', choices=['true', 'false']),
         d('real_mode', default_value='false', description='true 면 provisional(추정) 좌표 이동 거절 · 실측 확정 뒤 켬'),
         d('cooperative_transport', default_value='false'),
         d('gui', default_value='true'),

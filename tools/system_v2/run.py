@@ -70,6 +70,7 @@ def main():
     system.add_argument('--fake', action='store_true')
     system.add_argument('--db-path', type=Path)
     system.add_argument('--apply-demo-inventory', action='store_true')
+    system.add_argument('--stock-validation', action='store_true')
     system.add_argument('--gui', action=argparse.BooleanOptionalAction, default=None)
     system.add_argument('--web', action=argparse.BooleanOptionalAction, default=None)
     system.add_argument('--play-on-start', action=argparse.BooleanOptionalAction, default=None)
@@ -246,6 +247,8 @@ def main():
             argv += ['toolbox_supply_only:=true']
         if args.db_path is not None:
             argv.append(f'db_path:={args.db_path.expanduser().resolve()}')
+        if args.stock_validation:
+            argv.append('stock_validation:=true')
         if args.apply_demo_inventory:
             argv.append('apply_demo_inventory:=true')
         if args.fake:
