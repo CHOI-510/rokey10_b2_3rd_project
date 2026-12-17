@@ -25,6 +25,9 @@
 | Headless Isaac 5.1, robot1, domain 197 | BLOCKED · 장면에서 물리/렌더링 60 Hz 설정 출력, `/clock`과 `/robot1/scan` 준비. Nav2 시작 시 `rtabmap_odom` 누락으로 종료 1. 후속 CLI는 관제 상태 토픽이 없어 요청 전에 종료 | `run_20261217T211805356292Z_jeong_final-demo-isaac-one_8ef10bf0`, `run_20261217T211845939501Z_jeong_final-demo-p0-request_c8071a27` |
 
 | Headless 단일 P0 재시도 | FAIL · 격리 ICP 의존성 추가 후 robot1 READY, T001 접수. Nav2가 `toolbox_scan` 진입에서 240초 wall 시간 초과. 작업 FAILED, A 재고 4개 복원. 파지·회수 미도달 | `run_20261217T212512548120Z_jeong_final-demo-isaac-one-retry_e5d4db61` |
+| Headless 2대 · 차량 | 2대 READY PASS. 차량 입고는 robot2 위치 만료로 차단, 실제 입고 및 운행 중 로봇 예약 차단 미실행. 최초 2대 기동은 이전 시험 래퍼 종료 뒤 잔류 Kit가 보호 잠금에 걸림 | `run_20261217T212958689489Z_jeong_final-demo-dual-equipment_c17fef0d`, `run_20261217T213115816330Z_jeong_final-demo-dual-equipment-clean_064291ab` |
+| Headless 3대 · Web | PASS · robot1/2/3 READY, HTTP 설정, rosbridge의 S/L 검증 게이트 거절 및 작업자 복구 잘못된 입력 거절 확인. 전방 체크포인트 누락으로 동시 주행·조작 NOT TESTED. CCTV 제외, 종료 0, 72.046초 wall | `run_20261217T213300411562Z_jeong_final-demo-three-web_3c9bf7fb` |
+
 Headless 자원 표본은 1초 wall 기준으로 수집했다. P0 재시도의 이동 중 AMCL 단일 샘플은 (-7.078, -7.257) m다. 연속 궤적, 실제 주기, 충돌·파지·슬롯 반납 및 복귀 성공 측정은 N/A다. 현재 CPU 테스트의 네 레이아웃 단언을 맞추려고 기준 좌표나 성공 기준을 조정하지 않았다.
 
 ## 관제 연결과 다음 판정
@@ -38,7 +41,7 @@ Headless 자원 표본은 1초 wall 기준으로 수집했다. P0 재시도의 �
 | 범퍼 | 운영 `REQUEST front_bumper` → 동선 예약·대피 → 협동 브리지의 메카넘 모드 → 결과·재고 | NOT TESTED |
 | 리프트·차량, 작업자 복구, Stop/Play | 장비·복구 서비스 및 세션 감독 → 상태 메시지·DB | NOT TESTED |
 
-협동 운반의 바퀴 제어권 간섭, 복귀 AMCL, 로봇 2·3대 주행, 작업대 재배치, GUI와 분산 실행은 미확인이다. 동시 주행의 교행 기능은 센서 주행과 조합이 제한되고, 격리 탈출은 검증된 차체 조건이 필요하므로 실행 기본값을 바꾸지 않았다.
+협동 운반의 바퀴 제어권 간섭, 복귀 AMCL, 로봇 2·3대 주행, 작업대 재배치, GUI와 분산 실행은 미확인이다. 2대 기동에서 전방 검출기의 시스템 Python에 torch가 없어 조작 비전과 동일한 환경 변수 접두사를 적용했다. 승인된 전방 모델은 데스크탑에 없었고, 내려받은 공개 체크포인트는 저장소 지정 SHA-256과 달라 사용하지 않았다. 동시 주행의 교행 기능은 센서 주행과 조합이 제한되고, 격리 탈출은 검증된 차체 조건이 필요하므로 실행 기본값을 바꾸지 않았다.
 
 ## 재개
 
@@ -51,7 +54,7 @@ ros2 pkg prefix rtabmap_odom
 python3 tools/layout/check_shop.py
 ```
 
-[검토된 메타데이터와 요약](../../experiments/final_demo_integration/)을 Git에 보존했다. 원본 로그·스냅샷은 집 데스크탑 `/tmp/final-demo-runs`에 있으며 그 호스트에서 해당 Run ID의 `logs/stdout-stderr.log`를 연다. 공유 스토리지에는 복사하지 않았다.
+[검토된 메타데이터와 요약](../../experiments/final_demo_integration/)을 Git에 보존했다. 원본 로그·스냅샷은 집 데스크탑 `/tmp/final-demo-runs`에 있으며 그 호스트에서 해당 Run ID의 `logs/stdout-stderr.log`를 연다. 공유 스토리지에는 복사하지 않았다. 저장소의 [Web 프로브](../../experiments/final_demo_integration/probe_web.py)는 단독 실행에서 Web을 켜고 초기 재고를 확인한 뒤 `python3 experiments/final_demo_integration/probe_web.py`로 재현한다. 공구상자 상태 감시는 [P0 모니터](../../experiments/final_demo_integration/monitor_p0.py)를 사용한다.
 
 ## 추가 재현
 

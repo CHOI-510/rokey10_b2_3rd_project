@@ -25,7 +25,7 @@ source .v2-build/install/local_setup.bash
 
 의존성이 누락되면 운영 담당자가 [환경 설정](../SETUP.md)의 패키지를 준비한다. `rtabmap_odom`은 기본 LiDAR ICP 런치에 필요하다. 인터페이스 변경이 포함되므로 이전 워크스페이스 overlay를 source한 터미널에서 실행하지 않는다.
 
-Isaac 담당 PC에서 Isaac Sim 5.1과 Jazzy bridge를 확인한다. 비전 담당 PC에서 아래 경로를 승인된 로컬 비전 환경과 체크포인트에 맞춘다. 단일 PC 배치에는 두 설정이 모두 필요하다.
+Isaac 담당 PC에서 Isaac Sim 5.1과 Jazzy bridge를 확인한다. GPU A는 전방 주행 비전, GPU B는 조작 비전에 같은 Jazzy 호환 비전 Python을 지정한다. 단일 PC에는 모든 설정이 필요하다. 모델 경로는 각 호스트의 승인된 체크포인트로 지정한다.
 
 ```bash
 export ISAAC_DIR="$HOME/isaacsim-5.1.0"
@@ -35,6 +35,9 @@ export REPAIR_TOOLBOX_WEIGHTS="$HOME/toolbox_AB_seg_v2_best.pt"
 export REPAIR_RETAIL_WEIGHTS="$HOME/retail_3cls_seg_v2_best.pt"
 "$REPAIR_VISION_PYTHON" -c 'import rclpy, torch, ultralytics; print(torch.cuda.is_available())'
 test -f "$REPAIR_TOOLBOX_WEIGHTS" && test -f "$REPAIR_RETAIL_WEIGHTS"
+# Nav2와 전방 비전이 실행되는 호스트에서
+export REPAIR_NAV_VISION_WEIGHTS="$HOME/robot_models/navigation/yolo11n.pt"
+printf '%s  %s\n' 5e6a5da93ca59e94880834edeb41cd0a8c0e10df3cfc520df0ce4b0a75b2e648 "$REPAIR_NAV_VISION_WEIGHTS" | sha256sum -c -
 ```
 
 흡착 검증 세션에는 검증용 S/L 체크포인트를 GPU 비전 호스트에 준비해 `REPAIR_STOCK_BOX_WEIGHTS`로 지정한다. 일반 시연은 S/L 작업 경로 검증 게이트를 적용한다. 범퍼 분할 모드를 쓰는 Isaac 호스트에서는 승인된 분할 체크포인트와 비전 Python을 연결한다.
