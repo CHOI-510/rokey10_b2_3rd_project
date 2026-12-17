@@ -40,8 +40,8 @@ def _b(token: str) -> bool:
 class CooperativeBridgeServer(Node):
     def __init__(self):
         super().__init__('cooperative_bridge_server')
-        self.declare_parameter('timeout', 600.0)
-        self.declare_parameter('stop_timeout', 25.0)
+        self.declare_parameter('timeout', 1740.0)
+        self.declare_parameter('stop_timeout', 30.0)
         default_use_nav2 = bool((load_cooperative_policy().get('cooperative') or {}).get('use_nav2', False))
         self.declare_parameter('use_nav2', default_use_nav2)
         # 1차 시연 기본값(use_nav2=false): Nav2 를 거치지 않고 Isaac 직접 메카넘 구동(start 모드)으로 전 구간 수행

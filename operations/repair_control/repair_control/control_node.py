@@ -103,8 +103,8 @@ class ControlNode(Node):
         if cooperative and not db_warning and self.db.path != ':memory:':
             self.cooperative_client = ActionClient(
                 self, CooperativeTransport, names.COOPERATIVE_TRANSPORT, callback_group=self.cb)
-        self.cooperative_timeout = self.declare_parameter('cooperative_timeout', 300.0).value
-        self.cooperative_stop_timeout = self.declare_parameter('cooperative_stop_timeout', 5.0).value
+        self.cooperative_timeout = self.declare_parameter('cooperative_timeout', 1800.0).value
+        self.cooperative_stop_timeout = self.declare_parameter('cooperative_stop_timeout', 30.0).value
         orphans = self.db.abort_unfinished()            # 지난 실행에서 끝나지 않은 작업 → 취소로 닫음
         if orphans:
             self.events.warn(f'관제 재시작 · 미완료 작업 {len(orphans)}건 취소 처리 ({", ".join(orphans)}) · '

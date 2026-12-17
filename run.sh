@@ -20,6 +20,16 @@ case "${1:-}" in
     fi
     exec python3 tools/system_v2/preflight.py "$@"
     ;;
+  final-demo)
+    shift
+    source /opt/ros/jazzy/setup.bash
+    overlay="${REPAIR_BUILD_DIR:-$repo/.v2-build}/install"
+    if [ -f "$overlay/local_setup.bash" ]; then
+      source "$overlay/local_setup.bash"
+    fi
+    export RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}"
+    exec python3 tools/demo/run_final_demo.py "$@"
+    ;;
   sim|--help|-h|'') ;;
   *)
     source /opt/ros/jazzy/setup.bash

@@ -236,10 +236,10 @@ class MoveToServer(Node):
                         )
                         if current_xy is not None:
                             route.mark_if_near(float(current_xy[0]), float(current_xy[1]))
-                        _run_waypoint_route(self, route, goal_handle, 480.0, check, submission_holder)
+                        _run_waypoint_route(self, route, goal_handle, 600.0, check, submission_holder)
                     else:
                         _run_nav_goal(
-                            self.nav, wait_goal, goal_handle, 480.0, check, submission_holder,
+                            self.nav, wait_goal, goal_handle, 600.0, check, submission_holder,
                             'Nav2 rejected charger staging goal',
                             'Charger staging ended with status',
                         )
@@ -267,14 +267,14 @@ class MoveToServer(Node):
                 elif self._local_escape is not None:
                     self._local_escape.approach_through(goal_handle, self.nav_through, route, check)
                 else:
-                    _run_waypoint_route(self, route, goal_handle, 480.0, check, submission_holder)
+                    _run_waypoint_route(self, route, goal_handle, 600.0, check, submission_holder)
             elif self._encounter is not None:
                 self._encounter.approach(goal_handle, goal)
             elif self._local_escape is not None:
                 self._local_escape.approach(goal_handle, goal, check)
             else:
                 _run_nav_goal(
-                    self.nav, goal, goal_handle, 480.0, check, submission_holder,
+                    self.nav, goal, goal_handle, 600.0, check, submission_holder,
                     'Nav2 rejected the approach goal',
                     'Nav2 approach ended with status',
                 )
