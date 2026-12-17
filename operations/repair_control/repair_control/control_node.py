@@ -438,7 +438,8 @@ class ControlNode(Node):
     def on_equipment(self, req, res):
         res.accepted, res.message = self.equipment.command(req.equipment_id, req.operation, req.target)
         if not res.accepted:
-            self.events.warn(f'장비 명령 거절: {res.message}')
+            self.events.warn(f'장비 {req.equipment_id} {req.operation} {req.target} 거절 · {res.message}',
+                             category='equipment')
         return res
 
 
