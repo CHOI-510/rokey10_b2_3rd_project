@@ -732,7 +732,7 @@ def run_orchestration(args: argparse.Namespace) -> int:
 
             assigned_rid = None
             trigger_info = None
-            deadline_corr = time.monotonic() + 180.0
+            deadline_corr = time.monotonic() + 300.0
             while time.monotonic() < deadline_corr:
                 node.check_alive()
                 with node.lock:
