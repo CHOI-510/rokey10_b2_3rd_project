@@ -2,10 +2,8 @@
 from contextlib import contextmanager
 import math
 
-import numpy as np
-
 from arm_link import _quat_to_rotm, world_pose
-from coop.leader_follower_ctrl import MecanumFormationDriver, RIDGEBACK_WHEEL_NAMES
+from .desk_drive import MecanumDeskDrive
 
 
 def approach_frames(motion, base_path, goal, sim_time, *, check_scan=None, v_max=0.25, pos_tol_m=0.04, monitor_settle=False):
@@ -16,32 +14,33 @@ def approach_frames(motion, base_path, goal, sim_time, *, check_scan=None, v_max
     """
     if len(goal) != 3 or not all(map(math.isfinite, goal)):
         raise ValueError('approach goal must be finite world x, y, yaw')
-    names = list(motion.robot.dof_names)
-    wheels = np.array([names.index(w) for w in RIDGEBACK_WHEEL_NAMES], np.int32)
-    driver = MecanumFormationDriver(goal[:2], goal[2], v_max=v_max, w_max=0.35, pos_tol_m=pos_tol_m)
+    def base_pose():
+        bp, bq = world_pose(base_path)
+        rot = _quat_to_rotm(bq)
+        if check_scan is not None:
+            check_scan(bp, rot)
+        return bp[:2], math.atan2(rot[1, 0], rot[0, 0])
+
+    driver = MecanumDeskDrive(motion.robot, base_pose, goal[:2], goal[2],
+                              v_max=v_max, pos_tol_m=pos_tol_m)
     start = sim_time()
-    arrived, dist, dyaw = False, math.inf, math.inf
+    arrived = False
     try:
         while sim_time() - start < 90:
-            bp, bq = world_pose(base_path)
-            rot = _quat_to_rotm(bq)
-            if check_scan is not None:
-                check_scan(bp, rot)
-            heading = math.atan2(rot[1, 0], rot[0, 0])
-            rates, arrived, dist, dyaw = driver.compute(np.asarray(bp[:2]), heading)
-            motion.robot.set_dof_velocity_targets(rates, dof_indices=wheels)
-            if arrived:
+            state = driver.step(sim_time())
+            if state != 'running':
+                arrived = state == 'done'
                 break
             yield
     finally:
-        motion.robot.set_dof_velocity_targets(np.zeros(4), dof_indices=wheels)
+        driver.stop()
     if arrived:
         for _ in range(120):
             if monitor_settle:
                 bp, bq = world_pose(base_path)
                 check_scan(bp, _quat_to_rotm(bq))
             yield
-    return arrived, dist, dyaw
+    return arrived, driver.dist, driver.dyaw
 
 
 @contextmanager

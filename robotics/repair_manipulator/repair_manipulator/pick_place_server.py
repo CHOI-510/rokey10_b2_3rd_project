@@ -85,10 +85,15 @@ class PickPlaceServer(Node):
                 res.message = 'toolbox_slot_executor_unavailable'
                 gh.abort()
                 return res
+            retail_pick = g.mode == PickPlace.Goal.PICK and g.preset == 'retail_pick'
+            if retail_pick and g.item not in ('engine_oil', 'washer_fluid'):
+                res.message = 'retail_pick_invalid_item'
+                gh.abort()
+                return res
             if g.mode == PickPlace.Goal.PICK:
                 body = f'pick {g.item}'
                 seed_max_age = self.get_parameter('toolbox_seed_max_age_s').value if g.item in ('toolbox_A', 'toolbox_B') else 0.0
-                if slot_pick or self.get_parameter('observed_pick').value or seed_max_age > 0 or g.item in SUCTION_ITEMS:
+                if retail_pick or slot_pick or self.get_parameter('observed_pick').value or seed_max_age > 0 or g.item in SUCTION_ITEMS:
                     try:
                         body = observed_pick_command(
                             g.item, g.pose, self.get_namespace().strip('/'),
@@ -111,7 +116,9 @@ class PickPlaceServer(Node):
                             and p.z > 0.35 and math.hypot(p.x, p.y) > 0.10):
                         yaw = 2.0 * math.atan2(q.z, q.w) if (q.z * q.z + q.w * q.w) > 1e-6 else 0.0
                         body = f'pick {g.item} {p.x:.4f} {p.y:.4f} {p.z:.4f} {yaw:.4f}'
-                if slot_pick:
+                if retail_pick:
+                    ok, res.message = self._send_with_drive_held(gh, body.replace('pick_cv ', 'retail_pick_cv ', 1))
+                elif slot_pick:
                     command = 'toolbox_approach_cv' if slot_kind == 'toolbox_slot_approach' else 'pick_cv'
                     body = body.replace(f'pick_cv {g.item} ', f'{command} {g.item}:{slot_id} ', 1)
                     ok, res.message = self._send_with_drive_held(gh, body)
@@ -139,7 +146,13 @@ class PickPlaceServer(Node):
                 if (preset == 'tray' and g.item in ('toolbox_A', 'toolbox_B')
                         and self.get_parameter('toolbox_seed_max_age_s').value > 0):
                     send = self._send_with_drive_held
-                if slot_return:
+                if preset.startswith('retail_place:'):
+                    workplace = preset.partition(':')[2]
+                    if g.item not in ('engine_oil', 'washer_fluid') or not workplace.isidentifier():
+                        ok, res.message = False, 'retail_place_invalid_request'
+                    else:
+                        ok, res.message = self._send_with_drive_held(gh, f'place {preset}')
+                elif slot_return:
                     ok, res.message = self._send_with_drive_held(gh, f'place {preset}')
                 elif preset.startswith('worker_tray_mobile:'):
                     if (g.item not in ('toolbox_A', 'toolbox_B') or not preset.partition(':')[2].isidentifier()

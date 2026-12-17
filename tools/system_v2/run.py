@@ -57,6 +57,7 @@ def main():
     standalone.add_argument('--headless', action='store_true')
     standalone.add_argument('--live', action='store_true')
     commands.choices['sim'].add_argument('--tray-profile', choices=('pocket',))
+    commands.choices['sim'].add_argument('--retail-tray-demo', action='store_true')
     commands.choices['navigation'].add_argument('--nav-profile', choices=('baseline', 'anticipatory'), default='baseline')
     system.add_argument('--nav-profile', choices=('baseline', 'anticipatory'), default='baseline')
     system.add_argument('--tray-profile', choices=('pocket',), default='pocket')
@@ -143,6 +144,11 @@ def main():
             return run(argv, args.plan.resolve(), ROOT)
     elif args.command == 'sim':
         argv = [str(ROOT / 'isaacpjt/repair_shop/run_isaac.sh'), '--wrist-camera']
+        if args.retail_tray_demo:
+            if args.robots not in (None, 1):
+                parser.error('--retail-tray-demo requires one robot')
+            robots = 'robot1'
+            argv.append('--retail-tray-demo')
         if robots:
             argv += ['--robots', robots]
         if args.tray_profile:

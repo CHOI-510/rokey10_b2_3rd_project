@@ -199,7 +199,7 @@ class ControlNode(Node):
     def on_work_request(self, req, res):
         items = [r.item for r in req.items for _ in range(max(1, r.count))]
         workplace = req.workplace or self.tasks.default_workplace
-        if self.ops.slots and items != [names.FRONT_BUMPER]:
+        if self.ops.slots and any(item in ('toolbox_A', 'toolbox_B') for item in items):
             res.accepted, res.task_id, _, res.message = self.ops.command(
                 'REQUEST', workplace, items, list(req.robot_ids))
             return res

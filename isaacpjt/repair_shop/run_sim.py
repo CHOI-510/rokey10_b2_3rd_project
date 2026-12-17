@@ -24,6 +24,7 @@ import yaml
 from spawn import load_config, select_robots
 
 parser = argparse.ArgumentParser(description='Run the Isaac repair shop scene')
+parser.add_argument('--retail-tray-demo', action='store_true', help='Run the isolated robot1 trolley bottle demo')
 parser.add_argument('--nav-camera', action='store_true', help='Publish front D455 RGB for each active robot')
 parser.add_argument('--nav-camera-depth', action='store_true', help='Publish front D455 RGB, aligned depth, calibration and optical TF')
 parser.add_argument('--headless', action='store_true', help='Run without opening the Isaac GUI')
@@ -63,7 +64,20 @@ if args.physics_lidar_noise_sigma and not args.physics_lidar:
     parser.error('--physics-lidar-noise-sigma requires --physics-lidar')
 if args.physics_lidar:
     kit_args.append('--/app/useFabricSceneDelegate=false')
-cfg = load_config(args.tray_profile) if args.tray_profile else load_config()
+if args.retail_tray_demo:
+    if (args.robots not in (None, 'robot1') or args.tray_profile
+            or args.skill_plan or args.scene_usd or args.sensor_odom or args.no_render
+            or args.environment != 'legacy'):
+        parser.error('--retail-tray-demo requires robot1, the registered scene and rendering')
+    args.robots = 'robot1'
+    args.play_on_start = True
+cfg = load_config('stable' if args.retail_tray_demo else args.tray_profile)
+if args.retail_tray_demo:
+    from shop_config import location
+
+    cfg['standalone_spawn'] = location('retail_trolley_demo')
+    cfg['retail_tray_demo_active'] = True
+    cfg['unified_env']['bumper_transport']['enabled'] = False
 if args.scene_usd:
     from pathlib import Path
 
@@ -109,7 +123,9 @@ if args.skill_plan:
     standalone = StandalonePlan(plan['stages'], exchange=args.live_exchange)
     cfg['unified_env']['bumper_transport']['enabled'] = False
 
-if args.no_worker_walk or standalone is not None:
+if args.retail_tray_demo:
+    navigation_robots = set()
+if args.no_worker_walk or standalone is not None or args.retail_tray_demo:
     cfg.setdefault('worker_walk', {})['enabled'] = False
 
 cfg['require_selected_robots'] = args.robots is not None or args.sensor_odom
@@ -167,6 +183,13 @@ except BaseException:
 def main(resources):
     cfg['physics_lidar'] = args.physics_lidar
     world = spawn_world(cfg)                 # 환경 · 로봇 · 품목 (spawn_from_config: false 면 env_usd 만)
+    if args.retail_tray_demo:
+        from isaacsim.core.utils.stage import get_current_stage
+        from retail_tray_demo import prepare
+
+        color_view = prepare(get_current_stage(), cfg, headless=args.headless)
+        if color_view is not None:
+            resources.callback(color_view.destroy)
     worker_runner = None
     worker_cfg = cfg.get('worker_walk', {})
     if worker_cfg.get('enabled', False):
@@ -277,7 +300,7 @@ def main(resources):
         resources.callback(wcam.close)
 
     clock_pub = None
-    if args.live_exchange:
+    if args.live_exchange or args.retail_tray_demo:
         from rosgraph_msgs.msg import Clock
 
         clock_pub = arms[0].link.node.create_publisher(Clock, '/clock', 10)

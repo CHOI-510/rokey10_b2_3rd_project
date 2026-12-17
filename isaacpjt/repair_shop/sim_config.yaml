@@ -220,3 +220,24 @@ equipment:
   lift_2: {kind: lift, spawn: {station: /World/Station2, car_placeholder: /World/Car2, driveable: true}}
   car_1: {<<: *vehicle_defaults, kind: vehicle, prim: /World/VehicleRuntime/car_1, start: parking_1}
   car_2: {<<: *vehicle_defaults, kind: vehicle, prim: /World/VehicleRuntime/car_2, start: parking_2}
+# Isolated Isaac retail demo. Empty the robot tray before starting the sequence.
+retail_tray_demo:
+  deck: /World/ShopDesign/ToolTrolley1/Deck
+  observation_yaw_wrist_deg: [0.0, -78.0]
+  items:
+    washer_fluid:
+      prim: /World/PartsRack/WasherFluid_L1_C6_Front
+      trolley_xy_m: [0.04, -0.17]
+      grasp_height_ratio: 0.46
+      approach_from_far_end: true
+      entry_offset_m: 0.0
+      robot_tray_xy_m: [0.0, 0.0]
+    engine_oil:
+      prim: /World/PartsRack/EngineOil_L1_C4_Front
+      trolley_xy_m: [-0.27, 0.0]
+      grasp_height_ratio: 0.60
+      entry_offset_m: 0.035
+      robot_tray_xy_m: [0.0, 0.16]
+    bulb_box:
+      prim: /World/PartsRack/Box_1_0
+      trolley_xy_m: [0.27, 0.0]

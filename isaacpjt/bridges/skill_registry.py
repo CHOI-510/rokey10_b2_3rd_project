@@ -37,16 +37,39 @@ def create_task(executor, cid, operation, item, pose, *, held=None, occupied_slo
             return SuctionTransfer(*args, executor=executor, cv_pose=pose)
         if operation in ('grasp', 'tray_load', 'tray_retrieve', 'workbench_place'):
             raise ValueError('suction_operation_requires_pick_place')
+    if cfg.get('retail_tray_demo_active'):
+        from retail_tray_demo import BOTTLES, RetailTask
+
+        if operation != 'pick' or item not in BOTTLES or not executor.readiness()['stowed']:
+            raise ValueError('retail_demo_requires_stowed_bottle_pick')
+        return RetailTask(*args, cv_pose=pose)
     retail_items = ('engine_oil', 'washer_fluid', 'bulb_box')
     if operation in ('pick', 'grasp', 'retail_pick') and item in retail_items:
         if item == 'bulb_box':
             raise ValueError('item_wider_than_gripper_opening')
-        if operation != 'retail_pick' or not executor.local_only:
+        if operation != 'retail_pick':
             raise ValueError('retail_pick_requires_surveyed_dock_and_top_observation')
-        if pose is None or not executor.readiness()['stowed']:
+        if (pose is None or not executor.readiness()['stowed']
+                or cfg.get('tray_profile') != 'pocket'):
             raise ValueError('retail_pick_requires_stow_and_recorded_top_pose')
         from retail_grasp.retail_runtime import RetailPick
         return RetailPick(*args, cv_pose=pose, world=executor.world, camera=None)
+    if operation == 'place' and item.startswith('retail_place:'):
+        from retail_grasp import retail_plan
+        from retail_grasp.retail_place import RetailReplayPlace
+
+        workplace = item.partition(':')[2]
+        retail_cfg = retail_plan.load_config()
+        tray = retail_cfg['worker_tray']['tray_prim_by_workplace'].get(workplace)
+        if (executor.local_only or executor.toolbox_camera is None or not tray
+                or held.get('item_id') not in ('engine_oil', 'washer_fluid')
+                or not held.get('in_base_tray') or not executor.readiness()['stowed']):
+            raise ValueError('retail_place_requires_registered_workbench')
+        place_args = (cid, operation, retail_cfg['worker_tray']['preset'],
+                      executor.motion, executor.rcfg, cfg, held)
+        return RetailReplayPlace(*place_args, world=executor.world, camera=None,
+                                 cam_path=executor.toolbox_camera.cam_prim,
+                                 config=retail_cfg, tray_prim=tray)
     if held.get('item_id') in retail_items and operation in ('retail_place', 'place'):
         if operation != 'retail_place' or not executor.local_only or not executor.toolbox_camera:
             raise ValueError('retail_place_requires_verified_receiving_path_and_observation')

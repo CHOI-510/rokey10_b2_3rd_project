@@ -55,7 +55,7 @@ class ArmLink:
             self._stops.add(parts[0])
             print(f'[arm_link] ← {parts[0]} stop')
             return
-        if len(parts) >= 2 and parts[1] in ('pick_cv', 'toolbox_approach_cv', 'toolbox_batch_pick_cv'):
+        if len(parts) >= 2 and parts[1] in ('pick_cv', 'toolbox_approach_cv', 'toolbox_batch_pick_cv', 'retail_pick_cv'):
             op = parts[1].removesuffix('_cv')
             # main observed_pick: "<id> pick_cv <item> <sec> <nsec> x y z qx qy qz qw" (base_link, 검증 끝난 관측)
             # → #43 실행부의 CV 파지점(cv_pose)으로 넘긴다
@@ -69,12 +69,12 @@ class ArmLink:
                 return
             yaw = float(np.arctan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz)))
             parts = [parts[0], op, parts[2], repr(x), repr(y), repr(z), repr(yaw)]
-        if len(parts) < 3 or parts[1] not in ('pick', 'place', 'toolbox_approach', 'toolbox_batch_pick', 'toolbox_batch_return'):
+        if len(parts) < 3 or parts[1] not in ('pick', 'place', 'toolbox_approach', 'toolbox_batch_pick', 'toolbox_batch_return', 'retail_pick'):
             print(f'[arm_link] 형식 오류 무시: "{msg.data}"')
             return
         cid, op, arg = parts[0], parts[1], parts[2]
         cv_pose = None
-        if op in ('pick', 'toolbox_approach', 'toolbox_batch_pick') and len(parts) >= 6:
+        if op in ('pick', 'toolbox_approach', 'toolbox_batch_pick', 'retail_pick') and len(parts) >= 6:
             try:
                 cx, cy, cz = float(parts[3]), float(parts[4]), float(parts[5])
                 cyaw = float(parts[6]) if len(parts) >= 7 else None

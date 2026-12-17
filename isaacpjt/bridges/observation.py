@@ -101,6 +101,8 @@ class Observation:
             return True
         else:
             self.goal = np.deg2rad(profile['target_deg'])
+            if arm.cfg.get('retail_tray_demo_active'):
+                self.goal[[0, 3]] = np.deg2rad(arm.cfg['retail_tray_demo']['observation_yaw_wrist_deg'])
             if not self.via_done:
                 current = arm.motion._positions(arm.motion.arm)
                 near = np.max(np.abs(self.goal - current)) < np.deg2rad(profile['near_target_deg'])

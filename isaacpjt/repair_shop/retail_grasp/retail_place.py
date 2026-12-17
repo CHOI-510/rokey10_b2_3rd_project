@@ -16,18 +16,19 @@ import time
 
 import numpy as np
 
-import retail_plan as rp
+from . import retail_plan as rp
 from arm_link import (_BASE_TRAY_VIA_Q, _TABLE_CLEAR_Q, HomeTimer, _live_world_aabb, _quat_to_rotm, _rotm_to_quat, q_inv, q_mul, q_rot,
                       resolve_rigid_body_path, robot_base_path, world_pose, yaw_quat)
-from retail_runtime import RUBBER_CAP_M, RetailPick, pad_center, pad_geometry
+from .retail_runtime import RUBBER_CAP_M, RetailPick, pad_center, pad_geometry
 from toolbox_grasp.runtime import finish, log
 
 
 class RetailTrayPlace(RetailPick):
     """로봇 트레이 spare 홈 품목 한 개를 작업자 트레이에 올린다."""
 
-    def __init__(self, *args, slot_provider=None, cam_path=None, **kwargs):
+    def __init__(self, *args, slot_provider=None, cam_path=None, tray_prim=None, **kwargs):
         self.cam_path = cam_path
+        self.tray_prim = tray_prim
         self.obs_request = None
         self.obs_result = None
         self.slot_provider = slot_provider
@@ -48,7 +49,7 @@ class RetailReplayPlace(RetailTrayPlace):
         if self.done or not self.obs_request or self.obs_result is not None:
             return
         from worker_tray_scan import TrayScanner
-        from retail_scan import depth_world_points
+        from .retail_scan import depth_world_points
 
         if self.scanner is None:
             self.scanner = TrayScanner(self.cam_path, world_pose)
@@ -252,14 +253,15 @@ def place_sequence(task):
     held['in_base_tray'] = False
 
     # ── 3) 작업자 트레이 위치 (PR #114 연결점) ──
-    tray_box = None
-    tray_name = None
-    ahead = np.asarray(bp[:2]) + fwd * 1.06
-    for name_ in wt.get('prims', ['Tray1', 'Tray2']):
-        box = _live_world_aabb(f'/World/{name_}/Top')
-        if box is not None and box[0][0] - 0.3 <= ahead[0] <= box[1][0] + 0.3 and box[0][1] - 0.3 <= ahead[1] <= box[1][1] + 0.3:
-            tray_box, tray_name = box, name_
-            break
+    tray_name = task.tray_prim
+    tray_box = _live_world_aabb(tray_name) if tray_name else None
+    if tray_name is None:
+        ahead = np.asarray(bp[:2]) + fwd * 1.06
+        for name in wt.get('prims', ['Tray1', 'Tray2']):
+            box = _live_world_aabb(f'/World/{name}/Top')
+            if box is not None and box[0][0] - 0.3 <= ahead[0] <= box[1][0] + 0.3 and box[0][1] - 0.3 <= ahead[1] <= box[1][1] + 0.3:
+                tray_box, tray_name = box, name
+                break
     if tray_box is None:
         finish('worker_tray_not_found')
     tray_top = float(tray_box[1][2])
