@@ -74,6 +74,8 @@ def main():
     system.add_argument('--toolbox-batch-cleanup', action='store_true')
     vision = commands.add_parser('vision')
     vision.add_argument('--role', required=True, choices=('manipulation', 'navigation', 'surveillance'))
+    vision.add_argument('--robot', default='robot1', help='Robot namespace for the navigation detector')
+    vision.add_argument('--weights', type=Path, help='Model weights for the navigation detector')
     scenario = commands.add_parser('scenario')
     scenario.add_argument('scenario', choices=('toolbox_supply', 'retail_supply'))
     scenario.add_argument('--item', required=True)
@@ -200,6 +202,22 @@ def main():
     elif args.command == 'vision':
         if args.role == 'manipulation':
             argv = launch + ['pc_c.launch.py']
+        elif args.role == 'navigation':
+            from repair_common.config_loader import ConfigLoader, load_robots
+            from repair_common import names
+
+            if args.robot not in load_robots()['robots']:
+                parser.error(f'unknown robot: {args.robot}')
+            stream = ConfigLoader().load('vision/streams.yaml')['navigation']
+            model_path = args.weights or os.getenv(stream['model_env'])
+            if model_path and not Path(model_path).is_file():
+                parser.error(f'navigation weights missing: {model_path}')
+            argv = ['ros2', 'run', 'repair_navigation_vision', 'nav_camera_detector', '--ros-args',
+                    '-p', 'use_sim_time:=true', '-p', f'robot_namespace:={args.robot}',
+                    '-p', f'rgb_topic:={names.ns(args.robot, names.NAV_CAM_RGB)}',
+                    '-p', 'camera_reliable:=false', '-p', 'confidence:=0.35', '-p', 'cpu_threads:=2']
+            if model_path:
+                argv += ['-p', f'model_path:={Path(model_path).resolve()}']
         else:
             argv = ['ros2', 'run', 'repair_vision', f'{args.role}_vision']
     elif args.command == 'scenario':
