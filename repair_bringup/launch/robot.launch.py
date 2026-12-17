@@ -18,7 +18,7 @@ from launch.actions import (
 )
 from launch.event_handlers import OnShutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import EnvironmentVariable, LaunchConfiguration
 from launch_ros.actions import Node, PushRosNamespace, SetRemap
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -229,6 +229,7 @@ def _setup(context):
             if model_path:
                 detector_params['model_path'] = model_path
             nodes.append(Node(package='repair_navigation_vision', executable='nav_camera_detector',
+                              prefix=[EnvironmentVariable('REPAIR_VISION_PYTHON', default_value='')],
                               output='screen', parameters=[detector_params]))
 
         # Nav2 owns its namespace and remaps /tf and /tf_static to relative names.
