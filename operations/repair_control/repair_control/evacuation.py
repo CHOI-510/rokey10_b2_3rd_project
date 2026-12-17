@@ -43,7 +43,7 @@ class Evacuation:
             return False, f'{r.holding} 파지 · 유지 중'
         if r.state in (RobotState.PICKING, RobotState.PLACING, RobotState.DETECTING):
             return False, '팔 동작 중'
-        if r.state in (RobotState.ESTOP, RobotState.FAILED, RobotState.OFFLINE):
+        if r.state in (RobotState.ESTOP, RobotState.FAILED, RobotState.OFFLINE, RobotState.WAIT_OPERATOR):
             return False, '정지 · 고장 상태'
         if not r.arm_safe:
             return False, '팔 상태 확인 필요'

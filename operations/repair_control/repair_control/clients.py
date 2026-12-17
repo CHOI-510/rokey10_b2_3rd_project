@@ -11,6 +11,7 @@
 import threading
 import time
 
+from action_msgs.msg import GoalStatus
 from rclpy.action import ActionClient
 from repair_interfaces.action import ManipTask, MoveTo, PickPlace
 from repair_interfaces.msg import RobotState
@@ -71,6 +72,7 @@ class RobotHandle:
         self.runtime_preflight = None
         self.arm_safe = True              # 마지막 팔 동작 뒤 팔이 접혀 있다고 확인됐는지 (아니면 주행 금지)
         self.last_message = ''
+        self.recovery_terminal = False
         self._pre_estop = None
         self.control_override = ''     # QUARANTINED | COOPERATIVE … (관제가 명시한 제어권 · 비면 상태에서 유도)
         self.role = ''
@@ -210,6 +212,10 @@ class RobotHandle:
             self.node.events.error(f'팔 상태 확인 필요 ({self.last_message}) · 주행 안 함', robot_id=self.id)
         return ok
 
+    def recovery_idle(self):
+        with self._goal_lock:
+            return not self._sending and self._goal is None
+
     def cancel(self):
         with self._goal_lock:
             gh = self._goal
@@ -239,6 +245,7 @@ class RobotHandle:
         with self._goal_lock:
             self._sending, self._cancel_pending = True, False
         self.last_message = 'not_sent'
+        self.recovery_terminal = False
         # 위 줄 '전에' 들어온 취소 · 비상정지는 cancel() 이 무시했으므로 여기서 직접 확인.
         # (관제는 취소 플래그 · estop 을 먼저 세우고 cancel() 을 부른다 → 둘 중 하나에서 반드시 잡힘)
         guard = self.guard
@@ -276,6 +283,13 @@ class RobotHandle:
             if pending and res.result.success:
                 self.last_message = 'cancel_outcome_unconfirmed'
                 return False
+            self.recovery_terminal = (
+                client in (self._pp, self._manip)
+                and res.status == GoalStatus.STATUS_ABORTED and not res.result.success
+                and not self.arm_uncertain(self.last_message)
+                and not self.last_message.startswith(('busy', 'unsupported', 'stopped', 'canceled', 'goal_'))
+                and 'unavailable' not in self.last_message
+            )
             return bool(res.result.success) and not pending
         finally:
             with self._goal_lock:
@@ -296,6 +310,9 @@ class DetectClient:
 
         timeout 은 detect_server 의 snapshot_timeout(28 s) + 관측 자세 이동보다 길어야 한다."""
         cli = self.retail_top if retail_top else self.workbench_toolbox if workbench_toolbox else self.cli
+        robot = self.node.robots.get(robot_id)
+        if robot is not None:
+            robot.recovery_terminal = False
         if not cli.wait_for_service(timeout_sec=3.0):
             self.node.events.error(f'{cli.srv_name} 서버 없음', robot_id=robot_id)
             return None
@@ -304,5 +321,8 @@ class DetectClient:
         req.item = item
         res = wait_future(cli.call_async(req), timeout)
         if res is None or not res.success:
+            if robot is not None and res is not None:
+                robot.recovery_terminal = True
+                robot.last_message = '객체 검출 실패 응답'
             return None
         return res.pose
