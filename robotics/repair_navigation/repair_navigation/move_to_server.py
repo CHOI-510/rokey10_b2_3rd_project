@@ -19,7 +19,7 @@ from repair_interfaces.action import MoveTo
 from tf2_ros import TransformException
 
 from .move_to_mode import MOVE_TO_MODES
-from .charge_return import ChargeRoute, charge_waypoint
+from .charge_return import ChargeRoute, charge_waypoint, plan_route_waypoints
 from .terminal_alignment import TerminalAlignment
 
 
@@ -163,18 +163,29 @@ class MoveToServer(Node):
             goal.pose.pose.orientation.z = math.sin(target.yaw / 2.0)
             goal.pose.pose.orientation.w = math.cos(target.yaw / 2.0)
 
+            current_xy = None
             try:
-                waypoint = charge_waypoint(target)
+                current_xy = self._alignment.estimated_pose()[:2]
+            except (RuntimeError, TransformException):
+                current_xy = None
+            try:
+                waypoints, is_charge_route = plan_route_waypoints(target, current_xy)
             except (KeyError, TypeError, ValueError, OSError) as error:
-                raise RuntimeError(f'Charging route configuration unavailable: {error}') from error
+                raise RuntimeError(f'Waypoint route configuration unavailable: {error}') from error
             route = None
-            if waypoint is not None:
+            if waypoints:
                 if not self.nav_through.wait_for_server(timeout_sec=5.0):
                     raise RuntimeError('Nav2 navigate_through_poses server is unavailable')
-                tree = Path(get_package_share_directory('repair_navigation')) / 'behavior_trees/charge_return.xml'
+                bt_name = 'charge_return.xml' if is_charge_route else 'corridor_waypoints.xml'
+                tree = Path(get_package_share_directory('repair_navigation')) / 'behavior_trees' / bt_name
                 if not tree.is_file():
-                    raise RuntimeError('Charging waypoint behavior tree is unavailable')
-                route = ChargeRoute(self, waypoint, goal.pose, str(tree))
+                    raise RuntimeError(f'Waypoint behavior tree is unavailable: {bt_name}')
+                route = ChargeRoute(
+                    self, waypoints, goal.pose, str(tree),
+                    requires_final_settle=is_charge_route,
+                )
+                if current_xy is not None:
+                    route.mark_if_near(float(current_xy[0]), float(current_xy[1]))
                 if self._encounter is not None:
                     self._encounter.approach(goal_handle, goal, route, self.nav_through)
                 elif self._local_escape is not None:
@@ -183,11 +194,17 @@ class MoveToServer(Node):
                     submission = self.nav_through.send_goal_async(route.goal(), feedback_callback=route.feedback)
                     nav_goal = wait_for_result(submission, goal_handle, 5.0, check)
                     if not nav_goal.accepted:
-                        raise RuntimeError('Nav2 rejected charging route')
+                        raise RuntimeError('Nav2 rejected waypoint route')
                     approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 240.0, check)
                     submission = None
+                    if not route.passed():
+                        try:
+                            end_xy = self._alignment.estimated_pose()[:2]
+                            route.mark_if_near(float(end_xy[0]), float(end_xy[1]))
+                        except (RuntimeError, TransformException):
+                            pass
                     if approach.status != GoalStatus.STATUS_SUCCEEDED or not route.passed():
-                        raise RuntimeError('Charging route failed or waypoint passage was not observed')
+                        raise RuntimeError('Waypoint route failed or waypoint passage was not observed')
             elif self._encounter is not None:
                 self._encounter.approach(goal_handle, goal)
             elif self._local_escape is not None:
@@ -202,7 +219,7 @@ class MoveToServer(Node):
                 if approach.status != GoalStatus.STATUS_SUCCEEDED:
                     raise RuntimeError(f"Nav2 approach ended with status {approach.status}")
 
-            if route is not None or target.mode in ('', 'FINAL'):
+            if (route is not None and route.requires_final_settle) or target.mode in ('', 'FINAL'):
                 try:
                     self._alignment.settle(
                         goal_handle, goal.pose.pose, check

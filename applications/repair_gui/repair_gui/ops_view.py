@@ -68,3 +68,42 @@ def button_state(need: str, caps: dict):
     """(사용 가능, 사유). capabilities 에 없는 이름은 사용 가능으로 본다 (하드코딩 금지 · 관제가 최종 거절)."""
     c = caps.get(need) if need else None
     return (True, getattr(c, 'reason', '')) if c is None or c.enabled else (False, f'준비 안 됨 ({need})')
+
+
+MULTI_PICK_ITEMS = frozenset(('toolbox_A', 'toolbox_B'))
+RETAIL_SINGLE_ITEMS = frozenset(('engine_oil', 'washer_fluid', 'bulb_box'))
+SUCTION_SINGLE_ITEMS = frozenset(('stock_box_s', 'stock_box_l'))
+TOOLBOX_CLEANUP_REASON = '등록된 Pocket 공구상자 회수'
+
+
+def item_selection_gate(item_id: str, checked_items) -> tuple[bool, str]:
+    """Return (enabled, reason) enforcing single-item vs multi-toolbox backend limits."""
+    checked = set(checked_items or ())
+    if not checked or item_id in checked:
+        return True, ''
+    if checked & RETAIL_SINGLE_ITEMS:
+        return False, '진열물품은 1회 1품목 단건 요청만 지원됩니다'
+    if checked & SUCTION_SINGLE_ITEMS:
+        return False, '흡착 재고박스는 관제에서 1회 1개 단건 요청만 지원됩니다 (다중 로봇 병렬 시연은 단건 연속 요청)'
+    if checked <= MULTI_PICK_ITEMS:
+        if item_id in MULTI_PICK_ITEMS:
+            return True, '공구상자 A·B 동시 요청 지원'
+        return False, '공구상자와 단건 전용 품목은 한 작업에 혼합 요청할 수 없습니다 (별도 연속 요청)'
+    return False, '선택된 품목은 1회 1품목 단건 요청만 지원됩니다'
+
+
+def cleanup_button_state(caps: dict, sessions, workplace: str) -> tuple[bool, str]:
+    """Gate CLEANUP button when only registered Pocket toolbox recovery is supported."""
+    ok, why = button_state('feature.cleanup', caps)
+    if not ok:
+        return False, why
+    cap = caps.get('feature.cleanup')
+    if cap is not None and getattr(cap, 'reason', '') == TOOLBOX_CLEANUP_REASON:
+        sess = next((s for s in (sessions or ()) if getattr(s, 'workplace', '') == workplace), None)
+        handoffs = list(getattr(sess, 'handoffs', ()) or ()) if sess is not None else []
+        if not handoffs:
+            return False, '선택된 정비구역 세션에 회수할 공구상자(toolbox_A/B) 인계가 없습니다'
+        if any(item not in MULTI_PICK_ITEMS for item in handoffs):
+            return False, '비공구상자 품목 폐기 정리는 미구현입니다 (공구상자 단독 인계 세션만 회수 지원)'
+        return True, TOOLBOX_CLEANUP_REASON
+    return ok, why

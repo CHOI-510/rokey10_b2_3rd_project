@@ -676,6 +676,7 @@ class CoopTaskRunner:
                 self.arms_by_name[lid].motion.coop_paused = True
             if hasattr(self.arms_by_name[fid].motion, 'coop_paused'):
                 self.arms_by_name[fid].motion.coop_paused = True
+            suspended_graphs = self._suspend_graph_actuation((lid, fid))
 
             bcfg = ((self.cfg.get('unified_env') or {}).get('bumper_transport') or {})
             bpath = bcfg.get('bumper_rb_prim') or bcfg.get('bumper_prim', '/World/coop_bumper')
@@ -712,6 +713,7 @@ class CoopTaskRunner:
                 'task_id': task_id,
                 'L': L,
                 'F': F,
+                'suspended_graphs': suspended_graphs,
                 'bpath': bpath,
                 'lhome': self._homes.get(lhome, tuple(L.rcfg['spawn'])),
                 'fhome': self._homes.get(fhome, tuple(F.rcfg['spawn'])),
@@ -779,10 +781,54 @@ class CoopTaskRunner:
             self._cleanup_active(ctx)
             self._emit_done(cid, False, True, True, False, at_pickup, f'협동 실행 예외: {exc}')
 
+    def _suspend_graph_actuation(self, robot_names) -> list:
+        """Disconnect OmniGraph wheel writer during pure-mecanum cooperative runs so cmd_vel=0 never fights wheels."""
+        suspended = []
+        try:
+            import omni.graph.core as og
+            import omni.usd
+            stage = omni.usd.get_context().get_stage()
+            if stage is None:
+                return suspended
+            for rid in robot_names:
+                graph_path = self.arms_by_name[rid].rcfg.get('graph')
+                if not graph_path:
+                    continue
+                graph_prim = stage.GetPrimAtPath(graph_path)
+                if not graph_prim or not graph_prim.IsActive():
+                    continue
+                path = f'{graph_path}/Actuation.inputs:execIn'
+                dest = stage.GetAttributeAtPath(path)
+                sources = dest.GetConnections() if dest else []
+                if len(sources) != 1:
+                    continue
+                src_attr = og.Controller.attribute(str(sources[0]))
+                dst_attr = og.Controller.attribute(path)
+                if src_attr.is_valid() and dst_attr.is_valid():
+                    og.Controller.disconnect(src_attr, dst_attr, update_usd=False, undoable=False)
+                    suspended.append((rid, src_attr, dst_attr))
+                    print(f'[coop_runner] {rid} OmniGraph wheel actuation 일시 분리 ({path})', flush=True)
+        except Exception as exc:  # noqa: BLE001
+            print(f'[coop_runner] OmniGraph actuation 분리 건너뜀: {exc}', flush=True)
+        return suspended
+
+    def _restore_graph_actuation(self, suspended: list):
+        if not suspended:
+            return
+        try:
+            import omni.graph.core as og
+            for rid, src_attr, dst_attr in suspended:
+                if src_attr.is_valid() and dst_attr.is_valid():
+                    og.Controller.connect(src_attr, dst_attr, update_usd=False, undoable=False)
+                    print(f'[coop_runner] {rid} OmniGraph wheel actuation 복구 완료', flush=True)
+        except Exception as exc:  # noqa: BLE001
+            print(f'[coop_runner] OmniGraph actuation 복구 경고: {exc}', flush=True)
+
     def _cleanup_active(self, ctx: dict):
         L, F = ctx['L'], ctx['F']
         L.stop_wheels()
         F.stop_wheels()
+        self._restore_graph_actuation(ctx.pop('suspended_graphs', []))
         self.arms_by_name[L.name].coop_locked = False
         self.arms_by_name[F.name].coop_locked = False
         if hasattr(self.arms_by_name[L.name].motion, 'coop_paused'):

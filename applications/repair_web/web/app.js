@@ -228,12 +228,74 @@ function robotsFor(item) {
   return Object.keys(cfg.robots).filter((r) => !need || cfg.robots[r].hardware === need);
 }
 
+const MULTI_PICK_ITEMS = new Set(['toolbox_A', 'toolbox_B']);
+const RETAIL_SINGLE_ITEMS = new Set(['engine_oil', 'washer_fluid', 'bulb_box']);
+const SUCTION_SINGLE_ITEMS = new Set(['stock_box_s', 'stock_box_l']);
+const TOOLBOX_CLEANUP_REASON = '등록된 Pocket 공구상자 회수';
+
+function itemSelectionGate(itemId, checkedSet) {
+  if (!checkedSet.size || checkedSet.has(itemId)) return [true, ''];
+  for (const id of checkedSet) {
+    if (RETAIL_SINGLE_ITEMS.has(id)) return [false, '진열물품은 1회 1품목 단건 요청만 지원됩니다'];
+    if (SUCTION_SINGLE_ITEMS.has(id)) return [false, '흡착 재고박스는 관제에서 1회 1개 단건 요청만 지원됩니다 (다중 로봇 병렬 시연은 단건 연속 요청)'];
+  }
+  const allMulti = [...checkedSet].every((id) => MULTI_PICK_ITEMS.has(id));
+  if (allMulti) {
+    return MULTI_PICK_ITEMS.has(itemId)
+      ? [true, '공구상자 A·B 동시 요청 지원']
+      : [false, '공구상자와 단건 전용 품목은 한 작업에 혼합 요청할 수 없습니다 (별도 연속 요청)'];
+  }
+  return [false, '선택된 품목은 1회 1품목 단건 요청만 지원됩니다'];
+}
+
+function cleanupButtonState(caps, sessions, workplace) {
+  const c = caps['feature.cleanup'];
+  if (c && !c.enabled) return [false, '준비 안 됨 (feature.cleanup)'];
+  if (c && c.reason === TOOLBOX_CLEANUP_REASON) {
+    const sess = (sessions || []).find((x) => x.workplace === workplace);
+    const handoffs = (sess && sess.handoffs) || [];
+    if (!handoffs.length) return [false, '선택된 정비구역 세션에 회수할 공구상자(toolbox_A/B) 인계가 없습니다'];
+    if (handoffs.some((h) => !MULTI_PICK_ITEMS.has(h))) return [false, '비공구상자 품목 폐기 정리는 미구현입니다 (공구상자 단독 인계 세션만 회수 지원)'];
+    return [true, TOOLBOX_CLEANUP_REASON];
+  }
+  return [true, c?.reason || ''];
+}
+
+function applyItemGates(capsOverride = null) {
+  const caps = capsOverride || Object.fromEntries(((status && status.capabilities) || []).map((c) => [c.name, c]));
+  const rows = [...document.querySelectorAll('#itemList .item')];
+  const capOff = new Map();
+  for (const l of rows) {
+    const id = l.dataset.item, c = cfg.locations.items[id] || {};
+    const need = c.supply_skill === 'coop_transport' ? 'feature.cooperative_transport' : `skill.${c.supply_skill}`;
+    const capability = caps[`supply.${id}`] || caps[need];
+    const off = !!(capability && !capability.enabled);
+    capOff.set(id, [off, off ? (capability.reason || `실행부 미준비: ${c.supply_skill}`) : (capability?.reason || '')]);
+    const input = l.querySelector('input');
+    if (off && input.checked) { input.checked = false; l.classList.remove('sel'); }
+  }
+  const checked = new Set(rows.filter((l) => l.querySelector('input').checked).map((l) => l.dataset.item));
+  for (const l of rows) {
+    const id = l.dataset.item, input = l.querySelector('input'), sel = l.querySelector('select');
+    const [off, capWhy] = capOff.get(id);
+    if (off) {
+      input.disabled = true; if (sel) sel.disabled = true;
+      l.style.opacity = 0.5; l.title = capWhy;
+      continue;
+    }
+    const [ok, selWhy] = itemSelectionGate(id, checked);
+    input.disabled = !ok; if (sel) sel.disabled = !ok;
+    l.style.opacity = ok ? 1 : 0.48;
+    l.title = selWhy || capWhy;
+  }
+}
+
 // ── 고정 폼 (config 기반)
 function buildForms() {
   const wps = Object.keys(cfg.locations.workplaces);
   ui.workplace = wps[0];
   $('wpSeg').innerHTML = wps.map((w) => `<button type="button" data-wp="${esc(w)}">${esc(wpLabel(w))}<span class="bay" data-bay="${esc(w)}"></span></button>`).join('');
-  $('wpSeg').onclick = (e) => { const b = e.target.closest('button'); if (b) { ui.workplace = b.dataset.wp; markSeg(); } };
+  $('wpSeg').onclick = (e) => { const b = e.target.closest('button'); if (b) { ui.workplace = b.dataset.wp; markSeg(); if (status) renderOps(status); } };
 
   const robots = Object.keys(cfg.robots);
   const items = Object.entries(cfg.locations.items).filter(([, c]) => c.pick_from !== 'workplace' && !c.legacy && c.supply_skill !== 'coop_transport');   // 시험용(legacy) · 범퍼(운영 명령)는 목록 제외
@@ -246,7 +308,7 @@ function buildForms() {
         <option value="">자동</option>${robotsFor(c).map((r) => `<option value="${esc(r)}">${esc(cfg.robots[r].label || r)}</option>`).join('')}
       </select>
     </label>`).join('');
-  $('itemList').onchange = (e) => { const l = e.target.closest('.item'); if (l) l.classList.toggle('sel', l.querySelector('input').checked); };
+  $('itemList').onchange = (e) => { const l = e.target.closest('.item'); if (l) l.classList.toggle('sel', l.querySelector('input').checked); applyItemGates(); };
 
   $('sumRobots').innerHTML = robots.map((r) => `<button type="button" data-r="${r}">${esc(cfg.robots[r].label || r)}</button>`).join('');
   $('sumRobots').onclick = (e) => { const b = e.target.closest('button'); if (b) { ui.summonRobot = b.dataset.r; markSeg(); } };
@@ -262,6 +324,7 @@ function buildForms() {
       robot_ids: checked.map((i) => document.querySelector(`select[data-robot="${i}"]`).value),
     });
     document.querySelectorAll('#itemList input:checked').forEach((i) => { i.checked = false; i.closest('.item').classList.remove('sel'); });
+    applyItemGates();
   };
   $('btnSummon').onclick = () => {
     if (!ui.summonRobot) { toast('로봇을 선택하세요'); return; }
@@ -526,19 +589,19 @@ function renderOps(s) {
   const caps = Object.fromEntries((s.capabilities || []).map((c) => [c.name, c]));
   const unsupported = [];
   document.querySelectorAll('#cmdBtns button').forEach((b) => {
-    const need = OPS_BTN[+b.dataset.i][3], c = need && caps[need];
-    b.disabled = !!(c && !c.enabled); b.title = b.disabled ? `준비 안 됨 (${need})` : (c?.reason || '');
+    const need = OPS_BTN[+b.dataset.i][3];
+    if (need === 'feature.cleanup') {
+      const [ok, why] = cleanupButtonState(caps, s.sessions, ui.workplace);
+      b.disabled = !ok; b.title = why;
+    } else {
+      const c = need && caps[need];
+      b.disabled = !!(c && !c.enabled); b.title = b.disabled ? `준비 안 됨 (${need})` : (c?.reason || '');
+    }
     if (b.disabled) unsupported.push(OPS_BTN[+b.dataset.i][0]);
   });
   $('cmdWp').textContent = wpLabel(ui.workplace);
-  $('cmdHint').textContent = unsupported.length ? `준비 안 된 기능: ${[...new Set(unsupported)].join(', ')}` : '모든 기능 사용 가능';
-  document.querySelectorAll('#itemList .item').forEach((l) => {                  // 품목 공급 기술 준비 여부
-    const c = cfg.locations.items[l.dataset.item] || {};
-    const need = c.supply_skill === 'coop_transport' ? 'feature.cooperative_transport' : `skill.${c.supply_skill}`;
-    const capability = caps[`supply.${l.dataset.item}`] || caps[need];
-    const off = !!(capability && !capability.enabled);
-    l.querySelector('input').disabled = off; l.style.opacity = off ? 0.5 : 1; l.title = off ? (capability.reason || `실행부 미준비: ${c.supply_skill}`) : '';
-  });
+  $('cmdHint').textContent = unsupported.length ? `비활성 명령: ${[...new Set(unsupported)].join(', ')}` : '모든 기능 사용 가능';
+  applyItemGates(caps);
   const sess = (s.sessions || []).map((x) => `<div class="sess"><div class="t"><b>${esc(wpLabel(x.workplace))}</b>`
     + `<span class="badge" style="color:#1f5fbf;background:#1f5fbf1a">${esc(x.state)}</span>${x.maintenance_done ? '<span class="badge" style="color:#1e8a4c;background:#1e8a4c1a">정비 완료</span>' : ''}</div>`
     + `<div class="d">로봇 ${esc((x.robots || []).join(', ') || '-')}${(x.handoffs || []).length ? ` · 인계 ${esc(x.handoffs.map((h) => (cfg.locations.items[h] || {}).name || h).join(', '))}` : ''}</div></div>`);

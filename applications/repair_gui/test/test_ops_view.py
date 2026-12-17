@@ -52,3 +52,37 @@ def test_event_text_search_matches_message_or_task():
               NS(level='info', robot_id='r', category='', message='교통 대기', task_id='T2')]
     assert [e.task_id for e in v.filter_events(events, text='BOOKING')] == ['T1']
     assert [e.task_id for e in v.filter_events(events, text='t2')] == ['T2']
+
+
+def test_item_selection_gate_allows_dual_toolboxes_and_locks_single_items():
+    all_items = ('toolbox_A', 'toolbox_B', 'engine_oil', 'washer_fluid', 'bulb_box', 'stock_box_s', 'stock_box_l')
+    for item in all_items:
+        assert v.item_selection_gate(item, ())[0] is True
+
+    # Dual toolbox selection allowed, mixed single-only items blocked
+    assert v.item_selection_gate('toolbox_A', ('toolbox_A',))[0] is True
+    assert v.item_selection_gate('toolbox_B', ('toolbox_A',))[0] is True
+    for single in ('engine_oil', 'washer_fluid', 'bulb_box', 'stock_box_s', 'stock_box_l'):
+        ok, why = v.item_selection_gate(single, ('toolbox_A',))
+        assert ok is False and '혼합' in why
+
+    # Retail or suction selection locks out every other item
+    for chosen in ('engine_oil', 'bulb_box', 'stock_box_s', 'stock_box_l'):
+        assert v.item_selection_gate(chosen, (chosen,))[0] is True
+        for other in all_items:
+            if other != chosen:
+                ok, why = v.item_selection_gate(other, (chosen,))
+                assert ok is False and '단건' in why
+
+
+def test_cleanup_button_state_gates_pocket_toolbox_sessions():
+    caps = v.caps_map([NS(name='feature.cleanup', enabled=True, reason=v.TOOLBOX_CLEANUP_REASON)])
+    assert v.cleanup_button_state(caps, [], 'lift_1')[0] is False
+    assert v.cleanup_button_state(caps, [NS(workplace='lift_1', handoffs=['engine_oil'])], 'lift_1')[0] is False
+    assert v.cleanup_button_state(caps, [NS(workplace='lift_1', handoffs=['toolbox_A', 'engine_oil'])], 'lift_1')[0] is False
+    assert v.cleanup_button_state(caps, [NS(workplace='lift_1', handoffs=['toolbox_A'])], 'lift_1')[0] is True
+    assert v.cleanup_button_state(caps, [NS(workplace='lift_1', handoffs=['toolbox_A', 'toolbox_B'])], 'lift_1')[0] is True
+
+    # Full cleanup capability (e.g. fake profile) remains enabled
+    full_caps = v.caps_map([NS(name='feature.cleanup', enabled=True, reason='')])
+    assert v.cleanup_button_state(full_caps, [], 'lift_1')[0] is True
