@@ -113,14 +113,16 @@ def toolbox_slot_seated(robot_cfg, payload):
     """Compare the live payload against the settled pose recorded at insertion."""
     slot_prim = robot_cfg.get('base_tray_slots', {}).get(payload.get('item_id'))
     slot = world_pose(slot_prim) if slot_prim else None
-    if slot is None or not payload.get('in_base_tray'):
+    body_offset = payload.get('toolbox_slot_body_offset')
+    if slot is None or body_offset is None or not payload.get('in_base_tray'):
         return False
     slot_pos, slot_q = slot
-    mesh = _mesh_center_and_z_bounds_world(payload['item'])
     body = world_pose(payload['item_rb'])
-    expected = slot_pos + q_rot(slot_q, payload['toolbox_slot_center'])
+    # A coordinate-wise mesh median changes under rotation. The rigid-body origin
+    # is a fixed point on the load and can be compared in the moving pocket frame.
+    expected = slot_pos + q_rot(slot_q, body_offset)
     expected_q = q_mul(slot_q, payload['toolbox_slot_orientation'])
-    return (mesh is not None and body is not None and np.linalg.norm(mesh[0] - expected) <= 0.015
+    return (body is not None and np.linalg.norm(body[0] - expected) <= 0.015
             and abs(float(np.dot(body[1], expected_q))) >= np.cos(np.deg2rad(2.5)))
 
 

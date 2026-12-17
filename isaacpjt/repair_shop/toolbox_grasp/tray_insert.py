@@ -244,5 +244,5 @@ def insert(task, args, bar_ctr, mid_closed, psi0, td_tcp, item_state, frames, ru
                      in_base_tray=True, approach='top',
                      toolbox_tcp_above_base=float(pick_pos[2] - pf[2]),
                      toolbox_slot_pose=(q_rot(slot_inv, pick_pos - live_slot), q_mul(slot_inv, pick_q)),
-                     toolbox_slot_center=q_rot(slot_inv, mc[0] - live_slot),
+                     toolbox_slot_body_offset=q_rot(slot_inv, pf - live_slot),
                      toolbox_slot_orientation=q_mul(slot_inv, object_q))
