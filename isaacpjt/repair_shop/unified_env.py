@@ -977,6 +977,37 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
         if hcfg.get('enabled', False):
             bumper_info['handles'] = attach_bumper_transport_handles(
                 stage, bcfg.get('bumper_prim', '/World/coop_bumper'), bumper_info['rb_prim'], hcfg)
+        reserve_infos = {}
+        for rkey, rstand in (bcfg.get('reserve_stands') or {}).items():
+            rs_yaw = float(rstand.get('station_yaw_deg', p_yaw))
+            v_rs = np.array([math.cos(math.radians(rs_yaw)), math.sin(math.radians(rs_yaw))], float)
+            rs_center = np.asarray(rstand['xy'], float)[:2] - 0.075 * v_rs
+            rs_stand_info = build_pickup_bumper_stand(
+                stage,
+                prim_root=rstand['stand_prim'],
+                stand_xy=(float(rs_center[0]), float(rs_center[1])),
+                stand_z=float(rstand.get('top_z', 0.25)),
+                station_yaw_deg=rs_yaw,
+            )
+            rs_stand_info['bumper_target_xy'] = [float(rstand['xy'][0]), float(rstand['xy'][1])]
+            rs_bumper_prim = rstand['bumper_prim']
+            rs_bumper_info = spawn_dynamic_item(
+                stage=stage,
+                prim_path=rs_bumper_prim,
+                usd_spec=bumper['usd'],
+                xy=tuple(rstand['xy']),
+                support_top_z=float(rstand.get('top_z', 0.25)) + 0.005,
+                yaw_deg=rs_yaw - 180.0,
+                mass_kg=float(bumper['mass_kg']),
+                fallback_size=tuple(bumper['fallback_size']),
+                asset_required=True,
+                fallback_color=(0.22, 0.26, 0.34),
+                custom_data={'coop:required_robots': 2, 'coop:item_class': 'front_bumper', 'coop:reserve_row': str(rkey)},
+            )
+            if hcfg.get('enabled', False):
+                rs_bumper_info['handles'] = attach_bumper_transport_handles(
+                    stage, rs_bumper_prim, rs_bumper_info['rb_prim'], hcfg)
+            reserve_infos[rkey] = {'stand': rs_stand_info, 'bumper': rs_bumper_info}
         recv_infos = {}
         for key, rspec in (bcfg.get('receiving_stands') or {}).items():
             r_yaw = float(rspec.get('station_yaw_deg', 90.0))
@@ -993,6 +1024,7 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
         summary['bumper'] = {
             'pickup_stand': p_info,
             'bumper': bumper_info,
+            'reserve_rows': reserve_infos,
             'receiving_stands': recv_infos,
         }
 
@@ -1086,6 +1118,15 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
     equip_lifts = [k for k, v in (cfg.get('equipment') or {}).items() if v.get('kind') == 'lift']
     if len(recv_stands) != len(equip_lifts):
         errors.append(f'수령 거치대 개수({len(recv_stands)}) != 차량 리프트 개수({len(equip_lifts)})')
+    for rm_path in (ucfg.get('remove_prims') or []):
+        rm_prim = stage.GetPrimAtPath(str(rm_path))
+        if rm_prim and rm_prim.IsValid() and rm_prim.IsActive():
+            errors.append(f'비활성화 대상 prim 활성 상태 잔존: {rm_path}')
+    for rkey, rstand in (bcfg.get('reserve_stands') or {}).items():
+        for req_p in (rstand['stand_prim'], rstand['bumper_prim']):
+            rp_ = stage.GetPrimAtPath(req_p)
+            if not rp_ or not rp_.IsValid():
+                errors.append(f'예비 범퍼 행 [{rkey}] prim 누락: {req_p}')
 
     def min_clearance_2d(xy_min, xy_max, skip_names=()):
         best = (float('inf'), '')

@@ -956,11 +956,14 @@ class CoopTaskRunner:
             d = self.snap_dir or tempfile.mkdtemp(prefix='coop_seg_')
             os.makedirs(d, exist_ok=True)
             sv['rgb_path'] = os.path.join(d, '0_survey_rgb.png')
+            sv['depth_path'] = os.path.join(d, '0_survey_depth.npy')
             sv['mask_path'] = os.path.join(d, '0_survey_mask.npz')
             cv2.imwrite(sv['rgb_path'], cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+            np.save(sv['depth_path'], sv['depth'])
             env = {k: v for k, v in os.environ.items() if k not in ('PYTHONPATH', 'PYTHONHOME', 'LD_LIBRARY_PATH')}
             sv['proc'] = subprocess.Popen(
-                [self.seg_python, str(COOP_DIR / 'seg_bumper_infer.py'), '--rgb', sv['rgb_path'], '--out', sv['mask_path']],
+                [self.seg_python, str(COOP_DIR / 'seg_bumper_infer.py'),
+                 '--rgb', sv['rgb_path'], '--depth', sv['depth_path'], '--out', sv['mask_path']],
                 env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             sv['t_proc'] = time.monotonic()
             return None
