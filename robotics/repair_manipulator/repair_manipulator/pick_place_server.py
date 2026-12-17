@@ -45,6 +45,7 @@ class PickPlaceServer(Node):
         self.declare_parameter('stop_timeout', 95.0)   # 취소 후 Isaac 이 접고 응답할 때까지 (Isaac 접기 wall 상한 90 s 보다 길게)
         self.declare_parameter('observed_pick', False)
         self.declare_parameter('toolbox_seed_max_age_s', 0.0)
+        self.declare_parameter('retail_observation_max_age_s', 0.0)   # 판매품: 관측 뒤 팔 접기까지 포함 (0 = 일반 제한)
         self.declare_parameter('max_pick_observation_age_s', 2.0)
         cb = ReentrantCallbackGroup()
         self._ids = itertools.count(1)
@@ -93,6 +94,8 @@ class PickPlaceServer(Node):
             if g.mode == PickPlace.Goal.PICK:
                 body = f'pick {g.item}'
                 seed_max_age = self.get_parameter('toolbox_seed_max_age_s').value if g.item in ('toolbox_A', 'toolbox_B') else 0.0
+                if retail_pick:
+                    seed_max_age = self.get_parameter('retail_observation_max_age_s').value
                 if retail_pick or slot_pick or self.get_parameter('observed_pick').value or seed_max_age > 0 or g.item in SUCTION_ITEMS:
                     try:
                         body = observed_pick_command(

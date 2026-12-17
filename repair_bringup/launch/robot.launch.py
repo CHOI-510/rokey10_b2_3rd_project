@@ -284,8 +284,10 @@ def _setup(context):
         params = {'use_sim_time': sim_time_parameter,
                   'toolbox_slot_execution': ParameterValue(LaunchConfiguration('toolbox_slot_execution'),
                                                            value_type=bool)}
+        profiles = ConfigLoader().load('manipulation/observation_profiles.yaml')['profiles']
+        params['retail_observation_max_age_s'] = profiles['retail_shelf']['observation_max_age_sim_s']
         if seed:
-            front = ConfigLoader().load('manipulation/observation_profiles.yaml')['profiles']['toolbox_front']
+            front = profiles['toolbox_front']
             params['toolbox_seed_max_age_s'] = front['seed_max_age_sim_s']
         nodes.append(Node(package='repair_manipulator', executable='pick_place_server', output='screen',
                           parameters=[params]))
