@@ -40,12 +40,13 @@ class EncounterMove:
             'goal': goal_id, 'session': session, 'phase': phase,
         })))
 
-    def _start(self, client, goal, parent):
+    def _start(self, client, goal, parent, feedback_callback=None):
         if not client.server_is_ready():
             raise RuntimeError('Encounter Nav2 action server is unavailable')
         if client is self.nav:
             goal.pose.header.stamp = self.node.get_clock().now().to_msg()
-        self.pending = client.send_goal_async(goal)
+        self.pending = (client.send_goal_async(goal, feedback_callback=feedback_callback)
+                        if feedback_callback is not None else client.send_goal_async(goal))
         handle = self.wait_result(self.pending, parent, 5.0)
         if not handle.accepted:
             self.pending = None
@@ -82,7 +83,7 @@ class EncounterMove:
             goal.path.poses.append(pose)
         return goal
 
-    def approach(self, parent, original):
+    def approach(self, parent, original, route=None, through_client=None):
         goal_id = bytes(parent.goal_id.uuid).hex()
         session = ''
         retired = set()
@@ -91,8 +92,14 @@ class EncounterMove:
         original_done = False
         active = None
         published = 0.
+
+        def start_original():
+            if route is not None:
+                return self._start(through_client, route.goal(), parent, route.feedback)
+            return self._start(self.nav, original, parent)
+
         try:
-            active = self._start(self.nav, original, parent)
+            active = start_original()
             while rclpy.ok() and not parent.is_cancel_requested and time.monotonic() < deadline:
                 now = time.monotonic()
                 message = self.command
@@ -113,11 +120,11 @@ class EncounterMove:
                         active = self._start(self.follow, self._lateral_path(data), parent)
                         phase = 'yielding'
                     if mode == 'pass' and phase == 'holding':
-                        active = self._start(self.nav, original, parent)
+                        active = start_original()
                         phase = 'passing'
                     if mode == 'resume':
                         if phase == 'parked':
-                            active = self._start(self.nav, original, parent)
+                            active = start_original()
                         elif phase not in ('passing', 'arrived'):
                             raise RuntimeError('Unexpected encounter release')
                         self._status(goal_id, session, 'released')
@@ -133,8 +140,12 @@ class EncounterMove:
                     if phase == 'yielding':
                         phase = 'parked'
                     elif phase == 'passing':
+                        if route is not None and not route.passed():
+                            raise RuntimeError('Charging waypoint passage was not observed')
                         original_done, phase = True, 'arrived'
                     else:
+                        if route is not None and not route.passed():
+                            raise RuntimeError('Charging waypoint passage was not observed')
                         return
                 if now - published >= .1:
                     self._status(goal_id, session, phase)

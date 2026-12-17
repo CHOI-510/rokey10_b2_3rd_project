@@ -1,0 +1,29 @@
+# Shared calibration adopted from robot1_sensor_input_initial.yaml.
+# Each robot retains its own USD bindings. SensorInput checks the live schemas
+# and resolves all four joints below the selected robot prim before publishing.
+robot1: &common_sensor
+  articulation_root: /World/robot1/chassis_link
+  imu_parent: /World/robot1/chassis_link
+  imu_frame: base_link
+  wheel_names:
+  - front_left_wheel
+  - front_right_wheel
+  - rear_left_wheel
+  - rear_right_wheel
+  angular_velocity_variance:
+  - 0.0007572405751184385
+  - 0.0004258829882897776
+  - 0.00019888020196647262
+  linear_acceleration_variance:
+  - 1.791775233269118
+  - 1.956470679966105
+  - 5.64523847180193
+  publish_hz: 30.0
+robot2:
+  <<: *common_sensor
+  articulation_root: /World/robot2/chassis_link
+  imu_parent: /World/robot2/chassis_link
+robot3:
+  <<: *common_sensor
+  articulation_root: /World/robot3/chassis_link
+  imu_parent: /World/robot3/chassis_link

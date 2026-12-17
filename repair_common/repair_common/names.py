@@ -38,6 +38,7 @@ MOVE_TO = 'move_to'                      # MoveTo.action           관제 → �
 PICK_PLACE = 'pick_place'                # PickPlace.action        관제 → 팔
 ROBOT_POSE = 'amcl_pose'                 # PoseWithCovarianceStamped  주행 → 관제 (표준)
 NAV2_ACTION = 'navigate_to_pose'         # Nav2 표준 (move_to_server 만 사용)
+NAV2_THROUGH_ACTION = 'navigate_through_poses'  # 충전소 복귀 경유지
 ARM_CMD = 'arm_cmd'                      # std_msgs/String     팔 서버 → Isaac  "<id> pick <item>" | "<id> place <preset>"
 ARM_RESULT = 'arm_result'                # std_msgs/String     Isaac → 팔 서버  "<id> ok" | "<id> fail <이유>"
 

@@ -149,20 +149,22 @@ WORKER_TRAY_COLUMNS = (1.68, 1.96, 1.38)
 WORKER_TRAY_GAP = 0.025
 
 
-def plan_worker_tray_slots(batches: list[list[str]], bounds: tuple[float, float, float, float] = WORKER_TRAY_BOUNDS) -> list[list[Placement]]:
+def plan_worker_tray_slots(batches: list[list[str]], bounds: tuple[float, float, float, float] = WORKER_TRAY_BOUNDS,
+                           columns=WORKER_TRAY_COLUMNS, footprints=None) -> list[list[Placement]]:
     """Assign non-overlapping world-frame XY slots on Tray1 (far column first)."""
-    if len(batches) > len(WORKER_TRAY_COLUMNS):
+    footprints = BOX if footprints is None else footprints
+    if len(batches) > len(columns):
         raise ValueError('order exceeds Tray1 non-overlapping column capacity')
     x_min, x_max, y_min, y_max = bounds
     result = []
     for trip_idx, batch in enumerate(batches):
-        col_x = WORKER_TRAY_COLUMNS[trip_idx]
+        col_x = columns[trip_idx]
         cursor_y = y_min + WORKER_TRAY_GAP
         trip_slots = []
         for idx, kind in enumerate(batch):
             if kind not in BOX:
                 raise ValueError('unknown box size')
-            xsize, ysize, _ = BOX[kind]
+            xsize, ysize = footprints[kind][:2]
             if col_x - xsize / 2 < x_min or col_x + xsize / 2 > x_max:
                 raise ValueError('slot outside Tray1 X bounds')
             cy = cursor_y + ysize / 2

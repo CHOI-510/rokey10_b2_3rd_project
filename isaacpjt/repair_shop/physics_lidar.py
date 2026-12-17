@@ -82,7 +82,6 @@ class PhysicsLidar:
         axis_x = q_rot(chassis_pose[1], [1.0, 0.0, 0.0])
         axis_y = q_rot(chassis_pose[1], [0.0, 1.0, 0.0])
         axes = np.column_stack((axis_x, axis_y))
-        seated = self._seated_bodies(chassis_pose[0], axes)
         sensor_xy = (sensor_pose[0] - chassis_pose[0]) @ axes
         msg = LaserScan()
         msg.header.frame_id = self.frame
@@ -105,10 +104,10 @@ class PhysicsLidar:
                 nonlocal distance
                 hit_path = str(hit.rigid_body)
                 is_self = hit_path == self.root or hit_path.startswith(own_prefix)
-                if hit_path in seated:
-                    # Only the in-footprint return from this verified load belongs to the robot.
-                    # Keep raycast_all traversing the ray to find the next, external surface.
-                    is_self = self._inside_footprint(sensor_xy + hit.distance * np.array([x, y]))
+                # Ignore all returns inside the robot footprint.
+                is_self = is_self or self._inside_footprint(
+                    sensor_xy + hit.distance * np.array([x, y])
+                )
                 if not is_self and hit.distance >= self.RANGE_MIN:
                     distance = min(distance, hit.distance)
                 return True

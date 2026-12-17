@@ -1,0 +1,59 @@
+{
+  "robot1": {
+    "parameters": {
+      "FollowPath.vx_max": 0.8,
+      "FollowPath.vx_min": -0.25,
+      "FollowPath.vy_max": 0.4,
+      "FollowPath.PathAngleCritic.cost_weight": 2.2,
+      "FollowPath.PreferForwardCritic.cost_weight": 3.0,
+      "goal.xy_goal_tolerance": 0.055
+    },
+    "drive_ready": true,
+    "gate_reason": "Drive Gate ready",
+    "topics_seen": [
+      "imu",
+      "wheel_states",
+      "scan",
+      "odometry/filtered",
+      "lidar/odom"
+    ]
+  },
+  "robot2": {
+    "parameters": {
+      "FollowPath.vx_max": 0.8,
+      "FollowPath.vx_min": -0.25,
+      "FollowPath.vy_max": 0.4,
+      "FollowPath.PathAngleCritic.cost_weight": 2.2,
+      "FollowPath.PreferForwardCritic.cost_weight": 3.0,
+      "goal.xy_goal_tolerance": 0.055
+    },
+    "drive_ready": true,
+    "gate_reason": "Drive Gate ready",
+    "topics_seen": [
+      "imu",
+      "wheel_states",
+      "scan",
+      "odometry/filtered",
+      "lidar/odom"
+    ]
+  },
+  "robot3": {
+    "parameters": {
+      "FollowPath.vx_max": 0.8,
+      "FollowPath.vx_min": -0.25,
+      "FollowPath.vy_max": 0.4,
+      "FollowPath.PathAngleCritic.cost_weight": 2.2,
+      "FollowPath.PreferForwardCritic.cost_weight": 3.0,
+      "goal.xy_goal_tolerance": 0.055
+    },
+    "drive_ready": true,
+    "gate_reason": "Drive Gate ready",
+    "topics_seen": [
+      "imu",
+      "wheel_states",
+      "odometry/filtered",
+      "scan",
+      "lidar/odom"
+    ]
+  }
+}

@@ -69,6 +69,8 @@ class WristCamBridge:
         self.scan_front = False
         self.scan_oblique = False
         self.scan_retail = False
+        self.stock_item = None
+        self.stock_front = False
         self.local_token = None
         self.last_scan_result = None
         self.last_scan_captured = False
@@ -84,13 +86,18 @@ class WristCamBridge:
         if len(fields) != 2:
             return
         token, mode = fields
+        stock_mode, _, stock_item = mode.partition(':')
+        stock = stock_mode in ('stock', 'stock_front') and stock_item in ('stock_box_s', 'stock_box_l')
+        observe = mode in ('scan', 'top', 'oblique', 'retail') or stock
         if token == self.scan_id and not self._scan_returning:
-            self.scan_until = time.monotonic() + OBSERVE_TTL if mode in ('scan', 'top', 'oblique', 'retail') else 0.0
-        elif mode in ('scan', 'top', 'oblique', 'retail') and self.scan_id is None and token != self._last_scan:
+            self.scan_until = time.monotonic() + OBSERVE_TTL if observe else 0.0
+        elif observe and self.scan_id is None and token != self._last_scan:
             self.scan_id = token
             self.scan_front = mode == 'scan'
             self.scan_oblique = mode == 'oblique'
             self.scan_retail = mode == 'retail'
+            self.stock_item = stock_item if stock else None
+            self.stock_front = stock and stock_mode == 'stock_front'
             self.scan_until = time.monotonic() + OBSERVE_TTL
 
     def request_local_scan(self, token):
@@ -98,6 +105,8 @@ class WristCamBridge:
         self.scan_front = True
         self.scan_oblique = False
         self.scan_retail = False
+        self.stock_item = None
+        self.stock_front = False
         self.last_scan_result = None
         self.last_scan_captured = False
         self.scan_until = time.monotonic() + 30.0
@@ -155,6 +164,24 @@ class WristCamBridge:
         self._ann_depth.attach(self._rp)
         return True
 
+    def read_rgbd(self):
+        """Read the latest rendered RGB-D frame and intrinsics without publishing."""
+        if not self.prepare_capture():
+            return
+
+        rgb_raw = self._ann_rgb.get_data()
+        depth_raw = self._ann_depth.get_data()
+        if rgb_raw is None or depth_raw is None:
+            return
+        rgb_raw = np.asarray(rgb_raw)
+        if rgb_raw.ndim != 3 or rgb_raw.shape[2] < 3:
+            return None
+        rgb = np.ascontiguousarray(rgb_raw[..., :3], dtype=np.uint8)
+        depth = np.ascontiguousarray(np.asarray(depth_raw), dtype=np.float32)
+        if rgb.ndim != 3 or depth.ndim != 2 or rgb.shape[:2] != depth.shape[:2]:
+            return
+        return rgb, depth, self._fx, self._fy
+
     def publish_capture(self, sim_time_sec: float, *, front: bool):
         if not front and not self.has_subscribers():
             return
@@ -164,17 +191,10 @@ class WristCamBridge:
             return
         self._next_pub = now + self.period
 
-        if not self.prepare_capture():
+        frame = self.read_rgbd()
+        if frame is None:
             return
-
-        rgb_raw = self._ann_rgb.get_data()
-        depth_raw = self._ann_depth.get_data()
-        if rgb_raw is None or depth_raw is None:
-            return
-        rgb = np.ascontiguousarray(np.asarray(rgb_raw)[..., :3], dtype=np.uint8)
-        depth = np.ascontiguousarray(np.asarray(depth_raw), dtype=np.float32)
-        if rgb.ndim != 3 or depth.ndim != 2 or rgb.shape[:2] != depth.shape[:2]:
-            return
+        rgb, depth, _, _ = frame
 
         h, w = rgb.shape[:2]
         sec = int(max(0.0, float(sim_time_sec)))

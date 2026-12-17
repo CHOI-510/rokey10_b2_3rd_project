@@ -94,6 +94,7 @@ class ControlNode(Node):
             self.events.warn(f'관제 재시작 · 미완료 작업 {len(orphans)}건 취소 처리 ({", ".join(orphans)}) · '
                              '트레이 · 로봇 위치 · 재고를 확인하세요')
         self.capabilities = Capabilities(load_capabilities(), str(self.declare_parameter('capabilities_profile', 'real').value))
+        self.stock_validation = self.declare_parameter('stock_validation', False).value
         self.real_mode = bool(self.declare_parameter('real_mode', False).value)    # True 면 provisional 장소 이동 거절
         apply_demo = bool(self.declare_parameter('apply_demo_inventory', False).value)
         self.toolbox_batch_cleanup = self.declare_parameter('toolbox_batch_cleanup', False).value
@@ -113,6 +114,9 @@ class ControlNode(Node):
         factories = {**BACKENDS, **({backend_factory.name: backend_factory} if backend_factory else {})}
         if move_backend not in factories:
             raise RuntimeError(f'이동 backend를 사용할 수 없음: {move_backend}')
+        if self.stock_validation and (self.real_mode or self.capabilities.profile.startswith('fake')
+                                      or move_backend != 'reservations'):
+            raise RuntimeError('stock_validation requires simulated reservations operation')
         factory = factories[move_backend]
         if getattr(factory, 'requires_explicit_robots', False) and not active:
             raise RuntimeError(f'{move_backend}: robots:= 지정이 필요합니다')
@@ -151,9 +155,7 @@ class ControlNode(Node):
             self, load_equipment(), lambda eid: EquipmentClient(self, eid, self.cb),
             bays={wp: c['lift'] for wp, c in self.locs['workplaces'].items() if c.get('lift')})
         self.monitor = StatusMonitor(self, self.cb)
-        staged_profile = self.capabilities.profile == 'real' or (
-            self.capabilities.profile == 'isaac_slots' and self.toolbox_direct_approach)
-        if self.toolbox_staged and staged_profile and move_backend == 'reservations':
+        if move_backend == 'reservations' and not self.capabilities.profile.startswith('fake'):
             from .toolbox_pose import ToolboxPose
             self.toolbox_pose = ToolboxPose(self, self.cb)
 
@@ -259,11 +261,20 @@ class ControlNode(Node):
         if retail_error := retail_supply.request_error(self, items):
             return retail_error
         known = self.locs['items']
+        stock_profiles = None
         for i in items:
             if i in known and not retail_supply.uses_retail_pickplace(self, i):
-                why = self.capabilities.check_item_supply(known[i]) if known[i].get('supply_skill') else None
-                if why:
+                skill = known[i].get('supply_skill')
+                if skill == 'stock_pick' and len(items) != 1 and not self.capabilities.profile.startswith('fake'):
+                    return '재고 박스 공급은 한 번에 한 개만 요청할 수 있습니다'
+                if skill and (why := self.capabilities.check_item_supply(known[i], item_id=i)):
                     return why                      # 배정 · 이동 · 재고 차감 전에 거절
+                if skill == 'stock_pick' and not self.stock_validation and not self.capabilities.profile.startswith('fake'):
+                    if stock_profiles is None:
+                        stock_profiles = ConfigLoader().load('manipulation/skills.yaml')['suction_transfers']
+                    if not any(stock_profiles.get(rid, {}).get(i, {}).get('arm_path_surveyed') is True
+                               for rid in self.robots):
+                        return 'UNSUPPORTED: 미검증 흡착 경로는 시뮬레이션 stock_validation이 필요합니다'
         for i in items:
             if i not in known or known[i].get('legacy') or known[i]['pick_from'] == 'workplace':
                 return f'요청할 수 없는 품목: {i}'
