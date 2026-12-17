@@ -124,7 +124,7 @@ class ControlNode(Node):
                        for rid, rc in robots_cfg['robots'].items() if not active or rid in active}
         self.detector = DetectClient(self, self.cb)
         enable_runtime = self.declare_parameter('runtime_preflight', False).value
-        if enable_runtime and self.capabilities.profile != 'fake' and move_backend == 'reservations':
+        if enable_runtime and self.capabilities.profile not in ('fake', 'fake_slots') and move_backend == 'reservations':
             from .runtime_preflight import RuntimePreflight
 
             for robot in self.robots.values():
@@ -169,7 +169,12 @@ class ControlNode(Node):
 
     def _apply_demo(self):
         """시연 재고 반영 (명시 요청 때만) · 바뀐 품목마다 이벤트."""
-        changes = self.inventory.apply_demo(self.demo_inventory)
+        demo = {item: dict(spec) for item, spec in self.demo_inventory.items()}
+        if self.ops.slots:
+            for _, item in self.ops.slot_owners.values():
+                if item in demo:
+                    demo[item]['count'] = max(0, demo[item]['count'] - 1)
+        changes = self.inventory.apply_demo(demo)
         for item, old, new in changes:
             self.events.info(f'시연 재고 반영 {item}: {old} → {new}', category='inventory')
         return changes
@@ -192,6 +197,10 @@ class ControlNode(Node):
     def on_work_request(self, req, res):
         items = [r.item for r in req.items for _ in range(max(1, r.count))]
         workplace = req.workplace or self.tasks.default_workplace
+        if self.ops.slots and items != [names.FRONT_BUMPER]:
+            res.accepted, res.task_id, _, res.message = self.ops.command(
+                'REQUEST', workplace, items, list(req.robot_ids))
+            return res
         if items == [names.FRONT_BUMPER]:      # 협동은 GUI · 웹(/ops/command)과 같은 접수 · 구역 · 대피 정책
             res.accepted, res.task_id, _, res.message = self.ops.bumper_request(workplace, list(req.robot_ids))
             if not res.accepted:
@@ -389,6 +398,9 @@ class ControlNode(Node):
     @safe
     def on_inventory_adjust(self, req, res):
         with self.lock:
+            if self.ops.slots and req.item in ('toolbox_A', 'toolbox_B'):
+                res.accepted, res.message = False, '슬롯 재고는 공급·반납 또는 시연 재고 적용으로 갱신합니다'
+                return res
             count = self.inventory.adjust(req.item, req.delta)
         if count is None:
             res.accepted, res.message = False, f'{req.item}: 없는 품목이거나 0 미만'

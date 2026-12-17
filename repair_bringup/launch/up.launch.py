@@ -67,6 +67,9 @@ def setup(context):
     p = deploy.plan(layout, host, robots, cfg)
     roles, mine = p['roles'], p['robots']
     fake = on('use_fake')
+    capabilities_profile = arg('capabilities_profile') or ('fake' if fake else 'real')
+    if capabilities_profile.startswith('fake') != fake:
+        raise RuntimeError('capabilities_profile and use_fake must select the same backend')
     out = [LogInfo(msg=f'[up] 배치 {layout} · 이 PC {host} · 역할 {roles} · 주행/팔 로봇 {mine or "-"} · '
                        f'전체 로봇 {robots} · ROS_DOMAIN_ID={os.environ.get("ROS_DOMAIN_ID", "(없음)")}'
                        + (' · fake' if fake else ''))]
@@ -112,7 +115,7 @@ def setup(context):
                             'toolbox_supply_only': arg('toolbox_supply_only'),
                             'toolbox_batch_cleanup': arg('toolbox_batch_cleanup'),
                             'toolbox_staged': str(arg('tray_profile') == 'pocket').lower(),
-                            'capabilities_profile': 'fake' if fake else 'real',
+                            'capabilities_profile': capabilities_profile,
                             'runtime_preflight': arg('runtime_preflight'),
                             'apply_demo_inventory': arg('apply_demo_inventory')}))
 
@@ -123,6 +126,7 @@ def setup(context):
         for rid in mine:
             la = {'ns': rid, 'nav': str(nav).lower(), 'manip': str(arm).lower(), 'use_fake': arg('use_fake')}
             la.update({k: arg(k) for k in PASS_NAV})
+            la['toolbox_slot_execution'] = str(capabilities_profile == 'isaac_slots').lower()
             la['toolbox_seed'] = str(arg('tray_profile') == 'pocket').lower()
             later.append(_launch('repair_bringup', 'robot.launch.py', la))
     if 'vision' in roles:
@@ -166,6 +170,7 @@ def generate_launch_description():
         d('web_port', default_value='8080'),
         d('db_path', default_value=os.path.expanduser('~/.ros/repair.db')),
         d('apply_demo_inventory', default_value='false'),
+        d('capabilities_profile', default_value='', choices=['', 'real', 'fake', 'fake_slots', 'isaac_slots']),
         d('runtime_preflight', default_value='true'),
         d('toolbox_direct_approach', default_value='false'),
         d('toolbox_supply_only', default_value='false'),

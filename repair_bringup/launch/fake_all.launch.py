@@ -41,6 +41,7 @@ def generate_launch_description():
                                         launch_arguments=args.items(), condition=condition)
 
     return LaunchDescription([
+        DeclareLaunchArgument('capabilities_profile', default_value='fake', choices=['fake', 'fake_slots']),
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('web', default_value='false'),
         DeclareLaunchArgument('web_port', default_value='8080'),
@@ -59,6 +60,6 @@ def generate_launch_description():
              condition=IfCondition(LaunchConfiguration('cooperative_transport'))),
         inc('pc_b.launch.py', cooperative_transport=LaunchConfiguration('cooperative_transport'), gui=LaunchConfiguration('gui'), web=LaunchConfiguration('web'),
             web_port=LaunchConfiguration('web_port'),
-            apply_demo_inventory=LaunchConfiguration('apply_demo_inventory'), capabilities_profile='fake',
+            apply_demo_inventory=LaunchConfiguration('apply_demo_inventory'), capabilities_profile=LaunchConfiguration('capabilities_profile'),
             db_path=LaunchConfiguration('db_path')),                   # fake 기록이 실제 DB 에 섞이지 않게
     ])

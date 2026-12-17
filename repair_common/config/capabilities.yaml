@@ -31,3 +31,7 @@ profiles:
   fake:
     manip_task: true
     all: true
+  fake_slots:
+    manip_task: true
+    all: true
+  isaac_slots: {} # opt-in PickPlace slot bridge, physical calibration pending

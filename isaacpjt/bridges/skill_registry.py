@@ -11,7 +11,24 @@ def create_task(executor, cid, operation, item, pose, *, held=None, occupied_slo
 
         if load_common('locations.yaml')['items'].get(item, {}).get('legacy'):
             raise ValueError('retired_item')
-    args = (cid, operation, item, executor.motion, executor.rcfg, executor.cfg, held)
+    cfg = executor.cfg
+    if operation == 'pick' and ':' in item:
+        from shop_config import resolve_toolbox_slot
+
+        item, _, slot_id = item.partition(':')
+        slot = resolve_toolbox_slot(item, slot_id)
+        if executor.rcfg.get('hardware') != 'gripper':
+            raise ValueError('toolbox_slot_requires_gripper')
+        spec = {**cfg['items'][item], 'prim': slot['prim'], 'reserved_slot': slot_id}
+        spec.pop('prim_by_robot', None)
+        cfg = {**cfg, 'items': {**cfg['items'], item: spec}}
+    if operation == 'place' and item.startswith('rack_slot:'):
+        from shop_config import resolve_toolbox_slot
+
+        slot = resolve_toolbox_slot(held.get('item_id'), item.partition(':')[2])
+        if held.get('item') != slot['prim']:
+            raise ValueError('toolbox_slot_load_mismatch')
+    args = (cid, operation, item, executor.motion, executor.rcfg, cfg, held)
     if executor.rcfg.get('hardware') == 'suction':
         if operation in ('pick', 'place'):
             from arm_skills.suction_transfer import SuctionTransfer

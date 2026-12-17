@@ -323,6 +323,12 @@ class ToolboxPick(ArmTask):
         if detected is None or not self.stage.GetPrimAtPath(self.item_path).IsValid():
             finish('item_or_cv_missing')
         self.cv_world = detected[0]
+        if item.get('reserved_slot'):
+            prim = self.stage.GetPrimAtPath(self.item_path)
+            bounds = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_]).ComputeWorldBound(
+                prim).ComputeAlignedRange()
+            if bounds.IsEmpty() or not bounds.Contains(Gf.Vec3d(*map(float, self.cv_world))):
+                finish('toolbox_observation_outside_reserved_instance')
         if self.op == 'toolbox_approach':
             self.approaching = True
             try:

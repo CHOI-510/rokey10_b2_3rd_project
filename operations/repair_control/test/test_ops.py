@@ -336,3 +336,54 @@ def test_lift_2_bumper_is_rejected_before_stock_or_dispatch():
     assert '잠금 구역 미검증: lift_2_tray' in message
     assert node.inventory.items['front_bumper']['count'] == before
     assert all(not robot.log for robot in node.robots.values())
+
+
+def test_fake_slots_assign_both_racks_and_return_to_origin():
+    from concurrent.futures import ThreadPoolExecutor
+
+    node = make(profile='fake_slots')
+    node.inventory.adjust('toolbox_A', 4)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        replies = list(pool.map(lambda wp: node.ops.command('REQUEST', wp, ['toolbox_A']),
+                                ('lift_1', 'lift_2')))
+    assert all(reply[0] for reply in replies), replies
+    tasks = [node.tasks.get(reply[1]) for reply in replies]
+    assert {t.toolbox_slots['toolbox_A'] for t in tasks} == {'tool_rack_a1', 'tool_rack_2_a1'}
+    assert node.db.load_toolbox_reservations() == node.ops.slot_owners
+    for task in tasks:
+        assert finished(node, task.id) and task.state == TaskState.SUCCESS
+        ok, tid, _, msg = node.ops.command('CLEANUP', task.workplace)
+        assert ok and finished(node, tid), msg
+        assert node.tasks.get(tid).state == TaskState.SUCCESS
+        slot = task.toolbox_slots['toolbox_A']
+        assert any(('place', 'toolbox_A', f'rack_slot:{slot}') in r.log for r in node.robots.values())
+    assert node.inventory.items['toolbox_A']['count'] == 4
+    assert not node.ops.slot_owners and not node.db.load_toolbox_reservations()
+
+
+def test_fake_slots_release_after_unreached_rack():
+    node = make(profile='fake_slots')
+    node.inventory.adjust('toolbox_B', 4)
+    for robot in node.robots.values():
+        robot.fail.add(('move', 'tool_rack'))
+    tid = request(node, 'toolbox_B')
+    assert finished(node, tid) and node.tasks.get(tid).state == TaskState.FAILED
+    assert node.inventory.items['toolbox_B']['count'] == 4
+    assert not node.ops.slot_owners
+
+
+def test_fake_slots_stock_supply_uses_suction_pickplace_and_gripper_cleanup():
+    for item in ('stock_box_s', 'stock_box_l'):
+        node = make(profile='fake_slots')
+        node.inventory.adjust(item, 2)
+        tid = request(node, item)
+        assert finished(node, tid) and node.tasks.get(tid).state == TaskState.SUCCESS
+        suction = next(r for r in node.robots.values() if r.hardware == 'suction')
+        assert ('pick', item) in suction.log and ('place', item, 'tray') in suction.log
+        grippers = [r for r in node.robots.values() if r.hardware == 'gripper']
+        for robot in grippers:
+            robot.script['table_scan'] = [('OK', [item], True)]
+        ok, tid, _, msg = node.ops.command('CLEANUP', WP)
+        assert ok and finished(node, tid) and node.tasks.get(tid).state == TaskState.SUCCESS, msg
+        assert any(('manip', 'drop', item, 'waste') in r.log for r in grippers)
+        assert node.inventory.items[item]['count'] == 1

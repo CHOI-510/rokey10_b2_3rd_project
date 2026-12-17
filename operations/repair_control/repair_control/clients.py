@@ -141,12 +141,14 @@ class RobotHandle:
             self.location = location
         return ok
 
-    def pick(self, item: str, pose, timeout: float = 270.0, *, toolbox_approach=False, toolbox_batch=False) -> bool:
+    def pick(self, item: str, pose, timeout: float = 270.0, *, toolbox_approach=False, toolbox_batch=False, toolbox_slot=None) -> bool:
         goal = PickPlace.Goal()
         goal.mode = PickPlace.Goal.PICK
         goal.item = item
         goal.pose = pose
-        if toolbox_approach:
+        if toolbox_slot:
+            goal.preset = f'toolbox_slot:{toolbox_slot}'
+        elif toolbox_approach:
             goal.preset = "toolbox_approach"
         elif toolbox_batch:
             goal.preset = "toolbox_batch_pick"

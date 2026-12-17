@@ -281,7 +281,9 @@ def _setup(context):
         if LaunchConfiguration('manip_task').perform(context).lower() == 'true':
             nodes.append(Node(package='repair_manipulator', executable='manip_task_server', output='screen'))
         seed = LaunchConfiguration('toolbox_seed').perform(context).lower() == 'true'
-        params = {'use_sim_time': sim_time_parameter}
+        params = {'use_sim_time': sim_time_parameter,
+                  'toolbox_slot_execution': ParameterValue(LaunchConfiguration('toolbox_slot_execution'),
+                                                           value_type=bool)}
         if seed:
             front = ConfigLoader().load('manipulation/observation_profiles.yaml')['profiles']['toolbox_front']
             params['toolbox_seed_max_age_s'] = front['seed_max_age_sim_s']
@@ -295,6 +297,7 @@ def generate_launch_description():
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('ns', default_value='robot1'),
         DeclareLaunchArgument('nav', default_value='true', description='주행(Nav2 · EKF · move_to) 실행 · false 면 다른 PC 가 맡음'),
+        DeclareLaunchArgument('toolbox_slot_execution', default_value='false'),
         DeclareLaunchArgument('toolbox_seed', default_value='false'),
         DeclareLaunchArgument('manip', default_value='true', description='팔 작업 서버 실행 · false 면 다른 PC 가 맡음'),
         DeclareLaunchArgument('use_fake', default_value='false'),

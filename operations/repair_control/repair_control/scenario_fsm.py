@@ -68,7 +68,11 @@ class ScenarioRunner:
     # ── 작업 전체
     def _run(self):
         t, tm = self.task, self.node.tasks
-        supply_only = (getattr(self.node, 'toolbox_supply_only', False)
+        slot_profile = getattr(getattr(self.node, 'capabilities', None), 'profile', '') == 'fake_slots'
+        tracked_delivery = bool(t.toolbox_slots) or (
+            slot_profile and len(t.items) == 1
+            and tm.locs['items'][t.items[0]].get('supply_skill') == 'stock_pick')
+        supply_only = tracked_delivery or (getattr(self.node, 'toolbox_supply_only', False)
                        and len(t.items) == 1 and t.items[0] in ('toolbox_A', 'toolbox_B'))
         stay = tm.after_deliver() == 'stay' and not supply_only
         # 다른 작업 로봇이 쓰고 있는 대기 칸은 빼고 배정 (못 받은 로봇은 복귀 → 회수 때 재배정).
@@ -112,7 +116,7 @@ class ScenarioRunner:
 
         if supply_only:
             sessions = getattr(self.node, 'sessions', None)
-            if sessions is not None and getattr(self.node, 'toolbox_staged', False):
+            if sessions is not None and not t.toolbox_slots and (tracked_delivery or getattr(self.node, 'toolbox_staged', False)):
                 sessions.handoff(t.workplace, t.id, t.items, [r.id for r in self.robots])
             return self._finish(TaskState.SUCCESS, '편도 공급 완료 · 충전소 복귀')
 
@@ -225,7 +229,11 @@ class ScenarioRunner:
             self.log.error(f'내부 오류: {e}', robot_id=robot.id, task_id=self.task.id)
         finally:
             if deliver and not picked and robot.arm_safe and not robot.holding:
-                self.node.inventory.put(item)          # 출고 되돌리기
+                with self.node.lock:
+                    if self.task.toolbox_slots:
+                        self.node.ops.release_slot(self.task, item)
+                    else:
+                        self.node.inventory.put(item)
             if not (keep and results.get(robot.id)) or robot.id in self._unparked:
                 robot.task_id = ''
             robot.guard = None
@@ -254,7 +262,10 @@ class ScenarioRunner:
         """이 품목을 ManipTask(supply_skill) 흐름으로 공급하는가 (manip_task 기능이 켜졌고 협동 품목이 아닐 때)."""
         caps = getattr(self.node, 'capabilities', None)
         spec = self.node.locs['items'].get(item, {})
-        return bool(caps and caps.manip_task and spec.get('supply_skill') and spec['supply_skill'] != 'coop_transport')
+        skill = spec.get('supply_skill')
+        return bool(caps and caps.manip_task and skill and skill != 'coop_transport'
+                    and not (caps.profile == 'fake_slots' and skill == 'stock_pick')
+                    and not (caps.profile == 'real' and skill in caps.legacy_skills))
 
     def _check(self):
         if self.task.cancel_event.is_set():
@@ -347,7 +358,8 @@ class ScenarioRunner:
                 robot.holding = s.target
             return ok
         if k in ('detect_pick', 'toolbox_return_pick'):
-            ok = self._detect_pick(robot, s.target, workbench_toolbox=k == 'toolbox_return_pick')
+            ok = self._detect_pick(robot, s.target, workbench_toolbox=(k == 'toolbox_return_pick' and (not self.task.toolbox_slots
+                or self.node.capabilities.profile == 'isaac_slots')))
             robot.holding = s.target if ok else robot.holding
             return ok
         if k in ('supply', 'manip'):
@@ -358,6 +370,8 @@ class ScenarioRunner:
         if k == 'place':
             ok = self._place(robot, s.target, s.arg)
             robot.holding = '' if ok else robot.holding
+            if ok and s.arg == 'tray' and s.target in self.task.toolbox_slots:
+                self.node.sessions.handoff(self.task.workplace, self.task.id, [s.target], [robot.id])
             return ok
         if k == 'restock':
             self.node.inventory.put(s.target)
@@ -466,7 +480,11 @@ class ScenarioRunner:
             if pose is None:
                 why = '인식 실패'
                 continue
-            picked = robot.pick(item, pose, toolbox_batch=True) if toolbox_batch else robot.pick(item, pose)
+            slot = self.task.toolbox_slots.get(item)
+            if slot:
+                picked = robot.pick(item, pose, toolbox_slot=slot)
+            else:
+                picked = robot.pick(item, pose, toolbox_batch=True) if toolbox_batch else robot.pick(item, pose)
             if picked:
                 return True
             if toolbox_batch:

@@ -28,7 +28,7 @@ import sqlite3
 import threading
 import time
 
-SCHEMA_VERSION = 10     # 3~8 은 L2 실험 DB 가 서로 다른 내용으로 썼다
+SCHEMA_VERSION = 11     # 3~8 은 L2 실험 DB 가 서로 다른 내용으로 썼다
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS inventory (
@@ -37,6 +37,9 @@ CREATE TABLE IF NOT EXISTS inventory (
 CREATE TABLE IF NOT EXISTS tasks (
     task_id TEXT PRIMARY KEY, seq INTEGER, workplace TEXT, items TEXT, robots TEXT, state TEXT,
     requested_at REAL, assisting_at REAL, finished_at REAL, note TEXT);
+CREATE TABLE IF NOT EXISTS toolbox_reservations (
+    slot TEXT PRIMARY KEY, task_id TEXT NOT NULL, workplace TEXT NOT NULL, item TEXT NOT NULL,
+    UNIQUE(workplace, item));
 CREATE TABLE IF NOT EXISTS task_steps (
     id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, robot_id TEXT, step TEXT, ok INTEGER,
     started_at REAL, ended_at REAL);
@@ -243,8 +246,24 @@ class RepairDB:
                        (task.id, seq, task.workplace, ','.join(task.items), ','.join(task.robot_ids),
                         'WORKING', now, None, None, ''))
             self._write_links(task.id, task.items, task.robot_ids)
+            if stock is not None:
+                for item, slot in getattr(task, 'toolbox_slots', {}).items():
+                    self._exec('INSERT INTO toolbox_reservations VALUES (?,?,?,?)',
+                               (slot, task.id, task.workplace, item))
             for item, count in (stock or {}).items():
                 self._exec('UPDATE inventory SET count=?, updated_at=? WHERE item=?', (int(count), now, item))
+
+    def load_toolbox_reservations(self):
+        return {row['slot']: (row['workplace'], row['item'])
+                for row in self._all('SELECT slot, workplace, item FROM toolbox_reservations')}
+
+    def release_toolbox_reservation(self, slot, stock):
+        with self.transaction():
+            cur = self._exec('DELETE FROM toolbox_reservations WHERE slot=?', (slot,))
+            if cur.rowcount != 1:
+                raise ValueError(f'No toolbox reservation for {slot}')
+            for item, count in stock.items():
+                self._exec('UPDATE inventory SET count=?, updated_at=? WHERE item=?', (count, time.time(), item))
 
     @_record
     def task_assisting(self, task):

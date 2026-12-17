@@ -26,7 +26,7 @@ def generate_launch_description():
     robot_launch = os.path.join(get_package_share_directory('repair_bringup'), 'launch', 'robot.launch.py')
     equipment_launch = os.path.join(get_package_share_directory('repair_equipment'),
                                     'launch', 'fake_equipment.launch.py')
-    args = ('use_fake', 'fake_nav', 'fake_manip', 'manip_task', 'encounter_yield',
+    args = ('use_fake', 'fake_nav', 'fake_manip', 'manip_task', 'toolbox_slot_execution', 'encounter_yield',
             'sensor_odom', 'wheel_kinematics_file', 'use_sim_time', 'scan_refine', 'terminal_recovery',
             'require_sim_mode', 'sensor_freshness_sec', 'lidar_icp',
             'nav2_params_file', 'move_to_params_file', 'nav_profile', 'isolated_local_escape',
@@ -88,6 +88,7 @@ def generate_launch_description():
         DeclareLaunchArgument('use_fake', default_value='false'),
         DeclareLaunchArgument('fake_nav', default_value=''),
         DeclareLaunchArgument('fake_manip', default_value=''),
+        DeclareLaunchArgument('toolbox_slot_execution', default_value='false'),
         DeclareLaunchArgument('manip_task', default_value='false'),
         DeclareLaunchArgument('encounter_yield', default_value='false'),
         DeclareLaunchArgument('encounter_safety_verified', default_value='false'),

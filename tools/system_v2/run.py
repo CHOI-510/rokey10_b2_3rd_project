@@ -69,6 +69,7 @@ def main():
     system.add_argument('--play-on-start', action=argparse.BooleanOptionalAction, default=None)
     system.add_argument('--toolbox-direct-approach', action='store_true')
     system.add_argument('--cooperative-transport', action='store_true')
+    system.add_argument('--toolbox-slots', action='store_true', help='Use slot-aware toolbox integration')
     system.add_argument('--toolbox-supply-only', action='store_true')
     system.add_argument('--toolbox-batch-cleanup', action='store_true')
     vision = commands.add_parser('vision')
@@ -170,6 +171,10 @@ def main():
             argv.append(f'isolated_escape_body_bounds:={args.isolated_escape_body_bounds}')
         if args.nav_vision_weights:
             argv.append(f'nav_vision_weights:={args.nav_vision_weights.resolve()}')
+        if args.toolbox_slots:
+            if args.toolbox_direct_approach or args.toolbox_batch_cleanup:
+                parser.error('--toolbox-slots requires the per-slot pick/return path')
+            argv.append('capabilities_profile:=' + ('fake_slots' if args.fake else 'isaac_slots'))
         if args.toolbox_direct_approach:
             if args.fake:
                 parser.error('--toolbox-direct-approach requires the real Pocket simulation')

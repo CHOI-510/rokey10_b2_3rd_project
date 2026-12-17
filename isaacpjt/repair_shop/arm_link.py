@@ -604,7 +604,8 @@ class ArmTask:
                 plan += self._tray_steps(tray, loading=True)
             return plan
 
-        target = self.cfg['place_targets'].get(self.arg)
+        preset = 'rack' if self.arg.startswith('rack_slot:') else self.arg
+        target = self.cfg['place_targets'].get(preset)
         if target is None:
             return self._fail_plan('unknown_preset')
         if not self.held.get('item'):
@@ -1310,8 +1311,13 @@ class ArmTask:
 
     def _apply_scan_slot(self, pos):
         item = self.held.get('item_id')
-        if self.arg == 'rack' and item in TOOLBOX_ITEMS:
-            rack = self.cfg['unified_env']['toolbox_table_items'][item]
+        if (self.arg == 'rack' or self.arg.startswith('rack_slot:')) and item in TOOLBOX_ITEMS:
+            if self.arg.startswith('rack_slot:'):
+                from shop_config import resolve_toolbox_slot
+
+                rack = resolve_toolbox_slot(item, self.arg.partition(':')[2])
+            else:
+                rack = self.cfg['unified_env']['toolbox_table_items'][item]
             pos[:2] = rack['xy']
             surface = top_z('/World/ToolTable/Top')
             if surface is None:

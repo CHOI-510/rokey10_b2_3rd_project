@@ -40,6 +40,7 @@ SUCTION_ITEMS = ('stock_box_l', 'stock_box_s')
 class PickPlaceServer(Node):
     def __init__(self):
         super().__init__('pick_place_server')
+        self.declare_parameter('toolbox_slot_execution', False)
         self.declare_parameter('timeout', 240.0)       # 팔 동작 하나 최대 시간 (s · 관제 pick/place 270 s 보다 짧게)
         self.declare_parameter('stop_timeout', 95.0)   # 취소 후 Isaac 이 접고 응답할 때까지 (Isaac 접기 wall 상한 90 s 보다 길게)
         self.declare_parameter('observed_pick', False)
@@ -75,10 +76,19 @@ class PickPlaceServer(Node):
         g = gh.request
         res = PickPlace.Result()
         try:
+            slot_kind, _, slot_id = g.preset.partition(':')
+            slot_pick = slot_kind == 'toolbox_slot' and g.mode == PickPlace.Goal.PICK
+            slot_return = slot_kind == 'rack_slot' and g.mode == PickPlace.Goal.PLACE
+            if slot_kind in ('toolbox_slot', 'rack_slot') and (
+                    not (slot_pick or slot_return) or g.item not in ('toolbox_A', 'toolbox_B')
+                    or not slot_id.isidentifier() or not self.get_parameter('toolbox_slot_execution').value):
+                res.message = 'toolbox_slot_executor_unavailable'
+                gh.abort()
+                return res
             if g.mode == PickPlace.Goal.PICK:
                 body = f'pick {g.item}'
                 seed_max_age = self.get_parameter('toolbox_seed_max_age_s').value if g.item in ('toolbox_A', 'toolbox_B') else 0.0
-                if self.get_parameter('observed_pick').value or seed_max_age > 0 or g.item in SUCTION_ITEMS:
+                if slot_pick or self.get_parameter('observed_pick').value or seed_max_age > 0 or g.item in SUCTION_ITEMS:
                     try:
                         body = observed_pick_command(
                             g.item, g.pose, self.get_namespace().strip('/'),
@@ -101,7 +111,10 @@ class PickPlaceServer(Node):
                             and p.z > 0.35 and math.hypot(p.x, p.y) > 0.10):
                         yaw = 2.0 * math.atan2(q.z, q.w) if (q.z * q.z + q.w * q.w) > 1e-6 else 0.0
                         body = f'pick {g.item} {p.x:.4f} {p.y:.4f} {p.z:.4f} {yaw:.4f}'
-                if g.preset == 'toolbox_approach':
+                if slot_pick:
+                    body = body.replace(f'pick_cv {g.item} ', f'pick_cv {g.item}:{slot_id} ', 1)
+                    ok, res.message = self._send_with_drive_held(gh, body)
+                elif g.preset == 'toolbox_approach':
                     if not body.startswith('pick_cv ') or seed_max_age <= 0.0:
                         res.message = 'toolbox_approach_requires_fresh_scan'
                         gh.abort()
@@ -125,7 +138,9 @@ class PickPlaceServer(Node):
                 if (preset == 'tray' and g.item in ('toolbox_A', 'toolbox_B')
                         and self.get_parameter('toolbox_seed_max_age_s').value > 0):
                     send = self._send_with_drive_held
-                if preset.startswith('worker_tray_mobile:'):
+                if slot_return:
+                    ok, res.message = self._send_with_drive_held(gh, f'place {preset}')
+                elif preset.startswith('worker_tray_mobile:'):
                     if (g.item not in ('toolbox_A', 'toolbox_B') or not preset.partition(':')[2].isidentifier()
                             or self.get_parameter('toolbox_seed_max_age_s').value <= 0):
                         ok, res.message = False, 'worker_tray_mobile_invalid_request'

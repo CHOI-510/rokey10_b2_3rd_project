@@ -34,7 +34,7 @@ def control_launch(control_package="repair_control", extra_arguments=(), extra_p
         DeclareLaunchArgument('apply_demo_inventory', default_value='false',
                               description='true 면 시작할 때 시연 재고(inventory.yaml demo)를 1회 반영 · 기본은 기존 DB 재고 유지'),
         DeclareLaunchArgument('real_mode', default_value='false', description='true 면 provisional 좌표 이동 거절'),
-        DeclareLaunchArgument('capabilities_profile', default_value='real', description='real | fake (capabilities.yaml)'),
+        DeclareLaunchArgument('capabilities_profile', default_value='real', choices=['real', 'fake', 'fake_slots', 'isaac_slots']),
         DeclareLaunchArgument('db_path', default_value=os.path.expanduser('~/.ros/repair.db')),
         DeclareLaunchArgument('robots', default_value='', description='가동 로봇 (쉼표) · 비우면 robots.yaml 전부'),
         *extra_arguments,
