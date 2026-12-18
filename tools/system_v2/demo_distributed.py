@@ -40,7 +40,11 @@ def _wait(link, epoch, expected, *, processes=(), timeout=240):
     raise RuntimeError(f'{epoch}: timed out waiting for {expected}')
 
 
-def _gpu(argv, directory, link, report):
+def _gpu(argv, directory, link, report, *, separate_vision):
+    # In layout two, vision starts and stops with the GPU ROS launcher.
+    drained = {'vision': 'drained'} if separate_vision else {}
+    prepared = {'ops': 'prepared', **drained}
+    closed = {'ops': 'closed', **drained}
     generation = 0
     while True:
         epoch = uuid4().hex
@@ -51,13 +55,13 @@ def _gpu(argv, directory, link, report):
             link.send(epoch, 'waiting')
             isaac = _launch(argv, session, 'demo_isaac_only:=true',
                             f'demo_autoplay:={str(generation > 0).lower()}')
-            report('GPU waiting for Play and the operations/vision hosts')
-            _wait(link, epoch, {'ops': 'prepared', 'vision': 'drained'}, processes=(isaac,))
+            report('GPU waiting for Play and managed peers')
+            _wait(link, epoch, prepared, processes=(isaac,))
             while not (session / 'playing').exists():
                 if isaac.poll() is not None:
                     raise RuntimeError('Isaac exited before Play')
-                if link.get('ops') != (epoch, 'prepared') or link.get('vision') != (epoch, 'drained'):
-                    raise RuntimeError('operations or vision disconnected before Play')
+                if any(link.get(role) != (epoch, phase) for role, phase in prepared.items()):
+                    raise RuntimeError('managed peer disconnected before Play')
                 time.sleep(0.05)
             if not (session / 'stopped').exists():
                 ros = _launch(argv, session, 'isaac:=false')
@@ -68,8 +72,8 @@ def _gpu(argv, directory, link, report):
                     if isaac.poll() is not None or ros.poll() is not None:
                         raise RuntimeError('GPU launcher exited')
                     if any(not (peer := link.get(role)) or peer[0] != epoch or peer[1] == 'failed'
-                           for role in ('ops', 'vision')):
-                        raise RuntimeError('operations or vision heartbeat lost')
+                           for role in prepared):
+                        raise RuntimeError('managed peer heartbeat lost')
                     if not running and (session / 'gpu_ready').exists():
                         running = True
                         link.send(epoch, 'running')
@@ -77,13 +81,14 @@ def _gpu(argv, directory, link, report):
                         raise RuntimeError('GPU ROS readiness timed out')
                     time.sleep(0.05)
             link.send(epoch, 'stopped')
-            report('Stopped · waiting for operations and vision to quiesce')
-            _wait(link, epoch, {'ops': 'closed', 'vision': 'drained'})
+            report('Stopped · waiting for managed peers to quiesce')
+            _wait(link, epoch, closed)
             _stop(ros)
             ros = None
             report('Press Play to restart')
             while not (session / 'restart').exists():
-                if isaac.poll() is not None or link.get('ops') != (epoch, 'closed') or link.get('vision') != (epoch, 'drained'):
+                if isaac.poll() is not None or any(
+                        link.get(role) != (epoch, phase) for role, phase in closed.items()):
                     raise RuntimeError('host disconnected before restart')
                 time.sleep(0.05)
             # Require the existing Isaac wrapper to finish before committing the reset.
@@ -95,7 +100,7 @@ def _gpu(argv, directory, link, report):
             finally:
                 _stop(isaac)
         link.send(epoch, 'reset')
-        _wait(link, epoch, {'ops': 'reset_done', 'vision': 'drained'})
+        _wait(link, epoch, {'ops': 'reset_done', **drained})
         generation += 1
 
 
@@ -108,7 +113,8 @@ def _request_stop(estop):
         time.sleep(0.05)
 
 
-def _ops(argv, root, directory, link, estop, report):
+def _ops(argv, root, directory, link, estop, report, *, separate_vision):
+    drained = {'vision': 'drained'} if separate_vision else {}
     database = directory / 'demo.db'
     db = RepairDB(str(database))
     try:
@@ -146,14 +152,15 @@ def _ops(argv, root, directory, link, estop, report):
                         deadline = time.monotonic() + 240
                     if ros.poll() is not None:
                         raise RuntimeError('operations launcher exited')
-                    if link.get('vision') == (epoch, 'ready') and (session / 'ready').exists():
+                    vision_ready = not separate_vision or link.get('vision') == (epoch, 'ready')
+                    if vision_ready and (session / 'ready').exists():
                         (session / 'admit').touch()
                         if not ready:
                             ready = True
                             report('Ready')
                             link.send(epoch, 'ready')
                     elif ready or time.monotonic() >= deadline:
-                        raise RuntimeError('operations or vision readiness lost')
+                        raise RuntimeError('demo readiness lost')
                 time.sleep(0.05)
         finally:
             (session / 'stopped').touch()
@@ -163,7 +170,7 @@ def _ops(argv, root, directory, link, estop, report):
                 finally:
                     _stop(ros)
         link.send(epoch, 'closed')
-        _wait(link, epoch, {'gpu': 'reset', 'vision': 'drained'})
+        _wait(link, epoch, {'gpu': 'reset', **drained})
         report('Resetting the private demo database')
         subprocess.run(
             ['python3', str(root / 'tools/simulation/reset_database.py'),
@@ -174,7 +181,7 @@ def _ops(argv, root, directory, link, estop, report):
         previous = epoch
 
 
-def run(argv, root, host):
+def run(argv, root, host, *, separate_vision):
     role = 'gpu' if host == 'gpu_a' else 'ops'
     directory = Path(tempfile.mkdtemp(prefix=f'repair-demo-{role}-'))
 
@@ -195,9 +202,9 @@ def run(argv, root, host):
     previous = signal.signal(signal.SIGTERM, terminate)
     try:
         if role == 'gpu':
-            _gpu(argv, directory, link, report)
+            _gpu(argv, directory, link, report, separate_vision=separate_vision)
         else:
-            _ops(argv, root, directory, link, estop, report)
+            _ops(argv, root, directory, link, estop, report, separate_vision=separate_vision)
     except KeyboardInterrupt:
         report('Demo closed')
         return 130
