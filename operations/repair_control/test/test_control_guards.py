@@ -186,8 +186,7 @@ def test_recover_shows_only_until_confirmed(tmp_path, capsys):
     db.close()
 
 
-@pytest.mark.parametrize('kind, flag, delta', [('BUMPER_SUPPLY', [], 0), ('BUMPER_SUPPLY', ['--bumper-at-rack'], 1),
-                                               ('BUMPER_DISPOSE', ['--bumper-at-rack'], 0)])
+@pytest.mark.parametrize('kind, flag, delta', [('BUMPER_SUPPLY', [], 0), ('BUMPER_SUPPLY', ['--bumper-at-rack'], 1)])
 def test_recover_closes_only_bumper_and_keeps_history(tmp_path, kind, flag, delta):
     from repair_control.coop_recover import main
     path, tid, other = stuck_db(tmp_path, kind)

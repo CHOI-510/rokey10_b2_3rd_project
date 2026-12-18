@@ -1,9 +1,9 @@
 """최종 운영 시나리오 관제 로직 (경량): 작업장 세션 · 제어권 · 명령 · 대기열 · 정리.
 
-- SessionManager : 작업장 세션 (대기 로봇 · 인계 원장 · 정비 완료 · 정리 상태). 기존 Task 와는 task_id 로만 연결.
-- Ops            : 제어권(begin/end) + 명령(REQUEST · CLEANUP · WAIT · RETURN_HOME · SUMMON) + 대기열.
-- CleanupRunner  : table_scan → cleanup_to 판정 → cleanup_pick → 이동 → drop → 재확인 (상한).
-이동은 항상 node.mover.go() (reservations · rmf 공통). 새 IO 는 RobotHandle.manip 하나뿐이라 fake 로 시험한다.
+- SessionManager      : 작업장 세션 (대기 로봇 · 인계 원장 · 정비 완료 · 정리 상태). 기존 Task 와는 task_id 로만 연결.
+- Ops                 : 제어권(begin/end) + 명령(REQUEST · CLEANUP · WAIT · RETURN_HOME · SUMMON) + 대기열.
+- ToolboxCleanupRunner: 작업대 셔플(비공구상자 worker_disposed 제거 · 공구상자 랜덤 직립 배치) → 공구상자 회수 · 반납.
+이동은 항상 node.mover.go() (reservations · rmf 공통).
 """
 import os
 import threading
@@ -314,8 +314,6 @@ class Ops:
         if workplace not in n.locs['workplaces']:
             return False, '', 'INVALID', f'없는 작업장: {workplace}'
         if command == 'CLEANUP':
-            if list(items) == [names.FRONT_BUMPER]:
-                return self._coop(workplace, list(robot_ids), dispose=True)
             return self._cleanup(workplace, list(robot_ids))
         if command == 'WAIT':
             return self._wait(workplace, list(robot_ids))
@@ -327,7 +325,7 @@ class Ops:
         if command == 'ASSIST':
             return self._assist(workplace, items[0] if items else '', list(robot_ids))
         if list(items) == [names.FRONT_BUMPER]:
-            return self._coop(workplace, list(robot_ids), dispose=False)
+            return self._coop(workplace, list(robot_ids))
         return self._request(workplace, list(items), list(robot_ids))
 
     def _request(self, workplace, items, robot_ids):
@@ -396,65 +394,67 @@ class Ops:
         return True, task.id, 'OK', msg
 
     def _cleanup(self, workplace, robot_ids):
+        """작업자 직접 폐기(worker_disposed) 품목을 원장·트레이에서 정리하고, 공구상자만 회수한다."""
         n = self.node
-        if self.slots or supports_toolbox_cleanup(n):
-            with n.lock:
-                items = n.sessions.open_items(workplace)
-                if items and all(item in ('toolbox_A', 'toolbox_B') for item in items):
-                    return self._cleanup_toolboxes(workplace, robot_ids)
-        why = n.capabilities.check_feature('cleanup')
-        if why:
+        if not (n.capabilities.feature_ok('cleanup') or supports_toolbox_cleanup(n) or self.slots):
+            why = n.capabilities.check_feature('cleanup') or 'UNSUPPORTED: cleanup 실행부 미준비'
             n.events.warn(f'정리 거절: {why}', category='task')
             return False, '', 'UNSUPPORTED', why
-        for skill in ('table_scan', 'cleanup_pick', 'drop'):
-            if not n.capabilities.skill_ok(skill):
-                return False, '', 'UNSUPPORTED', f'UNSUPPORTED: {skill} 실행부 미준비'
         with n.lock:
             if n.tasks.active_in(workplace):
                 return False, '', 'REJECTED', f'{workplace} 에 진행 중 작업 · 끝난 뒤 정리'
+            items = n.sessions.open_items(workplace)
+            if not items:
+                return False, '', 'REJECTED', '정리할 인계 품목이 없습니다'
+            toolboxes = [i for i in items if n.locs['items'].get(i, {}).get('cleanup_to') == 'tool_rack']
+            disposed = [i for i in items if n.locs['items'].get(i, {}).get('cleanup_policy') == 'worker_disposed']
+            if not toolboxes and not disposed:
+                return False, '', 'UNSUPPORTED', f'정리 정책이 없는 인계 품목: {items}'
+
+        if not toolboxes:
+            try:
+                _shuffle_workbench_service(n, workplace)
+            except (Aborted, Cancelled) as exc:
+                return False, '', 'FAILED', str(exc)
+            with n.lock:
+                for item in disposed:
+                    n.sessions.mark_cleaned(workplace, item, 'worker-disposed', 'worker', kind='worker_disposed')
+            msg = '소모품/박스 작업자 폐기 완료 (회수할 공구상자 없음)'
+            n.events.info(msg, category='task')
+            return True, '', 'OK', msg
+
+        if not (self.slots or supports_toolbox_cleanup(n) or n.capabilities.profile.startswith('fake')):
+            return False, '', 'UNSUPPORTED', '등록된 공구상자 회수 실행부가 필요합니다'
+
+        with n.lock:
+            if n.tasks.active_in(workplace):
+                return False, '', 'REJECTED', f'{workplace} 에 진행 중 작업'
             bid = self._bid('gripper', robot_ids)
-            robots = [] if bid else self.pick(workplace, 'gripper', robot_ids[0] if robot_ids else None)   # 정리는 gripper 만 (suction 배정 금지)
-            task = n.tasks.create([], workplace, robots or [])
+            robots = [] if bid else self.pick(workplace, 'gripper', robot_ids[0] if robot_ids else None)
+            if not bid and robot_ids and not robots:
+                return False, '', 'REJECTED', '가용 투핑거 로봇 없음'
+            task = n.tasks.create(toolboxes, workplace, robots or [])
             task.task_type, task.bid_requires = 'CLEANUP', 'gripper'
+            task.disposed_items = list(disposed)
+            task.toolbox_slots.update({item: key for key, (wp, item) in self.slot_owners.items()
+                                       if wp == workplace and item in toolboxes})
             n.db.task_created(task, task.seq)
             n.db.task_meta(task.id, 'CLEANUP', '', None)
             if bid:
                 task.state, task.step = TaskState.ALLOCATING, 'RMF 입찰 중'
-                self._start_bid(task, lambda rs: CleanupRunner(n, task, rs).start(), n.tasks.tray(task))
-                msg = f'{task.id} 정리 접수 · RMF 입찰'
+                self._start_bid(task, lambda rs: ToolboxCleanupRunner(n, task, rs).start(), n.tasks.tray(task))
+                msg = f'{task.id} 공구상자 회수 접수 · RMF 입찰'
             elif robots:
                 robots[0].task_id = task.id
-                CleanupRunner(n, task, robots).start()
-                msg = f'{task.id} 정리 접수 · {robots[0].id}'
+                ToolboxCleanupRunner(n, task, robots).start()
+                msg = f'{task.id} 공구상자 회수 접수 · {robots[0].id}'
             else:
-                self.enqueue(task, 'CLEANUP', 'gripper', lambda rs: CleanupRunner(n, task, rs).start())
-                msg = f'{task.id} 정리 대기열 · gripper 로봇 부족'
+                self.enqueue(task, 'CLEANUP', 'gripper', lambda rs: ToolboxCleanupRunner(n, task, rs).start())
+                msg = f'{task.id} 공구상자 회수 대기열 · gripper 로봇 부족'
         n.events.info(msg, task_id=task.id, category='task')
         return True, task.id, 'OK', msg
 
-    def _cleanup_toolboxes(self, workplace, robot_ids):
-        """Recover known handoffs using the production PickPlace return sequence."""
-        n = self.node
-        with n.lock:
-            if n.tasks.active_in(workplace):
-                return False, '', 'REJECTED', f'{workplace} 에 진행 중 작업'
-            items = n.sessions.open_items(workplace)
-            if not items or any(item not in ('toolbox_A', 'toolbox_B') for item in items):
-                return False, '', 'UNSUPPORTED', '등록된 공구상자 인계가 필요합니다'
-            robots = self.pick(workplace, 'gripper', robot_ids[0] if robot_ids else None)
-            if not robots:
-                return False, '', 'REJECTED', '가용 투핑거 로봇 없음'
-            task = n.tasks.create(items, workplace, robots)
-            task.task_type = 'CLEANUP'
-            task.toolbox_slots.update({item: key for key, (wp, item) in self.slot_owners.items()
-                                       if wp == workplace and item in items})
-            robots[0].task_id = task.id
-            n.db.task_created(task, task.seq)
-            n.db.task_meta(task.id, 'CLEANUP', '', None)
-        ToolboxCleanupRunner(n, task, robots).start()
-        return True, task.id, 'OK', f'{task.id} 공구상자 회수 접수'
-
-    # ── 협동: 범퍼 운반(BUMPER_SUPPLY) · 폐기(BUMPER_DISPOSE = bumper_rack_N → waste) · CooperativeTransport 재사용
+    # ── 협동: 범퍼 운반(BUMPER_SUPPLY) · CooperativeTransport 재사용
     def bumper_request(self, workplace, robot_ids):
         """/work/request(CLI)의 front_bumper → _coop 과 같은 길. 두 대가 지금 없으면 대기열 대신 거절(기존 계약)."""
         n = self.node
@@ -474,12 +474,12 @@ class Ops:
             ready = {k: r for k, r in n.robots.items() if r.arm_safe}
             if n.allocator.pick(ready, 2, robot_ids, ['gripper', 'gripper']) is None:
                 return False, '', 'REJECTED', '협동 작업에 배정 가능한 로봇 두 대 필요'
-            return self._coop(workplace, robot_ids, dispose=False)
+            return self._coop(workplace, robot_ids)
 
-    def _coop(self, workplace, robot_ids, dispose):
+    def _coop(self, workplace, robot_ids):
         n = self.node
-        kind = 'BUMPER_DISPOSE' if dispose else 'BUMPER_SUPPLY'
-        why = n.capabilities.check_feature('bumper_dispose' if dispose else 'cooperative_transport')
+        kind = 'BUMPER_SUPPLY'
+        why = n.capabilities.check_feature('cooperative_transport')
         if why:
             n.events.warn(f'{kind} 거절: {why}', category='task')
             return False, '', 'UNSUPPORTED', why
@@ -490,22 +490,20 @@ class Ops:
         if getattr(n.mover, 'external_traffic', False) and (not rmf or kind not in rmf.get('allow', ['BUMPER_SUPPLY'])):
             return False, '', 'UNSUPPORTED', f'RMF 협동 허용 작업 아님: {kind}'
         item = names.FRONT_BUMPER
-        wp = n.locs['workplaces'][workplace]
         with n.lock:
             if n.tasks.active_in(workplace):
                 return False, '', 'REJECTED', f'{workplace} 에 진행 중 작업 · 끝난 뒤 요청'
-            if not dispose and n.inventory.lacking([item]):
+            if n.inventory.lacking([item]):
                 return False, '', 'REJECTED', f'재고 부족: {item}'
-            pickup = wp['bumper_rack'] if dispose else bumper_pickup(n.locs['items'][item])
-            receiving = 'waste' if dispose else n.tasks.tray(type('T', (), {'workplace': workplace})())
-            if not dispose:
-                try:
-                    bumper_route_zones(n.policy, n.locs, pickup, receiving, workplace=workplace)
-                except ValueError as exc:
-                    return False, '', 'UNSUPPORTED', str(exc)
+            pickup = bumper_pickup(n.locs['items'][item])
+            receiving = n.tasks.tray(type('T', (), {'workplace': workplace})())
+            try:
+                bumper_route_zones(n.policy, n.locs, pickup, receiving, workplace=workplace)
+            except ValueError as exc:
+                return False, '', 'UNSUPPORTED', str(exc)
             if getattr(n, 'real_mode', False) and {pickup, receiving} & set(getattr(n, 'provisional', ())):
                 return False, '', 'REJECTED', '임시(provisional) 좌표는 real_mode 에서 이동 불가'
-            if (not dispose and (n.locs.get('scenario') or {}).get('require_vehicle')
+            if ((n.locs.get('scenario') or {}).get('require_vehicle')
                     and not n.equipment.bay_vehicle(workplace)):
                 return False, '', 'REJECTED', f'{workplace} 에 차량 없음 · 먼저 입고'
             from .cooperative_transport import CooperativeRunner
@@ -514,10 +512,7 @@ class Ops:
             pair = n.allocator.pick(cand, 2, robot_ids, ['gripper', 'gripper'])
             task = n.tasks.create([item], workplace, pair or [])
             task.task_type = kind
-            if not dispose:
-                n.inventory.take_all([item], persist=lambda c: n.db.task_created(task, task.seq, stock=c))
-            else:
-                n.db.task_created(task, task.seq)
+            n.inventory.take_all([item], persist=lambda c: n.db.task_created(task, task.seq, stock=c))
             n.db.task_meta(task.id, kind, '', None)
 
             def start(robots):
@@ -633,157 +628,44 @@ class Ops:
         return True, '', 'OK', f'{", ".join(r.id for r in targets)} 복귀' + (f' · 제외: {why}' if why else '')
 
 
-class CleanupRunner(ScenarioRunner):
-    """정리: 트레이 스캔(YOLO) → 품목별 cleanup_to 판정 → 집기 → 이동 → 놓기 → 재확인 (상한)."""
+def _shuffle_workbench_service(node, workplace, check=None):
+    if (os.environ.get(names.WORKBENCH_SHUFFLE_ENV, '1') != '1'
+            or getattr(getattr(node, 'capabilities', None), 'profile', '') in ('fake', 'fake_slots')
+            or not hasattr(node, 'create_client')):
+        return
+    from std_srvs.srv import Trigger
+
+    service = f'{names.WORKBENCH_SHUFFLE_SERVICE}/{workplace}'
+    client = node.create_client(Trigger, service, callback_group=node.cb)
+    try:
+        if not client.wait_for_service(timeout_sec=2.0):
+            raise Aborted('작업대 재배치 서비스 연결 실패')
+        wait_estop_clear(node)
+        if check is not None:
+            check()
+        future = client.call_async(Trigger.Request())
+        result = wait_future(future, 5.0)
+        if result is None:
+            raise Aborted('작업대 재배치 응답 시간 초과')
+        if not result.success:
+            raise Aborted(f'작업대 재배치 실패 ({result.message})')
+        if check is not None:
+            check()
+    finally:
+        node.destroy_client(client)
+
+
+class ToolboxCleanupRunner(ScenarioRunner):
+    """정리: 작업대 셔플(비공구상자 작업자 직접 폐기 · 공구상자 랜덤 직립 배치) → 공구상자 회수·선반 반납."""
 
     def start(self):
         self.task.state = TaskState.WORKING
         threading.Thread(target=self._run_safe, daemon=True).start()
 
     def _shuffle_workbench(self):
-        if (os.environ.get(names.WORKBENCH_SHUFFLE_ENV, '1') != '1'
-                or getattr(getattr(self.node, 'capabilities', None), 'profile', '') in ('fake', 'fake_slots')):
-            return
-        from std_srvs.srv import Trigger
+        self.task.step = '작업대 물품 재배치'
+        _shuffle_workbench_service(self.node, self.task.workplace, check=self._check)
 
-        n, t = self.node, self.task
-        service = f'{names.WORKBENCH_SHUFFLE_SERVICE}/{t.workplace}'
-        client = n.create_client(Trigger, service, callback_group=n.cb)
-        try:
-            if not client.wait_for_service(timeout_sec=2.0):
-                raise Aborted('작업대 재배치 서비스 연결 실패')
-            wait_estop_clear(n)
-            self._check()
-            t.step = '작업대 물품 재배치'
-            future = client.call_async(Trigger.Request())
-            result = wait_future(future, 5.0)
-            if result is None:
-                raise Aborted('작업대 재배치 응답 시간 초과')
-            if not result.success:
-                raise Aborted(f'작업대 재배치 실패 ({result.message})')
-            self._check()
-        finally:
-            n.destroy_client(client)
-
-    def _run(self):
-        n, t = self.node, self.task
-        robot = self.robots[0]
-        tray = n.tasks.tray(t)
-        sessions = n.sessions
-        leftover = None
-        robot.guard = t.cancel_event.is_set
-        try:
-            self._shuffle_workbench()
-            self._exec(robot, Step('move', tray))
-            expected = list(sessions.open_items(t.workplace))
-            for rnd in range(CLEANUP_ROUNDS + 1):
-                code, found = self._scan(robot, tray)
-                if code == 'FAIL':
-                    return self._finish(TaskState.FAILED, '인식 실패 · 정리 확인 필요')     # NO_ITEMS 와 구분
-                if not found:
-                    if rnd == 0 and expected:
-                        n.events.warn(f'인계 원장 불일치: 원장 {expected} · 트레이 비어 있음', task_id=t.id,
-                                      category='task')
-                    leftover = []
-                    break
-                if rnd == 0 and set(found) != set(expected):
-                    n.events.warn(f'인계 원장 불일치: 원장 {sorted(expected)} · 인식 {sorted(found)}', task_id=t.id,
-                                  category='task')
-                if rnd == CLEANUP_ROUNDS:
-                    leftover = found
-                    break
-                for item in found:
-                    self._clean_one(robot, item, tray)
-            if leftover:
-                return self._finish(TaskState.FAILED, f'정리 상한 초과 · 남은 품목 {leftover}')
-            self._go_home(robot, '정리 완료')
-            sessions.leave(robot)
-            self._finish(TaskState.SUCCESS, '정리 완료 (NO_ITEMS 확인)')
-        except Cancelled:
-            robot.guard = None
-            if robot.arm_safe and not robot.holding:
-                self._go_home(robot, '취소')
-            else:
-                self._quarantine_arm(robot)
-            self._finish(TaskState.CANCELED, '취소됨 (트레이 확인 필요)')
-        except Aborted as e:
-            self.log.error(str(e), robot_id=robot.id, task_id=t.id, category='task')
-            self._finish(TaskState.FAILED, str(e))
-        finally:
-            robot.guard = None
-            robot.task_id = ''
-
-    def _cleanup_manip(self, robot, skill, item, location):
-        while True:
-            self._check()
-            t0 = time.time()
-            generation = getattr(self.node, 'estop_generation', 0)
-            robot.recovery_terminal = False
-            code, items = self.manip_call(robot, skill, item, location)
-            if code in ('OK', 'NO_ITEMS') and (code == 'OK' or skill == 'table_scan'):
-                return code, items
-            stage = f'{skill} {item} @ {location}'
-            robot.last_message = f'{code}: {robot.last_message}'
-            if self.db:
-                self.db.step(self.task.id, robot.id, stage, False, t0, time.time())
-            recoveries = getattr(self.node, 'operator_recoveries', None)
-            if recoveries is None or generation != getattr(self.node, 'estop_generation', 0):
-                return code, items
-            choice = recoveries.wait(self.task, robot, skill, item, stage)
-            if choice == 'complete':
-                robot.holding = item if skill == 'cleanup_pick' else ''
-                return 'OK', []
-            if choice == 'cancel':
-                raise Cancelled()
-            if choice != 'retry':
-                return code, items
-
-    def _scan(self, robot, tray):
-        self._check()
-        code, items = self._cleanup_manip(robot, 'table_scan', '', tray)
-        if code == 'NO_ITEMS':
-            return 'OK', []
-        if code != 'OK':
-            return 'FAIL', []
-        return 'OK', [i for i in items if i in self.node.locs['items']]
-
-    def _clean_one(self, robot, item, tray):
-        n, t = self.node, self.task
-        spec = n.locs['items'][item]
-        with n.lock:
-            slot = next((key for key, owner in n.ops.slot_owners.items()
-                         if owner == (t.workplace, item)), None)
-        if slot and item in n.sessions.open_items(t.workplace):
-            t.toolbox_slots[item] = slot
-            steps = n.tasks.plan_return(t, item, robot, workbench_toolbox=True)
-            for step in steps[:-2]:
-                self._exec(robot, step)
-            with n.lock:
-                n.ops.release_slot(t, item)
-                n.sessions.mark_cleaned(t.workplace, item, t.id, robot.id)
-            self._exec(robot, Step('move', tray))
-            return
-        dest = spec.get('cleanup_to')
-        if not dest or spec.get('cleanup_requires') not in (None, robot.hardware):
-            n.events.warn(f'{item}: 정리 대상 아님 (cleanup_to 없음 · 장착 불일치)', robot_id=robot.id, task_id=t.id,
-                          category='task')
-            return
-        code, _ = self._cleanup_manip(robot, 'cleanup_pick', item, tray)
-        if code != 'OK':
-            raise Aborted(f'{item} 집기 실패 ({code})')
-        self._exec(robot, Step('move', dest))
-        code, _ = self._cleanup_manip(robot, 'drop', item, dest)
-        if code != 'OK':
-            raise Aborted(f'{item} 놓기 실패 ({code})')
-        if robot.holding == item:
-            robot.holding = ''
-        if dest != 'waste':
-            n.inventory.put(item)                       # waste 품목은 재고에 더하지 않는다
-        n.sessions.mark_cleaned(t.workplace, item, t.id, robot.id)
-        self._exec(robot, Step('move', tray))
-
-
-class ToolboxCleanupRunner(CleanupRunner):
     def _do(self, robot, step):
         if step.kind not in ('toolbox_batch_pick', 'toolbox_batch_return'):
             return super()._do(robot, step)
@@ -824,6 +706,9 @@ class ToolboxCleanupRunner(CleanupRunner):
         robot.guard = task.cancel_event.is_set
         try:
             self._shuffle_workbench()
+            with n.lock:
+                for item in getattr(task, 'disposed_items', ()):
+                    n.sessions.mark_cleaned(task.workplace, item, task.id, 'worker', kind='worker_disposed')
             batch = (getattr(n, 'toolbox_batch_cleanup', False)
                      and not task.toolbox_slots
                      and len(task.items) == 2 and set(task.items) == {'toolbox_A', 'toolbox_B'}
@@ -852,6 +737,9 @@ class ToolboxCleanupRunner(CleanupRunner):
         finally:
             robot.guard = None
             robot.task_id = ''
+
+
+CleanupRunner = ToolboxCleanupRunner
 
 
 def bumper_pickup(item_cfg) -> str:

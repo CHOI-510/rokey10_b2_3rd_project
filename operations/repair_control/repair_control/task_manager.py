@@ -57,6 +57,7 @@ class Task:
     task_type: str = 'SUPPLY'
     session_id: str = ''
     toolbox_slots: dict = field(default_factory=dict)
+    disposed_items: list = field(default_factory=list)
     bid_requires: str = ''     # RMF 입찰 하드웨어 조건 (작업유형 기준 · 비면 품목 requires)
 
     def finished(self) -> bool:

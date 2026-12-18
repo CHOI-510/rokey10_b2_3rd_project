@@ -9,7 +9,7 @@ def test_lacking():
     inv = make()
     assert inv.lacking(['part_A', 'part_A']) is None
     assert inv.lacking(['part_A'] * 3) == 'part_A'
-    assert inv.lacking(['waste']) is None                         # 관리 대상 아님 → 무시
+    assert inv.lacking(['untracked_item']) is None                # 관리 대상 아님 → 무시
 
 
 def test_adjust_never_below_zero():

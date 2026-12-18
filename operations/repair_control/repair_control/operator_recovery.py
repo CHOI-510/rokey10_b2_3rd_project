@@ -7,8 +7,8 @@ from uuid import uuid4
 from repair_interfaces.msg import OperatorRecovery, RobotState
 
 
-PICK = frozenset(('detect_pick', 'toolbox_return_pick', 'retail_pick', 'supply', 'cleanup_pick'))
-PLACE = frozenset(('place', 'retail_place', 'drop'))
+PICK = frozenset(('detect_pick', 'toolbox_return_pick', 'retail_pick', 'supply'))
+PLACE = frozenset(('place', 'retail_place'))
 
 
 @dataclass

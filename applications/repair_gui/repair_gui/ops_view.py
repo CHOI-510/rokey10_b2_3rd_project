@@ -7,7 +7,6 @@ CAMERA_ROBOTS = ('robot1', 'robot2', 'robot3')         # 카메라 화면 대상
 OPS_BUTTONS = (
     ('대기', 'WAIT', (), ''), ('정리', 'CLEANUP', (), 'feature.cleanup'), ('복귀', 'RETURN_HOME', (), ''),
     ('범퍼 공급', 'REQUEST', ('front_bumper',), 'feature.cooperative_transport'),
-    ('범퍼 폐기', 'CLEANUP', ('front_bumper',), 'feature.bumper_dispose'),
     ('워셔액 보충', 'ASSIST', ('WASHER_REFILL',), 'feature.assist'),
     ('엔진오일 보충', 'ASSIST', ('ENGINE_OIL_REFILL',), 'feature.assist'),
 )

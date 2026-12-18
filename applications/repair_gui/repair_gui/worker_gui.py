@@ -967,9 +967,8 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
                     for item in session.handoffs]
         for b, need, label in self.ops_btns:
             ok, why = ops_view.button_state(need, caps)
-            if need == 'feature.cleanup' and not (handoffs and all(
-                    self.locs['items'].get(item, {}).get('request_group') == 'toolboxes' for item in handoffs)):
-                ok, why = False, '회수 가능한 공구상자 인계가 없습니다.'
+            if need == 'feature.cleanup' and not handoffs:
+                ok, why = False, '정리할 인계 품목이 없습니다.'
             b.setEnabled(ok)
             b.setToolTip(why)
             if not ok:

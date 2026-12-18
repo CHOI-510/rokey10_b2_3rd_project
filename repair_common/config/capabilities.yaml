@@ -14,16 +14,13 @@ capabilities:
     retail_pick: true   # Isaac 미검증 · 문제 있으면 false 로 되돌린다
     table_place: false
     table_scan: false
-    cleanup_pick: false
-    drop: false
     bonnet_open: false
     bonnet_close: false
     pour: false
   stock_pick_items: [stock_box_s, stock_box_l]
   features:                    # 관제 기능 별
     cooperative_transport: true    # 범퍼 운반 (기존 협동 실행기)
-    bumper_dispose: false          # 범퍼 폐기 (bumper_rack → waste)
-    cleanup: false
+    cleanup: true
     assist: false
     evacuation: true
   sensors:

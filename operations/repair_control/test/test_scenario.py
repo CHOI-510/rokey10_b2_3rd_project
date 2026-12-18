@@ -43,7 +43,7 @@ def all_home(node):
 
 def test_stay_cycle_same_robots_wait_then_collect():
     n = FakeNode()
-    task, (r1, r2) = start(n, ['part_A', 'driver'])
+    task, (r1, r2) = start(n, ['wrench', 'driver'])
 
     assert wait_until(lambda: task.state == TaskState.ASSISTING)            # 동기화 ①
     for r, park in ((r1, 'bumper_rack_park_1'), (r2, 'bumper_rack_park_2')):
@@ -55,17 +55,17 @@ def test_stay_cycle_same_robots_wait_then_collect():
     task.done_event.set()
     assert wait_until(lambda: task.state == TaskState.SUCCESS)              # 동기화 ②
     assert r1.log[r1.log.index(('move', 'bumper_rack_park_1')) + 1] == ('move', 'lift_1_tray')   # 같은 로봇이 회수
-    assert ('place', 'waste', 'bin') in r1.log and ('place', 'driver', 'rack') in r2.log
+    assert ('place', 'wrench', 'rack') in r1.log and ('place', 'driver', 'rack') in r2.log
     for r in n.robots.values():
         if r not in (r1, r2):
             assert r.log == []                                              # 다른 로봇은 안 움직임
     assert all_home(n)
-    assert counts(n) == {'part_A': 4, 'driver': 2, 'wrench': 2, 'socket_wrench': 2, 'front_bumper': 1, **NEW_ITEM_STOCK}
+    assert counts(n) == {'part_A': 5, 'driver': 2, 'wrench': 2, 'socket_wrench': 2, 'front_bumper': 1, **NEW_ITEM_STOCK}
 
 
 def test_stay_cancel_while_assisting_sends_parked_robots_home():
     n = FakeNode()
-    task, (r1,) = start(n, ['part_A'])
+    task, (r1,) = start(n, ['wrench'])
     assert wait_until(lambda: task.state == TaskState.ASSISTING)
     assert r1.location == 'bumper_rack_park_1'
     task.cancel_event.set()
@@ -75,7 +75,7 @@ def test_stay_cancel_while_assisting_sends_parked_robots_home():
 
 def test_stay_delivery_failure_sends_parked_robot_home():
     n = FakeNode(detect_fail={'driver'})
-    task, (r1, r2) = start(n, ['part_A', 'driver'])
+    task, (r1, r2) = start(n, ['wrench', 'driver'])
     assert wait_until(lambda: task.state in FINAL)
     assert task.state == TaskState.FAILED
     assert ('move', 'bumper_rack_park_1') in r1.log                              # 먼저 대기 칸에 갔다가
@@ -94,8 +94,7 @@ def test_return_mode_drop_and_go_then_new_robots_collect():
     task.done_event.set()                                         # 작업자 정비 완료 → 회수 배정
     assert wait_until(lambda: task.state == TaskState.SUCCESS)
     logs = r1.log + r2.log
-    for step in [('pick', 'waste'), ('move', 'waste'), ('place', 'waste', 'bin'),
-                 ('move', 'tool_rack'), ('place', 'driver', 'rack')]:
+    for step in [('move', 'tool_rack'), ('place', 'driver', 'rack')]:
         assert step in logs
     assert all_home(n)
     assert counts(n) == {'part_A': 4, 'driver': 2, 'wrench': 2, 'socket_wrench': 2, 'front_bumper': 1, **NEW_ITEM_STOCK}                # 부품 출고 · 드라이버 반납
@@ -156,7 +155,7 @@ def test_cancel_while_assisting():
 
 def test_return_mode_waits_for_free_robot():
     n = return_mode(FakeNode())
-    task, _ = start(n, ['part_A'])
+    task, _ = start(n, ['wrench'])
     assert wait_until(lambda: task.state == TaskState.ASSISTING)
     assert wait_until(lambda: all_home(n))
     for r in n.robots.values():
@@ -165,7 +164,7 @@ def test_return_mode_waits_for_free_robot():
     assert wait_until(lambda: task.state == TaskState.ALLOCATING)
     n.robots['robot3'].task_id = ''
     assert wait_until(lambda: task.state == TaskState.SUCCESS)
-    assert ('pick', 'waste') in n.robots['robot3'].log
+    assert ('pick', 'wrench') in n.robots['robot3'].log
 
 
 def test_estop_pauses_and_resumes_same_step():
@@ -184,7 +183,7 @@ def test_two_tasks_same_bay_do_not_deadlock():
     """PR #17 리뷰: 같은 정비구역 두 건 → 두 번째 로봇이 대기 칸을 기다리며 트레이를 막아 교착.
     접수는 관제가 막지만(active_in), 들어와도 두 번째 로봇은 복귀하고 회수는 재배정돼야 한다."""
     n = FakeNode()
-    t1, (r1, r2) = start(n, ['part_A', 'driver'])
+    t1, (r1, r2) = start(n, ['wrench', 'driver'])
     assert wait_until(lambda: t1.state == TaskState.ASSISTING)
     assert n.tasks.active_in('lift_1') == t1.id
     t2, (r3,) = start(n, ['driver'], ['robot3'])

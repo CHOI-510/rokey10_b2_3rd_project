@@ -14,7 +14,7 @@ LOCS = load_locations()
 ROBOTS = load_robots()
 INV = load_inventory()
 PLACES = LOCS['locations']
-PRESETS = {'tray', 'bin', 'rack', 'observe'}
+PRESETS = {'tray', 'rack', 'observe'}
 
 
 def test_every_location_has_xyyaw():
@@ -108,7 +108,7 @@ def test_inventory_items_known():
 
 def test_names_match_config():
     from repair_common import names
-    for item in (names.PART_A, names.DRIVER, names.WASTE):
+    for item in (names.PART_A, names.DRIVER):
         assert item in LOCS['items']
 
 
@@ -185,7 +185,7 @@ def test_zones_and_routes():
                 assert not (rect[0] <= x <= rect[2] and rect[1] <= y <= rect[3]), f'{h} 가 {z} 안'
 
 
-ITEM_CONSTANTS = ('PART_A', 'DRIVER', 'WRENCH', 'SOCKET_WRENCH', 'WASTE', 'FRONT_BUMPER', 'TOOL_SET_A', 'TOOL_SET_B',
+ITEM_CONSTANTS = ('PART_A', 'DRIVER', 'WRENCH', 'SOCKET_WRENCH', 'FRONT_BUMPER', 'TOOL_SET_A', 'TOOL_SET_B',
                   'BULB_BOX', 'ENGINE_OIL', 'WASHER_FLUID', 'STOCK_BOX_S', 'STOCK_BOX_L')
 
 

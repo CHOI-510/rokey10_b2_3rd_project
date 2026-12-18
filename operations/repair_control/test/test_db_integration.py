@@ -37,7 +37,7 @@ def test_task_numbers_continue_after_restart(tmp_path):
 
 def test_cycle_is_recorded_with_steps_and_stats():
     n = FakeNode(db=RepairDB(':memory:'))
-    task = run_cycle(n, ['part_A', 'driver'])
+    task = run_cycle(n, ['wrench', 'driver'])
     assert task.state == TaskState.SUCCESS
 
     row = n.db.tasks()[0]
@@ -49,7 +49,7 @@ def test_cycle_is_recorded_with_steps_and_stats():
     st = n.db.stats()
     assert st['total'] == 1 and st['success'] == 1 and st['success_rate'] == 1.0
     from fakes import historical_inventory
-    assert n.db.load_inventory(historical_inventory())['inventory']['part_A']['count'] == 4
+    assert n.db.load_inventory(historical_inventory())['inventory']['wrench']['count'] == 2
 
 
 def test_failure_recorded_and_counted():

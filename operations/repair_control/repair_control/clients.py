@@ -180,8 +180,7 @@ class RobotHandle:
         return self._arm(goal, timeout)
 
     STATE_OF_SKILL = {'table_scan': RobotState.DETECTING, 'rack_pick': RobotState.PICKING,
-                      'shelf_search_pick': RobotState.PICKING, 'stock_pick': RobotState.PICKING,
-                      'cleanup_pick': RobotState.PICKING}
+                      'shelf_search_pick': RobotState.PICKING, 'stock_pick': RobotState.PICKING}
 
     def manip(self, skill: str, item: str = '', location: str = '', params: str = '', task_id: str = '',
               timeout: float | None = None):

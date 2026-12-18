@@ -90,7 +90,7 @@ class StatusMonitor:
             coop = getattr(n, 'cooperative_client', None)
             if coop is None or not coop.server_is_ready():
                 for capability in msg.capabilities:
-                    if capability.name in ('feature.cooperative_transport', 'feature.bumper_dispose'):
+                    if capability.name == 'feature.cooperative_transport':
                         capability.enabled = False
                         capability.reason = '협동 실행기 사용 불가'
         msg.events = [EventEntry(stamp=float(e['ts']), level=e['level'], robot_id=e['robot_id'] or '',

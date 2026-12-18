@@ -321,7 +321,7 @@ class RepairDB:
             for tid in ids:
                 self._exec("UPDATE tasks SET state='CANCELED', finished_at=?, note=? WHERE task_id=?", (now, note, tid))
                 self._exec("UPDATE waits SET ended_at=?, outcome='aborted' WHERE task_id=? AND ended_at IS NULL", (now, tid))
-            if restock:                                   # 폐기(BUMPER_DISPOSE)는 접수 때 재고를 빼지 않았다
+            if restock:
                 n = sum(1 for t in taken if t != 'BUMPER_DISPOSE')
                 self._exec('UPDATE inventory SET count=count+?, updated_at=? WHERE item=?', (n, now, item))
         return ids

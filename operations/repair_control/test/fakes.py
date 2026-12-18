@@ -113,7 +113,7 @@ class _Detector:
         self.fail_items = set(fail_items)
         self.retail_top_calls = []
 
-    def detect(self, robot_id, item, *, retail_top=False):
+    def detect(self, robot_id, item, *, retail_top=False, workbench_toolbox=False):
         if retail_top:
             self.retail_top_calls.append(item)
         return None if item in self.fail_items else 'POSE'

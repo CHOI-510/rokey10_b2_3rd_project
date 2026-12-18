@@ -54,7 +54,6 @@ const SRV = {
 const OPS_BTN = [
   ['대기', 'WAIT', [], ''], ['정리', 'CLEANUP', [], 'feature.cleanup'], ['복귀', 'RETURN_HOME', [], ''],
   ['범퍼 공급', 'REQUEST', ['front_bumper'], 'feature.cooperative_transport'],
-  ['범퍼 폐기', 'CLEANUP', ['front_bumper'], 'feature.bumper_dispose'],
   ['워셔액 보충', 'ASSIST', ['WASHER_REFILL'], 'feature.assist'], ['엔진오일 보충', 'ASSIST', ['ENGINE_OIL_REFILL'], 'feature.assist'],
   ['정비 완료', 'DONE', [], '']];
 const LEVEL_RANK = { info: 0, warn: 1, error: 2 };
@@ -527,14 +526,14 @@ function renderOps(s) {
   const caps = Object.fromEntries((s.capabilities || []).map((c) => [c.name, c]));
   const unsupported = [];
   const handoffs = (s.sessions || []).find((session) => session.workplace === ui.workplace)?.handoffs || [];
-  const canRecover = handoffs.length && handoffs.every((item) => cfg.locations.items[item]?.request_group === 'toolboxes');
+  const canRecover = handoffs.length > 0;
   const selected = [...document.querySelectorAll('#itemList input:checked')];
   const group = cfg.locations.items[selected[0]?.value]?.request_group;
   document.querySelectorAll('#cmdBtns button').forEach((b) => {
     const need = OPS_BTN[+b.dataset.i][3], c = need && caps[need];
     const noRecovery = need === 'feature.cleanup' && !canRecover;
     b.disabled = noRecovery || !!(c && !c.enabled);
-    b.title = noRecovery ? '회수 가능한 공구상자 인계가 없습니다.' : (c?.reason || '');
+    b.title = noRecovery ? '정리할 인계 품목이 없습니다.' : (c?.reason || '');
     if (b.disabled) unsupported.push(OPS_BTN[+b.dataset.i][0]);
   });
   $('cmdWp').textContent = wpLabel(ui.workplace);
@@ -590,7 +589,6 @@ const DEMO_CFG = {
     locations: {
       stock: { x: -8, y: 4, yaw: 0, wait: 'stock_wait' }, stock_wait: { x: -6, y: 1.5, yaw: 0 },
       tool_rack: { x: -8, y: -4, yaw: 0, wait: 'tool_rack_wait' }, tool_rack_wait: { x: -6, y: -1.5, yaw: 0 },
-      waste: { x: 8, y: -6, yaw: 0, wait: 'waste_wait' }, waste_wait: { x: 6, y: -3.5, yaw: 0 },
       lift_1_tray: { x: 1, y: 3, yaw: 0, wait: 'lift_1_wait' }, lift_1_wait: { x: 1, y: 0.8, yaw: 0 },
       lift_2_tray: { x: 6, y: 3, yaw: 0, wait: 'lift_2_wait' }, lift_2_wait: { x: 6, y: 0.8, yaw: 0 },
       charge_A: { x: -2, y: -6, yaw: 0 }, charge_B: { x: 0, y: -6, yaw: 0 }, charge_C: { x: 2, y: -6, yaw: 0 }, charge_D: { x: 4, y: -6, yaw: 0 },
@@ -624,7 +622,7 @@ DEMO_CFG.map = (() => {
   const kind = { t_w: 'transit', t_c: 'transit', t_e: 'transit', refuge_east: 'refuge' };
   const edges = [['t_w', 't_c'], ['t_c', 't_e'], ['t_e', 'refuge_east'], ['t_w', 'stock_wait'], ['stock_wait', 'stock'], ['t_w', 'tool_rack_wait'],
     ['tool_rack_wait', 'tool_rack'], ['t_c', 'lift_1_wait'], ['lift_1_wait', 'lift_1_tray'], ['t_e', 'lift_2_wait'], ['lift_2_wait', 'lift_2_tray'],
-    ['t_e', 'waste_wait'], ['waste_wait', 'waste'], ['t_c', 'charge_B'], ['charge_A', 'charge_B'], ['charge_B', 'charge_C'], ['charge_C', 'charge_D']];
+    ['t_c', 'charge_B'], ['charge_A', 'charge_B'], ['charge_B', 'charge_C'], ['charge_C', 'charge_D']];
   return { points, kind, edges, zones: { lane_lift_2: { label: '정비구역 2 진입로', rect: [4.5, 1.2, 7.5, 4.5] }, lane_lift_1: { label: '정비구역 1 진입로', rect: [-0.5, 1.2, 2.5, 4.5] } },
     zone_edges: { lane_lift_2: [9, 10], lane_lift_1: [7, 8] }, bounds: [-8, -6, 9, 4] };
 })();
@@ -666,7 +664,7 @@ function demoLoop() {
       { workplace: 'lift_2', state: 3, lift_id: 'lift_2', lift_position: 'lowered', vehicle_id: 'car_2', task_id: '' }],
     sessions: [{ workplace: 'lift_1', state: 'ACTIVE', maintenance_done: false, robots: ['robot1'], handoffs: ['toolbox_A'] }],
     queue: [{ task_id: 'T014', command: 'REQUEST', workplace: 'lift_2', reason: 'suction 로봇 배터리 부족 → 충전 후 배정' }],
-    capabilities: [{ name: 'feature.assist', enabled: false }, { name: 'feature.bumper_dispose', enabled: false }, { name: 'feature.cleanup', enabled: true }],
+    capabilities: [{ name: 'feature.assist', enabled: false }, { name: 'feature.cleanup', enabled: true }],
     zone_locks: ['vehicle_entrance=car_2', 'lane_lift_2=car_2'], evacuations: ['robot1: lift_2_wait → refuge_east (T012)'], coop_pairs: [],
   };
   render();
