@@ -114,7 +114,7 @@ def setup(context):
 
     demo = bool(os.environ.get('REPAIR_DEMO_SESSION'))
     isaac_only = on('demo_isaac_only')
-    if isaac_only and (not demo or layout not in ('solo', 'three') or fake or 'sim' not in roles or not on('isaac')):
+    if isaac_only and (not demo or layout not in ('solo', 'two', 'three') or fake or 'sim' not in roles or not on('isaac')):
         raise RuntimeError('Invalid demo Isaac launch')
     control = []
 
