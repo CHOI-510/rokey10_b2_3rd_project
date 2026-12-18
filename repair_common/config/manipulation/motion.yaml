@@ -52,3 +52,12 @@ suction:
   contact_speed_scale: 1.2          # 접촉 하강(tray_down · front_down, 0.03m/s * 1.2 = 0.036m/s -> 60Hz 스텝당 0.6mm)
   base_v_mps: 0.30
   base_w_rad_s: 0.40
+
+toolbox_pocket:
+  regrasp_max_shift_m: 0.04
+  regrasp_max_tilt_deg: 10.0
+  close_rate_rad: 0.03
+  close_settle_ticks: 12
+  close_still_rad: 0.002
+  tray_insert_goto2_pos_tol_m: 0.022
+  tray_insert_goto2_ang_tol_deg: 7.0

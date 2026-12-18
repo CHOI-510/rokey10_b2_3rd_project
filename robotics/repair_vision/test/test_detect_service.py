@@ -117,7 +117,7 @@ def test_detect_rgbd_tf_projection_returns_base_link_pose():
 
 def test_unsupported_item_and_missing_model_fail_before_camera_snapshot():
     server = _ServerHarness(toolbox='/models/toolbox.pt', retail='')
-    unsupported = server._on_detect(_request('stock_box_s'), Detect.Response())
+    unsupported = server._on_detect(_request('not_an_inventory_item'), Detect.Response())
     missing = server._on_detect(_request('engine_oil'), Detect.Response())
 
     assert not unsupported.success and not missing.success

@@ -1,7 +1,7 @@
 """Surveyed scan followed by a reserved approach for toolbox supply."""
 import math
 
-from repair_common.config_loader import ConfigLoader
+from repair_common.config_loader import ConfigLoader, load_timing
 from repair_common.stock_approach import offset_xy
 
 from repair_interfaces.msg import RobotState
@@ -27,7 +27,10 @@ def scan_and_pick(runner, robot, item, approach, check_estop):
         return False
     robot.arm_safe = False
     slot = runner.task.toolbox_slots.get(item)
-    pose = runner.node.detector.detect(robot.id, f'{item}:{slot}' if slot else item, timeout=70.0)
+    pose = runner.node.detector.detect(
+        robot.id, f'{item}:{slot}' if slot else item,
+        timeout=float(load_timing()['detect']['control_toolbox_s']),
+    )
     if pose is None:
         runner.log.warn('TOOLBOX_DETECT: result or arm stow unconfirmed', robot_id=robot.id)
         return False

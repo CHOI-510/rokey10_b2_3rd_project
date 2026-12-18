@@ -20,7 +20,7 @@ from tf2_ros import TransformException
 
 from .move_to_mode import MOVE_TO_MODES
 from .charge_return import ChargeRoute, route_waypoints
-from repair_common.config_loader import load_locations
+from repair_common.config_loader import load_locations, load_timing
 from .terminal_alignment import TerminalAlignment
 
 
@@ -149,7 +149,10 @@ class MoveToServer(Node):
         submission = None
         check = self._gate.require_healthy if self._gate else None
         try:
-            if not self.nav.wait_for_server(timeout_sec=5.0):
+            move_timing = load_timing()['move_to']
+            accept_timeout = float(move_timing['accept_s'])
+            action_timeout = float(move_timing['action_s'])
+            if not self.nav.wait_for_server(timeout_sec=accept_timeout):
                 raise RuntimeError("Nav2 navigate_to_pose server is unavailable")
             if goal_handle.is_cancel_requested:
                 raise RuntimeError("MoveTo canceled before Nav2 approach")
@@ -170,7 +173,7 @@ class MoveToServer(Node):
                 raise RuntimeError(f'Waypoint route configuration unavailable: {error}') from error
             route = None
             if waypoints:
-                if not self.nav_through.wait_for_server(timeout_sec=5.0):
+                if not self.nav_through.wait_for_server(timeout_sec=accept_timeout):
                     raise RuntimeError('Nav2 navigate_through_poses server is unavailable')
                 tree_name = 'charge_return.xml' if is_charge else 'lift_corridor.xml'
                 tree = Path(get_package_share_directory('repair_navigation')) / 'behavior_trees' / tree_name
@@ -183,10 +186,10 @@ class MoveToServer(Node):
                     self._local_escape.approach_through(goal_handle, self.nav_through, route, check)
                 else:
                     submission = self.nav_through.send_goal_async(route.goal(), feedback_callback=route.feedback)
-                    nav_goal = wait_for_result(submission, goal_handle, 5.0, check)
+                    nav_goal = wait_for_result(submission, goal_handle, accept_timeout, check)
                     if not nav_goal.accepted:
                         raise RuntimeError('Nav2 rejected waypoint route')
-                    approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 240.0, check)
+                    approach = wait_for_result(nav_goal.get_result_async(), goal_handle, action_timeout, check)
                     submission = None
                     if approach.status != GoalStatus.STATUS_SUCCEEDED or not route.passed():
                         raise RuntimeError('Waypoint route failed or waypoint passage was not observed')
@@ -196,10 +199,10 @@ class MoveToServer(Node):
                 self._local_escape.approach(goal_handle, goal, check)
             else:
                 submission = self.nav.send_goal_async(goal)
-                nav_goal = wait_for_result(submission, goal_handle, 5.0, check)
+                nav_goal = wait_for_result(submission, goal_handle, accept_timeout, check)
                 if not nav_goal.accepted:
                     raise RuntimeError("Nav2 rejected the approach goal")
-                approach = wait_for_result(nav_goal.get_result_async(), goal_handle, 240.0, check)
+                approach = wait_for_result(nav_goal.get_result_async(), goal_handle, action_timeout, check)
                 submission = None
                 if approach.status != GoalStatus.STATUS_SUCCEEDED:
                     raise RuntimeError(f"Nav2 approach ended with status {approach.status}")
@@ -247,7 +250,7 @@ class MoveToServer(Node):
                     submission = self.nav.send_goal_async(goal)
 
                     nav_goal = wait_for_result(
-                        submission, goal_handle, 5.0, check
+                        submission, goal_handle, accept_timeout, check
                     )
 
                     if not nav_goal.accepted:
@@ -256,7 +259,7 @@ class MoveToServer(Node):
 
                     approach = wait_for_result(
                         nav_goal.get_result_async(),
-                        goal_handle, 240.0, check
+                        goal_handle, action_timeout, check
                     )
 
                     submission = None

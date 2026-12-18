@@ -30,7 +30,7 @@ import traceback
 import rclpy
 from std_msgs.msg import String
 
-from shop_config import asset_path, load_common, names, size_m
+from shop_config import asset_path, load_common, load_timing, names, size_m
 
 EQUIP_CMD = 'equip_cmd'          # repair_common/names.py 와 같은 값 (Isaac 은 import 못 해서 복사)
 EQUIP_RESULT = 'equip_result'
@@ -95,10 +95,13 @@ class LiftMotion:
     TIMEOUT = 30.0
 
     def __init__(self, cfg: dict):
+        from shop_config import load_timing
+
         self.joint_path = cfg['joint']
         self.carriage = cfg['carriage']
         self.heights = dict(cfg.get('heights') or {'lowered': 0.0, 'raised': 0.45})
         self.travel_speed = float(cfg.get('travel_speed', self.TRAVEL_SPEED))
+        self.timeout_s = float(cfg.get('timeout_s', load_timing()['vehicle']['lift_s']))
         self.joint = None
         self.stopping = False
 
@@ -121,7 +124,7 @@ class LiftMotion:
         self.last_position = position
         self.last_sim_time = sim_time
         self.stable_since = None
-        self.deadline = time.monotonic() + self.TIMEOUT
+        self.deadline = time.monotonic() + self.timeout_s
 
     def _failure(self, reason, detail):
         print(f'[lift] {self.joint_path} {reason}: {detail}', flush=True)
@@ -245,7 +248,7 @@ class VehicleMotion:
         self.terminal_approach_speed = float(cfg.get('terminal_approach_speed_mps', 0.35))
         self.stop_tolerance = float(cfg.get('stop_tolerance_m', 0.08))
         self.settle_time = float(cfg.get('settle_time_s', 0.3))
-        self.timeout_s = float(load_common('equipment.yaml')['vehicle_execution_timeout_s'])
+        self.timeout_s = float(load_timing()['vehicle']['link_s'])
         if self.wheelbase <= 0 or self.max_speed <= 0 or self.acceleration <= 0 or self.deceleration <= 0:
             raise ValueError('vehicle wheelbase, speed and acceleration must be positive')
         self.stage = None
@@ -339,7 +342,7 @@ class VehicleMotion:
         return entry, exit_path
 
     def _spawn(self, xy):
-        from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, PhysxSchema
+        from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade, PhysxSchema
         existing = self.stage.GetPrimAtPath(self.prim_path)
         if existing:
             raise RuntimeError(f'vehicle prim already exists: {self.prim_path}')
@@ -355,12 +358,21 @@ class VehicleMotion:
             xf.AddRotateZOp().Set(math.degrees(self.outside_yaw))
             if not root.GetChildren():
                 raise RuntimeError(f'Sonata asset did not compose at {self.prim_path}')
+            rolling_mat = UsdShade.Material.Define(self.stage, f'{self.prim_path}/_RollingMat')
+            rm_api = UsdPhysics.MaterialAPI.Apply(rolling_mat.GetPrim())
+            rm_api.CreateStaticFrictionAttr().Set(0.02)
+            rm_api.CreateDynamicFrictionAttr().Set(0.02)
+            rm_api.CreateRestitutionAttr().Set(0.0)
+            PhysxSchema.PhysxMaterialAPI.Apply(rolling_mat.GetPrim()).CreateFrictionCombineModeAttr().Set('min')
             for part in Usd.PrimRange(root):
                 if part != root and part.HasAPI(UsdPhysics.RigidBodyAPI):
                     part.RemoveAPI(UsdPhysics.RigidBodyAPI)
                     part.RemoveAPI(UsdPhysics.MassAPI)
-                if part.IsA(UsdGeom.Mesh) and part.HasAPI(UsdPhysics.CollisionAPI):
-                    UsdPhysics.MeshCollisionAPI.Apply(part).CreateApproximationAttr().Set('convexHull')
+                if part != root and part.HasAPI(UsdPhysics.CollisionAPI):
+                    if part.IsA(UsdGeom.Mesh):
+                        UsdPhysics.MeshCollisionAPI.Apply(part).CreateApproximationAttr().Set('convexHull')
+                    UsdShade.MaterialBindingAPI.Apply(part).Bind(
+                        rolling_mat, UsdShade.Tokens.strongerThanDescendants, 'physics')
             rb = UsdPhysics.RigidBodyAPI.Apply(root)
             rb.CreateKinematicEnabledAttr().Set(False)
             rb.CreateVelocityAttr().Set(Gf.Vec3f(0.0))
@@ -654,21 +666,30 @@ class VehicleMotion:
             else:
                 effective_lookahead = self.lookahead
             target = self._target_point(pos, effective_lookahead)
-            # Reverse travel points 180 degrees from the body heading. Wrap the
-            # absolute heading; _angle_delta(a, b) would instead return only
-            # the relative 180-degree difference (always -pi).
-            travel_yaw = yaw if self.gear > 0 else yaw + math.pi
-            bearing = math.atan2(target[1] - pos[1], target[0] - pos[0])
-            alpha = _angle_delta(travel_yaw, bearing)
-            look = max(effective_lookahead,
-                       math.hypot(target[0] - pos[0], target[1] - pos[1]))
-            curvature = 2.0 * math.sin(alpha) / look
             max_curvature = math.tan(self.max_steer) / self.wheelbase
-            curvature = max(-max_curvature, min(max_curvature, curvature))
-            steering = math.atan(self.wheelbase * curvature) * self.gear
-            yaw_rate = self.gear * self.speed / self.wheelbase * math.tan(steering)
+            _, _, phase_yaw = self.phases[self.phase_index]
+            if self.phase_index + 1 == len(self.phases) and remaining <= self.terminal_lookahead_min:
+                heading_err = _angle_delta(yaw, phase_yaw)
+                max_yaw_rate = abs(self.speed) * max_curvature
+                yaw_rate = max(-max_yaw_rate, min(max_yaw_rate, 2.0 * heading_err)) if self.speed > 0.02 else 0.0
+            else:
+                # Reverse travel points 180 degrees from the body heading. Wrap the
+                # absolute heading; _angle_delta(a, b) would instead return only
+                # the relative 180-degree difference (always -pi).
+                travel_yaw = yaw if self.gear > 0 else yaw + math.pi
+                bearing = math.atan2(target[1] - pos[1], target[0] - pos[0])
+                alpha = _angle_delta(travel_yaw, bearing)
+                look = max(effective_lookahead,
+                           math.hypot(target[0] - pos[0], target[1] - pos[1]))
+                curvature = 2.0 * math.sin(alpha) / look
+                curvature = max(-max_curvature, min(max_curvature, curvature))
+                steering = math.atan(self.wheelbase * curvature) * self.gear
+                yaw_rate = self.gear * self.speed / self.wheelbase * math.tan(steering)
 
-            desired = min(self.active_max_speed, math.sqrt(2.0 * self.deceleration * remaining))
+            if dist_to_goal <= self.stop_tolerance * 0.5 or remaining <= 0.01:
+                desired = 0.0
+            else:
+                desired = min(self.active_max_speed, math.sqrt(2.0 * self.deceleration * remaining))
             if (self.turn_speed_window is not None
                     and self.turn_speed_window[0] <= self.progress_s <= self.turn_speed_window[1]):
                 desired = min(desired, self.turn_speed)

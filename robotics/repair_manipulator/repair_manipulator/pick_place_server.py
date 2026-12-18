@@ -30,6 +30,7 @@ from std_msgs.msg import String
 from std_srvs.srv import SetBool
 
 from repair_common import names
+from repair_common.config_loader import load_timing
 
 from .observed_pick import observed_pick_command
 
@@ -40,13 +41,15 @@ SUCTION_ITEMS = ('stock_box_l', 'stock_box_s')
 class PickPlaceServer(Node):
     def __init__(self):
         super().__init__('pick_place_server')
+        timing = load_timing()
+        pp = timing['pick_place']
         self.declare_parameter('toolbox_slot_execution', False)
-        self.declare_parameter('timeout', 240.0)       # 팔 동작 하나 최대 시간 (s · 관제 pick/place 270 s 보다 짧게)
-        self.declare_parameter('stop_timeout', 95.0)   # 취소 후 Isaac 이 접고 응답할 때까지 (Isaac 접기 wall 상한 90 s 보다 길게)
+        self.declare_parameter('timeout', float(pp['server_s']))
+        self.declare_parameter('stop_timeout', float(pp['stop_s']))
         self.declare_parameter('observed_pick', False)
         self.declare_parameter('toolbox_seed_max_age_s', 0.0)
         self.declare_parameter('retail_observation_max_age_s', 0.0)   # 판매품: 관측 뒤 팔 접기까지 포함 (0 = 일반 제한)
-        self.declare_parameter('max_pick_observation_age_s', 2.0)
+        self.declare_parameter('max_pick_observation_age_s', float(timing['sensor_freshness_s']['pick_observation_age_s']))
         cb = ReentrantCallbackGroup()
         self._ids = itertools.count(1)
         self._session = f'{(int(time.time()) ^ os.getpid()) & 0xffff:04x}'

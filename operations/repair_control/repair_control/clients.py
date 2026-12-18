@@ -18,7 +18,7 @@ from repair_interfaces.msg import RobotState
 from repair_interfaces.srv import Detect
 
 from repair_common import names
-from repair_common.config_loader import location_xyyaw
+from repair_common.config_loader import load_timing, location_xyyaw
 
 
 def cancel_late_goal(fut):
@@ -124,11 +124,13 @@ class RobotHandle:
         return 'wrist_cam' if self.state in self.MANIP_STATES else ''
 
     # ── 명령 (블로킹)
-    def move_to(self, location: str, timeout: float = 300.0) -> bool:
+    def move_to(self, location: str, timeout: float | None = None) -> bool:
         return self.move_to_pose(location, location_xyyaw(self.locs, location), timeout)
 
-    def move_to_pose(self, location: str, pose, timeout: float = 300.0) -> bool:
+    def move_to_pose(self, location: str, pose, timeout: float | None = None) -> bool:
         # The caller must hold the reservation for this pose's operating area.
+        if timeout is None:
+            timeout = float(load_timing()['move_to']['control_s'])
         self.last_message = 'not_sent'
         if self.control_override in ('MANIPULATION', 'QUARANTINED'):    # 베이스 명령 상호 배제
             self.node.events.error(f'{location} 이동 거부 · 제어권 {self.control_override}', robot_id=self.id,
@@ -148,7 +150,9 @@ class RobotHandle:
             self.location = location
         return ok
 
-    def pick(self, item: str, pose, timeout: float = 270.0, *, toolbox_approach=False, toolbox_batch=False, toolbox_slot=None, retail=False) -> bool:
+    def pick(self, item: str, pose, timeout: float | None = None, *, toolbox_approach=False, toolbox_batch=False, toolbox_slot=None, retail=False) -> bool:
+        if timeout is None:
+            timeout = float(load_timing()['pick_place']['control_s'])
         goal = PickPlace.Goal()
         goal.mode = PickPlace.Goal.PICK
         goal.item = item
@@ -165,7 +169,9 @@ class RobotHandle:
         self.state = RobotState.PICKING
         return self._arm(goal, timeout)
 
-    def place(self, item: str, preset: str, timeout: float = 270.0) -> bool:
+    def place(self, item: str, preset: str, timeout: float | None = None) -> bool:
+        if timeout is None:
+            timeout = float(load_timing()['pick_place']['control_s'])
         goal = PickPlace.Goal()
         goal.mode = PickPlace.Goal.PLACE
         goal.item = item
@@ -178,8 +184,10 @@ class RobotHandle:
                       'cleanup_pick': RobotState.PICKING}
 
     def manip(self, skill: str, item: str = '', location: str = '', params: str = '', task_id: str = '',
-              timeout: float = 270.0):
+              timeout: float | None = None):
         """ManipTask 1건 (블로킹) → (code, items, stopped, message). 서버가 없으면 UNSUPPORTED (움직이지 않음)."""
+        if timeout is None:
+            timeout = float(load_timing()['pick_place']['control_s'])
         if not self._manip.server_is_ready():
             return 'UNSUPPORTED', [], True, 'manip_task 서버 없음'
         goal = ManipTask.Goal(task_id=task_id, skill=skill, item=item, location=location, params=params)
@@ -240,7 +248,9 @@ class RobotHandle:
         else:
             self.state = idle
 
-    def _run(self, client, name, goal, timeout, accept_timeout: float = 5.0) -> bool:
+    def _run(self, client, name, goal, timeout, accept_timeout: float | None = None) -> bool:
+        if accept_timeout is None:
+            accept_timeout = float(load_timing()['move_to']['accept_s'])
         log = self.node.events
         with self._goal_lock:
             self._sending, self._cancel_pending = True, False
@@ -305,10 +315,12 @@ class DetectClient:
         self.workbench_toolbox = node.create_client(Detect, names.DETECT_WORKBENCH_TOOLBOX, callback_group=cb)
         self.retail_top = node.create_client(Detect, names.DETECT_RETAIL_TOP, callback_group=cb)
 
-    def detect(self, robot_id: str, item: str, timeout: float = 55.0, *, workbench_toolbox=False, retail_top=False):
+    def detect(self, robot_id: str, item: str, timeout: float | None = None, *, workbench_toolbox=False, retail_top=False):
         """성공하면 PoseStamped (robotN/base_link 기준), 실패하면 None.
 
-        timeout 은 detect_server 의 snapshot_timeout(28 s) + 관측 자세 이동보다 길어야 한다."""
+        timeout 은 detect_server 의 snapshot_timeout + 관측 자세 이동보다 길어야 한다."""
+        if timeout is None:
+            timeout = float(load_timing()['detect']['control_default_s'])
         cli = self.retail_top if retail_top else self.workbench_toolbox if workbench_toolbox else self.cli
         robot = self.node.robots.get(robot_id)
         if robot is not None:

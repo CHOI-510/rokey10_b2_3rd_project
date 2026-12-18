@@ -126,7 +126,7 @@ def sequence(task, store_xy):
     table_z_guess = task._surface_below(task.cv_world[2])
     args = SimpleNamespace(current_scene=True, body_grasp=True, body_grip_depth=.05, hook_frac=.40,
                            td_up=.005, td_dz=.023, elbow_up=True, lift=.12, td_squeeze=0.,
-                           carry_z=.40, carry_speed=float(getattr(self.m, 'orbit_joint_speed', 0.95)), carry_blend_m=.06,
+                           carry_z=.40, carry_speed=float(getattr(motion, 'orbit_joint_speed', 0.95)), carry_blend_m=.06,
                            occupied=task.occupied_slot, occ_bias=.005, no_slot_track=False,
                            timeout=math.inf, search_mm=6.)
     result = {'stages': {}}
@@ -303,12 +303,15 @@ class ToolboxPick(ArmTask):
         return []
 
     def __init__(self, *args, world, camera, node=None, occupied_slot=None, **kwargs):
+        from shop_config import load_timing
+
         super().__init__(*args, **kwargs)
         self.world, self.camera, self.node = world, camera, node
         self.occupied_slot = occupied_slot
         self.stage = _stage()
         self.sim_t = [world.current_time]
-        self.deadline = time.monotonic() + 240.0
+        self._timing = load_timing()
+        self.deadline = time.monotonic() + float(self._timing['pick_place']['toolbox_pick_wall_s'])
         self.contacts = {'f': {}}
         self._subscription = None
         self._sequence = self._execute()
@@ -389,8 +392,11 @@ class ToolboxPick(ArmTask):
             nonlocal sample
             sample = (message, time.monotonic())
 
+        scan_age_s = float(self._timing['sensor_freshness_s']['toolbox_scan_age_s'])
+        scan_wait_s = float(self._timing['sensor_freshness_s']['toolbox_scan_wait_s'])
+
         def check_scan(current, chassis_rotation):
-            if sample is None or time.monotonic() - sample[1] > 0.75:
+            if sample is None or time.monotonic() - sample[1] > scan_age_s:
                 finish('toolbox_scan_stale')
             message = sample[0]
             ranges = np.asarray(message.ranges)
@@ -409,7 +415,7 @@ class ToolboxPick(ArmTask):
         subscription = self.node.create_subscription(
             LaserScan, f'/{self.rcfg["name"]}/scan', scan_received, qos_profile_sensor_data)
         try:
-            scan_deadline = time.monotonic() + 3.0
+            scan_deadline = time.monotonic() + scan_wait_s
             while sample is None and time.monotonic() < scan_deadline:
                 yield
             graph = self.stage.GetPrimAtPath(self.rcfg['graph'])
@@ -470,7 +476,7 @@ class ToolboxPick(ArmTask):
 
     def resume(self, cid, op):
         self.cid, self.op = cid, op
-        self.deadline = time.monotonic() + 240.0
+        self.deadline = time.monotonic() + float(self._timing['pick_place']['toolbox_pick_wall_s'])
         self.suspended = self.done = self.ok = False
         return self
 

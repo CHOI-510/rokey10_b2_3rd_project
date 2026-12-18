@@ -60,6 +60,10 @@ def load_motion() -> dict:
     return load_common('manipulation/motion.yaml')
 
 
+def load_timing(profile=None) -> dict:
+    return _config.load_timing(profile)
+
+
 def apply_tray_profile(config, name=None):
     catalog = load_common('robots/trays.yaml')
     name = name or catalog['default']

@@ -56,12 +56,16 @@ parser.add_argument('--worker-walk', action=argparse.BooleanOptionalAction, defa
 parser.add_argument('--no-cctv', action='store_true', help='Skip surveillance cameras for a sensor-only run')
 parser.add_argument('--no-render', action='store_true',
                     help='Skip RTX rendering steps for high-speed headless physics integration tests')
+parser.add_argument('--render-every', type=int, default=1, metavar='N',
+                    help='Render one of every N physics steps; cameras and scene ROS graphs follow the rendered rate')
 parser.add_argument('--sim-telemetry-file', default='',
                     help='Optional JSON path to periodically dump live item/bumper/robot poses for automated checks')
 args, kit_args = parser.parse_known_args()
 # tee 로 받으면 stdout 이 블록 버퍼라 Isaac 종료 때 마지막 로그가 사라진다 → 줄 단위로 내보냄
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(line_buffering=True)
+if args.render_every < 1:
+    parser.error('--render-every must be at least 1')
 if not (0.0 <= args.physics_lidar_noise_sigma < float('inf')):
     parser.error('--physics-lidar-noise-sigma must be finite and non-negative')
 if args.physics_lidar_noise_sigma and not args.physics_lidar:
@@ -208,8 +212,9 @@ def main(resources):
     cfg['_live_timing'] = True
     cfg['physics_lidar'] = args.physics_lidar
     world = spawn_world(cfg)                 # 환경 · 로봇 · 품목 (spawn_from_config: false 면 env_usd 만)
+    render_period = 8 if args.no_render else args.render_every
     print(f'[run_sim] physics={1.0 / world.get_physics_dt():g}Hz '
-          f'rendering={1.0 / world.get_rendering_dt():g}Hz', flush=True)
+          f'rendering={1.0 / world.get_rendering_dt() / render_period:g}Hz', flush=True)
     if args.retail_tray_demo:
         from isaacsim.core.utils.stage import get_current_stage
         from retail_tray_demo import prepare
@@ -413,7 +418,8 @@ def main(resources):
                 from nav_camera import enable_rgb
 
                 depth_nodes = {arm.rcfg['name']: arm.link.node for arm in arms} if args.nav_camera_depth else None
-                enable_rgb(cfg['robots'], load_config(), depth_nodes=depth_nodes)
+                enable_rgb(cfg['robots'], load_config(), depth_nodes=depth_nodes,
+                           render_every=args.render_every)
             except Exception as exc:
                 print(f'[run_sim] Front camera setup failed: {exc}', flush=True)
 
@@ -483,7 +489,11 @@ def main(resources):
         telemetry_items['coop_bumper'] = (
             ((cfg.get('unified_env') or {}).get('bumper_transport') or {}).get('bumper_rb_prim')
             or '/World/coop_bumper')
-    for _ in simulation_steps(simulation_app, world, no_render=args.no_render):
+    from simulation.core.loop_profile import loop_profile
+
+    profile = loop_profile()
+    for step in simulation_steps(simulation_app, world, no_render=args.no_render, render_every=args.render_every):
+        profile.mark('render_step' if step % render_period == 0 else 'physics_step')
         if demo_restarting:
             return
         if demo_stopped:
@@ -541,6 +551,7 @@ def main(resources):
                 for arm, publisher in arm_health:
                     publisher.publish(String(data=json.dumps(arm.readiness())))
             next_heartbeat = wall + 0.2
+        profile.mark('publish')
         if world.is_playing():
             if clock_pub:
                 clock = Clock()
@@ -562,8 +573,10 @@ def main(resources):
                 retail_camera.publish_preview(world.current_time)
             if standalone is not None and standalone.step(arms[0]):
                 return
+            profile.mark('arms')
             for lidar in lidars:
                 lidar.step(world.current_time)
+            profile.mark('lidar')
         if shuffle is not None:
             shuffle.step()
         sim_time = world.current_time if world.is_playing() else None
@@ -577,6 +590,8 @@ def main(resources):
                 for runner in equipment
             )
             worker_runner.step(sim_time, vehicle_busy)
+        profile.mark('equipment')
+        profile.frame(float(world.current_time))
 
 
 if __name__ == '__main__':

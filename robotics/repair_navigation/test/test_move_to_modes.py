@@ -20,6 +20,7 @@ def test_modes_share_nav2_and_gate(monkeypatch, mode, completion):
     robot.node = robot
     robot._encounter = None
     robot._local_escape = None
+    robot._alignment.estimated_pose.return_value = (0.0, 0.0, 0.0)
     robot.get_clock().now().to_msg.return_value = Time()
     robot._gate.require_healthy = Mock()
     goal = Mock(is_cancel_requested=False)

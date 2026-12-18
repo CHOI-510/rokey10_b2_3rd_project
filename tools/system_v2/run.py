@@ -40,6 +40,10 @@ def main():
         sub.add_argument('--worker-walk', action=argparse.BooleanOptionalAction, default=None,
                          help='Enable the Worker1 walking routine in Isaac')
         sub.add_argument('--sensor-config', type=Path, help='Existing Isaac sensor calibration YAML')
+        sub.add_argument('--render-every', type=int, default=1, metavar='N',
+                         help='Render one of every N physics steps in Isaac (default: 1)')
+        sub.add_argument('--timing-profile', choices=('realtime', 'gui_60hz'),
+                         help='Central timing.yaml profile (defaults to gui_60hz for live simulation)')
     system = commands.choices['system']
     system.add_argument('--robot', choices=('robot1', 'robot2', 'robot3'),
                         help='Select one robot for individual system validation')
@@ -195,6 +199,14 @@ def main():
     else:
         robots = robot_list(count, parser) if count is not None or args.command in ('sim', 'system') else ''
     isaac_args = []
+    if getattr(args, 'render_every', 1) < 1:
+        parser.error('--render-every must be at least 1')
+    if getattr(args, 'render_every', 1) > 1:
+        isaac_args += ['--render-every', str(args.render_every)]
+    if getattr(args, 'timing_profile', None):
+        os.environ['REPAIR_TIMING_PROFILE'] = args.timing_profile
+    elif args.command == 'sim' or (args.command == 'system' and not getattr(args, 'fake', False)):
+        os.environ.setdefault('REPAIR_TIMING_PROFILE', 'gui_60hz')
     if getattr(args, 'headless', False):
         isaac_args.append('--headless')
     play = getattr(args, 'play_on_start', None)

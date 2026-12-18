@@ -29,7 +29,7 @@ from std_srvs.srv import SetBool, Trigger
 
 from repair_common import names
 from repair_common.config_loader import (ConfigLoader, active_robot_ids, load_capabilities, load_equipment, load_inventory,
-                                         load_locations, load_cooperative_policy, load_robots)
+                                         load_locations, load_cooperative_policy, load_robots, load_timing)
 
 from .allocator import Allocator
 from .battery_model import BatteryModel
@@ -103,8 +103,9 @@ class ControlNode(Node):
         if cooperative and not db_warning and self.db.path != ':memory:':
             self.cooperative_client = ActionClient(
                 self, CooperativeTransport, names.COOPERATIVE_TRANSPORT, callback_group=self.cb)
-        self.cooperative_timeout = self.declare_parameter('cooperative_timeout', 300.0).value
-        self.cooperative_stop_timeout = self.declare_parameter('cooperative_stop_timeout', 5.0).value
+        coop_timing = load_timing()['coop']
+        self.cooperative_timeout = self.declare_parameter('cooperative_timeout', float(coop_timing['control_s'])).value
+        self.cooperative_stop_timeout = self.declare_parameter('cooperative_stop_timeout', float(coop_timing['control_stop_s'])).value
         orphans = self.db.abort_unfinished()            # 지난 실행에서 끝나지 않은 작업 → 취소로 닫음
         if orphans:
             self.events.warn(f'관제 재시작 · 미완료 작업 {len(orphans)}건 취소 처리 ({", ".join(orphans)}) · '

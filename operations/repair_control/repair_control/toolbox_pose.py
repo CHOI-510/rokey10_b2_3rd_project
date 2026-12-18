@@ -76,8 +76,13 @@ class ToolboxPose:
             return current_pose(transform, self._sim_ns)
 
 
-def wait_for_pose(lookup, check, *, attempts=10, delay=0.1, sleep=time.sleep):
+def wait_for_pose(lookup, check, *, attempts=None, delay=None, sleep=time.sleep):
     """Bound wait on wall time while checking cancellation before using a pose."""
+    if attempts is None or delay is None:
+        from repair_common.config_loader import load_timing
+        pw = load_timing()['pose_wait']
+        attempts = int(pw['attempts']) if attempts is None else attempts
+        delay = float(pw['delay_s']) if delay is None else delay
     for attempt in range(attempts):
         check()
         pose = lookup()

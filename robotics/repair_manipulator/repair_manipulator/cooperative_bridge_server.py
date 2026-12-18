@@ -29,7 +29,7 @@ from repair_interfaces.action import CooperativeTransport, MoveTo
 from std_msgs.msg import String
 
 from repair_common import names
-from repair_common.config_loader import bumper_route_zones, load_cooperative_policy, load_locations, location_xyyaw
+from repair_common.config_loader import bumper_route_zones, load_cooperative_policy, load_locations, load_timing, location_xyyaw
 
 Feedback = CooperativeTransport.Feedback
 
@@ -40,8 +40,10 @@ def _b(token: str) -> bool:
 class CooperativeBridgeServer(Node):
     def __init__(self):
         super().__init__('cooperative_bridge_server')
-        self.declare_parameter('timeout', 600.0)
-        self.declare_parameter('stop_timeout', 25.0)
+        coop_timing = load_timing()['coop']
+        self.declare_parameter('timeout', float(coop_timing['bridge_s']))
+        self.declare_parameter('stop_timeout', float(coop_timing['stop_s']))
+        self._nav_timeout = float(coop_timing['nav_s'])
         default_use_nav2 = bool((load_cooperative_policy().get('cooperative') or {}).get('use_nav2', False))
         self.declare_parameter('use_nav2', default_use_nav2)
         # 1차 시연 기본값(use_nav2=false): Nav2 를 거치지 않고 Isaac 직접 메카넘 구동(start 모드)으로 전 구간 수행
@@ -283,7 +285,7 @@ class CooperativeBridgeServer(Node):
                 f'Nav2 협동 집결 시작: {g.leader_id}->{leader_stage[:2]}, {g.follower_id}->{follower_stage[:2]}'
             )
             ok_gather, msg_gather, st_L, st_F = self._drive_pair_nav2(
-                gh, g.leader_id, g.follower_id, leader_stage, follower_stage, nav_timeout=240.0
+                gh, g.leader_id, g.follower_id, leader_stage, follower_stage, nav_timeout=self._nav_timeout
             )
             if not ok_gather:
                 if gh.is_cancel_requested or msg_gather == 'canceled':
@@ -333,7 +335,7 @@ class CooperativeBridgeServer(Node):
                 f'Nav2 협동 충전소 복귀 시작: {g.leader_id}->{g.leader_home}, {g.follower_id}->{g.follower_home}'
             )
             ok_ret, msg_ret, st_L, st_F = self._drive_pair_nav2(
-                gh, g.leader_id, g.follower_id, l_pose, f_pose, nav_timeout=240.0
+                gh, g.leader_id, g.follower_id, l_pose, f_pose, nav_timeout=self._nav_timeout
             )
             if gh.is_cancel_requested or msg_ret == 'canceled':
                 gh.canceled()

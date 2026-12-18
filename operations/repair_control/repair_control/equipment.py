@@ -20,6 +20,7 @@ GUI · CLI → /equipment/command → 여기서 검사 → /<장비>/equipment_t
 import threading
 import time
 
+from repair_common.config_loader import load_timing
 from repair_interfaces.msg import BayState, EquipmentState
 
 STOP = 'stop'
@@ -425,16 +426,17 @@ class EquipmentManager:
 class EquipmentClient:
     """/<장비>/equipment_task 액션 클라이언트 (블로킹 send · 관제 MultiThreadedExecutor 전제)."""
 
-    def __init__(self, node, eid: str, cb, timeout: float = 300.0, accept_timeout: float = 5.0):
+    def __init__(self, node, eid: str, cb, timeout: float | None = None, accept_timeout: float | None = None):
         from rclpy.action import ActionClient
         from repair_interfaces.action import EquipmentTask
 
         from repair_common import names
+        vt = load_timing()['vehicle']
         self._Goal = EquipmentTask.Goal
         self.name = names.ns(eid, names.EQUIPMENT_TASK)
         self.client = ActionClient(node, EquipmentTask, self.name, callback_group=cb)
-        self.timeout = timeout
-        self.accept_timeout = accept_timeout
+        self.timeout = float(vt['control_s'] if timeout is None else timeout)
+        self.accept_timeout = float(vt['accept_s'] if accept_timeout is None else accept_timeout)
         self._goal = None
         self._lock = threading.Lock()
         self._cancel_pending = False      # goal 수락 전에 들어온 stop · 비상정지 (핸들 받는 즉시 전달)

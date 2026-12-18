@@ -29,10 +29,11 @@ from tf2_msgs.msg import TFMessage
 import tf2_ros
 
 from repair_common import names
-from repair_common.config_loader import ConfigLoader, location_xyyaw
+from repair_common.config_loader import ConfigLoader, load_timing, location_xyyaw
 from repair_common.stock_approach import offset_xy
 from repair_common.retail_geometry import choose_detection, fit_footprint
 from repair_common.stock_box_geometry import detect_horizontal_box
+from repair_common.toolbox_slots import default_slot
 from repair_common.toolbox_slots import slot_specs
 from ..core.frame_buffer import CaptureGate
 from ..core.model_catalog import ITEM_TO_MODEL, ITEM_TO_SEG13, MODEL_GROUPS, resolve_item_model
@@ -264,7 +265,7 @@ class DetectServer(Node):
         self.declare_parameter('device', os.environ.get('SEG13_DEVICE', 'cpu'))
         self.declare_parameter('conf', 0.15)
         self.declare_parameter('imgsz', 640)
-        self.declare_parameter('snapshot_timeout', 28.0)
+        self.declare_parameter('snapshot_timeout', float(load_timing()['detect']['snapshot_s']))
         self.declare_parameter('min_mask_pixels', 25)
         self.declare_parameter('preload_model', False)
         # Depth 테이블탑 폴백: all = #43 동작(모델 없음 + YOLO 미검출 둘 다) · model_missing = 모델 없을 때만 · off = 품목 식별 필수
@@ -387,7 +388,8 @@ class DetectServer(Node):
             self.destroy_subscription(sub_info)
             try:
                 observe.publish(String(data=f'{token} home'))
-                stow_timeout = 25.0 if toolbox else 15.0
+                detect_timing = load_timing()['detect']
+                stow_timeout = float(detect_timing['toolbox_stow_s'] if toolbox else detect_timing['stow_s'])
                 if not folded.wait(stow_timeout) or result[-1] != 'done':
                     raise TimeoutError('observation home unconfirmed')
             finally:
@@ -622,13 +624,25 @@ class DetectServer(Node):
             mask = None
             conf = 0.0
             selection = {}
+            reserved = slot is not None
+            if slot is None and toolbox and not workbench_toolbox:
+                # Both tool racks hold the same toolbox classes and are visible from the scan pose.
+                # An unreserved request targets the scene's own item, so restrict it to that slot.
+                cfg = ConfigLoader()
+                slot = default_slot(cfg.load('toolbox_slots.yaml'), item)
             if slot is not None:
-                tf_map = tf_ch.lookup('map', cam_frame, timeout_sec=min(2.0, timeout_sec),
-                                      stamp=rgb_msg.header.stamp)
-                dimensions = np.asarray(cfg.load('assets.yaml')['assets'][item]['size_m'][:2])
-                margin = cfg.load('manipulation/observation_profiles.yaml')['profiles']['toolbox_front']['slot_observation_margin_m']
-                selection['region'] = toolbox_slot_region(depth, info_msg, tf_map.transform, slot['xy'],
-                                                          dimensions / 2 + margin)
+                try:
+                    tf_map = tf_ch.lookup('map', cam_frame, timeout_sec=min(2.0, timeout_sec),
+                                          stamp=rgb_msg.header.stamp)
+                    dimensions = np.asarray(cfg.load('assets.yaml')['assets'][item]['size_m'][:2])
+                    margin = cfg.load('manipulation/observation_profiles.yaml')['profiles']['toolbox_front']['slot_observation_margin_m']
+                    selection['region'] = toolbox_slot_region(depth, info_msg, tf_map.transform, slot['xy'],
+                                                              dimensions / 2 + margin)
+                except Exception as region_exc:
+                    if reserved:
+                        raise
+                    self.get_logger().warn(
+                        f'[{robot_id}] {item}: 기본 슬롯 영역 계산 실패({region_exc}) → 영역 제한 없이 검출')
             try:
                 predict_fn = self._ensure_predictor()
                 mask_pred, conf, _meta = predict_fn(

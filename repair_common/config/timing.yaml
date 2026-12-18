@@ -1,0 +1,87 @@
+# 실행 프로파일별 타임아웃 · 센서 신선도 · 포즈 대기 중앙 설정
+# REPAIR_TIMING_PROFILE 환경 변수로 프로파일을 선택할 수 있다 (미지정 시 default_profile).
+
+default_profile: realtime
+
+profiles:
+  realtime:
+    move_to:
+      action_s: 240.0
+      control_s: 300.0
+      accept_s: 5.0
+      wait_stop_s: 16.0
+    pick_place:
+      server_s: 240.0
+      control_s: 270.0
+      stop_s: 95.0
+      arm_wall_s: 90.0
+      arm_sim_s: 20.0
+      toolbox_pick_wall_s: 240.0
+    coop:
+      bridge_s: 600.0
+      nav_s: 240.0
+      control_s: 300.0
+      stop_s: 25.0
+      control_stop_s: 5.0
+    vehicle:
+      control_s: 180.0
+      link_s: 300.0
+      lift_s: 30.0
+      accept_s: 5.0
+    pose_wait:
+      attempts: 50
+      delay_s: 0.1
+    vehicle_interlock_wall_s: 5.0
+    sensor_freshness_s:
+      tf_age_s: 0.35
+      scan_age_s: 0.35
+      toolbox_scan_age_s: 0.75
+      toolbox_scan_wait_s: 3.0
+      pick_observation_age_s: 2.0
+    detect:
+      snapshot_s: 28.0
+      toolbox_stow_s: 25.0
+      stow_s: 15.0
+      control_default_s: 55.0
+      control_toolbox_s: 70.0
+
+  gui_60hz:
+    move_to:
+      action_s: 420.0
+      control_s: 480.0
+      accept_s: 5.0
+      wait_stop_s: 24.0
+    pick_place:
+      server_s: 420.0
+      control_s: 480.0
+      stop_s: 180.0
+      arm_wall_s: 170.0
+      arm_sim_s: 20.0
+      toolbox_pick_wall_s: 420.0
+    coop:
+      bridge_s: 900.0
+      nav_s: 420.0
+      control_s: 900.0
+      stop_s: 45.0
+      control_stop_s: 10.0
+    vehicle:
+      control_s: 360.0
+      link_s: 360.0
+      lift_s: 60.0
+      accept_s: 5.0
+    pose_wait:
+      attempts: 50
+      delay_s: 0.1
+    vehicle_interlock_wall_s: 5.0
+    sensor_freshness_s:
+      tf_age_s: 0.35
+      scan_age_s: 0.35
+      toolbox_scan_age_s: 1.5
+      toolbox_scan_wait_s: 6.0
+      pick_observation_age_s: 2.0
+    detect:
+      snapshot_s: 60.0
+      toolbox_stow_s: 45.0
+      stow_s: 30.0
+      control_default_s: 85.0
+      control_toolbox_s: 90.0
