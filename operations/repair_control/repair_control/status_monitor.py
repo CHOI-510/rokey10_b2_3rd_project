@@ -33,6 +33,13 @@ class StatusMonitor:
         p = msg.pose.pose
         robot.x, robot.y = p.position.x, p.position.y
         robot.yaw = yaw_from_quat(p.orientation)
+        q = p.orientation
+        stamp = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
+        pose = (p.position.x, p.position.y, yaw_from_quat(q))
+        valid = (msg.header.frame_id == 'map' and stamp > 0
+                 and all(math.isfinite(v) for v in (*pose, q.x, q.y, q.z, q.w))
+                 and abs(q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w - 1.0) < 0.01)
+        robot.map_pose_sample = (time.monotonic(), stamp, *pose) if valid else None
 
     def _tick(self):
         n = self.node
@@ -47,6 +54,9 @@ class StatusMonitor:
         msg.estop = n.estop
         msg.robots = [r.to_msg() for r in n.robots.values()]
         msg.tasks = n.tasks.to_msgs()
+        recoveries = getattr(n, 'operator_recoveries', None)
+        if recoveries is not None:
+            msg.operator_recoveries = recoveries.snapshot()
         msg.locations = self._locations()
         msg.inventory = n.inventory.to_msgs()
         msg.equipment = n.equipment.to_msgs()

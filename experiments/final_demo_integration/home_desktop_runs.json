@@ -1,0 +1,173 @@
+{
+  "experiment": "final_demo_integration",
+  "branch": "integration/final-demo-60hz-e2e",
+  "origin_head_at_handoff": "86de3ae81ba07d3b9a9fc6ad781c20c2c3aa13e4",
+  "host": {
+    "hostname": "dbwlghks321-MS-7D77",
+    "os": "Linux-7.0.0-38-generic-x86_64-Ubuntu-24.04",
+    "cpu_model": "AMD Ryzen 5 7500F 6-Core Processor",
+    "cpu_threads": 12,
+    "ram_total_gib": 30,
+    "gpu": "NVIDIA GeForce RTX 4060 Ti (8188 MiB)",
+    "nvidia_driver": "580.196.07",
+    "isaac_sim_version": "5.1.0",
+    "ros_distro": "jazzy",
+    "ros_domain_id": 138,
+    "rmw": "rmw_fastrtps_cpp",
+    "observed_rtf_60hz_gui": "0.16x-0.20x"
+  },
+  "runs": [
+    {
+      "run_id": "run_20261218T020026Z_s6_interlock_probe",
+      "timestamp_kst": "2026-12-18T01:54:04+09:00..2026-12-18T02:06:41+09:00",
+      "git_sha": "5ba2caa..762f545",
+      "mode": "60Hz Isaac Sim GUI + PhysicsLidar + ekf.yaml (sensor_odom=false)",
+      "status": "PARTIAL",
+      "steps_passed": ["S6-1 robot1->lift_1_bonnet", "S6-2 car_1 enter lift_1 reject interlock"],
+      "failure_or_stop": "S6-3 robot1->charge_A timeout at sim=106.07s (gt=[-8.366, -8.213])",
+      "measurements": {
+        "lift_intrusions_count": 0,
+        "bonnet_terminal_pos_err_m": 0.088,
+        "bonnet_terminal_yaw_err_rad": 0.003
+      },
+      "resolution_commits": ["140e804", "abb7fa2", "6d997c8"],
+      "external_artifacts": [
+        "/tmp/e2e_runs/s6_1_summon_bonnet.json",
+        "/tmp/e2e_runs/s6_2_car_reject.txt",
+        "/tmp/e2e_runs/s6_3_charge_return.json",
+        "/tmp/e2e_runs/e2e_verify.db"
+      ]
+    },
+    {
+      "run_id": "run_20261218T032701Z_ekf_sensor_fallback",
+      "timestamp_kst": "2026-12-18T03:02:58+09:00..2026-12-18T03:27:01+09:00",
+      "git_sha": "6d997c8",
+      "mode": "60Hz Isaac Sim GUI (sensor_odom=true, lidar_icp=false -> ekf_sensor.yaml fallback)",
+      "status": "FAIL",
+      "steps_passed": ["Step 1 car_1->lift_1", "Step 2 T001 toolbox_A", "Step 3 car_2->lift_2 + robot1->refuge_west evac"],
+      "failure_or_stop": "Step 4 T001 failed at wall=934.27s sim=159.87s",
+      "measurements": {
+        "sim_time_s": 201.97,
+        "car2_arrived_wall_s": 453.81,
+        "car2_arrived_sim_s": 78.72,
+        "robot1_gt_final": [-1.977, -0.778],
+        "robot1_amcl_final": [-1.067, -0.783],
+        "ekf_drift_note": "ekf_sensor wheel+IMU yaw drift ~-20.57 deg / +0.91 m without rtabmap ICP",
+        "lift_intrusions_count": 0
+      },
+      "resolution_commits": ["9c21e7a"],
+      "external_artifacts": [
+        "/tmp/e2e_runs/failed_ekf_sensor_steps2_4.json",
+        "/tmp/e2e_runs/failed_ekf_sensor_up.log"
+      ]
+    },
+    {
+      "run_id": "run_20261218T065942Z_step4_crawl_validated_fwd",
+      "timestamp_kst": "2026-12-18T06:36:56+09:00..2026-12-18T06:59:10+09:00",
+      "git_sha": "9c21e7a",
+      "mode": "./run.sh final-demo (sensor_odom=false, nav2_validated_forward.yaml)",
+      "status": "FAIL",
+      "steps_passed": ["Step 1 (157.79s w / 29.72s s)", "Step 2 (65.35s w / 12.45s s)", "Step 3 (478.12s w / 87.63s s)"],
+      "failure_or_stop": "Step 4 /robot1/move_to 600s timeout at gt=[-1.162, -2.303]",
+      "measurements": {
+        "sim_time_s": 240.37,
+        "samples": 43188,
+        "lift_intrusions_count": 0,
+        "min_pair_dist_m": {"robot1-robot2": 2.113, "robot1-robot3": 3.648, "robot2-robot3": 2.5},
+        "avg_step4_speed_mps": 0.081
+      },
+      "resolution_commits": ["b472714"],
+      "external_artifacts": [
+        "/tmp/e2e_runs/failed_step4_crawl_report.json",
+        "/tmp/e2e_runs/failed_step4_crawl_measurements.csv",
+        "/tmp/e2e_runs/failed_step4_crawl_up.log"
+      ]
+    },
+    {
+      "run_id": "run_20261218T072535Z_omni_step4_thru_deadlock",
+      "timestamp_kst": "2026-12-18T07:05:10+09:00..2026-12-18T07:25:35+09:00",
+      "git_sha": "b472714",
+      "mode": "./run.sh final-demo (sensor_odom=false, nav2_omni_60hz.yaml v1, NavigateThroughPoses)",
+      "status": "FAIL",
+      "steps_passed": ["Step 1 (159.34s w / 29.67s s)", "Step 2 (138.34s w / 25.98s s)", "Step 3 (297.92s w / 54.18s s)"],
+      "failure_or_stop": "Step 4 toolbox_scan move failed; robot1 stalled at gt=[-4.584, -0.460]",
+      "measurements": {
+        "sim_time_s": 218.78,
+        "samples": 39375,
+        "lift_intrusions_count": 0,
+        "min_pair_dist_m": {"robot1-robot2": 1.799, "robot1-robot3": 3.271, "robot2-robot3": 2.5}
+      },
+      "resolution_commits": ["7ec08d0"],
+      "external_artifacts": [
+        "/tmp/e2e_runs/failed_omni_step4_report.json",
+        "/tmp/e2e_runs/failed_omni_step4_measurements.csv",
+        "/tmp/e2e_runs/failed_omni_step4_up.log"
+      ]
+    },
+    {
+      "run_id": "run_20261218T080433Z_toolbox_no_direct_360s",
+      "timestamp_kst": "2026-12-18T07:37:30+09:00..2026-12-18T08:04:33+09:00",
+      "git_sha": "7ec08d0",
+      "mode": "./run.sh final-demo (sequential NavigateToPose 0.75m handoff, nav2_omni_60hz v2, toolbox_direct_approach=false)",
+      "status": "FAIL",
+      "steps_passed": ["Step 1 (159.33s w / 29.73s s)", "Step 2 (151.86s w / 28.48s s)", "Step 3 (382.04s w / 69.53s s)", "Step 4 nav+YOLO+approach+grasp+lift"],
+      "failure_or_stop": "Step 4 /robot1/pick_place 360s timeout in td_carry_up (pending toolbox_stop_unverifiable)",
+      "measurements": {
+        "sim_time_s": 278.82,
+        "samples": 50133,
+        "lift_intrusions_count": 0,
+        "toolbox_scan_pos_err_m": 0.015,
+        "toolbox_scan_yaw_err_rad": -0.013,
+        "yolo_toolbox_a_conf": 0.879,
+        "tool_rack_pos_err_m": 0.020,
+        "tool_rack_yaw_err_rad": 0.006,
+        "grasp_pad_forces_n": [193.2, 40.3],
+        "grasp_lift_m": 0.104
+      },
+      "resolution_commits": ["66c78af"],
+      "external_artifacts": [
+        "/tmp/e2e_runs/failed_toolbox_no_direct_report.json",
+        "/tmp/e2e_runs/failed_toolbox_no_direct_measurements.csv",
+        "/tmp/e2e_runs/failed_toolbox_no_direct_up.log"
+      ]
+    },
+    {
+      "run_id": "run_20261218T093301Z_interrupted_86de3ae",
+      "timestamp_kst": "2026-12-18T09:14:07+09:00..2026-12-18T09:33:01+09:00",
+      "git_sha": "86de3ae",
+      "mode": "./run.sh final-demo --exit-on-complete (toolbox_direct_approach=true, deadline_corr=300s)",
+      "status": "ABORTED_BY_USER_HANDOFF",
+      "steps_passed": ["Step 1 (160.2s w / 29.77s s)", "Step 2 (194.7s w / 36.23s s)", "Step 3 (440.6s w / 79.6s s)"],
+      "failure_or_stop": "Stopped intentionally during Step 4 nav after passing (-5.80, -0.02) at robot1=[3.9785, -3.8606], sim_time=201.95s for training-center handoff",
+      "measurements": {
+        "sim_time_at_abort_s": 201.95,
+        "car1_yaw_deg": -90.00,
+        "step2_corridor_gt_xy": [1.618, -5.999],
+        "refuge_west_pos_err_m": 0.032,
+        "refuge_west_yaw_err_rad": 0.012,
+        "car2_xy": [9.099, 3.549],
+        "car2_yaw_deg": -89.99
+      },
+      "resolution_commits": [],
+      "external_artifacts": [
+        "/tmp/e2e_runs/interrupted_86de3ae.db",
+        "/tmp/e2e_runs/interrupted_86de3ae_telemetry.json",
+        "/tmp/e2e_runs/interrupted_86de3ae_up.log"
+      ]
+    }
+  ],
+  "not_tested": [
+    "Step 4 completion on HEAD (86de3ae+)",
+    "Step 5 lift_2 concurrent suction stock_box_l + gripper toolbox_B + sequential stock_box_s",
+    "skills.yaml arm_path_surveyed=true unlock and --no-stock-validation re-verification",
+    "Step 6 CLEANUP lift_1 workbench random shuffle + tool_rack return",
+    "Step 7 lift_2 cooperative front_bumper transport + charger return",
+    "sensor_odom=true + lidar_icp=true (rtabmap ICP PC)",
+    "forward_vision=true + vision_slowdown=true (yolo11n.pt PC)",
+    "Single-request 2-box suction multi-load",
+    "Retail 3-item control E2E re-check",
+    "PR #140 WAIT_OPERATOR 60 Hz E2E",
+    "PR #136 Stop/Play + multi-PC (pc_a/pc_b) 60 Hz E2E",
+    "Web HMI (web:=true) 60 Hz E2E + disabled ops buttons"
+  ]
+}

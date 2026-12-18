@@ -1,0 +1,318 @@
+{
+  "experiment": "final_demo_integration",
+  "date_kst": "2026-12-18",
+  "branch": "integration/final-demo-60hz-e2e",
+  "base_sha": "2dcd523",
+  "note": "시연 녹화 일정에 맞춘 급한 반복 수정. 각 실행은 커밋 전 작업 트리(git_diff.patch 별도 보관)에서 돌았다. Step 1→7 연속 통과 없음.",
+  "hosts": {
+    "sim": "IsaacSim01 RTX 5080 Laptop 16GB, Isaac Sim 5.1.0, physics 60 Hz CPU, render every 2",
+    "control": "LG gram (no GPU), control_node + worker_gui + orchestrator"
+  },
+  "scope": {
+    "suction_robot": "excluded (--no-suction)",
+    "vision_device": "cuda:0",
+    "robots": [
+      "robot1",
+      "robot2"
+    ]
+  },
+  "performance_isaac_only_2robots": {
+    "rtf_no_vehicle": [
+      0.479,
+      0.463
+    ],
+    "rtf_two_parked_vehicles": 0.46,
+    "gpu_dynamics_rtf": 0.25,
+    "fabric_scene_delegate": "SIGSEGV on Play (libusdrt.population)"
+  },
+  "runs": [
+    {
+      "run_id": "mp1",
+      "base_sha": null,
+      "dirty_tree": true,
+      "exit_code": "1",
+      "steps_completed": [
+        {
+          "step": 1,
+          "timing": "99.6s wall / 30.0s sim"
+        },
+        {
+          "step": 2,
+          "timing": "{'robot': 'robot1', 'gt_xy': [1.439, -6.0], 'sim_s': 35.23, 'wall_s': 114.79}"
+        },
+        {
+          "step": 3,
+          "timing": "으"
+        }
+      ],
+      "stopped_by": "RuntimeError: Step 4 (T001) failed: state=4 step=운반 실패 · 확인 필요",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp1/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp1_gpu/"
+    },
+    {
+      "run_id": "mp2",
+      "base_sha": null,
+      "dirty_tree": true,
+      "exit_code": "1",
+      "steps_completed": [
+        {
+          "step": 1,
+          "timing": "72.54s wall / 30.37s sim"
+        },
+        {
+          "step": 2,
+          "timing": "{'robot': 'robot1', 'gt_xy': [0.358, -5.997], 'sim_s': 33.27, 'wall_s': 77.26}"
+        },
+        {
+          "step": 3,
+          "timing": "으"
+        }
+      ],
+      "stopped_by": "RuntimeError: Step 4 (T001) failed: state=4 step=운반 실패 · 확인 필요",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp2/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp2_gpu/"
+    },
+    {
+      "run_id": "mp3",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "1",
+      "steps_completed": [
+        {
+          "step": 2,
+          "timing": "{'robot': 'robot1', 'gt_xy': [1.946, -5.998], 'sim_s': 43.47, 'wall_s': 99.16}"
+        }
+      ],
+      "stopped_by": "RuntimeError: Step 4 (T001) failed: state=4 step=운반 실패 · 확인 필요",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp3/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp3_gpu/"
+    },
+    {
+      "run_id": "mp4",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "130",
+      "steps_completed": [],
+      "stopped_by": "KeyboardInterrupt: Interrupted by signal",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp4/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp4_gpu/"
+    },
+    {
+      "run_id": "mp5",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "137",
+      "steps_completed": [],
+      "stopped_by": "RuntimeError: toolbox_A request rejected: lift_1 에 진행 중 작업 T001 · 정비구역당 1건 (끝난 뒤 요청)",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp5/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp5_gpu/"
+    },
+    {
+      "run_id": "mp6",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "137",
+      "steps_completed": [],
+      "stopped_by": null,
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp6/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp6_gpu/"
+    },
+    {
+      "run_id": "mp7",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "1",
+      "steps_completed": [
+        {
+          "step": 1,
+          "timing": "71.54s wall / 29.87s sim"
+        },
+        {
+          "step": 2,
+          "timing": "{'robot': 'robot1', 'gt_xy': [-0.673, -5.999], 'sim_s': 34.53, 'wall_s': 78.58}"
+        },
+        {
+          "step": 3,
+          "timing": "으"
+        }
+      ],
+      "stopped_by": "RuntimeError: Step 4 (T001) failed: state=4 step=운반 실패 · 확인 필요",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp7/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp7_gpu/"
+    },
+    {
+      "run_id": "mp8",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "1",
+      "steps_completed": [
+        {
+          "step": 1,
+          "timing": "70.36s wall / 29.9s sim"
+        },
+        {
+          "step": 2,
+          "timing": "{'robot': 'robot1', 'gt_xy': [1.054, -5.997], 'sim_s': 36.5, 'wall_s': 84.99}"
+        },
+        {
+          "step": 3,
+          "timing": "으"
+        },
+        {
+          "step": 4,
+          "timing": "867.53s wall total"
+        }
+      ],
+      "stopped_by": "RuntimeError: Step 5 (T002) failed: {'task_id': 'T002', 'state': 4, 'step': '운반 실패 · 확인 필요', 'robots': ['robot2'], 'wall_s': 203.79, 'sim_s': 83.83}",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp8/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp8_gpu/"
+    },
+    {
+      "run_id": "mp9",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "1",
+      "steps_completed": [
+        {
+          "step": 1,
+          "timing": "70.24s wall / 29.73s sim"
+        },
+        {
+          "step": 2,
+          "timing": "{'robot': 'robot1', 'gt_xy': [1.239, -6.0], 'sim_s': 34.6, 'wall_s': 78.27}"
+        },
+        {
+          "step": 3,
+          "timing": "으"
+        },
+        {
+          "step": 4,
+          "timing": "828.23s wall total"
+        },
+        {
+          "step": 5,
+          "timing": "흡착 L·S + 투핑거 공구상자 B · --no-suction 이면 공구상자 B 만"
+        }
+      ],
+      "stopped_by": "RuntimeError: Step 6 (T003) failed: {'task_id': 'T003', 'state': 4, 'step': '충전소 복귀 실패', 'robots': ['robot1'], 'wall_s': 1137.0, 'sim_s': 438.17}",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp9/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp9_gpu/"
+    },
+    {
+      "run_id": "mp10",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "130",
+      "steps_completed": [],
+      "stopped_by": "KeyboardInterrupt: Interrupted by signal",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp10/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp10_gpu/"
+    },
+    {
+      "run_id": "mp11_a1",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "1",
+      "steps_completed": [
+        {
+          "step": 1,
+          "timing": "76.56s wall / 30.03s sim"
+        },
+        {
+          "step": 2,
+          "timing": "{'robot': 'robot1', 'gt_xy': [1.837, -5.994], 'sim_s': 27.0, 'wall_s': 66.38}"
+        },
+        {
+          "step": 3,
+          "timing": "으"
+        }
+      ],
+      "stopped_by": "RuntimeError: Step 4 (T001) failed: state=4 step=운반 실패 · 확인 필요",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp11_a1/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp11_a1_gpu/"
+    },
+    {
+      "run_id": "mp12_a1",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "1",
+      "steps_completed": [
+        {
+          "step": 1,
+          "timing": "88.99s wall / 31.4s sim"
+        },
+        {
+          "step": 2,
+          "timing": "{'robot': 'robot1', 'gt_xy': [0.087, -5.959], 'sim_s': 27.2, 'wall_s': 67.53}"
+        },
+        {
+          "step": 3,
+          "timing": "으"
+        }
+      ],
+      "stopped_by": "RuntimeError: Step 4 (T001) failed: state=4 step=운반 실패 · 확인 필요",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp12_a1/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp12_a1_gpu/"
+    },
+    {
+      "run_id": "mp13_a1",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "1",
+      "steps_completed": [
+        {
+          "step": 5,
+          "timing": "흡착 L·S + 투핑거 공구상자 B · --no-suction 이면 공구상자 B 만"
+        },
+        {
+          "step": 6,
+          "timing": "0.0s wall / 0.0s sim"
+        }
+      ],
+      "stopped_by": "RuntimeError: Step 7 front_bumper rejected: 협동 작업에 배정 가능한 로봇 두 대 필요",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp13_a1/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp13_a1_gpu/"
+    },
+    {
+      "run_id": "mp14_a1",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "130",
+      "steps_completed": [],
+      "stopped_by": "KeyboardInterrupt: Interrupted by signal",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp14_a1/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp14_a1_gpu/"
+    },
+    {
+      "run_id": "mp14_a2",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "1",
+      "steps_completed": [],
+      "stopped_by": "RuntimeError: car_2 FAILED at pos=parking_2: 길에 멈췄을 수 있음 · 구역 잠금 유지 · 차 위치 확인 필요 (stopped)",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp14_a2/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp14_a2_gpu/"
+    },
+    {
+      "run_id": "mp15_a1",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "1",
+      "steps_completed": [],
+      "stopped_by": "RuntimeError: Step 5 (T001) failed: {'task_id': 'T001', 'state': 4, 'step': '운반 실패 · 확인 필요', 'robots': ['robot1'], 'wall_s': 628.76, 'sim_s': 246.3}",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp15_a1/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp15_a1_gpu/"
+    },
+    {
+      "run_id": "mp16_a1",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "130",
+      "steps_completed": [],
+      "stopped_by": "KeyboardInterrupt: Interrupted by signal",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp16_a1/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp16_a1_gpu/"
+    },
+    {
+      "run_id": "mp17_a1",
+      "base_sha": "2dcd523",
+      "dirty_tree": true,
+      "exit_code": "1",
+      "steps_completed": [
+        {
+          "step": 5,
+          "timing": "흡착 L·S + 투핑거 공구상자 B · --no-suction 이면 공구상자 B 만"
+        },
+        {
+          "step": 6,
+          "timing": "0.0s wall / 0.0s sim"
+        }
+      ],
+      "stopped_by": "RuntimeError: Lift bay intrusion detected: [[259.23, 'robot1', 'lift_2', 10.797, 0.807], [259.27, 'robot1', 'lift_2', 10.788, 0.802]]",
+      "raw_logs": "gram:~/ws_cobot_pjt3/e2e_runs_ops/mp17_a1/ ; IsaacSim01:~/3rd_project_ws_final_demo_60hz_e2e/e2e_runs/mp17_a1_gpu/"
+    }
+  ]
+}

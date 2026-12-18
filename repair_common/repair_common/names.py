@@ -22,6 +22,9 @@ COOPERATIVE_TRANSPORT = '/cooperative_transport'
 COOP_CMD = '/coop_cmd'                   # std_msgs/String         협동 브리지 → Isaac
 COOP_RESULT = '/coop_result'             # std_msgs/String         Isaac → 협동 브리지
 
+WORKBENCH_SHUFFLE_ENV = 'REPAIR_WORKBENCH_SHUFFLE'
+WORKBENCH_SHUFFLE_SERVICE = '/sim/workbench_shuffle'  # std_srvs/Trigger · 작업장 이름을 뒤에 붙인다
+
 OPS_COMMAND = '/ops/command'             # OpsCommand.srv         GUI · 웹 · CLI → 관제
 INVENTORY_APPLY_DEMO = '/inventory/apply_demo'   # std_srvs/Trigger  CLI → 관제 (시연 재고 1회 반영)
 SIM_ITEM_STATE = '/sim/item_state'       # std_msgs/String        관제 → Isaac (에셋 전환 · "<item> <state>")
@@ -38,10 +41,12 @@ MOVE_TO = 'move_to'                      # MoveTo.action           관제 → �
 PICK_PLACE = 'pick_place'                # PickPlace.action        관제 → 팔
 ROBOT_POSE = 'amcl_pose'                 # PoseWithCovarianceStamped  주행 → 관제 (표준)
 NAV2_ACTION = 'navigate_to_pose'         # Nav2 표준 (move_to_server 만 사용)
+NAV2_THROUGH_ACTION = 'navigate_through_poses'  # 충전소 복귀 경유지
 ARM_CMD = 'arm_cmd'                      # std_msgs/String     팔 서버 → Isaac  "<id> pick <item>" | "<id> place <preset>"
 ARM_RESULT = 'arm_result'                # std_msgs/String     Isaac → 팔 서버  "<id> ok" | "<id> fail <이유>"
 
 # ── 장비별 (namespace 상대 이름, optional)
+VEHICLE_ROUTES = 'vehicle_routes'        # std_msgs/String · Isaac 차량 경로 및 치수
 EQUIPMENT_TASK = 'equipment_task'        # EquipmentTask.action    관제 → 장비 (/lift_1/equipment_task 등)
 EQUIP_CMD = 'equip_cmd'                  # std_msgs/String  장비 bridge → Isaac  "<id> <op> [target]" | "<id> stop"
 EQUIP_RESULT = 'equip_result'            # std_msgs/String  Isaac → 장비 bridge  "<id> ok" | "<id> fail <이유>" | "<id> phase <text>"
@@ -91,3 +96,5 @@ def base_frame(robot_id: str) -> str:
     여기 값은 '어느 로봇 기준인지' 표시용 — 비전 진짜 구현 때 TF 조회는 /robotN/tf 의 base_link 로 한다.
     """
     return f'{robot_id}/base_link'
+
+OPERATOR_RECOVERY = "/control/operator_recovery"

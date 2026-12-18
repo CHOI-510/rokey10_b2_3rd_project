@@ -16,6 +16,7 @@ grasp_mode (sim_config.yaml)
   attach  : 그리퍼를 닫는 순간 공구 물리를 끄고(kinematic) 그리퍼 끝을 따라오게 함 → 놓을 때 해제 (0.5차)
   physics : 실제 마찰 파지. 들고 나서 물체가 올라왔는지로 성공 판정 (나중 · 지환)
 """
+import os
 import time
 
 import numpy as np
@@ -126,6 +127,49 @@ def toolbox_slot_seated(robot_cfg, payload):
             and abs(float(np.dot(body[1], expected_q))) >= np.cos(np.deg2rad(2.5)))
 
 
+def toolbox_regrasp_target(robot_cfg, payload, *, max_shift_m=0.04, max_tilt_deg=10.0):
+    """World TCP pose that repeats the insertion grasp on the toolbox where it now rests in its pocket.
+
+    The box has play in the pocket and shifts while the base drives, so the grasp recorded at
+    insertion is replayed in the box frame instead of the pocket frame. Returns
+    (position, quaternion, shift_m, tilt_deg), or None when the box left its pocket.
+    """
+    slot_prim = robot_cfg.get('base_tray_slots', {}).get(payload.get('item_id'))
+    slot = world_pose(slot_prim) if slot_prim else None
+    grasp = payload.get('toolbox_slot_pose')
+    body_offset = payload.get('toolbox_slot_body_offset')
+    body_orientation = payload.get('toolbox_slot_orientation')
+    if (slot is None or grasp is None or body_offset is None or body_orientation is None
+            or not payload.get('in_base_tray')):
+        return None
+    body = world_pose(payload['item_rb'])
+    if body is None:
+        return None
+    slot_pos, slot_q = slot
+    shift = float(np.linalg.norm(body[0] - (slot_pos + q_rot(slot_q, body_offset))))
+    alignment = abs(float(np.dot(body[1], q_mul(slot_q, body_orientation))))
+    tilt = float(np.rad2deg(2.0 * np.arccos(np.clip(alignment, 0.0, 1.0))))
+    if shift > max_shift_m or tilt > max_tilt_deg:
+        return None
+    to_body = q_inv(body_orientation)
+    grasp_pos = q_rot(to_body, grasp[0] - body_offset)
+    grasp_q = q_mul(to_body, grasp[1])
+    return body[0] + q_rot(body[1], grasp_pos), q_mul(body[1], grasp_q), shift, tilt
+
+
+def toolbox_close_command(tick, hold_rad, finger_history, *, rate_rad=0.03, settle_ticks=12, still_rad=0.002):
+    """Finger command for tick `tick` (1-based, one per physics step) and whether the clamp has settled.
+
+    The command ramps to `hold_rad` and stays there. The clamp counts as settled once the ramp has
+    been finished for `settle_ticks` and the finger moved less than `still_rad` over the last four.
+    """
+    command = min(float(hold_rad), rate_rad * tick)
+    ramp_ticks = int(np.ceil(float(hold_rad) / rate_rad))
+    recent = finger_history[-4:]
+    still = len(recent) == 4 and max(recent) - min(recent) < still_rad
+    return command, tick >= ramp_ticks + settle_ticks and still
+
+
 def home_result(pending, r):
     """접기 결과 r ('done' · 'fail' · 'running'=시간 초과)을 반영한 응답. 못 접었으면 성공으로 알리지 않는다."""
     if pending is None or r == 'done':
@@ -135,19 +179,23 @@ def home_result(pending, r):
 
 
 class HomeTimer:
-    """접기 · ArmTask 단계 시간 제한. sim 초(접기 20 s) 또는 wall 90 s 중 먼저 (GPU 가 느려도 동작이 잘리지 않고, sim 이 멈춰도 끝난다)."""
+    """접기 · ArmTask 단계 시간 제한. sim 초(접기 20 s) 또는 wall 상한 중 먼저 (GPU 가 느려도 동작이 잘리지 않고, sim 이 멈춰도 끝난다)."""
 
     SIM_TIMEOUT = 20.0
-    WALL_TIMEOUT = 90.0                   # pick_place_server 의 stop_timeout(95 s) 보다 짧게 유지
+    WALL_TIMEOUT = 90.0                   # pick_place_server 의 stop_timeout 보다 짧게 유지 (단일 PC 환경에선 REPAIR_ARM_WALL_TIMEOUT 로 확장 가능)
 
-    def __init__(self, sim_now, wall_now, sim_timeout=SIM_TIMEOUT):
+    def __init__(self, sim_now, wall_now, sim_timeout=SIM_TIMEOUT, wall_timeout=None):
         self.sim0, self.wall0 = sim_now, wall_now
         self.sim_timeout = sim_timeout
+        if wall_timeout is None:
+            env = os.environ.get('REPAIR_ARM_WALL_TIMEOUT', '').strip()
+            wall_timeout = float(env) if env else self.WALL_TIMEOUT
+        self.wall_timeout = wall_timeout
 
     def remaining(self, sim_now, wall_now):
         self.sim0 = min(self.sim0, sim_now)          # Stop → Play 로 sim 시간이 되감기면 다시 셈
         return min(self.sim_timeout - (sim_now - self.sim0),
-                   self.WALL_TIMEOUT - (wall_now - self.wall0))
+                   self.wall_timeout - (wall_now - self.wall0))
 
 
 # ── 장면 prim 위치 읽기 · 쓰기 ─────────────────────────────────────
@@ -671,8 +719,11 @@ class ArmTask:
         elif not self.attach and getattr(self.m, '_gripping', False) and self.held.get('item') and not self.held.get('in_base_tray'):
             if name not in ('open_pre', 'close', 'open', 'base_tray_open', 'side_tray_open', 'tray_pick_close', 'tray_side_close'):
                 self.m.gripper(True)         # 운반 선회 구간 내내 예압 목표 유지 (열기 직후에는 _gripping=False 로 자동 해제)
-            self._slip_reflex()              # PR #35/PR #40 운반 중 미세 미끄러짐(2.5mm) 감지 시 즉시 예압 보강
+            if self.held.get('item_id') not in TOOLBOX_ITEMS:   # 공구상자는 검증된 고정 예압 유지 (테이퍼 몸통은 조일수록 밀려 나옴)
+                self._slip_reflex()          # PR #35/PR #40 운반 중 미세 미끄러짐(2.5mm) 감지 시 즉시 예압 보강
         r = fn()
+        if name.startswith('tray_pick') and r in ('done', 'fail'):
+            self._log_tray_pick(name, r)
         if r == 'done':
             self.i += 1
             self.timer = None
@@ -912,14 +963,20 @@ class ArmTask:
             if saved is None or slot is None:
                 self.reason = 'toolbox_tray_pose_unverifiable'
                 return 'fail'
-            slot_pos, slot_q = slot
             if not getattr(self, '_toolbox_tray_checked', False):
-                if not toolbox_slot_seated(self.rcfg, self.held):
+                target = toolbox_regrasp_target(self.rcfg, self.held)
+                if target is None:
                     self.reason = 'toolbox_tray_drift_unverifiable'
                     return 'fail'
                 self._toolbox_tray_checked = True
-            pos = slot_pos + q_rot(slot_q, saved[0])
-            return self.m.goto(pos + np.array([0., 0., dz]), q_mul(slot_q, saved[1]))
+                # Fix the grasp target once per retrieval. The live poses shift by about 0.1 mm
+                # per frame with the base, and goto() restarts its segment whenever the target
+                # changes, so a live target never lets the arm leave the via pose.
+                self._toolbox_tray_target = target[:2]
+                print(f'[arm_link] [{self.rcfg["name"]}] 홈 안 공구상자 재파지 목표: 적재 때 대비 이동 '
+                      f'{1000.0 * target[2]:.1f} mm · 회전 {target[3]:.1f}°', flush=True)
+            pos, quat = self._toolbox_tray_target
+            return self.m.goto(pos + np.array([0., 0., dz]), quat)
         if not hasattr(self, '_tray_item_pos') or self._tray_item_pos is None:
             tray_prim = self.rcfg.get('base_tray_prim', '')
             plate_prim = f'{tray_prim}/plate' if tray_prim else ''
@@ -947,6 +1004,32 @@ class ArmTask:
                 self._tray_item_pos = pos
                 self._tray_item_quat = tray_quat
         return self.m.goto(self._tray_item_pos + np.array([0.0, 0.0, dz]), getattr(self, '_tray_item_quat', tray_quat))
+
+    def _close_on_tray_item(self):
+        """Close on the item for a pocket retrieval.
+
+        A toolbox is clamped at the finger angle that held it when it was first picked. The generic
+        close waits for the fingers to stall, and on the tapered toolbox body the pads slide up over
+        the box before a stall is seen, so the gripper ends fully closed above it.
+        """
+        hold = self.held.get('toolbox_grip_hold') if self.held.get('item_id') in TOOLBOX_ITEMS else None
+        if hold is None:
+            return self.m.gripper(True)
+        self._tray_close_ticks = getattr(self, '_tray_close_ticks', 0) + 1
+        finger = float(self.m._positions(self.m.finger)[0])
+        history = self.__dict__.setdefault('_tray_close_history', [])
+        history.append(finger)
+        command, settled = toolbox_close_command(self._tray_close_ticks, hold, history)
+        opened, closed = self.m.opened, self.m.closed
+        ratio = (command - float(opened[0])) / max(1e-6, float(closed[0] - opened[0]))
+        self.m._finger_direct(opened + ratio * (closed - opened))
+        if not settled:
+            return 'running'
+        self.m.grip_hold = hold
+        self.m._gripping = True
+        print(f'[arm_link] [{self.rcfg["name"]}] 홈 안 공구상자 닫기: 적재 때 유지각 {np.rad2deg(hold):.2f}° 재현 · '
+              f'손가락 정지각 {np.rad2deg(finger):.2f}°', flush=True)
+        return 'done'
 
     def _mark_in_base_tray(self):
         # 그리퍼를 연 뒤 실제로 트레이 안에 안착했는지 확인하고서만 적재 완료로 기록한다 (떨어지면 실패)
@@ -1182,6 +1265,21 @@ class ArmTask:
             self._place_surface_z = float(surf_z)
         pl, aw_u, sq = self._side_workplace_info
         return self.m.goto(pl + float(d_along) * aw_u + np.array([0.0, 0.0, float(dz)]), sq)
+
+    def _log_tray_pick(self, name, result):
+        """One line per pocket-retrieval step: gripper opening, TCP and item pose, and lift since the grab."""
+        tcp = world_pose(self.rcfg['tcp_prim'])
+        rb_item = self.held.get('item_rb') or resolve_rigid_body_path(self.held.get('item', ''))
+        item = world_pose(rb_item) if rb_item else None
+        mc = _mesh_center_and_z_bounds_world(self.held['item']) if self.held.get('item') else None
+        finger = float(self.m._positions(self.m.finger)[0]) if hasattr(self.m, '_positions') else float('nan')
+        z0 = self.held.get('z0')
+        rise = None if (mc is None or z0 is None) else round(float(mc[1]) - float(z0), 4)
+        print(f'[arm_link] [{self.rcfg["name"]}] {name} {result}: finger_rad={finger:.4f} '
+              f'grip_hold={getattr(self.m, "grip_hold", None)} gripping={getattr(self.m, "_gripping", None)} '
+              f'tcp_m={None if tcp is None else np.round(tcp[0], 4).tolist()} '
+              f'item_m={None if item is None else np.round(item[0], 4).tolist()} '
+              f'item_bottom_z_m={None if mc is None else round(float(mc[1]), 4)} rise_m={rise}', flush=True)
 
     def _check_toolbox_regrasp(self):
         if self.held.get('item_id') not in TOOLBOX_ITEMS:

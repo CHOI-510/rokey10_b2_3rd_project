@@ -13,7 +13,14 @@
 #   그 구역에 로봇이 있거나 가는 중이면 명령 거절 ("로봇을 옮겨 주세요") · 다른 장비가 쓰는 중이어도 거절
 # start: 관제를 켤 때 가정하는 위치 (없으면 리프트 lowered · 차량 outside)
 
-vehicle_execution_timeout_s: 180.0
+vehicle_execution_timeout_s: 360.0
+vehicle_path_interlock:
+  enabled: true
+  pose_sim_time: true  # PC A use_sim_time과 동일한 시간축
+  safety_margin_m: 0.75
+  max_pose_age_s: 1.5
+  max_pose_wall_s: 5.0
+  max_route_age_s: 6.0
 
 equipment:
   lift_1:

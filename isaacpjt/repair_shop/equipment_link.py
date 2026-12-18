@@ -21,6 +21,7 @@ sim_config.yaml 예
     # 이미 장면에 있는 리프트면 spawn 대신 joint · carriage 경로를 직접
     # lift_1: {kind: lift, joint: /World/car_lift/car_lift/LiftPrismaticJoint, carriage: /World/car_lift/car_lift/car_lift_carriage}
 """
+import json
 import math
 import os
 import time
@@ -29,7 +30,7 @@ import traceback
 import rclpy
 from std_msgs.msg import String
 
-from shop_config import asset_path, load_common
+from shop_config import asset_path, load_common, names, size_m
 
 EQUIP_CMD = 'equip_cmd'          # repair_common/names.py 와 같은 값 (Isaac 은 import 못 해서 복사)
 EQUIP_RESULT = 'equip_result'
@@ -91,7 +92,7 @@ class LiftMotion:
     SPEED_TOL = 0.01
     TRAVEL_SPEED = 0.18
     SETTLE_TIME = 0.2
-    TIMEOUT = 30.0
+    TIMEOUT = 60.0
 
     def __init__(self, cfg: dict):
         self.joint_path = cfg['joint']
@@ -250,6 +251,7 @@ class VehicleMotion:
         self.stage = None
         self.prim = None
         self.body = None
+        self.parked_checked = False
         self.filtered_body = ''
         self.pad_filter_restore = {}
         self.route = []
@@ -337,8 +339,8 @@ class VehicleMotion:
         self.entrance_x = entrance_x
         return entry, exit_path
 
-    def _spawn(self, xy):
-        from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, PhysxSchema
+    def _spawn(self, xy, yaw=None):
+        from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade, PhysxSchema
         existing = self.stage.GetPrimAtPath(self.prim_path)
         if existing:
             raise RuntimeError(f'vehicle prim already exists: {self.prim_path}')
@@ -351,15 +353,24 @@ class VehicleMotion:
             root.GetReferences().AddReference(self.asset_path, '/Sonata')
             xf.ClearXformOpOrder()
             xf.AddTranslateOp().Set(Gf.Vec3d(xy[0], xy[1], 0.008))
-            xf.AddRotateZOp().Set(math.degrees(self.outside_yaw))
+            xf.AddRotateZOp().Set(math.degrees(self.outside_yaw if yaw is None else yaw))
             if not root.GetChildren():
                 raise RuntimeError(f'Sonata asset did not compose at {self.prim_path}')
+            rolling_mat = UsdShade.Material.Define(self.stage, f'{self.prim_path}/_RollingMat')
+            rm_api = UsdPhysics.MaterialAPI.Apply(rolling_mat.GetPrim())
+            rm_api.CreateStaticFrictionAttr().Set(0.02)
+            rm_api.CreateDynamicFrictionAttr().Set(0.02)
+            rm_api.CreateRestitutionAttr().Set(0.0)
+            PhysxSchema.PhysxMaterialAPI.Apply(rolling_mat.GetPrim()).CreateFrictionCombineModeAttr().Set('min')
             for part in Usd.PrimRange(root):
                 if part != root and part.HasAPI(UsdPhysics.RigidBodyAPI):
                     part.RemoveAPI(UsdPhysics.RigidBodyAPI)
                     part.RemoveAPI(UsdPhysics.MassAPI)
-                if part.IsA(UsdGeom.Mesh) and part.HasAPI(UsdPhysics.CollisionAPI):
-                    UsdPhysics.MeshCollisionAPI.Apply(part).CreateApproximationAttr().Set('convexHull')
+                if part != root and part.HasAPI(UsdPhysics.CollisionAPI):
+                    if part.IsA(UsdGeom.Mesh):
+                        UsdPhysics.MeshCollisionAPI.Apply(part).CreateApproximationAttr().Set('convexHull')
+                    UsdShade.MaterialBindingAPI.Apply(part).Bind(
+                        rolling_mat, UsdShade.Tokens.strongerThanDescendants, 'physics')
             rb = UsdPhysics.RigidBodyAPI.Apply(root)
             rb.CreateKinematicEnabledAttr().Set(False)
             rb.CreateVelocityAttr().Set(Gf.Vec3f(0.0))
@@ -377,6 +388,32 @@ class VehicleMotion:
         except Exception:
             self.stage.RemovePrim(self.prim_path)
             raise
+
+    def park_if_started_on_lift(self, sim_time):
+        """Spawn the vehicle docked on its start lift, in the state a finished entry leaves it.
+
+        Runs once, on the first playing step, when the configured start position is a lift.
+        """
+        if self.parked_checked or sim_time is None:
+            return
+        self.parked_checked = True
+        lift = self.current_lift
+        if not lift or self.prim:
+            return
+        try:
+            self._bind_stage()
+            self._lift_points(lift)                       # sets the dock pose and the lift body to filter
+            self._spawn(self.goal_xy, self.goal_yaw)
+            self._set_lift_filter(True)
+            self._enable_pad_contact()
+            self.target = lift
+            print(f'[vehicle] {self.prim_path} parked on {lift} at start '
+                  f'xy=({self.goal_xy[0]:.3f},{self.goal_xy[1]:.3f}) yaw={math.degrees(self.goal_yaw):.1f}deg', flush=True)
+        except Exception as exc:
+            print(f'[vehicle] {self.prim_path} could not start parked on {lift}: {type(exc).__name__}: {exc}\n'
+                  f'{traceback.format_exc()}', flush=True)
+            self._destroy_vehicle()
+            self.position, self.current_lift = 'outside', ''
 
     def _set_lift_filter(self, enabled):
         from pxr import Sdf, UsdPhysics
@@ -653,21 +690,30 @@ class VehicleMotion:
             else:
                 effective_lookahead = self.lookahead
             target = self._target_point(pos, effective_lookahead)
-            # Reverse travel points 180 degrees from the body heading. Wrap the
-            # absolute heading; _angle_delta(a, b) would instead return only
-            # the relative 180-degree difference (always -pi).
-            travel_yaw = yaw if self.gear > 0 else yaw + math.pi
-            bearing = math.atan2(target[1] - pos[1], target[0] - pos[0])
-            alpha = _angle_delta(travel_yaw, bearing)
-            look = max(effective_lookahead,
-                       math.hypot(target[0] - pos[0], target[1] - pos[1]))
-            curvature = 2.0 * math.sin(alpha) / look
             max_curvature = math.tan(self.max_steer) / self.wheelbase
-            curvature = max(-max_curvature, min(max_curvature, curvature))
-            steering = math.atan(self.wheelbase * curvature) * self.gear
-            yaw_rate = self.gear * self.speed / self.wheelbase * math.tan(steering)
+            _, _, phase_yaw = self.phases[self.phase_index]
+            if self.phase_index + 1 == len(self.phases) and remaining <= self.terminal_lookahead_min:
+                heading_err = _angle_delta(yaw, phase_yaw)
+                max_yaw_rate = abs(self.speed) * max_curvature
+                yaw_rate = max(-max_yaw_rate, min(max_yaw_rate, 2.0 * heading_err)) if self.speed > 0.02 else 0.0
+            else:
+                # Reverse travel points 180 degrees from the body heading. Wrap the
+                # absolute heading; _angle_delta(a, b) would instead return only
+                # the relative 180-degree difference (always -pi).
+                travel_yaw = yaw if self.gear > 0 else yaw + math.pi
+                bearing = math.atan2(target[1] - pos[1], target[0] - pos[0])
+                alpha = _angle_delta(travel_yaw, bearing)
+                look = max(effective_lookahead,
+                           math.hypot(target[0] - pos[0], target[1] - pos[1]))
+                curvature = 2.0 * math.sin(alpha) / look
+                curvature = max(-max_curvature, min(max_curvature, curvature))
+                steering = math.atan(self.wheelbase * curvature) * self.gear
+                yaw_rate = self.gear * self.speed / self.wheelbase * math.tan(steering)
 
-            desired = min(self.active_max_speed, math.sqrt(2.0 * self.deceleration * remaining))
+            if dist_to_goal <= self.stop_tolerance * 0.5 or remaining <= 0.01:
+                desired = 0.0
+            else:
+                desired = min(self.active_max_speed, math.sqrt(2.0 * self.deceleration * remaining))
             if (self.turn_speed_window is not None
                     and self.turn_speed_window[0] <= self.progress_s <= self.turn_speed_window[1]):
                 desired = min(desired, self.turn_speed)
@@ -757,19 +803,62 @@ def spawn_equipment(cfg_equipment: dict):
     return ok
 
 
+def read_vehicle_route_data(config, stage=None):
+    """Read the route and shared vehicle dimensions for guides and telemetry."""
+    reader = VehicleMotion(config)
+    if stage is None:
+        reader._bind_stage()
+    else:
+        reader.stage = stage
+    routes = {}
+    for lift in reader.route_cfg:
+        enter, exit_path = reader._lift_points(lift)
+        routes[lift] = {'enter': enter, 'exit': exit_path}
+    length, width, _ = size_m(config['asset'])
+    return {'length_m': length, 'width_m': width, 'lookahead_m': reader.lookahead, 'routes': routes}
+
+
 class EquipmentRunner:
     """장비 1대 · 명령 하나씩. run_sim 이 매 프레임 step() 을 부른다."""
 
-    def __init__(self, eid: str, cfg: dict):
+    def __init__(self, eid: str, cfg: dict, *, route_data=None):
         self.eid = eid
         self.link = EquipmentLink(eid)
         cls = MOTIONS.get(cfg.get('kind'))
         self.motion = cls(cfg) if cls else None
         self.cur = None
         self.stop_started = False
+        self.route_pub = None
+        self.route_message = None
+        self.route_data = route_data
+        self.next_route_publish = 0.0
+        if isinstance(self.motion, VehicleMotion):
+            self.route_pub = self.link.node.create_publisher(
+                String, names.ns(eid, names.VEHICLE_ROUTES), 1)
+
+    def _publish_vehicle_routes(self, sim_time):
+        if self.route_pub is None or sim_time is None:
+            return
+        now = time.monotonic()
+        if now < self.next_route_publish:
+            return
+        self.next_route_publish = now + 0.5
+        if self.route_message is None:
+            try:
+                data = self.route_data
+                if data is None:
+                    data = read_vehicle_route_data(self.motion.config)
+                self.route_message = String(data=json.dumps(data, allow_nan=False))
+            except (KeyError, ValueError, RuntimeError) as exc:
+                self.link.node.get_logger().warning(f'차량 동선 발행 보류: {exc}')
+                return
+        self.route_pub.publish(self.route_message)
 
     def step(self, sim_time=None):
         self.link.spin()
+        self._publish_vehicle_routes(sim_time)
+        if isinstance(self.motion, VehicleMotion):
+            self.motion.park_if_started_on_lift(sim_time)
         if self.cur is None:
             cmd = self.link.take()
             if cmd is None:

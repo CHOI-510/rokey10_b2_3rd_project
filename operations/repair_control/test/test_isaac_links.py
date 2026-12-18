@@ -340,3 +340,71 @@ def test_suction_pick_place_dispatch_uses_calibrated_executor(fake_ros, monkeypa
     create_task(executor, 'request-1', 'pick', 'stock_box_l', 'fresh-pose')
     task_factory.assert_called_once_with('request-1', 'pick', 'stock_box_l', executor.motion, executor.rcfg,
                                         executor.cfg, executor.held, executor=executor, cv_pose='fresh-pose')
+
+
+def test_vehicle_terminal_dock_ramps_to_zero_and_holds_heading(fake_ros, monkeypatch):
+    import math
+    from types import SimpleNamespace
+    import equipment_link as E
+
+    motion = E.VehicleMotion({
+        'prim': '/World/VehicleRuntime/car_1',
+        'asset': 'car',
+        'route_root': '/World/VehicleRoutes',
+        'lifts': {},
+        'wheelbase_m': 2.84,
+        'max_speed_mps': 2.0,
+        'deceleration_mps2': 0.85,
+        'acceleration_mps2': 0.65,
+        'max_steer_rad': 0.54,
+        'lookahead_m': 1.4,
+        'terminal_lookahead_min_m': 0.3,
+        'terminal_approach_distance_m': 4.0,
+        'terminal_approach_speed_mps': 0.5,
+        'stop_tolerance_m': 0.08,
+        'settle_time_s': 0.3,
+    })
+    motion.operation = 'enter'
+    motion.phases = []
+    motion._smooth_points([(-1.90, -0.50), (-1.90, 3.54)], -1, -math.pi / 2)
+    motion._activate_phase()
+    motion.prim = True
+    motion.target = 'lift_1'
+    motion.deadline = float('inf')
+    motion.last_sim_time = 10.0
+    motion.speed = 0.077
+    motion.body = SimpleNamespace(
+        GetVelocityAttr=lambda: SimpleNamespace(Get=lambda: (0.0, 0.0, 0.0)),
+        GetAngularVelocityAttr=lambda: SimpleNamespace(Get=lambda: (0.0, 0.0, 0.0)),
+    )
+    writes = []
+    pose = [(-1.873, 3.537), -math.pi / 2 + 0.02]
+    monkeypatch.setattr(motion, '_pose', lambda: (pose[0], pose[1]))
+    monkeypatch.setattr(motion, '_write_velocity', lambda s, w: writes.append((s, w)))
+    monkeypatch.setattr(motion, '_enable_pad_contact', lambda: None)
+    monkeypatch.setattr(motion, '_release_route', lambda: None)
+    clock = types.SimpleNamespace(now=0.0)
+    monkeypatch.setattr(E, 'time', types.SimpleNamespace(monotonic=lambda: clock.now))
+
+    # dt = 0.05s: speed ramps down from 0.077 to 0.0 without spinning sideways, settles 0.3s -> done
+    results = []
+    for step_idx in range(1, 15):
+        res = motion.step(10.0 + step_idx * 0.05)
+        results.append(res)
+        if res == 'done':
+            break
+
+    assert results[-1] == 'done'
+    assert motion.speed == 0.0
+    assert writes[-1] == (0.0, 0.0)
+    # Every active steering command must keep yaw rate bounded toward phase_yaw (no pure-pursuit spike)
+    assert all(abs(w) <= 0.05 for _, w in writes)
+    # Near terminal lookahead with larger speed and lateral offset, align heading rather than turning into lateral offset
+    motion.phase_index = 0
+    motion.stable_since = None
+    motion.speed = 0.25
+    pose[0] = (-1.87, 3.39)   # remaining = 0.15 m <= terminal_lookahead_min (0.3)
+    pose[1] = -math.pi / 2 + 0.05
+    writes.clear()
+    assert motion.step(11.0) == 'running'
+    assert writes[-1][1] < 0.0   # corrects positive +0.05 rad yaw error smoothly back toward -pi/2

@@ -41,8 +41,8 @@ class PickPlaceServer(Node):
     def __init__(self):
         super().__init__('pick_place_server')
         self.declare_parameter('toolbox_slot_execution', False)
-        self.declare_parameter('timeout', 240.0)       # 팔 동작 하나 최대 시간 (s · 관제 pick/place 270 s 보다 짧게)
-        self.declare_parameter('stop_timeout', 95.0)   # 취소 후 Isaac 이 접고 응답할 때까지 (Isaac 접기 wall 상한 90 s 보다 길게)
+        self.declare_parameter('timeout', 540.0)       # 팔 동작 하나 최대 시간 (s · 관제 pick/place 600 s 보다 짧게)
+        self.declare_parameter('stop_timeout', 185.0)  # 취소 후 Isaac 이 접고 응답할 때까지 (Isaac 접기 wall 상한 180 s 보다 길게)
         self.declare_parameter('observed_pick', False)
         self.declare_parameter('toolbox_seed_max_age_s', 0.0)
         self.declare_parameter('retail_observation_max_age_s', 0.0)   # 판매품: 관측 뒤 팔 접기까지 포함 (0 = 일반 제한)
@@ -55,6 +55,7 @@ class PickPlaceServer(Node):
         self._busy = False
 
         self._toolbox_drive = self.create_client(SetBool, 'move_to_server/toolbox_drive', callback_group=cb)
+        self._stock_retreat = self.create_client(SetBool, 'move_to_server/stock_retreat', callback_group=cb)
         self._pub = self.create_publisher(String, names.ARM_CMD, 10)
         self.create_subscription(String, names.ARM_RESULT, self._on_result, 10, callback_group=cb)
         self._server = ActionServer(
@@ -140,7 +141,7 @@ class PickPlaceServer(Node):
                     ok, res.message = self._send_with_drive_held(
                         gh, body.replace('pick_cv ', 'toolbox_batch_pick_cv ', 1))
                 elif g.item in SUCTION_ITEMS:
-                    ok, res.message = self._send_with_drive_held(gh, body)
+                    ok, res.message = self._send_with_drive_held(gh, body, stock_retreat=True)
                 else:
                     ok, res.message = self._send(gh, body)
             elif g.mode == PickPlace.Goal.PLACE:
@@ -187,10 +188,18 @@ class PickPlaceServer(Node):
             gh.abort()
         return res
 
-    def _send_with_drive_held(self, gh, body):
+    def _send_with_drive_held(self, gh, body, *, stock_retreat=False):
         if not self._set_toolbox_drive(True):
             return False, 'toolbox_drive_unconfirmed'
-        ok, message = self._send(gh, body)
+        if stock_retreat and not self._set_drive_service(self._stock_retreat, True):
+            if not self._set_toolbox_drive(False):
+                return False, 'suction_retreat_drive_unconfirmed'
+            return False, 'suction_retreat_channel_unavailable'
+        try:
+            ok, message = self._send(gh, body)
+        finally:
+            if stock_retreat and not self._set_drive_service(self._stock_retreat, False):
+                ok, message = False, 'suction_retreat_stop_unconfirmed'
         if message in ('timeout', 'stop_unconfirmed') or message.endswith(('home_failed', '_unverifiable', '_unconfirmed')):
             return ok, message
         if not self._set_toolbox_drive(False):
@@ -198,10 +207,14 @@ class PickPlaceServer(Node):
         return ok, message
 
     def _set_toolbox_drive(self, enabled):
-        if not self._toolbox_drive.service_is_ready():
+        return self._set_drive_service(self._toolbox_drive, enabled)
+
+    @staticmethod
+    def _set_drive_service(client, enabled):
+        if not client.service_is_ready():
             return False
         done = threading.Event()
-        future = self._toolbox_drive.call_async(SetBool.Request(data=enabled))
+        future = client.call_async(SetBool.Request(data=enabled))
         future.add_done_callback(lambda _: done.set())
         if not done.wait(3.0):
             future.cancel()

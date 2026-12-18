@@ -25,7 +25,8 @@ from repair_interfaces.msg import BayState, EquipmentState
 STOP = 'stop'
 CONFIRM = 'confirm'    # 차량: 멈춘 차의 위치 확인 → 구역 해제 (장비 서버로는 보내지 않는다)
 # 차가 출발하지 않은 것이 분명한 실패 (goal 거절 · Isaac VehicleMotion.start 의 시작 전 거절)
-NOT_STARTED = ('goal 거절', 'physics_not_playing', 'vehicle_route_busy', 'unknown_op', 'unknown_lift', 'unknown_parking')
+NOT_STARTED = ('전송 전 취소', '전송 전 인터록', 'goal 거절', 'physics_not_playing',
+               'vehicle_route_busy', 'unknown_op', 'unknown_lift', 'unknown_parking')
 LANE_ACK_SEC = 5.0     # L3-A: 구역 잠금 후 RMF lane 닫힘 확인을 기다리는 최대 시간
 
 
@@ -43,7 +44,12 @@ class Equipment:
         self.phase = ''
         self.message = ''
         self.held = False          # 길에 멈췄을 수 있음 → 동선 구역 잠금 유지 중
+        self.sweep = None
+        self.interlock_stop = False
         self.evacuated = False     # 이 장비 때문에 대피시킨 로봇이 있음 (구역을 풀 때 되돌린다)
+        self.pending_evac = False
+        self.pending_evac_robots = ()
+        self.pending_evac_sweep = None
 
     def busy(self) -> bool:
         return self.state == EquipmentState.BUSY
@@ -69,6 +75,16 @@ class EquipmentManager:
         self.parking = list(cfg.get('parking') or [])
         self.bays = dict(bays or {})
         self.routes = dict(cfg.get('routes') or {})
+        self.interlock = None
+        interlock_config = cfg.get('vehicle_path_interlock') or {}
+        if interlock_config.get('enabled') and hasattr(node, 'create_subscription'):
+            from rclpy.clock import Clock, ClockType
+
+            from .vehicle_interlock import VehicleInterlock
+
+            self.interlock = VehicleInterlock(node, [e.id for e in self._vehicles()], interlock_config)
+            node.create_timer(0.1, self._monitor_vehicle_routes, callback_group=node.cb,
+                              clock=Clock(clock_type=ClockType.STEADY_TIME))
 
     def to_msgs(self):
         return [e.to_msg() for e in self.items.values()]
@@ -152,23 +168,54 @@ class EquipmentManager:
                 return False, f'{e.label}: {why}'
             why = self._lock_route(e, op, target)
             pending = False
-            if why and why.startswith('로봇이 동선에') and self._evac_ok(e, op, target):
+            pending_robots, pending_sweep = (), None
+            auto_evac_why = (why and (why.startswith('로봇이 동선에')
+                                      or (e.kind == 'vehicle' and (why.startswith('차량 이동 예상 경로에')
+                                                                  or why.startswith('로봇 이동 중')))))
+            if auto_evac_why and self._evac_on():
+                candidates, sweep, unknown = self._evac_candidates(e, op, target)
+                zones = self.route_zones(e, op, target)
+                if unknown:
+                    why = f'{why} · 자동 대피 불가: 로봇 위치 정보 없음 [{", ".join(sorted(unknown))}]'
+                elif candidates and all(
+                    self.node.evac.movable(r)[0]
+                    and self.node.evac._refuge_for(r, zones, sweep=sweep, interlock=self.interlock) is not None
+                    for r in candidates
+                ):
+                    why, pending = None, True
+                    pending_robots, pending_sweep = tuple(candidates), sweep
+                elif candidates:
+                    bad = [f'{r.id}({self.node.evac.movable(r)[1] or "대피 자리 없음"})'
+                           for r in candidates
+                           if not self.node.evac.movable(r)[0]
+                           or self.node.evac._refuge_for(r, zones, sweep=sweep, interlock=self.interlock) is None]
+                    why = f'{why} · 자동 대피 불가: {", ".join(bad)}'
+            elif why and why.startswith('로봇이 동선에') and self._evac_ok(e, op, target):
                 why, pending = None, True                      # 구역 안 로봇은 자동 대피 뒤 잠근다 (스레드에서)
             elif why and why.startswith('로봇이 동선에') and self._evac_on():
                 why = f'{why} · 자동 대피 불가: {self._evac_reason(e, op, target)}'
             if why:
                 e.message = why
+                if e.kind == 'vehicle' and self.interlock is not None:
+                    return False, why
                 return False, f'{e.label}: {why}'
             e.pending_evac = pending
+            e.pending_evac_robots = pending_robots
+            e.pending_evac_sweep = pending_sweep
             e.state, e.op, e.target = EquipmentState.BUSY, op, target
             getattr(e.client, 'begin', lambda: None)()   # 이 순간부터 들어온 정지는 이 명령의 것
             e.command = f'{op} {target}'.strip()
             e.phase, e.message = '', ''
+            e.interlock_stop = False
             if e.kind == 'lift':
                 e.position = 'moving'
+        msg = f'{e.label} {op} {target}'.strip()
+        if e.sweep is not None:
+            self.node.events.info(f'장비 {msg} 승인 · 활성 로봇 위치 확인 · 이동 예상 영역 비점유 · 동선 예약',
+                                  category='equipment')
+        else:
+            self.node.events.info(f'장비 {msg}')
         threading.Thread(target=self._run, args=(e, op, target), daemon=True).start()
-        msg = f'{e.label} {e.command}'
-        self.node.events.info(f'장비 {msg}')
         return True, msg
 
     def _confirm(self, e, place):
@@ -202,6 +249,8 @@ class EquipmentManager:
         """안전 규칙 위반 이유 · 없으면 None. lock 안에서 부른다."""
         if e.kind == 'vehicle':
             # 다른 목적지를 받으면 target 이 바뀌어, 차가 걸쳐 있을 수 있는 리프트의 보호가 사라진다
+            if e.held and self.interlock is not None:
+                return '차량 정지와 현재 위치 확인 후 동선 예약을 해제해주세요'
             if e.held and (op, target) != (e.op, e.target):
                 return f'길에 멈춘 차 위치 확인 필요 · 같은 명령({e.command}) 재시도나 위치 확인만 가능'
             lift_id = target if op == 'enter' else e.position
@@ -242,6 +291,18 @@ class EquipmentManager:
         """동선 구역을 잠근다 · 못 잠그면 이유 (로봇이 있음 · 다른 장비가 씀). lock 안에서 부른다."""
         res = getattr(self.node, 'reservations', None)
         zones = self.route_zones(e, op, target)
+        if e.kind == 'vehicle' and self.interlock is not None:
+            if getattr(self.node.mover, 'name', '') != 'reservations':
+                return '차량 동선 인터록에 reservations 이동 백엔드가 필요합니다'
+            lift = target if op == 'enter' else e.position
+            try:
+                payload, sweep = self.interlock.route(e.id, lift, op)
+            except (KeyError, TypeError, ValueError) as exc:
+                return f'차량 이동 예상 경로 확인 실패 ({exc})'
+            ok, why = res.lock_zones(zones, e.id, (), vehicle_check=lambda: self.interlock.occupancy(sweep))
+            if ok:
+                e.sweep = payload, sweep
+            return None if ok else why
         if res is None or not zones or not hasattr(res, 'lock_zones'):
             return None
         ok, why = res.lock_zones(zones, e.id, list(getattr(self.node, 'robots', {}).values()))
@@ -262,11 +323,44 @@ class EquipmentManager:
     def _evac_ok(self, e, op, target) -> bool:
         return self._evac_on() and self.node.evac.check(self.route_zones(e, op, target))[0]
 
+    def _evac_candidates(self, e, op, target) -> tuple:
+        res = getattr(self.node, 'reservations', None)
+        zones = self.route_zones(e, op, target)
+        by_id = {r.id: r for r, _ in self.node.evac.targets(zones)}
+        sweep = None
+        unknown = []
+        if e.kind == 'vehicle' and self.interlock is not None:
+            lift = target if op == 'enter' else e.position
+            try:
+                _, sweep = self.interlock.route(e.id, lift, op)
+            except (KeyError, TypeError, ValueError):
+                sweep = None
+            if sweep is not None:
+                occupied, unknown = self.interlock.occupied_robots(sweep)
+                for r in occupied:
+                    by_id.setdefault(r.id, r)
+            if res is not None:
+                moving_ids = (set(getattr(res, 'local_moves', ()))
+                              | set(getattr(res, 'unconfirmed_moves', ()))
+                              | set(getattr(res, 'transit', ())))
+                robots = getattr(self.node, 'robots', {})
+                for rid in moving_ids:
+                    if rid in robots:
+                        by_id.setdefault(rid, robots[rid])
+        return list(by_id.values()), sweep, unknown
+
     def _evacuate_and_lock(self, e, op, target, on_phase) -> tuple:
         """자동 대피 → 이탈 · 정지 확인 → 구역 잠금. 실패하면 대피시킨 로봇을 되돌린다."""
         on_phase('로봇 대피 중')
         zones = self.route_zones(e, op, target)
-        ok, why = self.node.evac.clear(zones, e.id, on_phase)
+        extra = getattr(e, 'pending_evac_robots', ())
+        sweep = getattr(e, 'pending_evac_sweep', None)
+        e.pending_evac_robots = ()
+        e.pending_evac_sweep = None
+        ok, why = self.node.evac.clear(
+            zones, e.id, on_phase,
+            extra_robots=extra, sweep=sweep, interlock=self.interlock,
+        )
         if ok:
             with self.lock:
                 why = self._lock_route(e, op, target)
@@ -276,6 +370,7 @@ class EquipmentManager:
         return ok, why or ''
 
     def _unlock_route(self, e):
+        e.sweep = None
         res = getattr(self.node, 'reservations', None)
         if res is not None and hasattr(res, 'unlock_zones'):
             res.unlock_zones(e.id)
@@ -292,6 +387,28 @@ class EquipmentManager:
             time.sleep(0.05)
         return True
 
+    def _vehicle_route_problem(self, e):
+        if e.sweep is None:
+            return ''
+        payload, regions = e.sweep
+        if not self.interlock.route_current(e.id, payload):
+            return '차량 경로 정보 변경 또는 만료'
+        return self.interlock.occupancy(regions)
+
+    def _monitor_vehicle_routes(self):
+        stops = []
+        with self.lock:
+            for e in self._vehicles():
+                if not e.busy() or e.interlock_stop:
+                    continue
+                why = self._vehicle_route_problem(e)
+                if why:
+                    e.interlock_stop = True
+                    e.client.cancel()
+                    stops.append((e.id, why))
+        for eid, why in stops:
+            self.node.events.warn(f'{eid} 차량 인터록 정지 요청 · {why}', category='equipment')
+
     def _run(self, e, op, target):
         def on_phase(p):
             e.phase = p
@@ -305,17 +422,25 @@ class EquipmentManager:
             if not pre_ok:
                 ok, msg = False, pre_msg
             elif self._lanes_closed(e, op, target):
-                sent = True
-                ok, msg = e.client.send(op, target, on_phase)
+                with self.lock:
+                    why = self._vehicle_route_problem(e)
+                    interlock_cancelled = e.interlock_stop
+                if why or interlock_cancelled:
+                    ok, msg = False, f'전송 전 인터록 · {why or "차량 경로 인터록 정지"}'
+                else:
+                    sent = True
+                    ok, msg = e.client.send(op, target, on_phase)
             else:
                 ok, msg = False, 'RMF lane 닫힘 확인 실패 · 장비 명령 보내지 않음'
         except Exception as ex:                       # 장비 문제로 관제가 멈추면 안 된다
             ok, msg = False, f'내부 오류: {ex}'
         moved = sent and not any(w in (msg or '') for w in NOT_STARTED)
-        hold = e.kind == 'vehicle' and not ok and (moved or e.held) and bool(self.route_zones(e, op, target))
+        hold = (e.kind == 'vehicle' and not ok and (moved or e.held)
+                and (e.sweep is not None or bool(self.route_zones(e, op, target))))
         e.pending_evac = False
         if not hold:                                  # 성공 · 출발 전 실패 · 리프트
-            self._unlock_route(e)
+            with self.lock:
+                self._unlock_route(e)
             if e.evacuated:
                 self.node.evac.restore(e.id)          # 구역 해제 · 정지 확인 뒤 원래 자리로 복귀 → 작업 재개
                 e.evacuated = False
@@ -360,7 +485,7 @@ class EquipmentManager:
 class EquipmentClient:
     """/<장비>/equipment_task 액션 클라이언트 (블로킹 send · 관제 MultiThreadedExecutor 전제)."""
 
-    def __init__(self, node, eid: str, cb, timeout: float = 300.0, accept_timeout: float = 5.0):
+    def __init__(self, node, eid: str, cb, timeout: float = 420.0, accept_timeout: float = 5.0):
         from rclpy.action import ActionClient
         from repair_interfaces.action import EquipmentTask
 

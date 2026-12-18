@@ -55,7 +55,8 @@ rm -f /tmp/jihwan_gui_isaac.log
         RMW_IMPLEMENTATION="rmw_fastrtps_cpp" \
         FASTRTPS_DEFAULT_PROFILES_FILE="$FASTRTPS_DEFAULT_PROFILES_FILE" \
         COBOT3_SEG13_ASSET="$COBOT3_SEG13_ASSET" \
-        isaacpjt/repair_shop/run_isaac.sh --robots "$ROBOTS" --play-on-start --physics-lidar
+        isaacpjt/repair_shop/run_isaac.sh --robots "$ROBOTS" --play-on-start --physics-lidar --sensor-odom --nav-camera-depth \
+        --sensor-config "$REPO_DIR/isaacpjt/repair_shop/config/operational_sensor_input.yaml"
 ) > /tmp/jihwan_gui_isaac.log 2>&1 &
 PIDS+=($!)
 

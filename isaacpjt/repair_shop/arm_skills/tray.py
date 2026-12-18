@@ -34,7 +34,7 @@ def retrieve_top(self, _BASE_TRAY_VIA_Q):
         ('tray_pick_via', lambda: self.m.goto_joints(_BASE_TRAY_VIA_Q)),
         ('tray_pick_above', lambda: self._goto_base_tray_item(0.14)),
         ('tray_pick_down', lambda: self._goto_base_tray_item(0.0)),
-        ('tray_pick_close', lambda: self.m.gripper(True)),
+        ('tray_pick_close', self._close_on_tray_item),
         ('tray_pick_grab', self._grab_from_tray),
         ('tray_pick_lift', lambda: self._goto_base_tray_item(0.18)),
         ('tray_pick_check', self._check_toolbox_regrasp),

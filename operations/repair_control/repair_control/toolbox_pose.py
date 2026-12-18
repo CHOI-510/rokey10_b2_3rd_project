@@ -76,8 +76,12 @@ class ToolboxPose:
             return current_pose(transform, self._sim_ns)
 
 
-def wait_for_pose(lookup, check, *, attempts=10, delay=0.1, sleep=time.sleep):
-    """Bound wait on wall time while checking cancellation before using a pose."""
+def wait_for_pose(lookup, check, *, attempts=50, delay=0.1, sleep=time.sleep):
+    """Bound wait on wall time while checking cancellation before using a pose.
+
+    Five seconds: with control on another PC, /clock and TF cross the network and a busy host can
+    leave the pose stale for over a second while the simulation runs below real time.
+    """
     for attempt in range(attempts):
         check()
         pose = lookup()

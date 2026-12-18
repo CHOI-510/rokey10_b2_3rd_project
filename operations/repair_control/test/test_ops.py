@@ -324,7 +324,7 @@ def test_mobile_worker_tray_place_uses_reserved_zone_and_retains_it_on_failure()
     robot.place.assert_not_called()
 
 
-def test_lift_2_bumper_is_rejected_before_stock_or_dispatch():
+def test_lift_2_bumper_routes_resolved_and_unregistered_still_rejected():
     from types import SimpleNamespace
 
     node = make(profile='real')
@@ -332,10 +332,10 @@ def test_lift_2_bumper_is_rejected_before_stock_or_dispatch():
     before = node.inventory.items['front_bumper']['count']
     assert before > 0
     accepted, task_id, code, message = node.ops.command('REQUEST', 'lift_2', ['front_bumper'])
-    assert (accepted, task_id, code) == (False, '', 'UNSUPPORTED')
-    assert '잠금 구역 미검증: lift_2_tray' in message
-    assert node.inventory.items['front_bumper']['count'] == before
-    assert all(not robot.log for robot in node.robots.values())
+    assert accepted and task_id and code == 'OK', message
+    # Disabled bumper dispose stays rejected before dispatch or inventory mutation.
+    accepted2, task_id2, code2, _ = node.ops.command('CLEANUP', 'lift_2', ['front_bumper'])
+    assert (accepted2, task_id2, code2) == (False, '', 'UNSUPPORTED')
 
 
 def test_fake_slots_assign_both_racks_and_return_to_origin():

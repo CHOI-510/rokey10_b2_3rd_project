@@ -58,3 +58,39 @@ def test_stop_must_hold_continuously(monkeypatch, interruption, expected):
 
     assert tick / 1e9 == pytest.approx(expected)
     assert all(x == y == z == 0. for ns, x, y, z in commands if ns != 500_000_000)
+
+
+@pytest.mark.parametrize('jitter_m, expected', [
+    (0.02, 1.0),
+    (0.06, 1.50),
+])
+def test_raw_amcl_jitter_vs_jump(monkeypatch, jitter_m, expected):
+    tick = 0
+    settle = alignment.TerminalAlignment.__new__(alignment.TerminalAlignment)
+    motion = Twist()
+    target = Pose()
+    target.orientation.w = 1.
+
+    def sleep(_):
+        nonlocal tick
+        tick += 50_000_000
+        settle.odom = (tick / 1e9, tick, motion, (0., 0., 0.))
+
+    def pose():
+        dx = jitter_m if tick >= 500_000_000 else 0.
+        return 0.03 + dx, 0., math.radians(1.)
+
+    monkeypatch.setattr(alignment, 'time', SimpleNamespace(monotonic=lambda: tick / 1e9, sleep=sleep))
+    monkeypatch.setattr(alignment.rclpy, 'ok', lambda: True)
+    clock = SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=tick))
+    settle.node = SimpleNamespace(get_clock=lambda: clock,
+                                  get_logger=lambda: SimpleNamespace(info=lambda _: None))
+    settle.publisher = SimpleNamespace(publish=lambda _command: None)
+    settle.terminal_timeout_sim = 0.
+    settle.refiner = None
+    settle.odom = (0., 0, motion, (0., 0., 0.))
+    settle.estimated_pose = pose
+
+    settle.settle(SimpleNamespace(is_cancel_requested=False), target)
+
+    assert tick / 1e9 == pytest.approx(expected)

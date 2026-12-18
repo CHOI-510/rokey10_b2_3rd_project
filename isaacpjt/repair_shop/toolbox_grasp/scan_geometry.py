@@ -26,6 +26,19 @@ def project_mask_center(mask, depth, fx, fy, cx, cy, camera_rotation, camera_pos
     return np.median(points @ rotation.T + position, axis=0)
 
 
+def suppress_cross_class(detections, radius_m=0.06):
+    """같은 자리(월드 xy 반경 radius_m)에서 서로 다른 클래스가 겹쳐 검출되면 신뢰도 높은 것만 남긴다 (A/B 오탐 방지)."""
+    ordered = sorted(detections, key=lambda d: -float(d.get('confidence', 0.0)))
+    kept = []
+    for d in ordered:
+        xy = np.asarray(d['world'][:2], dtype=float)
+        if any(k['class'] != d['class'] and np.linalg.norm(np.asarray(k['world'][:2], dtype=float) - xy) < radius_m
+               for k in kept):
+            continue
+        kept.append(d)
+    return kept
+
+
 def choose_target(detections, item, robot_xy, min_conf=0.35, z_range=(0.30, 0.90)):
     """신뢰도와 높이(테이블 위 상자 범위)로 오검출을 거른 뒤 로봇에 가장 가까운 것을 고른다."""
     robot = np.asarray(robot_xy, dtype=float).reshape(2)

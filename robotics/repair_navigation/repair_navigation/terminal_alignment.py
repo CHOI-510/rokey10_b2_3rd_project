@@ -21,6 +21,8 @@ STOP_HOLD_NS = 1_000_000_000
 MAX_SAMPLE_AGE_NS = 350_000_000
 STOP_DRIFT_M = .01
 STOP_DRIFT_RAD = math.radians(1.)
+MAP_AMCL_DRIFT_M = .05
+MAP_AMCL_DRIFT_RAD = math.radians(2.5)
 # Same instantaneous ceilings as the Nav2 StoppedGoalChecker. Terminal
 # alignment also requires a full second without measurable odometry drift.
 STOP_SPEED_LIMIT_MPS = .03
@@ -95,7 +97,7 @@ class TerminalAlignment:
         scan = next((sample for sample in reversed(tuple(self.scans))
                      if Time.from_msg(sample[1].header.stamp).nanoseconds <= tf_time), None)
         refiner = self.refiner
-        if scan is None or refiner is None or time.monotonic()-scan[0] > .35:
+        if scan is None or refiner is None or time.monotonic()-scan[0] > self._freshness_wall():
             raise RuntimeError("No fresh scan or static map for terminal registration")
         if self.scan_solution is None or self.scan_solution[0] != scan[0]:
             when = Time.from_msg(scan[1].header.stamp)
@@ -108,9 +110,20 @@ class TerminalAlignment:
         return np.r_[fit[:2] + rotation(fit[2]-seed[2]) @ (latest[:2]-seed[:2]),
                     fit[2]+latest[2]-seed[2]]
 
+    def _freshness_wall(self) -> float:
+        try:
+            if hasattr(self.node, 'has_parameter') and self.node.has_parameter('sensor_freshness_sec'):
+                val = float(self.node.get_parameter('sensor_freshness_sec').value)
+                if math.isfinite(val) and val > 0.0:
+                    return val
+        except Exception:  # noqa: BLE001
+            pass
+        return 0.35
+
     def wait_until_stopped(self, goal, check=None):
         """Confirm fresh odometry hold after Nav2 arrival without map-pose correction."""
-        deadline = time.monotonic() + 16.0
+        freshness = self._freshness_wall()
+        deadline = time.monotonic() + max(16.0, 20.0 * freshness)
         first = last_stamp = None
         while rclpy.ok() and time.monotonic() < deadline:
             if check is not None:
@@ -124,7 +137,7 @@ class TerminalAlignment:
                 received, stamp, motion, pose = measurement
                 speed = math.hypot(motion.linear.x, motion.linear.y)
                 turn_rate = abs(motion.angular.z)
-                if (time.monotonic()-received <= .35 and abs(clock-stamp) <= MAX_SAMPLE_AGE_NS
+                if (time.monotonic()-received <= freshness and abs(clock-stamp) <= MAX_SAMPLE_AGE_NS
                         and all(map(math.isfinite, (*pose, speed, turn_rate)))
                         and speed <= STOP_SPEED_LIMIT_MPS and turn_rate <= STOP_TURN_LIMIT_RADPS):
                     if (first is None or not 0 <= stamp-last_stamp <= MAX_SAMPLE_AGE_NS
@@ -142,7 +155,8 @@ class TerminalAlignment:
         raise RuntimeError("MoveTo WAIT could not verify a continuous odometry stop")
 
     def settle(self, goal, target, check=None):
-        deadline = time.monotonic() + (45.0 if self.terminal_timeout_sim else 16.0)
+        freshness = self._freshness_wall()
+        deadline = time.monotonic() + (max(45.0, 25.0 * freshness) if self.terminal_timeout_sim else max(16.0, 20.0 * freshness))
         sim_started = self.node.get_clock().now().nanoseconds
         stable_since = None
         previous_stable_stamp = None
@@ -164,8 +178,8 @@ class TerminalAlignment:
             if clock != last_clock:
                 last_clock, clock_seen = clock, time.monotonic()
             measurement = self.odom
-            if (time.monotonic()-clock_seen > .35 or measurement is None
-                    or time.monotonic()-measurement[0] > .35):
+            if (time.monotonic()-clock_seen > freshness or measurement is None
+                    or time.monotonic()-measurement[0] > freshness):
                 raise RuntimeError("Terminal correction lost the clock or filtered odometry")
             stamp, motion, odom_pose = measurement[1:]
             if abs(clock - stamp) > MAX_SAMPLE_AGE_NS:
@@ -180,8 +194,8 @@ class TerminalAlignment:
                 stable_since = previous_stable_stamp = None
                 stable_poses.clear()
                 invalid_since = time.monotonic() if invalid_since is None else invalid_since
-                if time.monotonic()-invalid_since > .35:
-                    raise RuntimeError(f"Terminal pose unavailable for 0.35 seconds: {error}") from error
+                if time.monotonic()-invalid_since > freshness:
+                    raise RuntimeError(f"Terminal pose unavailable for {freshness:.2f} seconds: {error}") from error
                 time.sleep(.05)
                 continue
             invalid_since = None
@@ -205,11 +219,14 @@ class TerminalAlignment:
             in_tolerance = distance <= POSITION_TOLERANCE_M and abs(heading) <= HEADING_TOLERANCE_RAD
             if in_tolerance and stopped:
                 map_pose = (px, py, angle)
+                map_drift_m = STOP_DRIFT_M if getattr(self, 'refiner', None) is not None else MAP_AMCL_DRIFT_M
+                map_drift_rad = STOP_DRIFT_RAD if getattr(self, 'refiner', None) is not None else MAP_AMCL_DRIFT_RAD
                 drifted = any(
-                    math.dist(current[:2], previous[:2]) > STOP_DRIFT_M
-                    or abs(math.remainder(current[2] - previous[2], 2. * math.pi)) > STOP_DRIFT_RAD
+                    math.dist(odom_pose[:2], old_odom[:2]) > STOP_DRIFT_M
+                    or abs(math.remainder(odom_pose[2] - old_odom[2], 2. * math.pi)) > STOP_DRIFT_RAD
+                    or math.dist(map_pose[:2], old_map[:2]) > map_drift_m
+                    or abs(math.remainder(map_pose[2] - old_map[2], 2. * math.pi)) > map_drift_rad
                     for old_map, old_odom in stable_poses
-                    for current, previous in ((map_pose, old_map), (odom_pose, old_odom))
                 )
                 # A fresh speed sample alone cannot establish a stop. Track
                 # displacement from the first stationary sample as well.

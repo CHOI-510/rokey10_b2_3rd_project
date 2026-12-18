@@ -213,3 +213,95 @@ def test_recover_refuses_while_another_process_has_the_db_open(tmp_path, capsys)
     finally:
         p.communicate()
     assert rows(path, f"SELECT finished_at FROM tasks WHERE task_id='{tid}'") == [(None,)]
+
+
+def _vehicle_evacuation_case(robot_xy):
+    from test_equipment import BAYS, FakeClient, idle
+    from repair_common.config_loader import load_equipment
+    from repair_control.equipment import EquipmentManager
+
+    n = make('fake')
+    n.evac.hold_still_sec = 0.2
+    r = n.robots['robot1']
+    if robot_xy is not None:
+        r.x, r.y, r.yaw = *robot_xy, 0.0
+    origin = r.location
+    entered = __import__('threading').Event()
+    car = FakeClient(hold=True)
+
+    def slow_move(loc):
+        if loc == 'toolbox_scan':
+            entered.set()
+            r._cancel.clear()
+            for _ in range(200):
+                if r._cancel.is_set():
+                    r.state = RobotState.WAITING
+                    return False
+                __import__('time').sleep(0.01)
+            return False
+        r.location = loc
+        r.state = RobotState.WAITING
+        return True
+
+    r.move_to = slow_move
+    n.mover.name = 'reservations'
+    m = EquipmentManager(n, load_equipment(), lambda eid: car if eid == 'car_2' else FakeClient(), BAYS)
+    m.items['car_2'].position = 'parking_2'
+
+    class FakeInterlock:
+        def route(self, eid, lift, op):
+            return 'P', [[(7.5, -4.0), (14.5, -4.0), (14.5, 4.0), (7.5, 4.0)]]
+
+        def route_current(self, eid, payload):
+            return True
+
+        def pose_in_regions(self, x, y, yaw, regions):
+            return 7.5 <= x <= 14.5 and -4.0 <= y <= 4.0
+
+        def occupied_robots(self, regions):
+            return [], []
+
+        def occupancy(self, regions):
+            return ''
+
+    m.interlock = FakeInterlock()
+
+    # Simulate an active task mid-motion inside Reservations.try_start_move
+    import threading
+    r.task_id = 'T99'
+    move_res = {}
+    t = threading.Thread(target=lambda: move_res.__setitem__('ok', n.mover.go(r, 'toolbox_scan')), daemon=True)
+    t.start()
+    assert entered.wait(2.0)
+    assert 'robot1' in n.reservations.local_moves
+
+    ok, msg = m.command('car_2', 'enter', 'lift_2')
+    assert ok, msg
+    t.join(3.0)
+    assert wait_until(lambda: bool(car.calls), timeout=4.0)
+    location_during_entry = r.location
+    assert r.state == RobotState.YIELDING
+    assert not n.reservations.unconfirmed_moves
+    assert 'vehicle_route_lift2' in n.reservations.zone_snapshot()
+
+    car.release()
+    assert wait_until(idle(m, 'car_2'), timeout=4.0)
+    assert m.items['car_2'].position == 'lift_2'
+    assert n.reservations.zone_snapshot() == {}
+    assert wait_until(lambda: r.yield_req is False, timeout=2.0)
+    return origin, location_during_entry
+
+
+def test_vehicle_enter_holds_moving_robot_outside_the_path_in_place_then_resumes_task():
+    origin, location_during_entry = _vehicle_evacuation_case((-8.5, -8.4))   # far from car_2's swept path
+    assert location_during_entry == origin
+
+
+def test_vehicle_enter_relocates_moving_robot_whose_pose_is_unknown():
+    _, location_during_entry = _vehicle_evacuation_case(None)           # no pose: cannot prove it is clear
+    assert location_during_entry in ('refuge_west', 'refuge_east')
+
+
+def test_vehicle_enter_relocates_moving_robot_inside_the_path_then_resumes_task():
+    _, location_during_entry = _vehicle_evacuation_case((10.0, 0.0))    # inside car_2's swept path
+    assert location_during_entry in ('refuge_west', 'refuge_east')

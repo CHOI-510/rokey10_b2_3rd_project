@@ -11,32 +11,32 @@ locations:
   stock:                     {x: -7.143436, y: -1.535714, yaw: 3.141592653589793, wait: stock_wait, status: provisional}
   stock_wait:                {x: -7.143436, y: -3.312741312741311, yaw: 3.142, status: provisional}
   # 범퍼 보관대 · 2대 협동 집결 = sim_config pickup_stand 에서 좌우 1.24 m · 뒤로 2.2 m
-  coop_stage_leader:         {x: -8.403474903474903, y: 5.0, yaw: 1.571}
-  coop_stage_follower:       {x: -5.909999999999998, y: 5.0, yaw: 1.571}
+  coop_stage_leader:         {x: -8.49, y: 0.9, yaw: 1.571}
+  coop_stage_follower:       {x: -6.01, y: 0.9, yaw: 1.571}
   # 공구정리대 1 · 2 (각 공구상자 A2 · B2 · 비전 파지) · 1 은 기존 이름 tool_rack 유지
   # PR #106 scan_waypoint.yaml 임시 관측점. 접근 정차점과 별도이며 실주행 미검증.
   toolbox_scan:              {x: 5.683466, y: -4.80, yaw: -1.5707963267948966, status: provisional}
-  tool_rack:                 {x: 4.799999999999998, y: -5.6000000000000005, yaw: -1.571, status: provisional}
-  tool_rack_2:               {x: 6.7500000000000036, y: -5.6000000000000005, yaw: -1.571, status: provisional}
+  tool_rack:                 {x: 5.683466, y: -7.05, yaw: -1.5707963267948966, status: provisional}
+  tool_rack_2:               {x: 7.14, y: -7.05, yaw: -1.5707963267948966, status: provisional}
   # 판매대 (PartsRack · 전구박스 · 엔진오일 · 워셔액)
   retail_shelf_scan:         {x: 12.3, y: -5.9, yaw: -1.5707963267948966, status: provisional}
-  retail_trolley_demo:       {x: 1.50, y: 1.34, yaw: 1.570796, status: provisional}
-  retail_shelf:              {x: 12.0, y: -6.200000000000001, yaw: -1.571, wait: retail_shelf_wait}
-  retail_shelf_wait:         {x: 13.900000000000004, y: -6.2, yaw: -1.571, status: provisional}
-  retail_shelf_search_start: {x: 11.0, y: -6.2, yaw: -1.571, status: provisional}
+  retail_trolley_demo:       {x: 1.50, y: 1.34, yaw: 1.570796, status: provisional, standalone_only: true}
+  retail_shelf:              {x: 12.3, y: -7.35, yaw: -1.571, wait: retail_shelf_wait}
+  retail_shelf_wait:         {x: 13.900000000000004, y: -7.35, yaw: -1.571, status: provisional}
+  retail_shelf_search_start: {x: 10.75, y: -7.35, yaw: -1.571, status: provisional}
   # 정비구역 1 · 리프트-작업대-로봇 · 대기는 조금 아래
   lift_1_tray:               {x: 1.538610038610038, y: 1.5152510000000001, yaw: 1.571454, wait: lift_1_wait}
-  lift_1_wait:               {x: 1.538610038610038, y: 0.04826300000000003, yaw: 1.571454, status: provisional}
+  lift_1_wait:               {x: 1.538610038610038, y: -0.02, yaw: 1.571454, status: provisional}
   lift_1_bonnet:             {x: -2.0328185328185313, y: -0.516988, yaw: 1.5707963267948966, status: provisional}
   lift_1_pour:               {x: -0.147104, y: -0.516988, yaw: 1.571, status: provisional}
   # 정비구역 2
   lift_2_tray:               {x: 12.587258999999998, y: 1.5274130000000004, yaw: 1.570796, wait: lift_2_wait}
-  lift_2_wait:               {x: 12.687259, y: 0.048263, yaw: 1.571, status: provisional}
+  lift_2_wait:               {x: 12.687259, y: -0.02, yaw: 1.571, status: provisional}
   lift_2_bonnet:             {x: 9.115830115830114, y: -0.516988, yaw: 1.571, status: provisional}
   lift_2_pour:               {x: 11.335907335907336, y: -0.516988, yaw: 1.571, status: provisional}
   # 공용 범퍼 거치대 (정비구역 1 · 2 사이 · 보관대와 같은 2대 배치)
-  bumper_rack_park_1:        {x: 3.06, y: 1.515251, yaw: 1.571, status: provisional}
-  bumper_rack_park_2:        {x: 5.54, y: 1.515251, yaw: 1.571, status: provisional}
+  bumper_rack_park_1:        {x: 3.06, y: 0.4, yaw: 1.571, status: provisional}
+  bumper_rack_park_2:        {x: 5.54, y: 0.4, yaw: 1.571, status: provisional}
   # 쓰레기통 (ScrapStorage)
   waste:                     {x: 16.886100386100388, y: 4.174903, yaw: 1.571, wait: waste_wait, status: provisional}
   waste_wait:                {x: 16.8861, y: 1.803088803088805, yaw: 1.571, status: provisional}
@@ -46,10 +46,13 @@ locations:
   charge_C:                  {x: -3.5, y: -8.4, yaw: 1.571}
   charge_D:                  {x: -1.0, y: -8.4, yaw: 1.571}
   # 차량 · 협동 경로 잠금 시 자동 대피
-  refuge_west:               {x: -5.3, y: 0.49999999999999994, yaw: 0.0, status: provisional}
-  refuge_east:               {x: 5.600000000000005, y: 0.5, yaw: 0.0, status: provisional}
+  refuge_west:               {x: -5.3, y: 2.0, yaw: 0.0, status: provisional}
+  refuge_east:               {x: 6.8, y: 0.5, yaw: 0.0, status: provisional}
 
   stock2:                    {x: -7.143436, y: 1.997876, yaw: 3.141592653589793, status: provisional}
+  charge_C_wait: {x: -3.5, y: -6.8, yaw: 1.571}
+  charge_A_wait: {x: -8.5, y: -6.8, yaw: 1.571}
+  charge_B_wait: {x: -6.0, y: -6.8, yaw: 1.571}
 
 # 작업장 → 부품을 두는 트레이 · 정비 중 로봇이 기다리는 대기 칸 (park)
 workplaces:
@@ -66,6 +69,9 @@ workplaces:
 #   어떤 명령이 어떤 구역을 잠그는지는 equipment.yaml 의 routes
 # !! rect 는 임시 (정비구역 앞 대략). 장면 확정 후 상엽 · 우현이 차량 동선 실제 값으로 !!
 zones:
+  # 구역 예약 외곽. 5 cm collision map과 stock → S/L 접근점의 정렬 footprint로 산출.
+  # 선반 앞에서는 기존 footprint 여유 검사로 서쪽 목표를 제한한다. 실제 Nav2 선회·우회 검증은 별도.
+  stock_approach: {label: 재고박스 접근 구역, rect: [-9.55, -2.35, -6.30, 1.45], places: [stock, stock2]}
   # 차량 길 = 로봇 큰 길(2차선) · 차가 움직이는 동안 길 전체 잠금 → 로봇은 진입로 · refuge 에서 대기 (rect = 차 폭/2 + 0.25 m 띠 근사)
   vehicle_entrance: {label: 차량 출입구, rect: [15.5, -4.3, 28.0, -1.7]}      # 두 차량이 주 진입로를 동시에 쓰지 않게 하는 잠금
   vehicle_route_lift1: {label: 정비구역 1 차량 경로 (큰 길), rect: [-3.4, -4.3, 18.2, -1.4]}
@@ -76,7 +82,9 @@ zones:
   # 협동 범퍼 운반 (보관대 → 서쪽 통로 → 큰 길 → 공용 거치대 · 2대 옆걸음 · 로봇 좌우 1.24 m) · 잠그기 전에 구역 안 로봇은 refuge 로 자동 대피
   bumper_route_west: {label: 범퍼 운반 경로 (서쪽 통로), rect: [-9.2, -5.0, -4.9, 2.8], places: [coop_stage_leader, coop_stage_follower]}
   bumper_route_road: {label: 범퍼 운반 경로 (큰 길), rect: [-9.2, -5.0, 6.3, -0.4]}
+  bumper_route_road_east: {label: 범퍼 운반 경로 (큰 길 동쪽), rect: [6.0, -5.0, 17.2, -0.4]}
   bumper_route_rack: {label: 범퍼 운반 경로 (공용 거치대), rect: [2.3, -5.0, 6.3, 2.0], places: [bumper_rack_park_1, bumper_rack_park_2]}
+  bumper_route_rack_2: {label: 범퍼 운반 경로 (리프트 2 거치대), rect: [13.5, -5.0, 17.2, 3.2], places: [lift_2_tray]}
   waste_route: {label: 폐기 경로 (waste), rect: [16.0, 2.9, 17.8, 4.7], places: [waste]}
   lane_lift_1: {label: 정비구역 1 진입로, rect: [2.0, 1.6, 6.3, 3.5], places: [lift_1_tray, bumper_rack_park_1, bumper_rack_park_2]}
   lane_lift_2: {label: 정비구역 2 진입로, rect: [12.9, 1.6, 14.9, 3.5], places: [lift_2_tray]}

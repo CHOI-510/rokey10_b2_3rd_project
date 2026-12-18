@@ -29,7 +29,8 @@ def _install_stubs():
         return m
 
     class RobotState(Msg):
-        CHARGING, MOVING, DETECTING, PICKING, PLACING, WAITING, BLOCKED, FAILED, ESTOP, YIELDING, OFFLINE = range(11)
+        (CHARGING, MOVING, DETECTING, PICKING, PLACING, WAITING, BLOCKED,
+         FAILED, ESTOP, YIELDING, OFFLINE, WAIT_OPERATOR) = range(12)
 
     class TaskState(Msg):
         PREPARING, WORKING, ASSISTING, SUCCESS, FAILED, ALLOCATING, CANCELED = range(7)
@@ -43,11 +44,19 @@ def _install_stubs():
     class BayState(Msg):
         EMPTY, PARKED, IN_SERVICE, MOVING = range(4)
 
+    class CooperativeTransport(Msg):
+        class Goal(Msg):
+            pass
+
+        class Feedback(Msg):
+            GATHERING, TRANSPORTING, SEATING, RETREATING, RETURNING, STOPPING = range(6)
+
     mod('repair_interfaces')
     mod('repair_interfaces.msg', RobotState=RobotState, TaskState=TaskState, LocationState=LocationState,
         EquipmentState=EquipmentState, BayState=BayState, ItemRequest=Msg, InventoryItem=Msg, SystemStatus=Msg, EventEntry=Msg,
-        QueueEntry=Msg, SessionState=Msg, Capability=Msg)
-    mod('repair_interfaces.action', MoveTo=Msg, PickPlace=Msg, EquipmentTask=Msg, ManipTask=Msg)
+        QueueEntry=Msg, SessionState=Msg, Capability=Msg, OperatorRecovery=Msg)
+    mod('repair_interfaces.action', MoveTo=Msg, PickPlace=Msg, EquipmentTask=Msg, ManipTask=Msg,
+        CooperativeTransport=CooperativeTransport)
     mod('repair_interfaces.srv', Detect=Msg, WorkRequest=Msg, WorkDone=Msg, Summon=Msg, InventoryAdjust=Msg, TaskCancel=Msg,
         EquipmentCommand=Msg, OpsCommand=Msg)
     if 'rclpy' not in sys.modules:

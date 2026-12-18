@@ -48,6 +48,7 @@ ROBOT_STATE = {
     RobotState.PLACING: ('놓기', C_BLUE), RobotState.WAITING: ('대기', C_WARN),
     RobotState.BLOCKED: ('막힘', C_WARN), RobotState.FAILED: ('실패', C_BAD),
     RobotState.ESTOP: ('비상정지', C_BAD),
+    RobotState.WAIT_OPERATOR: ('작업자 확인 필요', C_WARN),
     RobotState.YIELDING: ('양보 중', C_WARN), RobotState.OFFLINE: ('연결 없음', C_MUTED),
 }
 EQUIP_STATE = {
@@ -161,6 +162,7 @@ class GuiNode(Node):
             'estop': self.create_client(SetBool, names.ESTOP),
             'equip': self.create_client(EquipmentCommand, names.EQUIPMENT_COMMAND),
             'ops': self.create_client(OpsCommand, names.OPS_COMMAND),
+            'recovery': self.create_client(OpsCommand, names.OPERATOR_RECOVERY),
         }
 
     def _on_status(self, msg):
@@ -192,7 +194,7 @@ class GuiNode(Node):
     def _on_reply(self, key, res):
         msg = getattr(res, 'message', '응답 없음')
         self.messages.append(msg)
-        if key in ('equip', 'ops') and not getattr(res, 'accepted', True):
+        if key in ('equip', 'ops', 'recovery') and not getattr(res, 'accepted', True):
             self.popups.append(msg)
 
 
@@ -549,6 +551,25 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
         row.addWidget(_btn('작업 취소', self.on_cancel, 'danger'), 1)
         lay.addLayout(row)
         tabs.addTab(w, '작업')
+        recovery = QtWidgets.QWidget()
+        recovery_layout = QtWidgets.QVBoxLayout(recovery)
+        self.recovery_label = QtWidgets.QLabel('대기 중인 복구 요청 없음')
+        recovery_layout.addWidget(self.recovery_label)
+        self.recovery_table = _table(['로봇', '작업', '품목', '위치', '실패 단계', '원인', '조치'])
+        self.recovery_table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.ResizeToContents)
+        recovery_layout.addWidget(self.recovery_table)
+        actions = QtWidgets.QHBoxLayout()
+        for action, label in (
+            ('complete', '수동 작업 완료 및 계속 진행'),
+            ('retry', '실패 단계 재시도'),
+            ('cancel', '기존 작업 취소 및 복구'),
+        ):
+            actions.addWidget(_btn(label, lambda _checked=False, action=action: self.on_recovery(action)))
+        recovery_layout.addLayout(actions)
+        self.recovery_tab = tabs.addTab(recovery, '작업자 확인')
+        self.status_tabs = tabs
+        self.shown_recoveries = []
+        self.recovery_tokens = set()
         # 정비구역 · 장비
         w = QtWidgets.QWidget()
         lay = QtWidgets.QVBoxLayout(w)
@@ -629,6 +650,7 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
         f.setVerticalSpacing(8)
         self.workplace = QtWidgets.QComboBox()
         self.workplace.addItems(list(self.locs['workplaces']))
+        self.workplace.currentTextChanged.connect(self._on_workplace_changed)
         f.addRow('<b>정비구역</b>', self.workplace)
         self.item_rows = []
         for item, c in self.locs['items'].items():
@@ -638,8 +660,15 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
             rob = QtWidgets.QComboBox()
             rob.addItems(['자동 배정'] + robots_for(c, self.robot_cfg))   # 품목 requires 에 맞는 로봇만
             chk.setMinimumHeight(px(33))          # 옆 선택 칸과 높이 맞춤
+            chk.stateChanged.connect(self._on_item_selection_changed)
             f.addRow(chk, rob)
             self.item_rows.append((item, chk, rob))
+        self.item_gate_hint = QtWidgets.QLabel(
+            '공구상자 A·B는 동시 선택 가능 · 진열물품/재고박스는 1회 1개 단건 요청 (연속 요청 시 다중 로봇 병렬 주행)'
+        )
+        self.item_gate_hint.setObjectName('sub')
+        self.item_gate_hint.setWordWrap(True)
+        f.addRow(self.item_gate_hint)
         b = _btn('작업 요청', self.on_request, 'primary')
         b.setMinimumHeight(px(48))
         f.addRow(b)
@@ -729,6 +758,39 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
         s.setWidget(w)
         return s
 
+    def _on_workplace_changed(self, *_):
+        if self.node.status is not None:
+            self._refresh_ops(self.node.status)
+
+    def _on_item_selection_changed(self, *_):
+        caps = ops_view.caps_map(self.node.status.capabilities) if self.node.status is not None else {}
+        self._apply_item_gates(caps)
+
+    def _apply_item_gates(self, caps: dict):
+        cap_states = {}
+        for item, chk, _ in self.item_rows:
+            sk = self.locs['items'][item].get('supply_skill')
+            need = 'feature.cooperative_transport' if sk == 'coop_transport' else f'skill.{sk}' if sk else ''
+            item_need = f'supply.{item}'
+            ok, why = ops_view.button_state(item_need if item_need in caps else need, caps)
+            cap_states[item] = (ok, why)
+            if not ok and chk.isChecked():
+                chk.blockSignals(True)
+                chk.setChecked(False)
+                chk.blockSignals(False)
+        checked = [item for item, chk, _ in self.item_rows if chk.isChecked()]
+        for item, chk, rob in self.item_rows:
+            cap_ok, cap_why = cap_states[item]
+            if not cap_ok:
+                chk.setEnabled(False)
+                rob.setEnabled(False)
+                chk.setToolTip(cap_why)
+                continue
+            sel_ok, sel_why = ops_view.item_selection_gate(item, checked)
+            chk.setEnabled(sel_ok)
+            rob.setEnabled(sel_ok)
+            chk.setToolTip(sel_why or cap_why)
+
     # ── 요청
     def on_request(self):
         req = WorkRequest.Request()
@@ -741,6 +803,12 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
             self.statusBar().showMessage('품목을 선택하세요')
             return
         self.node.call('work', req)
+        for _, chk, _ in self.item_rows:
+            if chk.isChecked():
+                chk.blockSignals(True)
+                chk.setChecked(False)
+                chk.blockSignals(False)
+        self._on_item_selection_changed()
 
     def _selected_task(self):
         row = self.task_table.currentRow()
@@ -773,6 +841,28 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
             req = OpsCommand.Request()
             req.command, req.workplace, req.items, req.robot_ids = 'RELEASE', self.workplace.currentText(), [], [rid]
             self.node.call('ops', req)
+
+    def on_recovery(self, action):
+        row = self.recovery_table.currentRow()
+        if not 0 <= row < len(self.shown_recoveries):
+            self.statusBar().showMessage('복구할 실패 단계를 선택하세요', 5000)
+            return
+        entry = self.shown_recoveries[row]
+        if ((action == 'complete' and not entry.manual_allowed)
+                or (action == 'retry' and not entry.retry_allowed)):
+            self.statusBar().showMessage('이 단계에서는 선택한 조치를 사용할 수 없습니다', 5000)
+            return
+        if action == 'cancel':
+            prompt = '작업을 취소하고 로봇과 예약을 현 위치에 유지할까요?'
+        elif action == 'retry':
+            prompt = '재시도 전 물체가 원래 위치에 있고, 팔이 수납돼 있으며, 주변이 안전한가요?'
+        else:
+            prompt = (entry.instruction + '\n\n'
+                      + '로봇팔이 수납됐고 주변에 사람·장애물이 없음을 확인했나요?')
+        if QtWidgets.QMessageBox.question(self, '작업자 확인', prompt) != QtWidgets.QMessageBox.Yes:
+            return
+        req = OpsCommand.Request(command=action, robot_ids=[entry.robot_id], items=[entry.token], params='confirmed')
+        self.node.call('recovery', req)
 
     def on_inventory(self, delta):
         row = self.inv_table.currentRow()
@@ -856,6 +946,24 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
             card.show_frame(topic, getattr(r, 'camera', '') if r else '', self.node.cam_frames.get(topic), state_text)
 
     def _refresh_tables(self, s):
+        entries = list(getattr(s, 'operator_recoveries', []))
+        tokens = {entry.token for entry in entries}
+        if tokens - self.recovery_tokens:
+            self.status_tabs.setCurrentIndex(self.recovery_tab)
+        self.recovery_tokens = tokens
+        selected = self.recovery_table.currentRow()
+        selected_token = self.shown_recoveries[selected].token if 0 <= selected < len(self.shown_recoveries) else ''
+        self.shown_recoveries = entries
+        self.recovery_label.setText('작업자 확인이 필요합니다' if entries else '대기 중인 복구 요청 없음')
+        _fill(self.recovery_table, [
+            [_cell(value) for value in (e.robot_id, e.task_id, e.item, e.location, e.stage, e.reason, e.instruction)]
+            for e in entries])
+        self.recovery_table.clearSelection()
+        self.recovery_table.setCurrentItem(None)
+        for index, entry in enumerate(entries):
+            if entry.token == selected_token:
+                self.recovery_table.selectRow(index)
+                break
         _fill(self.task_table, [
             [_cell(t.task_id, bold=True), _cell(t.workplace), _cell(', '.join(x.item for x in t.items)),
              _cell(', '.join(t.robots) or '-'), _cell(*TASK_STATE.get(t.state, (str(t.state), None)), True),
@@ -885,20 +993,18 @@ QCheckBox::indicator:checked {{ image:url({ui_scale.icon('check', 'white')}); }}
     def _refresh_ops(self, s):
         caps = ops_view.caps_map(s.capabilities)
         off = []
+        wp = self.workplace.currentText()
         for b, need, label in self.ops_btns:
-            ok, why = ops_view.button_state(need, caps)
+            if need == 'feature.cleanup':
+                ok, why = ops_view.cleanup_button_state(caps, getattr(s, 'sessions', ()), wp)
+            else:
+                ok, why = ops_view.button_state(need, caps)
             b.setEnabled(ok)
             b.setToolTip(why)
             if not ok:
                 off.append(label)
-        self.ops_hint.setText(f'준비 안 된 기능: {", ".join(off)}' if off else '모든 기능 사용 가능')
-        for item, chk, rob in self.item_rows:                       # 공급 기술이 꺼진 품목은 선택 불가
-            sk = self.locs['items'][item].get('supply_skill')
-            need = 'feature.cooperative_transport' if sk == 'coop_transport' else f'skill.{sk}' if sk else ''
-            item_need = f'supply.{item}'
-            ok, why = ops_view.button_state(item_need if item_need in caps else need, caps)
-            chk.setEnabled(ok)
-            chk.setToolTip(why)
+        self.ops_hint.setText(f'비활성 명령: {", ".join(off)}' if off else '모든 기능 사용 가능')
+        self._apply_item_gates(caps)
         _fill(self.session_table, [
             [_cell(x.workplace, bold=True), _cell(x.state), _cell('예' if x.maintenance_done else '-'),
              _cell(', '.join(x.robots) or '-'), _cell(', '.join(x.handoffs) or '-')] for x in s.sessions])

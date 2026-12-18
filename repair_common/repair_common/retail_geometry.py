@@ -45,7 +45,8 @@ def choose_detection(detections, item, robot_xy, *, min_conf=0.35, z_range=(0.10
     if not free:
         raise ValueError('target blocked by front row')
     # 같은 열의 층들은 xy 가 같다 → 거리를 10 cm 단위로 묶고 같은 묶음에서는 낮은 층을 먼저 (결정적)
-    return min(free, key=lambda d: (round(float(np.linalg.norm(np.asarray(d['world'][:2]) - robot)) / 0.10), float(d['world'][2])))
+    ranked = sorted(free, key=lambda d: (round(float(np.linalg.norm(np.asarray(d['world'][:2]) - robot)) / 0.10), float(d['world'][2])))
+    return ranked if return_all else ranked[0]
 
 
 def fit_footprint(points_xy, camera_xy, dims, *, step_deg=1.0, grid_m=0.004, search_m=0.06):

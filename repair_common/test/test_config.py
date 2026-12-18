@@ -25,7 +25,7 @@ def test_every_location_has_xyyaw():
 
 def test_location_centers_are_not_duplicates_or_too_close():
     import math
-    entries = list(PLACES.items())
+    entries = [(n, p) for n, p in PLACES.items() if not p.get('standalone_only')]
     for i, (name, pose) in enumerate(entries):
         for other_name, other in entries[i + 1:]:
             distance = math.hypot(pose['x'] - other['x'], pose['y'] - other['y'])
