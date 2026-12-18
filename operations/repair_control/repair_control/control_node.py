@@ -43,7 +43,7 @@ from .events import EventLog
 from .inventory import Inventory
 from .move_backend import BACKENDS
 from .operator_recovery import OperatorRecoveries
-from .ops import Ops, SessionManager
+from .ops import Ops, SessionManager, parse_preloaded_handoffs
 from .reservations import Reservations
 from .scenario_fsm import ScenarioRunner
 from .status_monitor import StatusMonitor
@@ -156,6 +156,12 @@ class ControlNode(Node):
         self.battery_safe_min = float(robots_cfg['battery'].get('safe_min', 0.0))
         self.table_retry_sec = float(self.declare_parameter('table_retry_sec', 5.0).value)
         self.sessions = SessionManager(self)
+        # Demo shortcut: start with items already handed off to a workplace (as after a finished supply).
+        for workplace, item in parse_preloaded_handoffs(self.declare_parameter('preloaded_handoffs', '').value):
+            if workplace not in self.locs['workplaces'] or item not in self.locs['items']:
+                raise ValueError(f'preloaded_handoffs: unknown workplace or item {workplace}:{item}')
+            self.sessions.handoff(workplace, 'PRELOAD', [item], [''])
+            self.get_logger().info(f'시작 인계 기록 반영 · {workplace} ← {item}')
         self.policy = load_cooperative_policy()
         self.ops = Ops(self)
         self.evac = Evacuation(self)
@@ -167,8 +173,16 @@ class ControlNode(Node):
         for r in self.robots.values():
             self.reservations.try_acquire(r.home, r.id)
         self.mover = factory(self)
+        equipment_cfg = load_equipment()
+        # Demo shortcut: equipment that is already somewhere else when control starts (a vehicle on a lift).
+        for eid, place in parse_preloaded_handoffs(self.declare_parameter('equipment_start', '').value):
+            spec = (equipment_cfg.get('equipment') or {}).get(eid)
+            if spec is None or place not in [t for targets in (spec.get('ops') or {}).values() for t in targets or []]:
+                raise ValueError(f'equipment_start: unknown equipment or position {eid}:{place}')
+            spec['start'] = place
+            self.get_logger().info(f'시작 장비 위치 반영 · {eid} @ {place}')
         self.equipment = EquipmentManager(
-            self, load_equipment(), lambda eid: EquipmentClient(self, eid, self.cb),
+            self, equipment_cfg, lambda eid: EquipmentClient(self, eid, self.cb),
             bays={wp: c['lift'] for wp, c in self.locs['workplaces'].items() if c.get('lift')})
         self.monitor = StatusMonitor(self, self.cb)
         if move_backend == 'reservations' and not self.capabilities.profile.startswith('fake'):

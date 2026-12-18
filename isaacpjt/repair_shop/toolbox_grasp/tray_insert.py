@@ -14,6 +14,7 @@ def insert(task, args, bar_ctr, mid_closed, psi0, td_tcp, item_state, frames, ru
     rprim, item_prim, slot_name = rcfg['prim'], task.item_path, task.arg
     slots = rcfg['base_tray_slots']
     rb_item = resolve_rigid_body_path(item_prim)
+    grip_hold = motion.grip_hold                      # finger angle of the force-verified clamp, lost on release
     # 홈 · 운반 경로 (UR 베이스 둘레로 공전하며 손목도 같이 회전)
     sp, sq = world_pose(slots[slot_name])
     sp = np.array(sp, float)
@@ -251,4 +252,5 @@ def insert(task, args, bar_ctr, mid_closed, psi0, td_tcp, item_state, frames, ru
                      toolbox_tcp_above_base=float(pick_pos[2] - pf[2]),
                      toolbox_slot_pose=(q_rot(slot_inv, pick_pos - live_slot), q_mul(slot_inv, pick_q)),
                      toolbox_slot_body_offset=q_rot(slot_inv, pf - live_slot),
-                     toolbox_slot_orientation=q_mul(slot_inv, object_q))
+                     toolbox_slot_orientation=q_mul(slot_inv, object_q),
+                     toolbox_grip_hold=None if grip_hold is None else float(grip_hold))

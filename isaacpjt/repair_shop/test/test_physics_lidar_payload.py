@@ -81,3 +81,49 @@ def test_in_footprint_returns_are_filtered_while_external_hits_pass(
     lidar.query = SimpleNamespace(raycast_all=raycast_all)
     lidar.step(1.0)
     assert frames[0].ranges == [expected]
+
+
+def _load_lidar(monkeypatch):
+    stubs = {
+        'omni.physx': SimpleNamespace(get_physx_scene_query_interface=lambda: None),
+        'pxr': SimpleNamespace(Gf=SimpleNamespace(Vec3f=lambda *coords: np.array(coords))),
+        'rclpy.qos': SimpleNamespace(qos_profile_sensor_data=None),
+        'sensor_msgs.msg': SimpleNamespace(LaserScan=None),
+        'arm_link': SimpleNamespace(_live_mesh_points_world=None, q_rot=None,
+                                    toolbox_slot_seated=None, world_pose=None),
+        'shop_config': SimpleNamespace(load_common=lambda path: {}),
+    }
+    for name, stub in stubs.items():
+        monkeypatch.setitem(sys.modules, name, stub)
+    path = Path(__file__).resolve().parents[1] / 'physics_lidar.py'
+    monkeypatch.syspath_prepend(str(path.parent))
+    spec = importlib.util.spec_from_file_location('exit_lidar_test', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.PhysicsLidar.__new__(module.PhysicsLidar)
+
+
+def test_footprint_exit_distance_matches_polygon_test(monkeypatch):
+    lidar = _load_lidar(monkeypatch)
+    lidar.footprint = np.array([[0.52, 0.42], [0.52, -0.42], [-0.52, -0.42], [-0.52, 0.42]])
+    rng = np.random.default_rng(7)
+    for origin in ([0.0, 0.0], [0.31, -0.2], [-0.45, 0.38]):
+        origin = np.array(origin)
+        exits = lidar._footprint_exits(origin)
+        assert exits is not None and exits.shape == (lidar.BEAM_COUNT,)
+        assert np.all(np.isfinite(exits)) and np.all(exits > 0)
+        for index in rng.choice(lidar.BEAM_COUNT, size=60, replace=False):
+            beam = np.array(lidar.DIRECTIONS[index])
+            for hit_distance in rng.uniform(0.0, 1.5, size=8):
+                if abs(hit_distance - exits[index]) < 1e-6:
+                    continue
+                assert (hit_distance <= exits[index]) == lidar._inside_footprint(origin + hit_distance * beam)
+
+
+def test_footprint_exit_shortcut_is_refused_outside_its_assumptions(monkeypatch):
+    lidar = _load_lidar(monkeypatch)
+    lidar.footprint = np.array([[0.52, 0.42], [0.52, -0.42], [-0.52, -0.42], [-0.52, 0.42]])
+    assert lidar._footprint_exits(np.array([0.9, 0.0])) is None       # sensor outside the footprint
+    assert lidar._footprint_exits(np.array([0.52, 0.0])) is None      # sensor on the boundary
+    lidar.footprint = np.array([[0.5, 0.4], [0.1, 0.0], [0.5, -0.4], [-0.5, -0.4], [-0.5, 0.4]])
+    assert lidar._footprint_exits(np.array([-0.2, 0.0])) is None      # concave footprint

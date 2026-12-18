@@ -17,6 +17,11 @@ CORRIDOR_WAYPOINT_RADIUS_M = 0.75
 WEST_CORRIDOR_X = -5.80
 CORRIDOR_Y = -0.02
 
+TOOL_RACKS = ('tool_rack', 'tool_rack_2')
+TOOL_RACK_NEAR_M = 0.75
+TOOL_RACK_BACKOUT_M = 1.10
+TOOL_RACK_BACKOUT_RADIUS_M = 0.30
+
 
 def _upper_pocket(x: float, y: float):
     """Classify upper-shop pockets (y > 0.55) separated by Lift 1 [-3.5, -0.2] and Lift 2 [7.2, 10.8]."""
@@ -82,6 +87,26 @@ def charge_waypoint(target):
     return waypoint
 
 
+def tool_rack_backout(locations, cur_x, cur_y, target):
+    """Waypoint straight back from a tool rack stop, or None when the robot is not leaving one.
+
+    The robot stands about 1 m from the rack, facing it. Sent straight to a goal beside the rack it
+    turns and advances together, which swings its front corner toward the table until the LiDAR
+    Stop polygon holds it there for good.
+    """
+    for name in TOOL_RACKS:
+        if name not in locations['locations']:
+            continue
+        x, y, yaw = location_xyyaw(locations, name)
+        if math.hypot(cur_x - x, cur_y - y) > TOOL_RACK_NEAR_M:
+            continue
+        if math.hypot(target.x - x, target.y - y) <= TOOL_RACK_NEAR_M:
+            return None
+        return (cur_x - TOOL_RACK_BACKOUT_M * math.cos(yaw), cur_y - TOOL_RACK_BACKOUT_M * math.sin(yaw),
+                yaw, TOOL_RACK_BACKOUT_RADIUS_M)
+    return None
+
+
 def plan_route_waypoints(target, current_xy=None):
     """Build ordered [(x, y, yaw, radius_m), ...] waypoints avoiding Lift 1/2 bays and aligning chargers.
 
@@ -93,6 +118,9 @@ def plan_route_waypoints(target, current_xy=None):
     start_pocket = None
     if current_xy is not None and all(math.isfinite(v) for v in current_xy[:2]):
         cur_x, cur_y = float(current_xy[0]), float(current_xy[1])
+        backout = tool_rack_backout(locations, cur_x, cur_y, target)
+        if backout is not None:
+            waypoints.append(backout)
         start_pocket = _upper_pocket(cur_x, cur_y)
         if start_pocket is not None and start_pocket != dest_pocket:
             px, py = _portal_xy(locations, start_pocket)

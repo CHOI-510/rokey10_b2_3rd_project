@@ -9,6 +9,8 @@ from repair_navigation.charge_return import (
     CORRIDOR_WAYPOINT_RADIUS_M,
     WAYPOINT_RADIUS_M,
     ChargeRoute,
+    TOOL_RACK_BACKOUT_M,
+    TOOL_RACK_BACKOUT_RADIUS_M,
     charge_waypoint,
     plan_route_waypoints,
 )
@@ -100,6 +102,28 @@ def test_planned_routes_never_cross_lift_1_or_lift_2_bays():
             for a, b in zip(chain, chain[1:]):
                 assert not _segment_enters_rect(a, b, LIFT_1_BAY), f'{src_name} -> {dst_name} crossed Lift 1: {chain}'
                 assert not _segment_enters_rect(a, b, LIFT_2_BAY), f'{src_name} -> {dst_name} crossed Lift 2: {chain}'
+
+
+def test_leaving_a_tool_rack_backs_straight_out_first():
+    locs = load_locations()
+    rack_x, rack_y, rack_yaw = location_xyyaw(locs, 'tool_rack')
+    # Where the robot stands after the close toolbox approach, offset from the registered stop.
+    for start in ((rack_x, rack_y), (rack_x - 0.44, rack_y - 0.21)):
+        for destination in ('charge_A', 'lift_1_tray', 'tool_rack_2'):
+            wps, _ = plan_route_waypoints(_target(destination), start)
+            x, y, yaw, radius = wps[0]
+            assert (x, yaw, radius) == (start[0], rack_yaw, TOOL_RACK_BACKOUT_RADIUS_M)
+            assert math.isclose(y, start[1] + TOOL_RACK_BACKOUT_M)      # the rack is at -y, so back is +y
+
+
+def test_no_backout_away_from_a_tool_rack_or_for_a_goal_at_the_same_rack():
+    locs = load_locations()
+    rack = location_xyyaw(locs, 'tool_rack')[:2]
+    scan = location_xyyaw(locs, 'toolbox_scan')[:2]
+    wps, _ = plan_route_waypoints(_target('tool_rack'), rack)
+    assert wps == []
+    wps, _ = plan_route_waypoints(_target('tool_rack'), scan)
+    assert wps == []
 
 
 def test_charge_route_tracks_sequential_multi_waypoint_passage():

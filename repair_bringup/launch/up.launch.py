@@ -178,6 +178,8 @@ def setup(context):
                             'capabilities_profile': capabilities_profile,
                             'stock_validation': arg('stock_validation'),
                             'runtime_preflight': arg('runtime_preflight'),
+                            'preloaded_handoffs': arg('preloaded_handoffs'),
+                            'equipment_start': arg('equipment_start'),
                             'apply_demo_inventory': arg('apply_demo_inventory')}))
 
     if not demo:
@@ -248,6 +250,8 @@ def generate_launch_description():
         d('web_port', default_value='8080'),
         d('db_path', default_value=os.path.expanduser('~/.ros/repair.db')),
         d('apply_demo_inventory', default_value='false'),
+        d('preloaded_handoffs', default_value=''),
+        d('equipment_start', default_value=''),
         d('capabilities_profile', default_value='', choices=['', 'real', 'fake', 'fake_slots', 'isaac_slots']),
         d('runtime_preflight', default_value='true'),
         d('toolbox_direct_approach', default_value='false'),

@@ -251,6 +251,7 @@ class VehicleMotion:
         self.stage = None
         self.prim = None
         self.body = None
+        self.parked_checked = False
         self.filtered_body = ''
         self.pad_filter_restore = {}
         self.route = []
@@ -338,7 +339,7 @@ class VehicleMotion:
         self.entrance_x = entrance_x
         return entry, exit_path
 
-    def _spawn(self, xy):
+    def _spawn(self, xy, yaw=None):
         from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade, PhysxSchema
         existing = self.stage.GetPrimAtPath(self.prim_path)
         if existing:
@@ -352,7 +353,7 @@ class VehicleMotion:
             root.GetReferences().AddReference(self.asset_path, '/Sonata')
             xf.ClearXformOpOrder()
             xf.AddTranslateOp().Set(Gf.Vec3d(xy[0], xy[1], 0.008))
-            xf.AddRotateZOp().Set(math.degrees(self.outside_yaw))
+            xf.AddRotateZOp().Set(math.degrees(self.outside_yaw if yaw is None else yaw))
             if not root.GetChildren():
                 raise RuntimeError(f'Sonata asset did not compose at {self.prim_path}')
             rolling_mat = UsdShade.Material.Define(self.stage, f'{self.prim_path}/_RollingMat')
@@ -387,6 +388,32 @@ class VehicleMotion:
         except Exception:
             self.stage.RemovePrim(self.prim_path)
             raise
+
+    def park_if_started_on_lift(self, sim_time):
+        """Spawn the vehicle docked on its start lift, in the state a finished entry leaves it.
+
+        Runs once, on the first playing step, when the configured start position is a lift.
+        """
+        if self.parked_checked or sim_time is None:
+            return
+        self.parked_checked = True
+        lift = self.current_lift
+        if not lift or self.prim:
+            return
+        try:
+            self._bind_stage()
+            self._lift_points(lift)                       # sets the dock pose and the lift body to filter
+            self._spawn(self.goal_xy, self.goal_yaw)
+            self._set_lift_filter(True)
+            self._enable_pad_contact()
+            self.target = lift
+            print(f'[vehicle] {self.prim_path} parked on {lift} at start '
+                  f'xy=({self.goal_xy[0]:.3f},{self.goal_xy[1]:.3f}) yaw={math.degrees(self.goal_yaw):.1f}deg', flush=True)
+        except Exception as exc:
+            print(f'[vehicle] {self.prim_path} could not start parked on {lift}: {type(exc).__name__}: {exc}\n'
+                  f'{traceback.format_exc()}', flush=True)
+            self._destroy_vehicle()
+            self.position, self.current_lift = 'outside', ''
 
     def _set_lift_filter(self, enabled):
         from pxr import Sdf, UsdPhysics
@@ -830,6 +857,8 @@ class EquipmentRunner:
     def step(self, sim_time=None):
         self.link.spin()
         self._publish_vehicle_routes(sim_time)
+        if isinstance(self.motion, VehicleMotion):
+            self.motion.park_if_started_on_lift(sim_time)
         if self.cur is None:
             cmd = self.link.take()
             if cmd is None:

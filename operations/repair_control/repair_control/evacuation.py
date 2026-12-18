@@ -3,6 +3,7 @@
 경로 구역을 잠그기 전에 구역 안 · 진입 예정 로봇(대기 칸 포함)을 refuge 로 옮긴다:
   check()   : 대피 가능한지 (파지 · 협동 · 보닛 유지 · 격리 중 로봇은 강제 이동 금지 → 불가 이유 = 로봇 이름)
   clear()   : yield 요청(작업 스레드는 단계 경계에서 일시정지, YIELDING) → 정지 확인 → refuge 이동 · 정지 확인
+              차량 예상 경로 밖에서 이동 중이던 로봇은 옮기지 않고 제자리에 세운 뒤 정지만 확인한다
   restore() : 구역 해제 뒤 원래 자리로 복귀 → yield 해제 (작업은 같은 단계부터 재개)
 정지 미확인이면 해제하지 않는다 (restore 는 그 로봇을 건드리지 않고 알림).
 """
@@ -15,6 +16,10 @@ from repair_interfaces.msg import RobotState
 from repair_common.config_loader import location_xyyaw
 
 EVAC_STATIONARY_SEC = 30.0       # 진행 중인 단계가 끝나 정지할 때까지 기다리는 한도
+HOLD_STILL_SEC = 2.0             # 제자리 정지 판정: 이 시간 동안 위치가 변하지 않아야 한다 (wall)
+HOLD_TIMEOUT_SEC = 30.0          # 제자리 정지를 기다리는 한도
+HOLD_TOLERANCE_M = 0.02
+HOLD_TOLERANCE_RAD = 0.03
 POLL = 0.1
 
 
@@ -23,6 +28,8 @@ class Evacuation:
         self.node = node
         self.moved = {}                  # holder → [(robot, origin, 이전 상태)]
         self._lock = threading.Lock()
+        self.hold_still_sec = HOLD_STILL_SEC
+        self.hold_timeout_sec = HOLD_TIMEOUT_SEC
 
     def enabled(self) -> bool:
         caps = getattr(self.node, 'capabilities', None)
@@ -85,6 +92,29 @@ class Evacuation:
                     return True
         return False
 
+    @staticmethod
+    def _outside_path(r, sweep, interlock) -> bool:
+        """The robot's footprint is clear of the vehicle's swept path (unknown geometry counts as inside)."""
+        if not sweep or interlock is None or not hasattr(r, 'x'):
+            return False
+        return not interlock.pose_in_regions(r.x, r.y, r.yaw, sweep)
+
+    def _hold_still(self, r) -> bool:
+        """Wait until the robot's localized pose stops changing, with a pose sample from that window."""
+        ref, since = (r.x, r.y, r.yaw), time.monotonic()
+        end = since + self.hold_timeout_sec
+        while time.monotonic() < end and not self.node.estop:
+            time.sleep(POLL)
+            now, cur = time.monotonic(), (r.x, r.y, r.yaw)
+            turn = abs(math.atan2(math.sin(cur[2] - ref[2]), math.cos(cur[2] - ref[2])))
+            if math.dist(ref[:2], cur[:2]) > HOLD_TOLERANCE_M or turn > HOLD_TOLERANCE_RAD:
+                ref, since = cur, now
+            elif now - since >= self.hold_still_sec:
+                sample = getattr(r, 'map_pose_sample', False)        # absent on backends without a pose stream
+                if sample is False or (sample is not None and sample[0] >= since):
+                    return True
+        return False
+
     def describe(self) -> list:
         with self._lock:
             return [f'{r.id}: {origin} → {r.location} ({holder})'
@@ -96,6 +126,7 @@ class Evacuation:
         n = self.node
         res = n.reservations
         by_id = {r.id: r for r, _ in self.targets(zones, exclude)}
+        in_zones = set(by_id)            # inside a route zone or heading to one of its places: always relocated
         for r in extra_robots:
             if r.id not in exclude:
                 by_id.setdefault(r.id, r)
@@ -126,6 +157,19 @@ class Evacuation:
 
         def one(r):
             ok_, _ = self.movable(r)                       # 대기 중에 상태가 바뀌었을 수 있다
+            if ok_ and r.id not in in_zones and self._outside_path(r, sweep, interlock):
+                # Moving, but clear of the vehicle's path: stop where it is instead of driving to a refuge.
+                origin, before = r.location, r.state
+                with self._lock:
+                    self.moved.setdefault(holder, []).append((r, origin, before))
+                r.state = RobotState.YIELDING
+                n.events.info('동선 대피 · 차량 경로 밖 → 제자리 정지', robot_id=r.id, category='evacuation')
+                still = self._hold_still(r) and n.ops.stop_confirmed(r)
+                if still and hasattr(res, 'finish_move'):
+                    res.finish_move(r.id, True)            # the canceled move has ended in a confirmed stop
+                r.state = RobotState.YIELDING
+                results[r.id] = bool(still)
+                return
             refuge = self._refuge_for(r, zones, sweep=sweep, interlock=interlock) if ok_ else None
             if refuge is None:
                 results[r.id] = False

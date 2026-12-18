@@ -26,6 +26,18 @@ QUEUE_POLL = 1.0
 SHELF_ZONE = 'shelf_search'
 
 
+
+def parse_preloaded_handoffs(text):
+    """'lift_1:toolbox_A,lift_2:toolbox_B' → [('lift_1', 'toolbox_A'), ...]; empty text → []."""
+    pairs = []
+    for entry in filter(None, (part.strip() for part in (text or '').split(','))):
+        workplace, separator, item = entry.partition(':')
+        if not separator or not workplace.strip() or not item.strip():
+            raise ValueError(f'preloaded_handoffs entry {entry!r} must be WORKPLACE:ITEM')
+        pairs.append((workplace.strip(), item.strip()))
+    return pairs
+
+
 class SessionManager:
     def __init__(self, node):
         self.node = node

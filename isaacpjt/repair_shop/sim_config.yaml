@@ -14,6 +14,13 @@ camera:
   height: 403
   rate_hz: 5
 
+# Named Isaac GUI start viewpoints (run_sim.py --gui-view <name>); unset keeps the Kit default.
+gui_views:
+  demo_top:                          # 시연 녹화용 탑뷰 (정비소 전체 · 리프트가 화면 아래)
+    eye: [4.04, 9.46, 29.17]
+    target: [4.91, -2.31, 0.0]
+    focal_length_mm: 18.148
+
 # Visual shop layer and human assets; these settings do not alter robot or vehicle routes.
 shop_design:
   enabled: true

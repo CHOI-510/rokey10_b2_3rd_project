@@ -215,13 +215,17 @@ def test_recover_refuses_while_another_process_has_the_db_open(tmp_path, capsys)
     assert rows(path, f"SELECT finished_at FROM tasks WHERE task_id='{tid}'") == [(None,)]
 
 
-def test_vehicle_enter_auto_evacuates_moving_robot_then_resumes_task():
+def _vehicle_evacuation_case(robot_xy):
     from test_equipment import BAYS, FakeClient, idle
     from repair_common.config_loader import load_equipment
     from repair_control.equipment import EquipmentManager
 
     n = make('fake')
+    n.evac.hold_still_sec = 0.2
     r = n.robots['robot1']
+    if robot_xy is not None:
+        r.x, r.y, r.yaw = *robot_xy, 0.0
+    origin = r.location
     entered = __import__('threading').Event()
     car = FakeClient(hold=True)
 
@@ -275,7 +279,8 @@ def test_vehicle_enter_auto_evacuates_moving_robot_then_resumes_task():
     assert ok, msg
     t.join(3.0)
     assert wait_until(lambda: bool(car.calls), timeout=4.0)
-    assert r.location in ('refuge_west', 'refuge_east')
+    location_during_entry = r.location
+    assert r.state == RobotState.YIELDING
     assert not n.reservations.unconfirmed_moves
     assert 'vehicle_route_lift2' in n.reservations.zone_snapshot()
 
@@ -284,3 +289,19 @@ def test_vehicle_enter_auto_evacuates_moving_robot_then_resumes_task():
     assert m.items['car_2'].position == 'lift_2'
     assert n.reservations.zone_snapshot() == {}
     assert wait_until(lambda: r.yield_req is False, timeout=2.0)
+    return origin, location_during_entry
+
+
+def test_vehicle_enter_holds_moving_robot_outside_the_path_in_place_then_resumes_task():
+    origin, location_during_entry = _vehicle_evacuation_case((-8.5, -8.4))   # far from car_2's swept path
+    assert location_during_entry == origin
+
+
+def test_vehicle_enter_relocates_moving_robot_whose_pose_is_unknown():
+    _, location_during_entry = _vehicle_evacuation_case(None)           # no pose: cannot prove it is clear
+    assert location_during_entry in ('refuge_west', 'refuge_east')
+
+
+def test_vehicle_enter_relocates_moving_robot_inside_the_path_then_resumes_task():
+    _, location_during_entry = _vehicle_evacuation_case((10.0, 0.0))    # inside car_2's swept path
+    assert location_during_entry in ('refuge_west', 'refuge_east')

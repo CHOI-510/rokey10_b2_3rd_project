@@ -13,3 +13,9 @@ def slot_specs(config):
                 **entry, 'rack': rack, 'asset': item, 'prim': f'/World/items/{prim_name}',
             }
     return slots
+
+
+def default_slot(config, item):
+    """Slot that holds the unreserved scene prim of a toolbox item (/World/items/<item>), or None."""
+    prim = f'/World/items/{item}'
+    return next((slot for slot in slot_specs(config).values() if slot['item'] == item and slot['prim'] == prim), None)

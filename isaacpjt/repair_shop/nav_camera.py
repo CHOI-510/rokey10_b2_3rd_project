@@ -129,10 +129,10 @@ def _publish_depth(stage, robot, camera, graph, node, *, frame_skip=11):
     publisher.publish(TFMessage(transforms=[transform]))
 
 
-def enable_rgb(robots, original_config, *, depth_nodes=None):
+def enable_rgb(robots, original_config, *, depth_nodes=None, render_every=1):
     stage = omni.usd.get_context().get_stage()
     from shop_config import scene_path
-    rendering_hz = float(original_config['rendering_hz'])
+    rendering_hz = float(original_config['rendering_hz']) / max(1, int(render_every))
     camera_hz = float(original_config.get('nav_camera_rate_hz', 2.5))
     if not math.isfinite(camera_hz) or camera_hz <= 0:
         raise ValueError('nav_camera_rate_hz must be finite and positive')
