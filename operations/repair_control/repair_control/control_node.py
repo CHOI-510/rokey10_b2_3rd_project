@@ -164,7 +164,7 @@ class ControlNode(Node):
         self.demo_inventory = load_inventory().get('demo') or {}
         if apply_demo:
             self._apply_demo()
-        self.reservations = Reservations(self.locs.get('zones'))
+        self.reservations = Reservations(self.locs.get('zones'), self.locs.get('corridors'))
         for r in self.robots.values():
             self.reservations.try_acquire(r.home, r.id)
         self.mover = factory(self)

@@ -8,6 +8,7 @@
 그때 Nav2 · 팔 서버 · 비전을 켠다 (다른 PC 의 Isaac 을 기다리는 것도 같은 게이트). 관제는 바로 뜬다.
 use_fake:=true 면 Isaac 없이 게이트도 건너뛴다. 배치 · 역할 설명은 repair_common/config/deploy.yaml.
 """
+import json
 import os
 import shlex
 from pathlib import Path
@@ -186,18 +187,59 @@ def setup(context):
     # ── 2단계: Isaac 이 돌기 시작한 뒤 (주행 · 팔 · 비전)
     later = []
     nav, arm = 'nav' in roles, 'arm' in roles
+    ey_arg = arg('encounter_yield').lower()
+    encounter_on = (ey_arg == 'true') or (ey_arg == '' and not fake and len(robots) >= 2)
+    if encounter_on and (fake or len(robots) < 2):
+        raise RuntimeError('encounter_yield requires real navigation with 2 or more robots')
     if (nav or arm) and mine:
         for rid in mine:
             la = {'ns': rid, 'nav': str(nav).lower(), 'manip': str(arm).lower(), 'use_fake': arg('use_fake')}
             la.update({k: arg(k) for k in PASS_NAV})
+            if rid == 'robot3':
+                la['isolated_local_escape'] = 'false'
             la.update(sensor_odom=str(nav and sensor_odom).lower(),
                       forward_vision=str(nav and forward_vision).lower(),
-                      vision_slowdown=str(nav and vision_slowdown).lower())
+                      vision_slowdown=str(nav and vision_slowdown).lower(),
+                      encounter_yield=str(nav and encounter_on).lower())
             if nav and sensor_odom:
                 la['wheel_kinematics_file'] = wheel_files[rid]
             la['toolbox_slot_execution'] = str(capabilities_profile == 'isaac_slots').lower()
             la['toolbox_seed'] = str(arg('tray_profile') == 'pocket').lower()
             later.append(_launch('repair_bringup', 'robot.launch.py', la))
+    if nav and encounter_on:
+        verified = arg('encounter_safety_verified').lower() != 'false'
+        if not verified:
+            raise RuntimeError('encounter_yield requires verified collision protection')
+        nav_share = Path(get_package_share_directory('repair_navigation'))
+        override = arg('nav2_params_file')
+        profile = arg('nav_profile')
+        default_params = 'nav2_validated_forward.yaml' if profile == 'baseline' else 'nav2_params.yaml'
+        params_path = Path(override) if override else (nav_share / 'params' / default_params)
+        params = yaml.safe_load(params_path.read_text(encoding='utf-8'))
+        monitor = params['collision_monitor']['ros__parameters']
+        if not monitor['Stop']['enabled'] or not monitor['scan']['enabled'] or monitor['source_timeout'] <= 0:
+            raise RuntimeError('Collision Monitor 정지 및 센서 단절 보호를 먼저 복구해야 합니다.')
+        local = params['local_costmap']['local_costmap']['ros__parameters']
+        footprint = yaml.safe_load(local['footprint'])
+        base_hl = max(abs(x) for x, _ in footprint)
+        base_hw = max(abs(y) for _, y in footprint)
+        footprints = {rid: [base_hl, base_hw] for rid in robots}
+        if 'robot3' in robots:
+            r3_path = nav_share / 'params/multi_robot/robot3_safety.yaml'
+            if r3_path.is_file():
+                r3_poly = yaml.safe_load(r3_path.read_text(encoding='utf-8'))['footprint_m']
+                footprints['robot3'] = [max(abs(x) for x, _ in r3_poly), max(abs(y) for _, y in r3_poly)]
+        later.append(Node(
+            package='repair_navigation', executable='encounter_coordinator', output='screen',
+            parameters=[{
+                'use_sim_time': True,
+                'robots': robots,
+                'safety_verified': verified,
+                'half_length': base_hl,
+                'half_width': base_hw,
+                'robot_footprints': json.dumps(footprints),
+            }],
+        ))
     if 'vision' in roles:
         later.append(_launch('repair_bringup', 'pc_c.launch.py',
                              {'use_fake': arg('use_fake'), 'weights': arg('weights'),
@@ -268,6 +310,8 @@ def generate_launch_description():
         d('sensor_odom', default_value='', choices=['', 'true', 'false']),
         d('isolated_local_escape', default_value='false', choices=['true', 'false']),
         d('isolated_escape_body_bounds', default_value=''),
+        d('encounter_yield', default_value='', choices=['', 'true', 'false']),
+        d('encounter_safety_verified', default_value='', choices=['', 'true', 'false']),
         d('forward_vision', default_value='', choices=['', 'true', 'false']),
         d('vision_slowdown', default_value='', choices=['', 'true', 'false']),
         d('nav_vision_weights', default_value=''),

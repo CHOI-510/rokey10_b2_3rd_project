@@ -7,17 +7,24 @@ import time
 import rclpy
 from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import PoseStamped
-from nav2_msgs.action import FollowPath
+from nav2_msgs.action import FollowPath, NavigateToPose
 from rclpy.action import ActionClient
 from std_msgs.msg import String
+
+from repair_common.config_loader import load_timing
 
 
 LEASE_SEC = 1.0
 
 
+class _YieldToEncounter(Exception):
+    pass
+
+
 class EncounterMove:
-    def __init__(self, node, nav, group, wait_result):
+    def __init__(self, node, nav, group, wait_result, *, local_escape=None):
         self.node, self.nav, self.wait_result = node, nav, wait_result
+        self.local_escape = local_escape
         self.follow = ActionClient(node, FollowPath, 'follow_path', callback_group=group)
         self.pub = node.create_publisher(String, 'encounter/status', 10)
         node.create_subscription(String, 'encounter/command', self._receive, 10, callback_group=group)
@@ -53,12 +60,16 @@ class EncounterMove:
             raise RuntimeError('Nav2 rejected the encounter movement')
         return handle, handle.get_result_async()
 
-    def _halt(self, active, parent):
+    def _halt(self, active, parent, goal_id: str = '', session: str = '', phase: str = ''):
         if active is None:
             return
         handle, result = active
+        if goal_id:
+            self._status(goal_id, session, phase)
         if not result.done():
             self.wait_result(handle.cancel_goal_async(), parent, 2.0)
+            if goal_id:
+                self._status(goal_id, session, phase)
             self.wait_result(result, parent, 3.0)
         self.pending = None
 
@@ -83,36 +94,52 @@ class EncounterMove:
             goal.path.poses.append(pose)
         return goal
 
-    def approach(self, parent, original, route=None, through_client=None):
+    def _fresh_command(self, goal_id: str, retired: set, now: float | None = None) -> dict:
+        if now is None:
+            now = time.monotonic()
+        lease_sec = max(
+            LEASE_SEC,
+            float(load_timing().get('sensor_freshness_s', {}).get('wall_age_s', 0.35)) * 2.5,
+        )
+        message = self.command
+        data = message[1] if message and now - message[0] < lease_sec else {}
+        if data.get('goal') != goal_id or data.get('session') in retired:
+            return {}
+        return data
+
+    def approach(self, parent, original, route=None, through_client=None, check=lambda: None):
         goal_id = bytes(parent.goal_id.uuid).hex()
         session = ''
         retired = set()
-        deadline = time.monotonic() + 240.
+        deadline = time.monotonic() + float(load_timing()['move_to']['action_s'])
         phase = 'moving'
         original_done = False
         active = None
         published = 0.
+        resumed_after = 0.
+        if self.local_escape is not None:
+            self.local_escape._require_monitor_connections()
 
         def start_original():
             if route is not None:
                 return self._start(through_client, route.goal(), parent, route.feedback)
+            original.pose.header.stamp = self.node.get_clock().now().to_msg()
             return self._start(self.nav, original, parent)
 
         try:
             active = start_original()
+            held_on_completion = False
             while rclpy.ok() and not parent.is_cancel_requested and time.monotonic() < deadline:
+                check()
                 now = time.monotonic()
-                message = self.command
-                data = message[1] if message and now - message[0] < LEASE_SEC else {}
-                if data.get('goal') != goal_id or data.get('session') in retired:
-                    data = {}
+                data = self._fresh_command(goal_id, retired, now)
                 if session and data.get('session') != session:
                     raise RuntimeError('Encounter command lease lost')
                 if data.get('mode') == 'abort':
                     raise RuntimeError('No safe encounter maneuver')
                 if data.get('mode') == 'hold' and not session:
                     session = data['session']
-                    self._halt(active, parent)
+                    self._halt(active, parent, goal_id, session, phase)
                     active, phase = None, 'holding'
                 if session:
                     mode = data['mode']
@@ -132,6 +159,45 @@ class EncounterMove:
                         session, phase = '', 'moving'
                         if original_done:
                             return
+                elif (phase == 'moving' and self.local_escape is not None
+                        and not active[1].done() and self.local_escape._blocked(resumed_after)):
+                    # Give Layer 2 encounter_coordinator priority before triggering single-robot local escape.
+                    grace = now + 0.25
+                    while rclpy.ok() and not parent.is_cancel_requested and time.monotonic() < grace:
+                        check()
+                        data = self._fresh_command(goal_id, retired)
+                        if data.get('mode') == 'hold':
+                            break
+                        time.sleep(0.02)
+                    if data.get('mode') == 'hold':
+                        session = data['session']
+                        self._halt(active, parent, goal_id, session, phase)
+                        active, phase = None, 'holding'
+                        continue
+                    self.local_escape.gate.hold_for_escape()
+                    self._halt(active, parent)
+                    active = None
+                    escape_goal = original
+                    if route is not None:
+                        escape_goal = NavigateToPose.Goal()
+                        escape_goal.pose = route.next_pose()
+
+                    def escape_check():
+                        check()
+                        if self._fresh_command(goal_id, retired).get('mode') in ('hold', 'abort'):
+                            raise _YieldToEncounter()
+
+                    try:
+                        resumed_after = self.local_escape._resume(
+                            parent, escape_check, min(deadline, time.monotonic() + 30.), escape_goal)
+                    except _YieldToEncounter:
+                        self.local_escape.gate.finish_escape()
+                        continue
+                    active = start_original()
+                    if active[1].done():
+                        held_on_completion = True
+                    else:
+                        self.local_escape.gate.finish_escape()
                 if active is not None and active[1].done():
                     result = self.wait_result(active[1], parent, 0.2)
                     active, self.pending = None, None
@@ -144,6 +210,8 @@ class EncounterMove:
                             raise RuntimeError('Charging waypoint passage was not observed')
                         original_done, phase = True, 'arrived'
                     else:
+                        if held_on_completion and self.local_escape is not None:
+                            self.local_escape.gate.finish_escape()
                         if route is not None and not route.passed():
                             raise RuntimeError('Charging waypoint passage was not observed')
                         return

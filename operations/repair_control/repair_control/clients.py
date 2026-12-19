@@ -72,6 +72,7 @@ class RobotHandle:
         self.runtime_preflight = None
         self.arm_safe = True              # 마지막 팔 동작 뒤 팔이 접혀 있다고 확인됐는지 (아니면 주행 금지)
         self.last_message = ''
+        self.vehicle_preempted = False
         self.recovery_terminal = False
         self._pre_estop = None
         self.control_override = ''     # QUARANTINED | COOPERATIVE … (관제가 명시한 제어권 · 비면 상태에서 유도)
@@ -223,6 +224,11 @@ class RobotHandle:
         with self._goal_lock:
             return not self._sending and self._goal is None
 
+    def preempt_for_vehicle(self):
+        """차량 동선 진입 직전 안전 정지를 위해 현재 주행을 일시 중단 표시 후 취소."""
+        self.vehicle_preempted = True
+        self.cancel()
+
     def cancel(self):
         with self._goal_lock:
             gh = self._goal
@@ -254,6 +260,7 @@ class RobotHandle:
         with self._goal_lock:
             self._sending, self._cancel_pending = True, False
         self.last_message = 'not_sent'
+        self.vehicle_preempted = False
         self.recovery_terminal = False
         # 위 줄 '전에' 들어온 취소 · 비상정지는 cancel() 이 무시했으므로 여기서 직접 확인.
         # (관제는 취소 플래그 · estop 을 먼저 세우고 cancel() 을 부른다 → 둘 중 하나에서 반드시 잡힘)

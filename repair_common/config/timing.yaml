@@ -35,9 +35,16 @@ profiles:
     sensor_freshness_s:
       tf_age_s: 0.35
       scan_age_s: 0.35
+      wall_age_s: 0.35
       toolbox_scan_age_s: 0.75
       toolbox_scan_wait_s: 3.0
       pick_observation_age_s: 2.0
+    encounter:
+      hold_s: 8.0
+      yield_s: 18.0
+      pass_s: 25.0
+      resume_s: 3.0
+      abort_s: 2.0
     detect:
       snapshot_s: 28.0
       toolbox_stow_s: 25.0
@@ -47,10 +54,10 @@ profiles:
 
   gui_60hz:
     move_to:
-      action_s: 420.0
-      control_s: 480.0
+      action_s: 540.0
+      control_s: 600.0
       accept_s: 5.0
-      wait_stop_s: 24.0
+      wait_stop_s: 50.0
     pick_place:
       server_s: 420.0
       control_s: 480.0
@@ -76,9 +83,16 @@ profiles:
     sensor_freshness_s:
       tf_age_s: 0.35
       scan_age_s: 0.35
+      wall_age_s: 2.0
       toolbox_scan_age_s: 1.5
       toolbox_scan_wait_s: 6.0
       pick_observation_age_s: 2.0
+    encounter:
+      hold_s: 25.0
+      yield_s: 60.0
+      pass_s: 90.0
+      resume_s: 12.0
+      abort_s: 4.0
     detect:
       snapshot_s: 60.0
       toolbox_stow_s: 45.0

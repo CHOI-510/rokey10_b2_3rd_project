@@ -56,6 +56,30 @@ lift_route_corridors:
   lift_1_tray: {waypoint: lift_1_wait, entry_x: [0.4, 2.6], exit_x: [0.3, 6.2], entry_y_min: 0.2, exit_y_min: 0.6}
   lift_2_tray: {waypoint: lift_2_wait, entry_x: [11.5, 13.7], exit_x: [11.4, 15.2], entry_y_min: 0.2, exit_y_min: 0.6}
 
+# 1계층 병목 구간 예약 (진입/이탈 이동 동안만 배타 토큰 유지 · 정지 시 해제)
+corridors:
+  corridor_lift_1:
+    label: 정비구역 1 진입로
+    places: [lift_1_tray, lift_1_wait, bumper_rack_park_1, bumper_rack_park_2]
+  corridor_lift_2:
+    label: 정비구역 2 진입로
+    places: [lift_2_tray, lift_2_wait]
+  corridor_stock_west:
+    label: 서쪽 창고 통로
+    places: [stock, stock2, stock_wait, coop_stage_leader, coop_stage_follower]
+  corridor_charge_A:
+    label: 충전소 A 진입로
+    places: [charge_A, charge_A_wait]
+  corridor_charge_B:
+    label: 충전소 B 진입로
+    places: [charge_B, charge_B_wait]
+  corridor_charge_C:
+    label: 충전소 C 진입로
+    places: [charge_C, charge_C_wait]
+  corridor_charge_D:
+    label: 충전소 D 진입로
+    places: [charge_D]
+
 workplaces:
   # park = 정비 중 로봇이 기다리는 칸 (tray 의 wait 와 달라야 함) · 1 은 공용 범퍼 거치대 앞 두 자리(#85 lift_1_park_1/2 자리) · 2 는 자리 없음 → 운반 후 복귀
   lift_1: {tray: lift_1_tray, park: [bumper_rack_park_1, bumper_rack_park_2], lift: lift_1, bumper_rack: bumper_rack_park_1, bonnet: lift_1_bonnet, pour: lift_1_pour}   # lift = equipment.yaml 의 리프트 · 범퍼 거치대는 1 · 2 공용

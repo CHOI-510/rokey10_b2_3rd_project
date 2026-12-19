@@ -94,7 +94,15 @@ class TerminalAlignment:
             self._timing_cache = cached
         return cached
 
-    def estimated_pose(self):
+    def _wall_limit(self) -> float:
+        cached = getattr(self, '_wall_limit_cache', None)
+        if cached is None:
+            fresh = load_timing()['sensor_freshness_s']
+            cached = max(float(fresh['scan_age_s']), float(fresh.get('wall_age_s', fresh['scan_age_s'])))
+            self._wall_limit_cache = cached
+        return cached
+
+    def estimated_pose(self, refine: bool = True):
         def vector(transform):
             return np.array((transform.translation.x, transform.translation.y, yaw(transform.rotation)))
 
@@ -104,7 +112,7 @@ class TerminalAlignment:
         if abs(self.node.get_clock().now().nanoseconds - stamp) > int(tf_age_s * 1e9):
             raise RuntimeError("Terminal pose TF is stale")
         latest = vector(latest_tf.transform)
-        if not self.refine:
+        if not (self.refine and refine):
             return latest
         from .scan_refinement import rotation
 
@@ -112,7 +120,8 @@ class TerminalAlignment:
         scan = next((sample for sample in reversed(tuple(self.scans))
                      if Time.from_msg(sample[1].header.stamp).nanoseconds <= tf_time), None)
         refiner = self.refiner
-        if scan is None or refiner is None or time.monotonic()-scan[0] > scan_age_s:
+        wall_age_s = self._wall_limit()
+        if scan is None or refiner is None or time.monotonic()-scan[0] > wall_age_s:
             raise RuntimeError("No fresh scan or static map for terminal registration")
         if self.scan_solution is None or self.scan_solution[0] != scan[0]:
             when = Time.from_msg(scan[1].header.stamp)
@@ -128,6 +137,7 @@ class TerminalAlignment:
     def wait_until_stopped(self, goal, check=None):
         """Confirm fresh odometry hold after Nav2 arrival without map-pose correction."""
         tf_age_s, scan_age_s, wait_stop_s = self._limits()
+        wall_age_s = self._wall_limit()
         max_age_ns = int(tf_age_s * 1e9)
         deadline = time.monotonic() + wait_stop_s
         first = last_stamp = None
@@ -143,7 +153,7 @@ class TerminalAlignment:
                 received, stamp, motion, pose = measurement
                 speed = math.hypot(motion.linear.x, motion.linear.y)
                 turn_rate = abs(motion.angular.z)
-                if (time.monotonic()-received <= scan_age_s and abs(clock-stamp) <= max_age_ns
+                if (time.monotonic()-received <= wall_age_s and abs(clock-stamp) <= max_age_ns
                         and all(map(math.isfinite, (*pose, speed, turn_rate)))
                         and speed <= STOP_SPEED_LIMIT_MPS and turn_rate <= STOP_TURN_LIMIT_RADPS):
                     if (first is None or not 0 <= stamp-last_stamp <= max_age_ns
@@ -162,6 +172,7 @@ class TerminalAlignment:
 
     def settle(self, goal, target, check=None):
         tf_age_s, scan_age_s, wait_stop_s = self._limits()
+        wall_age_s = self._wall_limit()
         max_age_ns = int(tf_age_s * 1e9)
         deadline = time.monotonic() + (45.0 if self.terminal_timeout_sim else wait_stop_s)
         sim_started = self.node.get_clock().now().nanoseconds
@@ -185,8 +196,8 @@ class TerminalAlignment:
             if clock != last_clock:
                 last_clock, clock_seen = clock, time.monotonic()
             measurement = self.odom
-            if (time.monotonic()-clock_seen > scan_age_s or measurement is None
-                    or time.monotonic()-measurement[0] > scan_age_s):
+            if (time.monotonic()-clock_seen > wall_age_s or measurement is None
+                    or time.monotonic()-measurement[0] > wall_age_s):
                 raise RuntimeError("Terminal correction lost the clock or filtered odometry")
             stamp, motion, odom_pose = measurement[1:]
             if abs(clock - stamp) > max_age_ns:
@@ -201,8 +212,8 @@ class TerminalAlignment:
                 stable_since = previous_stable_stamp = None
                 stable_poses.clear()
                 invalid_since = time.monotonic() if invalid_since is None else invalid_since
-                if time.monotonic()-invalid_since > scan_age_s:
-                    raise RuntimeError(f"Terminal pose unavailable for {scan_age_s:g} seconds: {error}") from error
+                if time.monotonic()-invalid_since > wall_age_s:
+                    raise RuntimeError(f"Terminal pose unavailable for {wall_age_s:g} seconds: {error}") from error
                 time.sleep(.05)
                 continue
             invalid_since = None

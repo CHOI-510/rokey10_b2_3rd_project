@@ -14,6 +14,8 @@ from std_msgs.msg import String
 from std_srvs.srv import Empty, SetBool, Trigger
 from tf2_ros import TransformException
 
+from repair_common.config_loader import load_timing
+
 
 # Initial wall-time limit for loss of the Collision Monitor output stream.
 # Single-PC Isaac Sim GUI + 240Hz physics + Nav2 MPPI runs slower than 1.0x real-time,
@@ -46,6 +48,11 @@ class DriveGate:
         self.timeout = node.declare_parameter('sensor_freshness_sec', 0.35).value
         if not math.isfinite(self.timeout) or self.timeout <= 0:
             raise ValueError('sensor_freshness_sec must be finite and positive')
+        timing_wall = float(load_timing().get('sensor_freshness_s', {}).get('wall_age_s', self.timeout))
+        self.wall_timeout = max(
+            self.timeout,
+            float(node.declare_parameter('wall_freshness_sec', timing_wall).value),
+        )
         self.require_mode = node.declare_parameter('require_sim_mode', True).value or sensor
         self.wheels = tuple(node.declare_parameter('sensor_wheel_names', ['']).value)
         self.reset_timeout = node.declare_parameter('ekf_reset_timeout_sec', 3.0).value
@@ -166,7 +173,7 @@ class DriveGate:
     def receive_mode(self, msg):
         with self.lock:
             wall = time.monotonic()
-            heartbeat_timeout = 1.0 if self.sensor else 3.0
+            heartbeat_timeout = max(1.0, self.wall_timeout) if self.sensor else 3.0
             if self.mode is not None and (msg.data != self.mode[0] or wall - self.mode[1] > heartbeat_timeout):
                 self.samples.clear()
                 self.stamps.clear()
@@ -205,7 +212,7 @@ class DriveGate:
             now, wall = self._clock()
             stamp = stamp_ns(msg.header.stamp)
             previous = self.samples.get(source)
-            if previous is not None and wall - previous[1] > self.timeout:
+            if previous is not None and wall - previous[1] > self.wall_timeout:
                 self._trip(f'{source} reception gap')
             if source == 'odometry/filtered' and 0 < stamp < self.odom_not_before:
                 return  # output produced before the EKF reset completed
@@ -287,19 +294,19 @@ class DriveGate:
             return 'multiple Isaac drive_mode publishers detected'
         elif (actual := self.mode[0].partition(':')[0]) != self.expected_mode:
             return f'Isaac drive_mode={actual}, ROS expects {self.expected_mode}'
-        elif wall - self.mode[1] > (1.0 if self.sensor else 3.0):
+        elif wall - self.mode[1] > (max(1.0, self.wall_timeout) if self.sensor else 3.0):
             return 'Isaac drive_mode heartbeat expired'
         if self.node.count_publishers('cmd_vel') > 1:
             return 'multiple final cmd_vel publishers detected'
         if not self.sensor:
             return None
-        if now <= 0 or wall - self.clock_advanced > self.timeout:
+        if now <= 0 or wall - self.clock_advanced > self.wall_timeout:
             return 'simulation clock unavailable or stalled'
         if reason := self._ekf_reset_reason(wall):
             return reason
         for source in ('imu', 'wheel_states', 'odometry/filtered'):
             sample = self.samples.get(source)
-            if sample is None or not self._fresh(sample[0], now) or wall - sample[1] > self.timeout:
+            if sample is None or not self._fresh(sample[0], now) or wall - sample[1] > self.wall_timeout:
                 return f'{source} missing or stale'
         try:
             for target, source in (('map', 'base_link'), ('base_link', self.samples['imu'][2])):
@@ -327,7 +334,7 @@ class DriveGate:
         reason = self._reason()
         if (not reason and self.last_motion_command is not None
                 and time.monotonic() - self.last_motion_command >
-                (0.35 if self.sensor or self.stock_retreat else MONITORED_COMMAND_TIMEOUT_SEC)):
+                (self.wall_timeout if self.sensor or self.stock_retreat else MONITORED_COMMAND_TIMEOUT_SEC)):
             reason = 'Collision Monitor command stream expired'
         if reason != self.last_reason:
             if reason:

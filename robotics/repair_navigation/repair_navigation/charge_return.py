@@ -6,7 +6,7 @@ from copy import deepcopy
 
 from geometry_msgs.msg import PoseStamped
 from nav2_msgs.action import NavigateThroughPoses
-from repair_common.config_loader import load_locations, location_xyyaw
+from repair_common.config_loader import load_locations, load_timing, location_xyyaw
 
 CHARGERS = ('charge_A', 'charge_B', 'charge_C')
 POSITION_MATCH_M = 0.01
@@ -39,9 +39,17 @@ def charge_waypoint(target, locations=None):
 
 
 def route_waypoints(target, current_pose, locations):
-    """Leave the lift corridor before crossing the shop, then align at the destination."""
+    """Leave the lift/charger bay before crossing the shop, then align at the destination."""
     start_x, start_y = current_pose[:2]
     waypoints = []
+    for name in CHARGERS:
+        cx, cy, _ = location_xyyaw(locations, name)
+        if math.hypot(start_x - cx, start_y - cy) <= 0.65:
+            if math.hypot(target.x - cx, target.y - cy) > 0.65:
+                wait = location_xyyaw(locations, name + '_wait')
+                if math.hypot(target.x - wait[0], target.y - wait[1]) > POSITION_MATCH_M:
+                    waypoints.append(wait)
+            break
     entry = None
     for tray, corridor in locations.get('lift_route_corridors', {}).items():
         waypoint = location_xyyaw(locations, corridor['waypoint'])
@@ -70,37 +78,75 @@ class ChargeRoute:
     def __init__(self, node, waypoint, destination, behavior_tree, *, radius=WAYPOINT_RADIUS_M):
         self.node = node
         self.waypoints = []
-        for x, y, yaw in ([waypoint] if isinstance(waypoint[0], (float, int)) else waypoint):
-            pose = PoseStamped()
-            pose.header.frame_id = 'map'
-            pose.pose.position.x, pose.pose.position.y = x, y
-            pose.pose.orientation.z = math.sin(yaw / 2)
-            pose.pose.orientation.w = math.cos(yaw / 2)
-            self.waypoints.append(pose)
+        if waypoint:
+            for x, y, yaw in ([waypoint] if isinstance(waypoint[0], (float, int)) else waypoint):
+                pose = PoseStamped()
+                pose.header.frame_id = 'map'
+                pose.pose.position.x, pose.pose.position.y = x, y
+                pose.pose.orientation.z = math.sin(yaw / 2)
+                pose.pose.orientation.w = math.cos(yaw / 2)
+                self.waypoints.append(pose)
         self.destination = deepcopy(destination)
         self.behavior_tree = behavior_tree
         self.radius = radius
+        freshness = load_timing().get('sensor_freshness_s', {})
+        self._max_age_ns = int(
+            max(
+                float(freshness.get('tf_age_s', 0.35)),
+                float(freshness.get('wall_age_s', 0.35)),
+                1.0,
+            )
+            * 1_000_000_000
+        )
         self._next = 0
+        self._feedback_seen = 0
+        self._dropped_frame = 0
+        self._dropped_stamp = 0
+        self._min_dist = None
         self._lock = threading.Lock()
 
     def feedback(self, message):
         pose = message.feedback.current_pose
+        with self._lock:
+            self._feedback_seen += 1
         if pose.header.frame_id != 'map':
+            with self._lock:
+                self._dropped_frame += 1
             return
         stamp = pose.header.stamp.sec * 1_000_000_000 + pose.header.stamp.nanosec
         now = self.node.get_clock().now().nanoseconds
-        if not stamp or abs(now - stamp) > 350_000_000:
+        if not stamp or abs(now - stamp) > self._max_age_ns:
+            with self._lock:
+                self._dropped_stamp += 1
             return
         p = pose.pose.position
         with self._lock:
-            if self._next < len(self.waypoints):
+            while self._next < len(self.waypoints):
                 w = self.waypoints[self._next].pose.position
-                if math.hypot(p.x - w.x, p.y - w.y) <= self.radius:
+                dist = math.hypot(p.x - w.x, p.y - w.y)
+                if self._min_dist is None or dist < self._min_dist:
+                    self._min_dist = dist
+                if dist <= self.radius:
                     self._next += 1
+                else:
+                    break
 
     def passed(self):
         with self._lock:
-            return self._next == len(self.waypoints)
+            ok = self._next == len(self.waypoints)
+            seen = self._feedback_seen
+            dropped_frame = self._dropped_frame
+            dropped_stamp = self._dropped_stamp
+            min_dist = self._min_dist
+            idx = self._next
+            total = len(self.waypoints)
+        if not ok and hasattr(self.node, 'get_logger'):
+            self.node.get_logger().warning(
+                f'ChargeRoute not passed: {idx}/{total} radius={self.radius:.2f} '
+                f'seen={seen} drop_frame={dropped_frame} drop_stamp={dropped_stamp} '
+                f'min_dist={min_dist} max_age_s={self._max_age_ns / 1e9:.2f}'
+            )
+        return ok
 
     def next_pose(self):
         with self._lock:

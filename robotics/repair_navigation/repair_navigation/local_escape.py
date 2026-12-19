@@ -17,6 +17,8 @@ from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
 from tf2_ros import TransformException
 
+from repair_common.config_loader import load_timing
+
 from .encounter_geometry import CostGrid, Rectangle, _sweep
 from .terminal_alignment import yaw
 
@@ -547,7 +549,7 @@ class LocalEscape:
 
     def approach(self, parent, goal, check):
         self._require_monitor_connections()
-        deadline = time.monotonic() + 240.
+        deadline = time.monotonic() + float(load_timing()['move_to']['action_s'])
         resumed_after = 0.
         while rclpy.ok() and not parent.is_cancel_requested and time.monotonic() < deadline:
             self.pending = self.nav.send_goal_async(goal)
@@ -597,7 +599,7 @@ class LocalEscape:
     def approach_through(self, parent, client, route, check):
         """Resume a charging route with all waypoints not observed as passed."""
         self._require_monitor_connections()
-        deadline = time.monotonic() + 240.
+        deadline = time.monotonic() + float(load_timing()['move_to']['action_s'])
         resumed_after = 0.
         while rclpy.ok() and not parent.is_cancel_requested and time.monotonic() < deadline:
             self.pending = client.send_goal_async(route.goal(), feedback_callback=route.feedback)

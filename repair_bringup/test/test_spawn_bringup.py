@@ -90,15 +90,26 @@ def test_missing_sensor_integration_fails_before_isaac_import():
     assert 'unavailable until the Isaac sensor input module is integrated' in result.stderr
 
 
-def test_four_robots_cannot_enable_two_robot_yield(monkeypatch):
+def test_multi_robot_encounter_yield_supports_two_to_four_robots(monkeypatch):
     module = load_launch('pc_a', monkeypatch)
+    monkeypatch.setattr(
+        module, 'get_package_share_directory',
+        lambda pkg: str(ROOT / 'robotics' / pkg) if pkg == 'repair_navigation' else str(ROOT / pkg),
+    )
     context = LaunchContext()
-    context.launch_configurations.update(robots='', encounter_yield='true',
-                                         encounter_safety_verified='true', fake_nav='', use_fake='false')
+    context.launch_configurations.update(robots='robot1,robot2,robot3', encounter_yield='true',
+                                         encounter_safety_verified='true', fake_nav='', use_fake='false',
+                                         cooperative_transport='false')
     setup = next(action for action in module.generate_launch_description().entities
                  if isinstance(action, OpaqueFunction))
-    with pytest.raises(RuntimeError, match='2대'):
-        setup.execute(context)
+    actions = setup.execute(context)
+    coord = actions[0]
+    assert coord.node_executable == 'encounter_coordinator'
+    context_one = LaunchContext()
+    context_one.launch_configurations.update(robots='robot1', encounter_yield='true',
+                                             encounter_safety_verified='true', fake_nav='', use_fake='false')
+    with pytest.raises(RuntimeError, match='2대 이상'):
+        setup.execute(context_one)
 
 
 def test_ground_truth_amcl_params_are_isolated(monkeypatch):
@@ -330,8 +341,8 @@ def test_up_passes_sensor_and_rgbd_to_paired_launches(monkeypatch):
     robot = next(action[2] for action in actions if isinstance(action, tuple) and action[1] == 'robot.launch.py')
     assert robot['sensor_odom'] == robot['forward_vision'] == robot['vision_slowdown'] == 'true'
     context.launch_configurations.update(robots='robot1,robot2', isolated_local_escape='true')
-    with pytest.raises(RuntimeError, match='robots:=robot1'):
-        module.setup(context)
+    actions_multi = module.setup(context)
+    assert any(isinstance(a, tuple) and a[1] == 'robot.launch.py' for a in actions_multi)
 
 
 @pytest.mark.parametrize('selected', [False, True])

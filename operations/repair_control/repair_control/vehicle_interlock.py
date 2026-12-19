@@ -177,3 +177,104 @@ class VehicleInterlock:
         if unknown:
             reasons.append(f'로봇 위치 정보 없음 또는 만료 [{", ".join(sorted(unknown))}]')
         return '\n'.join(reasons)
+
+
+def rect_polygon(rect) -> list[tuple[float, float]]:
+    """Convert [xmin, ymin, xmax, ymax] into a counter-clockwise convex polygon."""
+    x0, y0, x1, y1 = (float(v) for v in rect)
+    lo_x, hi_x = min(x0, x1), max(x0, x1)
+    lo_y, hi_y = min(y0, y1), max(y0, y1)
+    return [(lo_x, lo_y), (hi_x, lo_y), (hi_x, hi_y), (lo_x, hi_y)]
+
+
+def _circle_octagon(cx: float, cy: float, radius: float) -> list[tuple[float, float]]:
+    r = max(0.05, float(radius)) / math.cos(math.pi / 8)
+    return [(cx + r * math.cos(i * math.pi / 4), cy + r * math.sin(i * math.pi / 4)) for i in range(8)]
+
+
+def point_in_regions(x: float, y: float, regions, radius_m: float) -> bool:
+    """Return True if a circular/octagonal robot envelope at (x, y) overlaps any region."""
+    if not regions or not (math.isfinite(x) and math.isfinite(y)):
+        return False
+    body = _circle_octagon(x, y, radius_m)
+    return any(_overlap(body, area) for area in regions)
+
+
+def segment_intersects_regions(a_xy, b_xy, regions, radius_m: float) -> bool:
+    """Return True if moving a robot along straight segment a_xy->b_xy overlaps any region."""
+    if not regions:
+        return False
+    ax, ay = float(a_xy[0]), float(a_xy[1])
+    bx, by = float(b_xy[0]), float(b_xy[1])
+    if not all(math.isfinite(v) for v in (ax, ay, bx, by)):
+        return True
+    if math.hypot(bx - ax, by - ay) < 1e-6:
+        return point_in_regions(ax, ay, regions, radius_m)
+    swept = _hull(_circle_octagon(ax, ay, radius_m) + _circle_octagon(bx, by, radius_m))
+    return any(_overlap(swept, area) for area in regions)
+
+
+def polyline_intersects_regions(points_xy, regions, radius_m: float) -> bool:
+    """Return True if any vertex or segment in points_xy overlaps any region."""
+    if not regions or not points_xy:
+        return False
+    if len(points_xy) == 1:
+        return point_in_regions(points_xy[0][0], points_xy[0][1], regions, radius_m)
+    return any(segment_intersects_regions(a, b, regions, radius_m) for a, b in zip(points_xy, points_xy[1:]))
+
+
+def stage_before_regions(points_xy, regions, radius_m: float, margin_m: float = 0.15, is_free_fn=None):
+    """Compute a safe (x, y, yaw) staging pose along points_xy just outside regions.
+
+    Returns None when the robot is already outside and near the boundary (< 0.35 m)
+    or when no collision-free forward staging pose exists before entry.
+    """
+    if not regions or len(points_xy) < 2:
+        return None
+    clear_radius = float(radius_m) + float(margin_m)
+    start = points_xy[0]
+    if point_in_regions(start[0], start[1], regions, clear_radius):
+        return None
+    for a, b in zip(points_xy, points_xy[1:]):
+        if not segment_intersects_regions(a, b, regions, clear_radius):
+            continue
+        seg_len = math.hypot(b[0] - a[0], b[1] - a[1])
+        if seg_len < 1e-6:
+            return None
+        steps = max(4, math.ceil(seg_len / 0.15))
+        first_hit_t = None
+        prev_t = 0.0
+        for i in range(1, steps + 1):
+            t = i / steps
+            px = a[0] + (b[0] - a[0]) * t
+            py = a[1] + (b[1] - a[1]) * t
+            if point_in_regions(px, py, regions, clear_radius):
+                first_hit_t = (prev_t, t)
+                break
+            prev_t = t
+        if first_hit_t is None:
+            return None
+        lo, hi = first_hit_t
+        for _ in range(14):
+            mid = 0.5 * (lo + hi)
+            mx = a[0] + (b[0] - a[0]) * mid
+            my = a[1] + (b[1] - a[1]) * mid
+            if point_in_regions(mx, my, regions, clear_radius):
+                hi = mid
+            else:
+                lo = mid
+        # Step back slightly from the numerical boundary to stay strictly outside.
+        t_stage = max(0.0, lo - min(0.05, 0.10 / max(seg_len, 1e-3)))
+        while t_stage > 0.0:
+            sx = a[0] + (b[0] - a[0]) * t_stage
+            sy = a[1] + (b[1] - a[1]) * t_stage
+            if (not point_in_regions(sx, sy, regions, clear_radius)
+                    and not segment_intersects_regions(a, (sx, sy), regions, clear_radius)
+                    and (is_free_fn is None or is_free_fn(sx, sy, radius_m))):
+                if math.hypot(sx - start[0], sy - start[1]) < 0.35:
+                    return None
+                yaw = math.atan2(b[1] - a[1], b[0] - a[0])
+                return (sx, sy, yaw)
+            t_stage = max(0.0, t_stage - (0.20 / max(seg_len, 1e-3)))
+        return None
+    return None

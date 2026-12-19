@@ -42,6 +42,8 @@ def main():
         sub.add_argument('--sensor-config', type=Path, help='Existing Isaac sensor calibration YAML')
         sub.add_argument('--render-every', type=int, default=1, metavar='N',
                          help='Render one of every N physics steps in Isaac (default: 1)')
+        sub.add_argument('--video-recorder', action='store_true',
+                         help='Enable offscreen aligned top-view + wall-safe follow-cam recording')
         sub.add_argument('--timing-profile', choices=('realtime', 'gui_60hz'),
                          help='Central timing.yaml profile (defaults to gui_60hz for live simulation)')
     system = commands.choices['system']
@@ -56,7 +58,7 @@ def main():
     system.add_argument('--move-to-params-file', type=Path, help='Verified MoveTo ROS parameter YAML')
     system.add_argument('--isolated-local-escape', action='store_true')
     system.add_argument('--isolated-escape-body-bounds', help='Measured stowed footprint as [xmin,ymin,xmax,ymax] in m')
-    system.add_argument('--forward-vision', action='store_true')
+    system.add_argument('--forward-vision', action=argparse.BooleanOptionalAction, default=None)
     system.add_argument('--no-cctv', action='store_true', help='Disable surveillance cameras for sensor-only validation')
     system.add_argument('--vision-slowdown', action='store_true')
     system.add_argument('--nav-vision-weights', type=Path, help='Local YOLO11n weights on the navigation host')
@@ -209,6 +211,8 @@ def main():
         os.environ.setdefault('REPAIR_TIMING_PROFILE', 'gui_60hz')
     if getattr(args, 'headless', False):
         isaac_args.append('--headless')
+    if getattr(args, 'video_recorder', False):
+        isaac_args.append('--video-recorder')
     play = getattr(args, 'play_on_start', None)
     if args.command != 'system' and (play is True or (play is None and getattr(args, 'headless', False))):
         isaac_args.append('--play-on-start')
@@ -268,10 +272,11 @@ def main():
         for name in ('nav2_params_file', 'move_to_params_file'):
             if path := getattr(args, name):
                 argv.append(f'{name}:={path.resolve()}')
-        for flag in ('scan_refine', 'terminal_recovery', 'isolated_local_escape',
-                     'forward_vision', 'vision_slowdown'):
+        for flag in ('scan_refine', 'terminal_recovery', 'isolated_local_escape', 'vision_slowdown'):
             if getattr(args, flag):
                 argv.append(f'{flag}:=true')
+        if args.forward_vision is not None:
+            argv.append(f'forward_vision:={str(args.forward_vision).lower()}')
         if args.isolated_escape_body_bounds:
             argv.append(f'isolated_escape_body_bounds:={args.isolated_escape_body_bounds}')
         if args.nav_vision_weights:

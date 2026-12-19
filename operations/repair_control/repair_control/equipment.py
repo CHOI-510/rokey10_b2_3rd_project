@@ -23,6 +23,8 @@ import time
 from repair_common.config_loader import load_timing
 from repair_interfaces.msg import BayState, EquipmentState
 
+from .vehicle_interlock import point_in_regions, rect_polygon
+
 STOP = 'stop'
 CONFIRM = 'confirm'    # 차량: 멈춘 차의 위치 확인 → 구역 해제 (장비 서버로는 보내지 않는다)
 # 차가 출발하지 않은 것이 분명한 실패 (goal 거절 · Isaac VehicleMotion.start 의 시작 전 거절)
@@ -177,6 +179,8 @@ class EquipmentManager:
                     return False, why
                 return False, f'{e.label}: {why}'
             e.pending_evac = pending
+            e.pending_preempt = getattr(self, '_last_preempt', [])
+            self._last_preempt = []
             e.state, e.op, e.target = EquipmentState.BUSY, op, target
             getattr(e.client, 'begin', lambda: None)()   # 이 순간부터 들어온 정지는 이 명령의 것
             e.command = f'{op} {target}'.strip()
@@ -266,6 +270,7 @@ class EquipmentManager:
         """동선 구역을 잠근다 · 못 잠그면 이유 (로봇이 있음 · 다른 장비가 씀). lock 안에서 부른다."""
         res = getattr(self.node, 'reservations', None)
         zones = self.route_zones(e, op, target)
+        self._last_preempt = []
         if e.kind == 'vehicle' and self.interlock is not None:
             if getattr(self.node.mover, 'name', '') != 'reservations':
                 return '차량 동선 인터록에 reservations 이동 백엔드가 필요합니다'
@@ -274,14 +279,27 @@ class EquipmentManager:
                 payload, sweep = self.interlock.route(e.id, lift, op)
             except (KeyError, TypeError, ValueError) as exc:
                 return f'차량 이동 예상 경로 확인 실패 ({exc})'
-            ok, why = res.lock_zones(zones, e.id, (), vehicle_check=lambda: self.interlock.occupancy(sweep))
+            preempt = []
+            robots = list(getattr(self.node, 'robots', {}).values())
+            ok, why = res.lock_zones(
+                zones, e.id, robots,
+                vehicle_check=lambda: self.interlock.occupancy(sweep),
+                sweep_regions=sweep, out_preempt=preempt,
+            )
             if ok:
                 e.sweep = payload, sweep
+                self._last_preempt = preempt
             return None if ok else why
         if res is None or not zones or not hasattr(res, 'lock_zones'):
             return None
-        ok, why = res.lock_zones(zones, e.id, list(getattr(self.node, 'robots', {}).values()))
+        preempt = [] if e.kind == 'vehicle' else None
+        ok, why = res.lock_zones(
+            zones, e.id, list(getattr(self.node, 'robots', {}).values()),
+            **({'vehicle_check': (lambda: None), 'out_preempt': preempt} if e.kind == 'vehicle' else {}),
+        )
         if ok:
+            if preempt:
+                self._last_preempt = preempt
             return None
         if why.startswith('로봇: '):
             verb = {'enter': '입고', 'exit': '출고'}.get(op, op)
@@ -351,6 +369,53 @@ class EquipmentManager:
         for eid, why in stops:
             self.node.events.warn(f'{eid} 차량 인터록 정지 요청 · {why}', category='equipment')
 
+    def _preempt_robots_for_vehicle(self, e, robots, on_phase) -> tuple[bool, str]:
+        """차량 구역 진입 전 접근 로봇을 일시 정지시키고 구역 외부 정지를 확인한다."""
+        if not robots:
+            return True, ''
+        on_phase('접근 로봇 정지 중')
+        res = getattr(self.node, 'reservations', None)
+        ops = getattr(self.node, 'ops', None)
+        for r in robots:
+            self.node.events.info(
+                f'{e.id} 차량 동선 확보 → {r.id} 구역 앞 정지 요청',
+                robot_id=r.id, task_id=getattr(r, 'task_id', ''), category='equipment',
+            )
+            if hasattr(r, 'preempt_for_vehicle'):
+                r.preempt_for_vehicle()
+            else:
+                r.vehicle_preempted = True
+                r.cancel()
+        timeout = float(load_timing().get('vehicle_interlock_wall_s', 5.0))
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if getattr(self.node, 'estop', False):
+                return False, '비상정지'
+            still_moving = [r.id for r in robots if res is not None and r.id in res.local_moves]
+            if not still_moving:
+                unstopped = [
+                    r.id for r in robots
+                    if ops is not None and hasattr(ops, 'stop_confirmed') and not ops.stop_confirmed(r)
+                ]
+                if not unstopped:
+                    rect_polys = [
+                        rect_polygon(res.zones[z]['rect'])
+                        for z in self.route_zones(e, e.op, e.target)
+                        if res is not None and len(res.zones.get(z, {}).get('rect') or ()) == 4
+                    ]
+                    for r in robots:
+                        rx, ry = getattr(r, 'x', None), getattr(r, 'y', None)
+                        if rect_polys and rx is not None and ry is not None and res is not None:
+                            if point_in_regions(float(rx), float(ry), rect_polys, res.robot_radius(r.id)):
+                                return False, f'전송 전 인터록 · {r.id} 차량 구역 내부 진입'
+                    return True, ''
+            if res is not None and hasattr(res, 'wait_tick'):
+                res.wait_tick(0.05)
+            else:
+                time.sleep(0.05)
+        pending = [r.id for r in robots if res is not None and r.id in res.local_moves]
+        return False, f'전송 전 인터록 · 접근 로봇 정지 미확인 [{", ".join(pending or [r.id for r in robots])}]'
+
     def _run(self, e, op, target):
         def on_phase(p):
             e.phase = p
@@ -361,6 +426,9 @@ class EquipmentManager:
             if getattr(e, 'pending_evac', False):
                 pre_ok, pre_msg = self._evacuate_and_lock(e, op, target, on_phase)
                 e.evacuated = pre_ok or e.evacuated
+            if pre_ok and getattr(e, 'pending_preempt', None):
+                pre_ok, pre_msg = self._preempt_robots_for_vehicle(e, e.pending_preempt, on_phase)
+            e.pending_preempt = []
             if not pre_ok:
                 ok, msg = False, pre_msg
             elif self._lanes_closed(e, op, target):

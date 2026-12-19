@@ -1,9 +1,11 @@
 """로봇 위치 구독 · 배터리 갱신 · SystemStatus 발행 (2 Hz) · 통계는 5초마다 DB 에서."""
+import json
 import math
 import time
 
 from geometry_msgs.msg import PoseWithCovarianceStamped
 from repair_interfaces.msg import Capability, EventEntry, LocationState, RobotState, SystemStatus
+from std_msgs.msg import String
 
 from repair_common import names
 
@@ -20,6 +22,7 @@ class StatusMonitor:
         self.node = node
         self.period = period
         self.pub = node.create_publisher(SystemStatus, names.SYSTEM_STATUS, 10)
+        self.priority_pub = node.create_publisher(String, '/control/encounter_priorities', 10)
         for rid, r in node.robots.items():
             node.create_subscription(
                 PoseWithCovarianceStamped, names.ns(rid, names.ROBOT_POSE),
@@ -104,6 +107,14 @@ class StatusMonitor:
             msg.success_rate = float(st['success_rate'])
             msg.avg_task_sec = float(st['avg_total_sec'])
         self.pub.publish(msg)
+        priorities = {
+            r.id: (3 if (r.role in ('leader', 'follower') or r.control_override == 'COOPERATIVE')
+                   else 2 if getattr(r, 'holding', '')
+                   else 1 if (r.task_id and getattr(r, 'target', '') != r.home)
+                   else 0)
+            for r in n.robots.values()
+        }
+        self.priority_pub.publish(String(data=json.dumps(priorities)))
 
     def _sense_nav_camera(self, caps):
         """주행 카메라 토픽에 발행자가 보이면 nav_camera 활성으로 표시 (구독하지 않음 · 대역폭 0)."""

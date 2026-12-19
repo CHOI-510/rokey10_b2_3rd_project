@@ -60,6 +60,8 @@ parser.add_argument('--render-every', type=int, default=1, metavar='N',
                     help='Render one of every N physics steps; cameras and scene ROS graphs follow the rendered rate')
 parser.add_argument('--sim-telemetry-file', default='',
                     help='Optional JSON path to periodically dump live item/bumper/robot poses for automated checks')
+parser.add_argument('--video-recorder', action='store_true',
+                    help='Enable offscreen TopView + wall-safe follow-cam recording controlled via /sim/record_cmd')
 args, kit_args = parser.parse_known_args()
 # tee 로 받으면 stdout 이 블록 버퍼라 Isaac 종료 때 마지막 로그가 사라진다 → 줄 단위로 내보냄
 if hasattr(sys.stdout, 'reconfigure'):
@@ -359,6 +361,14 @@ def main(resources):
         shuffle = WorkbenchShuffle(world)
         resources.callback(shuffle.close)
 
+    video_recorder = None
+    if not args.no_render and args.video_recorder and standalone is None:
+        from video_recorder import SimVideoRecorder
+
+        video_recorder = SimVideoRecorder(world, cfg, [r['name'] for r in cfg['robots']])
+        resources.callback(video_recorder.close)
+        simulation_app.update()
+
     clock_pub = None
     if args.live_exchange or args.retail_tray_demo:
         from rosgraph_msgs.msg import Clock
@@ -580,6 +590,8 @@ def main(resources):
         if shuffle is not None:
             shuffle.step()
         sim_time = world.current_time if world.is_playing() else None
+        if video_recorder is not None:
+            video_recorder.step(sim_time, rendered=(step % render_period == 0))
         for e in equipment:
             e.step(sim_time)
         if worker_runner is not None:
