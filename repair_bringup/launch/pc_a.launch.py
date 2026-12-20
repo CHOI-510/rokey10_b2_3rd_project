@@ -80,10 +80,29 @@ def generate_launch_description():
                                          'half_length': base_hl,
                                          'half_width': base_hw,
                                          'robot_footprints': json.dumps(footprints)}]))
+        esc_arg = LaunchConfiguration('isolated_local_escape', default='').perform(context).lower()
+        sensor_on = (LaunchConfiguration('sensor_odom', default='').perform(context) or str(not fake_nav)).lower() == 'true'
+        bounds_arg = LaunchConfiguration('isolated_escape_body_bounds', default='').perform(context)
         for rid in selected:
             la = {'ns': rid}
             la.update({a: LaunchConfiguration(a, default='') for a in args})
             la['encounter_yield'] = 'true' if encounter_on else 'false'
+            if rid == 'robot3':
+                esc_on = False
+            elif esc_arg in ('true', 'false'):
+                esc_on = esc_arg == 'true'
+            else:
+                esc_on = bool(not fake_nav and sensor_on and encounter_on and rid in ('robot1', 'robot2'))
+            la['isolated_local_escape'] = 'true' if esc_on else 'false'
+            if esc_on and not bounds_arg:
+                nav_share_r = Path(get_package_share_directory('repair_navigation'))
+                m_yaml = nav_share_r / f'params/multi_robot/{rid}_move_to.yaml'
+                if m_yaml.is_file():
+                    m_doc = yaml.safe_load(m_yaml.read_text(encoding='utf-8')) or {}
+                    m_bounds = ((m_doc.get(f'/{rid}/move_to_server') or {}).get('ros__parameters') or {}).get(
+                        'isolated_escape_body_bounds')
+                    if m_bounds:
+                        la['isolated_escape_body_bounds'] = json.dumps(m_bounds)
             out.append(IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(robot_launch), launch_arguments=la.items()))
         if LaunchConfiguration('cooperative_transport').perform(context).lower() == 'true':
@@ -112,7 +131,7 @@ def generate_launch_description():
         DeclareLaunchArgument('require_sim_mode', default_value='true'),
         DeclareLaunchArgument('sensor_freshness_sec', default_value='0.35'),
         DeclareLaunchArgument('sensor_odom', default_value='', choices=['', 'true', 'false']),
-        DeclareLaunchArgument('isolated_local_escape', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('isolated_local_escape', default_value='', choices=['', 'true', 'false']),
         DeclareLaunchArgument('isolated_escape_body_bounds', default_value=''),
         DeclareLaunchArgument('forward_vision', default_value='', choices=['', 'true', 'false']),
         DeclareLaunchArgument('vision_slowdown', default_value='', choices=['', 'true', 'false']),

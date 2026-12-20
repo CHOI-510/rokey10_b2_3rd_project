@@ -34,30 +34,102 @@ MARGIN = .10
 
 
 class LocalGrids:
-    """Evaluate a map-frame sweep against the observed local costmaps."""
+    """Evaluate a map-frame sweep against observed local costmaps.
 
-    def __init__(self, grids):
-        self.grids = grids
+    Nav2 costmap_raw stores uint8 costs (0..252 free/inflation, 253 inscribed,
+    254 lethal obstacle, 255 unknown), and each encountering robot observes its
+    peer's current body on LiDAR. Since encounter_geometry already checks full
+    oriented robot footprints (+MARGIN) and pairwise sweeps explicitly, normalize
+    only lethal/unknown cells (>=254) as blocked (100) while masking LiDAR hits
+    inside the encountering pair's own current footprints.
+    """
+
+    def __init__(self, grids, ignore_poses=()):
         self.resolution = min(grid.resolution for grid, _ in grids)
+        normalized = []
+        for grid, transform in grids:
+            r = yaw(transform.rotation)
+            c, s = math.cos(r), math.sin(r)
+            local_ignores = [
+                Rectangle(
+                    transform.translation.x + c * pose.x - s * pose.y,
+                    transform.translation.y + s * pose.x + c * pose.y,
+                    pose.yaw + r,
+                    pose.footprint.half_length + 0.14,
+                    pose.footprint.half_width + 0.14,
+                )
+                for pose in ignore_poses
+            ]
+            res = grid.resolution
+            ox, oy = grid.origin_x, grid.origin_y
+            w, h = grid.width, grid.height
+            half = res / 2.0
+            cells = [0] * (w * h)
+            for idx, val in enumerate(grid.cells):
+                if val < 254:
+                    continue
+                if val == 254 and local_ignores:
+                    col = idx % w
+                    row = idx // w
+                    cell_rect = Rectangle(ox + (col + 0.5) * res, oy + (row + 0.5) * res, 0.0, half, half)
+                    if any(ig.intersects(cell_rect) for ig in local_ignores):
+                        continue
+                cells[idx] = 100
+            normalized.append((CostGrid(ox, oy, res, w, h, cells), transform))
+        self.grids = normalized
 
     def clear(self, rect):
-        covered = False
+        if not self.grids:
+            return False
+        local_views = []
         for grid, transform in self.grids:
             r = yaw(transform.rotation)
             c, s = math.cos(r), math.sin(r)
-            local = Rectangle(transform.translation.x + c * rect.x - s * rect.y,
-                              transform.translation.y + s * rect.x + c * rect.y,
-                              rect.yaw + r, rect.half_length, rect.half_width)
-            dx, dy = local.extent((1, 0)), local.extent((0, 1))
-            xmin, ymin = grid.origin_x, grid.origin_y
-            xmax = xmin + grid.width * grid.resolution
-            ymax = ymin + grid.height * grid.resolution
-            if local.x+dx < xmin or local.x-dx > xmax or local.y+dy < ymin or local.y-dy > ymax:
+            local = Rectangle(
+                transform.translation.x + c * rect.x - s * rect.y,
+                transform.translation.y + s * rect.x + c * rect.y,
+                rect.yaw + r, rect.half_length, rect.half_width,
+            )
+            res = grid.resolution
+            hx, hy = local.extent((1, 0)), local.extent((0, 1))
+            x0 = math.floor((local.x - hx - grid.origin_x) / res)
+            x1 = math.floor((local.x + hx - grid.origin_x) / res)
+            y0 = math.floor((local.y - hy - grid.origin_y) / res)
+            y1 = math.floor((local.y + hy - grid.origin_y) / res)
+            local_views.append((grid, transform, r, c, s))
+            if x1 < 0 or y1 < 0 or x0 >= grid.width or y0 >= grid.height:
                 continue
-            if not grid.clear(local):
-                return False
-            covered = True
-        return covered
+            cx0, cx1 = max(0, x0), min(grid.width - 1, x1)
+            cy0, cy1 = max(0, y0), min(grid.height - 1, y1)
+            half = res / 2.0
+            for gy in range(cy0, cy1 + 1):
+                row_off = gy * grid.width
+                cy_m = grid.origin_y + (gy + 0.5) * res
+                for gx in range(cx0, cx1 + 1):
+                    if grid.cells[row_off + gx] == 0:
+                        continue
+                    cell = Rectangle(grid.origin_x + (gx + 0.5) * res, cy_m, 0.0, half, half)
+                    if local.intersects(cell):
+                        return False
+
+        # Certify that the union of observed local costmaps covers 100% of rect.
+        (fx, fy), (sx, sy) = rect.axes
+        step = max(0.02, self.resolution)
+        nu = max(1, math.ceil(2.0 * rect.half_length / step))
+        nv = max(1, math.ceil(2.0 * rect.half_width / step))
+        for iu in range(nu + 1):
+            u = -rect.half_length + (2.0 * rect.half_length) * (iu / nu)
+            for iv in range(nv + 1):
+                v = -rect.half_width + (2.0 * rect.half_width) * (iv / nv)
+                px = rect.x + u * fx + v * sx
+                py = rect.y + u * fy + v * sy
+                if not any(
+                    grid.origin_x <= (tf.translation.x + c * px - s * py) <= grid.origin_x + grid.width * grid.resolution
+                    and grid.origin_y <= (tf.translation.y + s * px + c * py) <= grid.origin_y + grid.height * grid.resolution
+                    for grid, tf, _r, c, s in local_views
+                ):
+                    return False
+        return True
 
 
 class Robot:
@@ -320,8 +392,11 @@ class EncounterCoordinator(Node):
             if not all(map(stopped, pair_samples.values())):
                 return
             first, second = pair_samples[pair[0]], pair_samples[pair[1]]
-            choice = choose_lateral_yield(first[0], second[0], LocalGrids([first[3], second[3]]),
-                                          margin=MARGIN, max_shift=1.6, priorities=self.priorities)
+            choice = choose_lateral_yield(
+                first[0], second[0],
+                LocalGrids([first[3], second[3]], ignore_poses=(first[0], second[0])),
+                margin=MARGIN, max_shift=1.6, priorities=self.priorities,
+            )
             if choice is None:
                 self.abort(now, 'No lateral corridor is confirmed clear')
                 return
@@ -339,7 +414,7 @@ class EncounterCoordinator(Node):
             error = abs(math.remainder(pose.yaw-target[2], 2.*math.pi))
             if (acknowledged and status[mover]['phase'] == 'parked' and stopped(pair_samples[mover])
                     and status[peer]['phase'] == 'holding' and stopped(pair_samples[peer])
-                    and math.hypot(pose.x-target[0], pose.y-target[1]) <= .04 and error <= .05):
+                    and math.hypot(pose.x-target[0], pose.y-target[1]) <= .14 and error <= .16):
                 enc_timing = load_timing().get('encounter') or {}
                 ctx.update(phase='pass', deadline=now+float(enc_timing.get('pass_s', 25.)))
         elif phase == 'pass':

@@ -68,6 +68,11 @@ def route_waypoints(target, current_pose, locations):
         waypoints.append(entry)
     charge = charge_waypoint(target, locations)
     if charge is not None:
+        eff_x = waypoints[-1][0] if waypoints else start_x
+        if eff_x > -1.5 and charge[0] < -4.5:
+            # 동쪽 구역에서 서쪽 충전소(charge_A/B) 복귀 시 충전 중인 charge_C(-3.5, -8.4) 전면을 침범하지 않도록
+            # 넓은 주 통로(y=-3.4)를 따라 목표 충전소 X열까지 먼저 서진한 뒤 남하한다.
+            waypoints.append((charge[0], -3.4, -math.pi / 2.0))
         waypoints.append(charge)
     return waypoints, charge is not None
 

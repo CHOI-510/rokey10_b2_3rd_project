@@ -7,4 +7,5 @@ float64 yaw
 string mode
 ---
 bool success
+string message
 ---

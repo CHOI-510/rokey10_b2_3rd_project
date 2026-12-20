@@ -694,11 +694,12 @@ class CoopTaskRunner:
             cy = self._corridor_xy()[1]
 
             if use_nav2:
-                # Nav2(/<rid>/move_to)가 이미 집결 대기 지점(coop_stage_*)까지 주행 완료 → 최종 1.5m 측면 정밀 도킹만 수행
+                # Nav2(/<rid>/move_to)가 이미 집결 대기 지점(coop_stage_*)까지 주행 완료 → 횡방향/자세 정렬 후 직선 정밀 도킹 수행
                 gather_wps = [
+                    ((goal_L[0], goal_L[1] - 0.55, st_yaw), (goal_F[0], goal_F[1] - 0.55, st_yaw)),
                     ((goal_L[0], goal_L[1], st_yaw), (goal_F[0], goal_F[1], st_yaw)),
                 ]
-                init_spd, init_tol = 0.45, 0.025
+                init_spd, init_tol = 0.45, 0.04
             else:
                 gather_wps = [
                     ((goal_L[0], cy, math.pi / 2.0), (goal_F[0], cy, math.pi / 2.0)),
@@ -1688,10 +1689,11 @@ class CoopTaskRunner:
                 if ctx['wp_idx'] < len(ctx['gather_wps']):
                     is_last = ctx['wp_idx'] == len(ctx['gather_wps']) - 1
                     gL, gF = ctx['gather_wps'][ctx['wp_idx']]
-                    tol = 0.025 if is_last else 0.10
-                    spd = 0.45 if is_last else self.free_gather_v
-                    ctx['drv_L'] = MecanumFormationDriver(gL[:2], gL[2], v_max=spd, w_max=0.85, pos_tol_m=tol)
-                    ctx['drv_F'] = MecanumFormationDriver(gF[:2], gF[2], v_max=spd, w_max=0.85, pos_tol_m=tol)
+                    tol = 0.018 if is_last else 0.10
+                    yaw_tol = math.radians(1.5) if is_last else math.radians(3.0)
+                    spd = 0.40 if is_last else self.free_gather_v
+                    ctx['drv_L'] = MecanumFormationDriver(gL[:2], gL[2], v_max=spd, w_max=0.85, pos_tol_m=tol, yaw_tol_rad=yaw_tol)
+                    ctx['drv_F'] = MecanumFormationDriver(gF[:2], gF[2], v_max=spd, w_max=0.85, pos_tol_m=tol, yaw_tol_rad=yaw_tol)
                 else:
                     L.stop_wheels()
                     F.stop_wheels()

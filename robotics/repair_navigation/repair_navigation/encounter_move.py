@@ -22,9 +22,10 @@ class _YieldToEncounter(Exception):
 
 
 class EncounterMove:
-    def __init__(self, node, nav, group, wait_result, *, local_escape=None):
+    def __init__(self, node, nav, group, wait_result, *, local_escape=None, gate=None):
         self.node, self.nav, self.wait_result = node, nav, wait_result
         self.local_escape = local_escape
+        self.gate = gate if gate is not None else (local_escape.gate if local_escape is not None else None)
         self.follow = ActionClient(node, FollowPath, 'follow_path', callback_group=group)
         self.pub = node.create_publisher(String, 'encounter/status', 10)
         node.create_subscription(String, 'encounter/command', self._receive, 10, callback_group=group)
@@ -47,6 +48,9 @@ class EncounterMove:
             'goal': goal_id, 'session': session, 'phase': phase,
         })))
 
+    def _accept_s(self) -> float:
+        return max(5.0, float(load_timing().get('move_to', {}).get('accept_s', 5.0)))
+
     def _start(self, client, goal, parent, feedback_callback=None):
         if not client.server_is_ready():
             raise RuntimeError('Encounter Nav2 action server is unavailable')
@@ -54,24 +58,32 @@ class EncounterMove:
             goal.pose.header.stamp = self.node.get_clock().now().to_msg()
         self.pending = (client.send_goal_async(goal, feedback_callback=feedback_callback)
                         if feedback_callback is not None else client.send_goal_async(goal))
-        handle = self.wait_result(self.pending, parent, 5.0)
+        handle = self.wait_result(self.pending, parent, self._accept_s())
         if not handle.accepted:
             self.pending = None
             raise RuntimeError('Nav2 rejected the encounter movement')
         return handle, handle.get_result_async()
 
     def _halt(self, active, parent, goal_id: str = '', session: str = '', phase: str = ''):
+        if self.gate is not None:
+            self.gate.hold_motion()
         if active is None:
+            self.pending = None
             return
         handle, result = active
-        if goal_id:
-            self._status(goal_id, session, phase)
-        if not result.done():
-            self.wait_result(handle.cancel_goal_async(), parent, 2.0)
+        try:
             if goal_id:
                 self._status(goal_id, session, phase)
-            self.wait_result(result, parent, 3.0)
-        self.pending = None
+            if not result.done():
+                cancel_s = max(2.0, self._accept_s() * 0.5)
+                self.wait_result(handle.cancel_goal_async(), parent, cancel_s)
+                if goal_id:
+                    self._status(goal_id, session, phase)
+                self.wait_result(result, parent, max(3.0, cancel_s))
+        finally:
+            if self.gate is not None:
+                self.gate.hold_motion()
+            self.pending = None
 
     def _lateral_path(self, data):
         start, target = tuple(data['start']), tuple(data['target'])
@@ -82,6 +94,7 @@ class EncounterMove:
         if abs(dx * math.cos(yaw) + dy * math.sin(yaw)) > .01:
             raise RuntimeError('Encounter path is not lateral')
         goal = FollowPath.Goal()
+        goal.controller_id = 'FollowPathLateral'
         goal.path.header.frame_id = 'map'
         goal.path.header.stamp = self.node.get_clock().now().to_msg()
         samples = max(2, math.ceil(math.hypot(dx, dy) / .05))
@@ -188,8 +201,9 @@ class EncounterMove:
                             raise _YieldToEncounter()
 
                     try:
+                        esc_window = max(30.0, float(load_timing().get('move_to', {}).get('wait_stop_s', 16.0)) * 1.8)
                         resumed_after = self.local_escape._resume(
-                            parent, escape_check, min(deadline, time.monotonic() + 30.), escape_goal)
+                            parent, escape_check, min(deadline, time.monotonic() + esc_window), escape_goal)
                     except _YieldToEncounter:
                         self.local_escape.gate.finish_escape()
                         continue
@@ -201,6 +215,8 @@ class EncounterMove:
                 if active is not None and active[1].done():
                     result = self.wait_result(active[1], parent, 0.2)
                     active, self.pending = None, None
+                    if self.gate is not None:
+                        self.gate.hold_motion()
                     if result.status != GoalStatus.STATUS_SUCCEEDED:
                         raise RuntimeError(f'Nav2 returned status {result.status} during {phase}')
                     if phase == 'yielding':

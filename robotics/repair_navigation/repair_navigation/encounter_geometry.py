@@ -167,7 +167,12 @@ def choose_lateral_yield(first, second, grid, *, margin, max_shift, priorities=N
                 if not parked.intersects(pass_sweep):
                     feasible.append((distance, parked))
             if feasible:
-                closest, parked = feasible[0]
+                min_d = feasible[0][0]
+                pick_idx = next(
+                    (i for i, (d, _) in enumerate(feasible) if d - min_d >= 0.14),
+                    len(feasible) - 1,
+                )
+                closest, parked = feasible[pick_idx]
                 usable = feasible[-1][0]
                 candidates.append((usable, closest, YieldManeuver(
                     mover.robot_id, peer.robot_id, side, parked.x, parked.y, parked.yaw, usable)))

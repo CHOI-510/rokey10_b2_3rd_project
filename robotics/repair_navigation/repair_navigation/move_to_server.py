@@ -23,7 +23,7 @@ from tf2_ros import TransformException
 
 from .move_to_mode import MOVE_TO_MODES
 from .charge_return import ChargeRoute, route_waypoints
-from repair_common.config_loader import load_locations, load_timing
+from repair_common.config_loader import load_locations, load_timing, location_xyyaw
 from .terminal_alignment import TerminalAlignment
 
 
@@ -99,7 +99,7 @@ class MoveToServer(Node):
             from .encounter_move import EncounterMove
 
             self._encounter = EncounterMove(
-                self, self.nav, group, wait_for_result, local_escape=self._local_escape)
+                self, self.nav, group, wait_for_result, local_escape=self._local_escape, gate=self._gate)
 
         self._recovery = None
 
@@ -216,27 +216,67 @@ class MoveToServer(Node):
             goal.pose.pose.orientation.w = math.cos(target.yaw / 2.0)
 
             try:
-                waypoints, is_charge = route_waypoints(target, self._alignment.estimated_pose(refine=False), load_locations())
+                locs = load_locations()
+                waypoints, is_charge = route_waypoints(target, self._alignment.estimated_pose(refine=False), locs)
             except (KeyError, TypeError, ValueError, OSError) as error:
                 raise RuntimeError(f'Waypoint route configuration unavailable: {error}') from error
             route = None
+            if waypoints and not is_charge:
+                depart_waits = {
+                    tuple(round(v, 3) for v in location_xyyaw(locs, f'{c}_wait'))
+                    for c in ('charge_A', 'charge_B', 'charge_C')
+                    if f'{c}_wait' in locs.get('locations', {})
+                }
+                if tuple(round(v, 3) for v in waypoints[0]) in depart_waits:
+                    wp = waypoints.pop(0)
+                    wp_dest = deepcopy(goal.pose)
+                    wp_dest.pose.position.x, wp_dest.pose.position.y = wp[0], wp[1]
+                    wp_dest.pose.orientation.z = math.sin(wp[2] / 2.0)
+                    wp_dest.pose.orientation.w = math.cos(wp[2] / 2.0)
+                    wp_goal = deepcopy(goal)
+                    wp_goal.pose = wp_dest
+                    _approach_single_pose(self, goal_handle, wp_goal, accept_timeout, action_timeout, check)
             if waypoints:
                 if is_charge:
-                    for wp in waypoints:
-                        wp_dest = deepcopy(goal.pose)
-                        wp_dest.pose.position.x, wp_dest.pose.position.y = wp[0], wp[1]
-                        wp_dest.pose.orientation.z = math.sin(wp[2] / 2.0)
-                        wp_dest.pose.orientation.w = math.cos(wp[2] / 2.0)
-                        wp_goal = deepcopy(goal)
-                        wp_goal.pose = wp_dest
-                        _approach_single_pose(self, goal_handle, wp_goal, accept_timeout, action_timeout, check)
+                    if len(waypoints) >= 2 and waypoints[-2][:2] == (-2.0, -5.6):
+                        for wp in waypoints[:-2]:
+                            wp_dest = deepcopy(goal.pose)
+                            wp_dest.pose.position.x, wp_dest.pose.position.y = wp[0], wp[1]
+                            wp_dest.pose.orientation.z = math.sin(wp[2] / 2.0)
+                            wp_dest.pose.orientation.w = math.cos(wp[2] / 2.0)
+                            wp_goal = deepcopy(goal)
+                            wp_goal.pose = wp_dest
+                            _approach_single_pose(self, goal_handle, wp_goal, accept_timeout, action_timeout, check)
+                        wait_wp = waypoints[-1]
+                        wait_dest = deepcopy(goal.pose)
+                        wait_dest.pose.position.x, wait_dest.pose.position.y = wait_wp[0], wait_wp[1]
+                        wait_dest.pose.orientation.z = math.sin(wait_wp[2] / 2.0)
+                        wait_dest.pose.orientation.w = math.cos(wait_wp[2] / 2.0)
+                        wait_goal = deepcopy(goal)
+                        wait_goal.pose = wait_dest
+                        self._run_waypoint_leg(
+                            goal_handle, wait_goal, [waypoints[-2]], wait_dest,
+                            'charge_return.xml', 1.45,
+                            accept_timeout, action_timeout, check,
+                        )
+                    else:
+                        for wp in waypoints:
+                            wp_dest = deepcopy(goal.pose)
+                            wp_dest.pose.position.x, wp_dest.pose.position.y = wp[0], wp[1]
+                            wp_dest.pose.orientation.z = math.sin(wp[2] / 2.0)
+                            wp_dest.pose.orientation.w = math.cos(wp[2] / 2.0)
+                            wp_goal = deepcopy(goal)
+                            wp_goal.pose = wp_dest
+                            _approach_single_pose(self, goal_handle, wp_goal, accept_timeout, action_timeout, check)
                     waypoints = [waypoints[-1]]
                     self._select_controller('FollowPathReverse')
                     time.sleep(0.05)
+                bt_name = 'charge_return.xml'
+                wp_radius = 0.95 if is_charge else 1.45
                 try:
                     route = self._run_waypoint_leg(
                         goal_handle, goal, waypoints, goal.pose,
-                        'charge_return.xml', 0.95,
+                        bt_name, wp_radius,
                         accept_timeout, action_timeout, check,
                     )
                 finally:
@@ -317,6 +357,7 @@ class MoveToServer(Node):
             goal_handle.succeed()
             result.success = True
         except (RuntimeError, TransformException) as error:
+            result.message = str(error)
             self.get_logger().warning(str(error))
             if goal_handle.is_cancel_requested:
                 goal_handle.canceled()

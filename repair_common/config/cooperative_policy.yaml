@@ -1,5 +1,5 @@
 cooperative:
-  use_nav2: false   # 1차 시연 기준: Nav2 제외, Isaac 직접 메카넘 구동(start 모드)으로 집결·운반·복귀 수행
+  use_nav2: true    # Stage 6/7: Nav2 집결 → 60 Hz 폐쇄사슬 대형 운반 → Nav2 #143 충전소 복귀
   stages: {leader: coop_stage_leader, follower: coop_stage_follower}   # locations.yaml · 실행기 BUMPER_STAGE_* 와 같은 좌표
   # 작업별 stage · route_zones (provisional · 위 stages/route_zones 는 BUMPER_SUPPLY 기본값으로 유지)
   #   route_zones: 작업장별 잠글 구역 (locations.yaml zones) · 잠그기 전에 구역 안 로봇은 refuge 로 대피

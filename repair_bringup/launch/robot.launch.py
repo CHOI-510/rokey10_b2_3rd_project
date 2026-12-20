@@ -48,13 +48,6 @@ def _params_for(ns: str, src: Path, drive_gate=False, collision_map=False, nav_p
         apply_footprint(params, safety)
     else:
         apply_profile(params, safety, nav_profile)
-    if ns == 'robot3':
-        robot3_safety_path = src.parent / 'multi_robot/robot3_safety.yaml'
-        if not robot3_safety_path.is_file():
-            robot3_safety_path = Path(get_package_share_directory('repair_navigation')) / 'params/multi_robot/robot3_safety.yaml'
-        robot3_safety = yaml.safe_load(robot3_safety_path.read_text(encoding='utf-8'))
-        apply_footprint(params, robot3_safety)
-        params['collision_monitor']['ros__parameters']['Stop']['points'] = str(robot3_safety['stop_polygon_m'])
     if drive_gate:
         monitor = params['collision_monitor']['ros__parameters']
         monitor['cmd_vel_out_topic'] = 'cmd_vel_monitored'

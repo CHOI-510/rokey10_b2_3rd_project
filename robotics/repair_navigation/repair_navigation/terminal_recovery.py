@@ -10,6 +10,7 @@ from nav2_msgs.srv import SetInitialPose
 from rclpy.time import Time
 from tf2_ros import TransformException
 
+from repair_common.config_loader import load_timing
 from . import scan_refinement
 
 def scan_points(scan,mount):
@@ -82,6 +83,9 @@ class TerminalRecovery:
     def run(self, goal, check):
         a = self.a
         node = self.node
+        freshness = load_timing().get("sensor_freshness_s", {})
+        wall_age_s = max(0.35, float(freshness.get("wall_age_s", 0.35)))
+        sim_age_ns = int(max(0.35, float(freshness.get("scan_age_s", 0.35))) * 1_000_000_000)
 
         a.wait_until_stopped(goal, check)
         baseline = np.asarray(a.odom[3])
@@ -101,8 +105,8 @@ class TerminalRecovery:
             now = node.get_clock().now().nanoseconds
 
             if (
-                time.monotonic()-received > .35
-                or abs(now-stamp) > 350_000_000
+                time.monotonic()-received > wall_age_s
+                or abs(now-stamp) > sim_age_ns
                 or not np.isfinite(pose).all()
                 or math.hypot(
                     motion.linear.x,
@@ -147,7 +151,7 @@ class TerminalRecovery:
             raise RuntimeError("Recovery map missing")
 
         last = node.get_clock().now().nanoseconds
-        deadline = time.monotonic()+15
+        deadline = time.monotonic()+max(15.0, wall_age_s * 12.0)
         snapshots = []
 
         while len(snapshots) < 6:
@@ -166,8 +170,8 @@ class TerminalRecovery:
 
                 if (
                     ns-last < 150_000_000
-                    or not 0 <= now-ns <= 350_000_000
-                    or time.monotonic()-received > .35
+                    or not 0 <= now-ns <= sim_age_ns
+                    or time.monotonic()-received > wall_age_s
                 ):
                     continue
 
@@ -219,7 +223,7 @@ class TerminalRecovery:
             if (
                 a.refiner is not matcher
                 or not scans
-                or time.monotonic()-scans[-1][0] > .35
+                or time.monotonic()-scans[-1][0] > wall_age_s
             ):
                 raise RuntimeError(
                     "Recovery scan/map unavailable"
@@ -309,7 +313,7 @@ class TerminalRecovery:
             raise RuntimeError("AMCL update failed")
 
         started = node.get_clock().now().nanoseconds
-        deadline = time.monotonic()+8
+        deadline = time.monotonic()+max(8.0, wall_age_s * 6.0)
 
         while time.monotonic() < deadline:
             verify_live()

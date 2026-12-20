@@ -20,6 +20,7 @@ import time
 from typing import Dict, Tuple
 
 from action_msgs.msg import GoalStatus
+from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
 import rclpy
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
@@ -27,6 +28,7 @@ from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from repair_interfaces.action import CooperativeTransport, MoveTo
 from std_msgs.msg import String
+from std_srvs.srv import Trigger
 
 from repair_common import names
 from repair_common.config_loader import bumper_route_zones, load_cooperative_policy, load_locations, load_timing, location_xyyaw
@@ -56,6 +58,7 @@ class CooperativeBridgeServer(Node):
         self._busy = False
         self._waiting = {}  # cid -> [Event, result_dict_or_None, goal_handle]
         self._move_clients: Dict[str, ActionClient] = {}
+        self._pose_monitors: Dict[str, dict] = {}
 
         self._pub = self.create_publisher(String, names.COOP_CMD, 10)
         self.create_subscription(String, names.COOP_RESULT, self._on_result, 20, callback_group=self._cb)
@@ -78,7 +81,68 @@ class CooperativeBridgeServer(Node):
             if cli is None:
                 cli = ActionClient(self, MoveTo, names.ns(robot_id, names.MOVE_TO), callback_group=self._cb)
                 self._move_clients[robot_id] = cli
+            if robot_id not in self._pose_monitors:
+                slot = {'gt': None, 'amcl': None}
+                slot['gt_sub'] = self.create_subscription(
+                    PoseStamped, f'/{robot_id}/sim_gt_pose',
+                    lambda m, s=slot: s.__setitem__('gt', m), 10, callback_group=self._cb)
+                slot['amcl_sub'] = self.create_subscription(
+                    PoseWithCovarianceStamped, f'/{robot_id}/amcl_pose',
+                    lambda m, s=slot: s.__setitem__('amcl', m), 10, callback_group=self._cb)
+                slot['init_pub'] = self.create_publisher(PoseWithCovarianceStamped, f'/{robot_id}/initialpose', 10)
+                slot['ready_cli'] = self.create_client(
+                    Trigger, f'/{robot_id}/move_to_server/drive_ready', callback_group=self._cb)
+                self._pose_monitors[robot_id] = slot
             return cli
+
+    def _sync_nav2_return_handoff(self, robot_ids: Tuple[str, str]) -> None:
+        """폐쇄사슬 운반 직후 AMCL 드리프트 정합 및 DriveGate 헬스 확인 (V2_CLEAN_RECOVERY_SPEC 3.6.4)."""
+        reseeded = False
+        for rid in robot_ids:
+            slot = self._pose_monitors.get(rid)
+            if not slot:
+                continue
+            gt = slot.get('gt')
+            amcl = slot.get('amcl')
+            if gt is not None:
+                gp = gt.pose
+                gyaw = 2.0 * math.atan2(gp.orientation.z, gp.orientation.w)
+                need_seed = amcl is None
+                if amcl is not None:
+                    ap = amcl.pose.pose
+                    ayaw = 2.0 * math.atan2(ap.orientation.z, ap.orientation.w)
+                    dist = math.hypot(gp.position.x - ap.position.x, gp.position.y - ap.position.y)
+                    dyaw = abs(math.remainder(gyaw - ayaw, math.tau))
+                    need_seed = dist > 0.08 or dyaw > 0.08
+                if need_seed:
+                    init = PoseWithCovarianceStamped()
+                    init.header.frame_id = 'map'
+                    init.header.stamp = self.get_clock().now().to_msg()
+                    init.pose.pose = gp
+                    init.pose.covariance[0] = 0.015
+                    init.pose.covariance[7] = 0.015
+                    init.pose.covariance[35] = 0.010
+                    slot['init_pub'].publish(init)
+                    reseeded = True
+                    self.get_logger().info(
+                        f'{rid} 협동 복귀 전 AMCL 위치 재동기화 ({gp.position.x:.2f}, {gp.position.y:.2f}, yaw={gyaw:.2f})'
+                    )
+        if reseeded:
+            time.sleep(0.45)
+        for rid in robot_ids:
+            slot = self._pose_monitors.get(rid)
+            ready_cli = slot.get('ready_cli') if slot else None
+            if ready_cli is None or not ready_cli.service_is_ready():
+                continue
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                fut = ready_cli.call_async(Trigger.Request())
+                t_end = time.monotonic() + 1.0
+                while not fut.done() and time.monotonic() < t_end:
+                    time.sleep(0.03)
+                if fut.done() and getattr(fut.result(), 'success', False):
+                    break
+                time.sleep(0.10)
 
     def _admit(self, goal):
         with self._lock:
@@ -107,6 +171,15 @@ class CooperativeBridgeServer(Node):
             with self._lock:
                 self._busy = False
 
+    @staticmethod
+    def _is_encounter_msg(msg: str) -> bool:
+        m = msg or ''
+        return (
+            'No safe encounter maneuver' in m
+            or 'Encounter ' in m
+            or (m.startswith('Nav2 returned status') and 'during yield' in m)
+        )
+
     def _drive_pair_nav2(
         self,
         gh,
@@ -115,85 +188,143 @@ class CooperativeBridgeServer(Node):
         goal_L: Tuple[float, float, float],
         goal_F: Tuple[float, float, float],
         nav_timeout: float = 240.0,
+        loc_L: str = '',
+        loc_F: str = '',
+        stagger_follower_s: float = 0.0,
     ) -> Tuple[bool, str, bool, bool]:
         """두 로봇에 병렬로 Nav2 MoveTo 액션을 보내고 완료/취소/실패를 동기 감시한다.
 
         반환: (성공, 메시지, leader_stopped, follower_stopped).
-        stopped 는 그 로봇의 MoveTo 가 종결 결과를 돌려줬거나(서버가 정지 후 결과 반환) goal 이 수락되지 않아
-        움직인 적이 없을 때만 True. 결과를 못 받은 채 시간이 끝나면 False 로 돌려 관제가 격리하게 한다.
+        교행 코디네이터(EncounterMove) 양보로 일시 중단된 로봇은 상대 주행을 취소하지 않고 백오프 후 재시도한다.
         """
         cli_L = self._get_move_client(leader_id)
         cli_F = self._get_move_client(follower_id)
+        mL = MoveTo.Goal(location=str(loc_L), x=float(goal_L[0]), y=float(goal_L[1]), yaw=float(goal_L[2]))
+        mF = MoveTo.Goal(location=str(loc_F), x=float(goal_F[0]), y=float(goal_F[1]), yaw=float(goal_F[2]))
+        accept_wait_s = max(8.0, float(load_timing().get('move_to', {}).get('accept_s', 8.0)))
 
-        mL = MoveTo.Goal(x=float(goal_L[0]), y=float(goal_L[1]), yaw=float(goal_L[2]))
-        mF = MoveTo.Goal(x=float(goal_F[0]), y=float(goal_F[1]), yaw=float(goal_F[2]))
-        sub_L = cli_L.send_goal_async(mL)
-        sub_F = cli_F.send_goal_async(mF)
-
-        t_accept = time.monotonic() + 8.0
-        while not (sub_L.done() and sub_F.done()):
-            if gh.is_cancel_requested or time.monotonic() >= t_accept:
-                break
-            time.sleep(0.04)
-
-        hL = sub_L.result() if sub_L.done() else None
-        hF = sub_F.result() if sub_F.done() else None
-        if hL is None or hF is None or not hL.accepted or not hF.accepted:
-            stopped = []
-            for h, sub in ((hL, sub_L), (hF, sub_F)):
-                if h is not None and h.accepted:
-                    h.cancel_goal_async()
-                    stopped.append(self._wait_terminal(h, 10.0))
-                else:
-                    # 응답 없음(sub 미완료)은 수락됐을 수도 있으므로 정지로 보지 않는다
-                    stopped.append(sub.done())
-            msg = 'canceled' if gh.is_cancel_requested else (
-                f'Nav2 MoveTo goal 거절 ({leader_id}={bool(hL and hL.accepted)}, {follower_id}={bool(hF and hF.accepted)})')
-            return False, msg, stopped[0], stopped[1]
-
-        res_L = hL.get_result_async()
-        res_F = hF.get_result_async()
+        slots = {
+            'L': {'rid': leader_id, 'cli': cli_L, 'goal': mL, 'sub': None, 'sub_t': 0.0,
+                  'h': None, 'res': None, 'done_ok': False, 'done_msg': '', 'stopped': False,
+                  'retries': 0, 'next_send': time.monotonic()},
+            'F': {'rid': follower_id, 'cli': cli_F, 'goal': mF, 'sub': None, 'sub_t': 0.0,
+                  'h': None, 'res': None, 'done_ok': False, 'done_msg': '', 'stopped': False,
+                  'retries': 0, 'next_send': time.monotonic() + max(0.0, float(stagger_follower_s))},
+        }
         deadline = time.monotonic() + nav_timeout
         cancel_sent = False
+        abort_reason = ''
 
-        while not (res_L.done() and res_F.done()):
+        while True:
             now = time.monotonic()
+            if all(s['stopped'] and (s['done_ok'] or cancel_sent) for s in slots.values()):
+                break
+            if all(s['done_ok'] for s in slots.values()):
+                break
+
             if gh.is_cancel_requested and not cancel_sent:
                 gh.publish_feedback(Feedback(phase=Feedback.STOPPING, leader_stopped=False, follower_stopped=False))
-                if not res_L.done():
-                    hL.cancel_goal_async()
-                if not res_F.done():
-                    hF.cancel_goal_async()
                 cancel_sent = True
-                deadline = now + 12.0
-            for done_fut, peer_fut, peer_h in ((res_L, res_F, hF), (res_F, res_L, hL)):
-                if done_fut.done() and not cancel_sent:
-                    r = done_fut.result()
-                    if r.status != GoalStatus.STATUS_SUCCEEDED or not r.result.success:
-                        if not peer_fut.done():
-                            peer_h.cancel_goal_async()
-                        cancel_sent = True
-                        deadline = min(deadline, now + 10.0)
+                abort_reason = 'canceled'
+                deadline = min(deadline, now + 12.0)
+                for s in slots.values():
+                    if s['h'] is not None and s['res'] is not None and not s['res'].done():
+                        s['h'].cancel_goal_async()
+                    elif s['sub'] is None and not s['done_ok']:
+                        s['stopped'] = True
+
+            for key, s in slots.items():
+                if s['done_ok'] or (cancel_sent and s['stopped']):
+                    continue
+                if s['sub'] is None and not cancel_sent and now >= s['next_send']:
+                    s['sub'] = s['cli'].send_goal_async(s['goal'])
+                    s['sub_t'] = now
+                    s['stopped'] = False
+                if s['sub'] is not None and s['h'] is None:
+                    if s['sub'].done():
+                        h = s['sub'].result()
+                        if h is None or not h.accepted:
+                            s['sub'] = None
+                            s['stopped'] = True
+                            s['done_msg'] = f"{s['rid']} goal rejected"
+                            if not cancel_sent:
+                                cancel_sent = True
+                                abort_reason = f"Nav2 MoveTo goal 거절 ({s['rid']})"
+                                deadline = min(deadline, now + 10.0)
+                                peer = slots['F' if key == 'L' else 'L']
+                                if peer['h'] is not None and peer['res'] is not None and not peer['res'].done():
+                                    peer['h'].cancel_goal_async()
+                                elif peer['sub'] is None and not peer['done_ok']:
+                                    peer['stopped'] = True
+                        else:
+                            s['h'] = h
+                            s['res'] = h.get_result_async()
+                    elif now - s['sub_t'] >= accept_wait_s:
+                        # 수락 응답 시간 초과: 움직였을 수 있으므로 정지 미확인 처리 후 상대 취소
+                        s['stopped'] = False
+                        if not cancel_sent:
+                            cancel_sent = True
+                            abort_reason = f"Nav2 MoveTo goal 수락 시간 초과 ({s['rid']})"
+                            deadline = min(deadline, now + 10.0)
+                            peer = slots['F' if key == 'L' else 'L']
+                            if peer['h'] is not None and peer['res'] is not None and not peer['res'].done():
+                                peer['h'].cancel_goal_async()
+                            elif peer['sub'] is None and not peer['done_ok']:
+                                peer['stopped'] = True
+                if s['res'] is not None and s['res'].done():
+                    r = s['res'].result()
+                    ok = (r.status == GoalStatus.STATUS_SUCCEEDED and bool(r.result.success))
+                    msg = getattr(r.result, 'message', '') or ''
+                    s['h'] = None
+                    s['res'] = None
+                    s['sub'] = None
+                    s['stopped'] = True
+                    if ok:
+                        s['done_ok'] = True
+                        s['done_msg'] = 'ok'
+                    elif not cancel_sent and self._is_encounter_msg(msg) and s['retries'] < 6:
+                        s['retries'] += 1
+                        peer_busy = not slots['L' if key == 'F' else 'F']['done_ok']
+                        backoff = 2.0 + 1.0 * s['retries'] + (5.5 if (key == 'F' and peer_busy) else 0.0)
+                        s['next_send'] = now + backoff
+                        self.get_logger().info(
+                            f"{s['rid']} 협동 Nav2 교행 양보 재시도 ({s['retries']}/6, {backoff:.1f}s 대기): {msg}"
+                        )
+                    else:
+                        s['done_msg'] = msg or f'status={r.status}'
+                        if not cancel_sent:
+                            cancel_sent = True
+                            abort_reason = (
+                                f"Nav2 MoveTo 실패 ({s['rid']}: {s['done_msg']})"
+                            )
+                            deadline = min(deadline, now + 10.0)
+                            peer = slots['F' if key == 'L' else 'L']
+                            if peer['h'] is not None and peer['res'] is not None and not peer['res'].done():
+                                peer['h'].cancel_goal_async()
+                            elif peer['sub'] is None and not peer['done_ok']:
+                                peer['stopped'] = True
+
             if now >= deadline:
                 if not cancel_sent:
-                    if not res_L.done():
-                        hL.cancel_goal_async()
-                    if not res_F.done():
-                        hF.cancel_goal_async()
                     cancel_sent = True
+                    abort_reason = 'Nav2 MoveTo 시간 초과 · 정지 결과 미수신'
+                    for s in slots.values():
+                        if s['h'] is not None and s['res'] is not None and not s['res'].done():
+                            s['h'].cancel_goal_async()
+                        elif s['sub'] is None and not s['done_ok']:
+                            s['stopped'] = True
                     deadline = now + 5.0
                     continue
-                return False, 'Nav2 MoveTo 시간 초과 · 정지 결과 미수신', res_L.done(), res_F.done()
+                return False, abort_reason or 'Nav2 MoveTo 시간 초과 · 정지 결과 미수신', slots['L']['stopped'], slots['F']['stopped']
+
             time.sleep(0.05)
 
-        if gh.is_cancel_requested:
-            return False, 'canceled', True, True
-        rL, rF = res_L.result(), res_F.result()
-        ok_L = (rL.status == GoalStatus.STATUS_SUCCEEDED and bool(rL.result.success))
-        ok_F = (rF.status == GoalStatus.STATUS_SUCCEEDED and bool(rF.result.success))
-        if ok_L and ok_F:
+        if gh.is_cancel_requested or abort_reason == 'canceled':
+            return False, 'canceled', slots['L']['stopped'], slots['F']['stopped']
+        if slots['L']['done_ok'] and slots['F']['done_ok']:
             return True, 'ok', True, True
-        return False, f'Nav2 MoveTo 실패 ({leader_id}={ok_L}, {follower_id}={ok_F})', True, True
+        msg = abort_reason or f"Nav2 MoveTo 실패 ({leader_id}={slots['L']['done_ok']}, {follower_id}={slots['F']['done_ok']})"
+        return False, msg, slots['L']['stopped'], slots['F']['stopped']
 
     @staticmethod
     def _wait_terminal(handle, timeout_s: float) -> bool:
@@ -285,7 +416,8 @@ class CooperativeBridgeServer(Node):
                 f'Nav2 협동 집결 시작: {g.leader_id}->{leader_stage[:2]}, {g.follower_id}->{follower_stage[:2]}'
             )
             ok_gather, msg_gather, st_L, st_F = self._drive_pair_nav2(
-                gh, g.leader_id, g.follower_id, leader_stage, follower_stage, nav_timeout=self._nav_timeout
+                gh, g.leader_id, g.follower_id, leader_stage, follower_stage,
+                nav_timeout=self._nav_timeout, loc_L='coop_stage_leader', loc_F='coop_stage_follower',
             )
             if not ok_gather:
                 if gh.is_cancel_requested or msg_gather == 'canceled':
@@ -328,6 +460,7 @@ class CooperativeBridgeServer(Node):
         if nav2_ready and res_info.get('nav2_return') and not gh.is_cancel_requested:
             gh.publish_feedback(Feedback(phase=Feedback.RETURNING, leader_stopped=False, follower_stopped=False))
             time.sleep(0.6)  # 팔 접기(_HOME) 시작 안정화
+            self._sync_nav2_return_handoff((g.leader_id, g.follower_id))
             locs = load_locations()
             l_pose = location_xyyaw(locs, g.leader_home)
             f_pose = location_xyyaw(locs, g.follower_home)
@@ -335,7 +468,9 @@ class CooperativeBridgeServer(Node):
                 f'Nav2 협동 충전소 복귀 시작: {g.leader_id}->{g.leader_home}, {g.follower_id}->{g.follower_home}'
             )
             ok_ret, msg_ret, st_L, st_F = self._drive_pair_nav2(
-                gh, g.leader_id, g.follower_id, l_pose, f_pose, nav_timeout=self._nav_timeout
+                gh, g.leader_id, g.follower_id, l_pose, f_pose,
+                nav_timeout=self._nav_timeout, loc_L=g.leader_home, loc_F=g.follower_home,
+                stagger_follower_s=10.0,
             )
             if gh.is_cancel_requested or msg_ret == 'canceled':
                 gh.canceled()

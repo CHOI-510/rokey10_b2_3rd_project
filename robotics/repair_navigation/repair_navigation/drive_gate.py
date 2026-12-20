@@ -48,7 +48,10 @@ class DriveGate:
         self.timeout = node.declare_parameter('sensor_freshness_sec', 0.35).value
         if not math.isfinite(self.timeout) or self.timeout <= 0:
             raise ValueError('sensor_freshness_sec must be finite and positive')
-        timing_wall = float(load_timing().get('sensor_freshness_s', {}).get('wall_age_s', self.timeout))
+        fresh_cfg = load_timing().get('sensor_freshness_s', {})
+        self.timeout = max(self.timeout, float(fresh_cfg.get('tf_age_s', self.timeout)))
+        timing_wall = float(fresh_cfg.get('wall_age_s', self.timeout))
+        self.clock_skew = float(fresh_cfg.get('clock_skew_s', 0.05))
         self.wall_timeout = max(
             self.timeout,
             float(node.declare_parameter('wall_freshness_sec', timing_wall).value),
@@ -283,7 +286,7 @@ class DriveGate:
             self.node.get_logger().info('EKF reset acknowledged; waiting for fresh sensor data')
 
     def _fresh(self, stamp, now):
-        return stamp > 0 and -0.05 <= (now - stamp) / 1e9 <= self.timeout
+        return stamp > 0 and -self.clock_skew <= (now - stamp) / 1e9 <= self.timeout
 
     def _reason(self):
         now, wall = self._clock()
@@ -378,6 +381,11 @@ class DriveGate:
 
     def enable_escape_channel(self):
         self.node.create_subscription(Twist, 'cmd_vel_escape_monitored', self._escape_command, 1)
+
+    def hold_motion(self):
+        with self.lock:
+            self.last_motion_command = None
+            self.publisher.publish(Twist())
 
     def hold_for_escape(self):
         with self.lock:

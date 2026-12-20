@@ -16,9 +16,9 @@ from pathlib import Path
 import yaml
 
 from ament_index_python.packages import get_package_share_directory
-from launch import LaunchDescription
+from launch import Action, LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, LogInfo,
-                            OpaqueFunction, RegisterEventHandler, Shutdown)
+                            OpaqueFunction, RegisterEventHandler, Shutdown, TimerAction)
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -192,11 +192,26 @@ def setup(context):
     if encounter_on and (fake or len(robots) < 2):
         raise RuntimeError('encounter_yield requires real navigation with 2 or more robots')
     if (nav or arm) and mine:
-        for rid in mine:
+        esc_arg = arg('isolated_local_escape').lower()
+        for idx, rid in enumerate(mine):
             la = {'ns': rid, 'nav': str(nav).lower(), 'manip': str(arm).lower(), 'use_fake': arg('use_fake')}
             la.update({k: arg(k) for k in PASS_NAV})
             if rid == 'robot3':
-                la['isolated_local_escape'] = 'false'
+                esc_on = False
+            elif esc_arg in ('true', 'false'):
+                esc_on = esc_arg == 'true'
+            else:
+                esc_on = bool(nav and sensor_odom and encounter_on and rid in ('robot1', 'robot2'))
+            la['isolated_local_escape'] = str(esc_on).lower()
+            if esc_on and not la.get('isolated_escape_body_bounds'):
+                nav_share_r = Path(get_package_share_directory('repair_navigation'))
+                m_yaml = nav_share_r / f'params/multi_robot/{rid}_move_to.yaml'
+                if m_yaml.is_file():
+                    m_doc = yaml.safe_load(m_yaml.read_text(encoding='utf-8')) or {}
+                    m_bounds = ((m_doc.get(f'/{rid}/move_to_server') or {}).get('ros__parameters') or {}).get(
+                        'isolated_escape_body_bounds')
+                    if m_bounds:
+                        la['isolated_escape_body_bounds'] = json.dumps(m_bounds)
             la.update(sensor_odom=str(nav and sensor_odom).lower(),
                       forward_vision=str(nav and forward_vision).lower(),
                       vision_slowdown=str(nav and vision_slowdown).lower(),
@@ -205,7 +220,10 @@ def setup(context):
                 la['wheel_kinematics_file'] = wheel_files[rid]
             la['toolbox_slot_execution'] = str(capabilities_profile == 'isaac_slots').lower()
             la['toolbox_seed'] = str(arg('tray_profile') == 'pocket').lower()
-            later.append(_launch('repair_bringup', 'robot.launch.py', la))
+            robot_action = _launch('repair_bringup', 'robot.launch.py', la)
+            if not fake and nav and idx > 0 and isinstance(robot_action, Action):
+                robot_action = TimerAction(period=2.5 * idx, actions=[robot_action])
+            later.append(robot_action)
     if nav and encounter_on:
         verified = arg('encounter_safety_verified').lower() != 'false'
         if not verified:
@@ -308,7 +326,7 @@ def generate_launch_description():
         d('move_to_params_file', default_value=''),
         d('lidar_icp', default_value='', choices=['', 'true', 'false']),
         d('sensor_odom', default_value='', choices=['', 'true', 'false']),
-        d('isolated_local_escape', default_value='false', choices=['true', 'false']),
+        d('isolated_local_escape', default_value='', choices=['', 'true', 'false']),
         d('isolated_escape_body_bounds', default_value=''),
         d('encounter_yield', default_value='', choices=['', 'true', 'false']),
         d('encounter_safety_verified', default_value='', choices=['', 'true', 'false']),
