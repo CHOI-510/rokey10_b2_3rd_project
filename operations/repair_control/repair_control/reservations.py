@@ -18,7 +18,7 @@ import time
 
 from repair_interfaces.msg import RobotState
 
-from repair_common.config_loader import ConfigLoader, location_xyyaw
+from repair_common.config_loader import ConfigLoader, load_timing, location_xyyaw
 from .vehicle_interlock import (
     point_in_regions, polyline_intersects_regions, rect_polygon, stage_before_regions,
 )
@@ -207,6 +207,14 @@ class Reservations:
             else:
                 return [(tx, ty)]
         pts = [(float(cur_x), float(cur_y))]
+        for charge in ('charge_A', 'charge_B', 'charge_C'):
+            if charge in locs['locations'] and f'{charge}_wait' in locs['locations']:
+                cx, cy, _ = location_xyyaw(locs, charge)
+                if math.hypot(cur_x - cx, cur_y - cy) <= 0.65 and math.hypot(tx - cx, ty - cy) > 0.65:
+                    wx, wy, _ = location_xyyaw(locs, f'{charge}_wait')
+                    if math.hypot(tx - wx, ty - wy) > 0.01:
+                        pts.append((wx, wy))
+                    break
         for tray, corridor in (locs.get('lift_route_corridors') or {}).items():
             wp_name = corridor.get('waypoint')
             if not wp_name or wp_name not in locs['locations']:
@@ -256,7 +264,7 @@ class Reservations:
         if not regions:
             return None
         free_fn = self.free_fn if self.free_fn is not None else default_map_free_fn()
-        return stage_before_regions(pts, regions, rad, margin_m=0.15, is_free_fn=free_fn)
+        return stage_before_regions(pts, regions, rad, margin_m=0.65, is_free_fn=free_fn)
 
     def _corridors_for(self, origin_loc: str, dest_loc: str) -> list[str]:
         seen = set()
@@ -321,6 +329,11 @@ class Reservations:
                 self.unconfirmed_moves.discard(robot_id)
             else:
                 self.unconfirmed_moves.add(robot_id)
+            self._cv.notify_all()
+
+    def confirm_stop(self, robot_id: str):
+        with self._lock:
+            self.unconfirmed_moves.discard(robot_id)
             self._cv.notify_all()
 
     def acquire_transport(self, holder, pickup, receiving, pair, robots, extra_zones=()):
@@ -599,11 +612,14 @@ def _move(res, robot, loc, drive, *, release_on_start=True) -> bool:
     return ok
 
 
-def _move_pose(res, robot, label: str, pose) -> bool:
+def _move_pose(res, robot, label: str, pose, *, mode: str = 'WAIT') -> bool:
     confirmed = False
     try:
         res.release_all(robot.id)
-        ok = robot.move_to_pose(label, pose)
+        try:
+            ok = robot.move_to_pose(label, pose, mode=mode)
+        except TypeError:
+            ok = robot.move_to_pose(label, pose)
         preempted = getattr(robot, 'vehicle_preempted', False)
         confirmed = ok or preempted or getattr(robot, 'last_message', '') == 'not_sent'
         return ok
@@ -623,6 +639,42 @@ def _confirm_stopped(node, robot, timeout: float = 1.5) -> bool:
     return ops.stop_confirmed(robot)
 
 
+MAX_ENCOUNTER_RETRIES = 8
+
+
+def _base_loc(loc: str) -> str:
+    return (loc or '').split(':', 1)[0]
+
+
+def _is_encounter_abort(robot) -> bool:
+    msg = getattr(robot, 'last_message', '') or ''
+    return (
+        'No safe encounter maneuver' in msg
+        or 'Encounter ' in msg
+        or (msg.startswith('Nav2 returned status') and 'during yield' in msg)
+    )
+
+
+def _encounter_backoff_s(robot, attempt: int) -> float:
+    rid = getattr(robot, 'id', '') or ''
+    digits = ''.join(ch for ch in rid if ch.isdigit())
+    idx = max(0, int(digits) - 1) if digits else (sum(map(ord, rid)) % 4)
+    wall_age = float(load_timing().get('sensor_freshness_s', {}).get('wall_age_s', 0.35))
+    scale = max(1.0, min(3.5, wall_age / 0.7))
+    role_offset = 0.0 if getattr(robot, 'holding', '') else (0.3 if getattr(robot, 'task_id', '') else 0.8)
+    return (0.5 + role_offset + 1.8 * idx + 0.35 * min(attempt, 4)) * scale
+
+
+def _wait_interruptible(res, check, duration_s: float) -> None:
+    end = time.monotonic() + max(0.0, duration_s)
+    while True:
+        check()
+        rem = end - time.monotonic()
+        if rem <= 0.0:
+            return
+        res.wait_tick(min(WAIT_POLL, rem))
+
+
 def go(node, robot, loc: str, check=lambda: None, drive=None) -> bool:
     """예약 → (필요하면 차량 구역 앞 · wait 지점에서 정지·대기) → 이동.
     check() 는 취소 시 예외를 던지는 용도.
@@ -635,6 +687,7 @@ def go(node, robot, loc: str, check=lambda: None, drive=None) -> bool:
     parks = {p for w in node.locs.get('workplaces', {}).values() for p in w.get('park', [])}
     told = False
     staged_for_vehicle = False
+    encounter_retries = 0
     wait_id = None
     outcome = 'failed'
     try:
@@ -644,9 +697,9 @@ def go(node, robot, loc: str, check=lambda: None, drive=None) -> bool:
             except Exception:
                 outcome = 'canceled'
                 raise
+            origin_loc = _base_loc(getattr(robot, 'location', ''))
             if drive is None:
                 path_xy = res.path_points(robot, loc, node.locs)
-                origin_loc = getattr(robot, 'location', '')
                 acquired = res.try_start_move(loc, robot.id, origin_loc=origin_loc, path_xy=path_xy)
             else:
                 path_xy = []
@@ -658,7 +711,8 @@ def go(node, robot, loc: str, check=lambda: None, drive=None) -> bool:
                     wait_id = None
                 ok = _move(res, robot, loc, drive)
                 if not ok and getattr(robot, 'vehicle_preempted', False):
-                    _confirm_stopped(node, robot)
+                    if _confirm_stopped(node, robot):
+                        res.confirm_stop(robot.id)
                     robot.vehicle_preempted = False
                     res.release_all(robot.id)
                     robot.state = RobotState.WAITING
@@ -667,8 +721,22 @@ def go(node, robot, loc: str, check=lambda: None, drive=None) -> bool:
                     told = True
                     staged_for_vehicle = True
                     continue
+                if not ok and drive is None and _is_encounter_abort(robot) and encounter_retries < MAX_ENCOUNTER_RETRIES:
+                    if not _confirm_stopped(node, robot):
+                        return False
+                    res.confirm_stop(robot.id)
+                    res.release_all(robot.id)
+                    encounter_retries += 1
+                    backoff = _encounter_backoff_s(robot, encounter_retries)
+                    robot.state = RobotState.WAITING
+                    node.events.info(
+                        f'{loc} 교행 회피 재조율 ({encounter_retries}/{MAX_ENCOUNTER_RETRIES}) → {backoff:.1f}s 대기 후 재개',
+                        robot_id=robot.id, task_id=robot.task_id,
+                    )
+                    _wait_interruptible(res, check, backoff)
+                    continue
                 return ok
-            holder = res.blocker(loc, origin_loc=getattr(robot, 'location', ''))
+            holder = res.blocker(loc, origin_loc=origin_loc)
             if db is not None and wait_id is None and not told:
                 wait_id = db.wait_started(robot.task_id, robot.id, loc, holder or '')   # 실패하면 None
             vehicle_blocked = (drive is None and res.vehicle_blocks_path(robot.id, loc, path_xy))
@@ -678,16 +746,22 @@ def go(node, robot, loc: str, check=lambda: None, drive=None) -> bool:
                     if stage_pose is not None:
                         stage_path = [path_xy[0], (stage_pose[0], stage_pose[1])]
                         stage_label = f'{loc}:vehicle_wait'
-                        if res.try_start_move(stage_label, robot.id, origin_loc=getattr(robot, 'location', ''),
+                        if res.try_start_move(stage_label, robot.id, origin_loc=origin_loc,
                                               path_xy=stage_path, hold_loc=False):
                             node.events.info(f'{loc} 경로 차량 구역 겹침 → 진입 전 안전 지점 이동',
                                              robot_id=robot.id, task_id=robot.task_id)
                             moved_stage = _move_pose(res, robot, stage_label, stage_pose)
-                            _confirm_stopped(node, robot)
+                            if _confirm_stopped(node, robot):
+                                res.confirm_stop(robot.id)
                             if getattr(robot, 'vehicle_preempted', False):
                                 robot.vehicle_preempted = False
                             if moved_stage:
                                 staged_for_vehicle = True
+                            elif _is_encounter_abort(robot) and encounter_retries < MAX_ENCOUNTER_RETRIES:
+                                encounter_retries += 1
+                                robot.state = RobotState.WAITING
+                                _wait_interruptible(res, check, _encounter_backoff_s(robot, encounter_retries))
+                                continue
                 robot.state = RobotState.WAITING
                 if not told:
                     node.events.info(f'{loc} 차량 동선 겹침 ({holder}) → 구역 앞 정지·대기',
@@ -695,9 +769,34 @@ def go(node, robot, loc: str, check=lambda: None, drive=None) -> bool:
                     told = True
                 res.wait_tick(WAIT_POLL)
                 continue
-            if wait and robot.location != wait and robot.location not in parks and res.try_acquire(wait, robot.id):
-                if not _move(res, robot, wait, drive):
-                    return False
+            if wait and robot.location != wait and robot.location not in parks:
+                if drive is None:
+                    wait_path = res.path_points(robot, wait, node.locs)
+                    wait_ok = res.try_start_move(wait, robot.id, origin_loc=origin_loc,
+                                                 path_xy=wait_path)
+                else:
+                    wait_ok = res.try_acquire(wait, robot.id)
+                if wait_ok:
+                    if not _move(res, robot, wait, drive):
+                        if getattr(robot, 'vehicle_preempted', False):
+                            if _confirm_stopped(node, robot):
+                                res.confirm_stop(robot.id)
+                            robot.vehicle_preempted = False
+                            res.release_all(robot.id)
+                            robot.state = RobotState.WAITING
+                            told = True
+                            staged_for_vehicle = True
+                            continue
+                        if drive is None and _is_encounter_abort(robot) and encounter_retries < MAX_ENCOUNTER_RETRIES:
+                            if not _confirm_stopped(node, robot):
+                                return False
+                            res.confirm_stop(robot.id)
+                            res.release_all(robot.id)
+                            encounter_retries += 1
+                            robot.state = RobotState.WAITING
+                            _wait_interruptible(res, check, _encounter_backoff_s(robot, encounter_retries))
+                            continue
+                        return False
             robot.state = RobotState.WAITING
             if not told:
                 node.events.info(f'{loc} 사용 중 ({holder}) → 대기', robot_id=robot.id, task_id=robot.task_id)

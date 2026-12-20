@@ -128,7 +128,7 @@ class RobotHandle:
     def move_to(self, location: str, timeout: float | None = None) -> bool:
         return self.move_to_pose(location, location_xyyaw(self.locs, location), timeout)
 
-    def move_to_pose(self, location: str, pose, timeout: float | None = None) -> bool:
+    def move_to_pose(self, location: str, pose, timeout: float | None = None, *, mode: str = '') -> bool:
         # The caller must hold the reservation for this pose's operating area.
         if timeout is None:
             timeout = float(load_timing()['move_to']['control_s'])
@@ -143,12 +143,16 @@ class RobotHandle:
         x, y, yaw = pose
         goal = MoveTo.Goal()
         goal.x, goal.y, goal.yaw = x, y, yaw
+        if mode:
+            goal.mode = mode
         self.target = location
         self.state = RobotState.MOVING
         ok = self._run(self._move, self._move_name, goal, timeout)
         self.target = ''
         if ok:
             self.location = location
+        if self.runtime_preflight is not None and hasattr(self.runtime_preflight, 'refresh_drive_ready'):
+            self.runtime_preflight.refresh_drive_ready()
         return ok
 
     def pick(self, item: str, pose, timeout: float | None = None, *, toolbox_approach=False, toolbox_batch=False, toolbox_slot=None, retail=False) -> bool:

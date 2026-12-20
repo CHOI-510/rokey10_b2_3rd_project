@@ -265,6 +265,7 @@ def sequence(task):
     c_w = np.array(bp, float) + q_rot(bq, np.array([cx, cy, cz]))
     yaw_long = math.atan2(*(q_rot(yaw_quat(bq), np.array([math.cos(cyaw), math.sin(cyaw), 0.0]))[1::-1]))
     top_z = float(c_w[2])
+    prepare_items(stage, cfg_r)
     item_path, info = resolve_item_prim(stage, cfg_r, item_id, c_w, c_w[2] - rp.item_dims(item_id)[2])
     task.item_path = item_path
     rb_item = resolve_rigid_body_path(item_path)
@@ -326,6 +327,61 @@ def sequence(task):
 
     if not (yield from run('open', lambda: motion.gripper(False), 10)):
         finish('gripper_open_failed')
+
+    # ── 원거리 관측 정차점(retail_shelf)에서 시작한 경우: 품목 앞 standoff 까지 메카넘 근접 주행 ──
+    base_path = robot_base_path(rcfg)
+    ap_cfg = cfg_r.get('approach') or {}
+    standoff = float((ap_cfg.get('standoff_by_level') or {}).get(info['level'], ap_cfg.get('standoff_m', 1.00)))
+    dist_xy = math.hypot(float(c_w[0]) - float(bp[0]), float(c_w[1]) - float(bp[1]))
+    retail_origin_goal = None
+    if dist_xy > standoff + 0.12:
+        from contextlib import nullcontext
+        from arm_link import _BASE_TRAY_VIA_Q, _live_world_aabb
+        from toolbox_grasp.mecanum_approach import approach_frames, exclusive_actuation
+        from toolbox_grasp.scan_geometry import approach_goal
+
+        rot0 = _quat_to_rotm(bq)
+        cur_yaw = math.atan2(rot0[1, 0], rot0[0, 0])
+        retail_origin_goal = (float(bp[0]), float(bp[1]), float(cur_yaw))
+        shelf_yaw = -math.pi / 2.0 if str(cfg_r['rack'].get('approach_side', '+y')) == '+y' else cur_yaw
+        goal = list(approach_goal(c_w, shelf_yaw, standoff))
+        fwd_shelf = np.array([math.cos(shelf_yaw), math.sin(shelf_yaw)])
+        box_base = _live_world_aabb(base_path)
+        if box_base is not None:
+            front_len = float(
+                max(np.dot(c, fwd_shelf) for c in [(x, y) for x in (box_base[0][0], box_base[1][0]) for y in (box_base[0][1], box_base[1][1])])
+                - np.dot(np.asarray(bp[:2]), fwd_shelf)
+            )
+            min_gap = float(ap_cfg.get('min_front_gap_m', 0.15))
+            shelf_front = float(np.dot(np.array([0.0, lv['front_y']]), fwd_shelf))
+            front_gap = (shelf_front - float(np.dot(np.asarray(goal[:2]), fwd_shelf))) - front_len
+            if front_gap < min_gap:
+                shift = (min_gap - front_gap) + 0.01
+                goal[0] -= float(fwd_shelf[0]) * shift
+                goal[1] -= float(fwd_shelf[1]) * shift
+        log(f'선반 근접 주행 시작: ({bp[0]:.2f},{bp[1]:.2f}) → ({goal[0]:.2f},{goal[1]:.2f}, yaw={math.degrees(goal[2]):.1f}°)')
+        if not (yield from run('drive_home', lambda: motion.goto_joints(_BASE_TRAY_VIA_Q), 30)):
+            finish('drive_home_failed')
+        graph_path = rcfg.get('graph', '')
+        graph = stage.GetPrimAtPath(graph_path) if graph_path else None
+        isolated = rcfg.get('standalone_laser_frame') and graph and not graph.IsActive()
+        ctx = nullcontext() if (isolated or not graph_path) else exclusive_actuation(stage, graph_path)
+        task.approaching = True
+        try:
+            with ctx:
+                yield
+                arrived, d_err, y_err = yield from approach_frames(
+                    motion, base_path, tuple(goal), lambda: sim_t[0],
+                    v_max=float(ap_cfg.get('v_max', 0.35)),
+                    pos_tol_m=float(ap_cfg.get('pos_tol_m', 0.04)),
+                )
+        finally:
+            task.approaching = False
+        log(f'선반 근접 주행 도착: arrived={arrived} err={d_err:.3f}m yaw={math.degrees(y_err):.1f}°')
+        if not arrived:
+            finish('approach_drive_timeout')
+        yield from frames(10)
+        bp, bq = world_pose(base_path)
 
     # ── 그리퍼 기하: 열린 폭 · 손 길이 ──
     gl, gr = pad_geometry(stage, rprim, 'left'), pad_geometry(stage, rprim, 'right')
@@ -624,6 +680,7 @@ def sequence(task):
                 if motion.can_reach(*tl_tcp(P_pre_out, cand, th, s_, mid_open)):
                     break
             poses = [tl_tcp(P, cand, th, s_, mid_open) for P in (P_pre_out, P_pre, P_mid, P_open, P_lift, P_out)]
+            yield  # 다중 로봇 동시 주행 중 /clock 및 heartbeat 단절 방지
             t0_ = time.monotonic()
             res_ = plan_chain(poses, aw, deg, q_start)
             tried.append((round(math.degrees(cand)), deg, None if res_ is None else round(res_[1], 3), dict(plan_chain.last, min_clr=round(plan_chain.last['min_clr'], 3)), round(time.monotonic() - t0_, 1)))
@@ -1031,6 +1088,30 @@ def sequence(task):
         step_name = 'home' if idx_h == len(home_seq) - 1 else f'home_via{idx_h}'
         if not (yield from run(step_name, lambda q_h=q_h: motion.goto_joints(q_h), 40)):
             finish(f'{step_name}_failed')
+    if retail_origin_goal is not None:
+        from contextlib import nullcontext
+        from toolbox_grasp.mecanum_approach import approach_frames, exclusive_actuation
+
+        graph_path = rcfg.get('graph', '')
+        graph = stage.GetPrimAtPath(graph_path) if graph_path else None
+        isolated = rcfg.get('standalone_laser_frame') and graph and not graph.IsActive()
+        ctx = nullcontext() if (isolated or not graph_path) else exclusive_actuation(stage, graph_path)
+        log(f'선반 후퇴 복귀 시작: → ({retail_origin_goal[0]:.2f},{retail_origin_goal[1]:.2f})')
+        task.approaching = True
+        try:
+            with ctx:
+                yield
+                arrived_ret, d_ret, _ = yield from approach_frames(
+                    motion, base_path, retail_origin_goal, lambda: sim_t[0],
+                    v_max=float(ap_cfg.get('v_max', 0.35)),
+                    pos_tol_m=0.06,
+                )
+        finally:
+            task.approaching = False
+        log(f'선반 후퇴 복귀 완료: arrived={arrived_ret} err={d_ret:.3f}m')
+        if not arrived_ret:
+            finish('retreat_drive_timeout')
+        bp, bq = world_pose(base_path)
     base_inv = q_inv(yaw_quat(bq))
     task.held.update(item=item_path, item_rb=rb_item, item_id=item_id, in_base_tray=True, approach='top')
     log(f'{item_id}: spare 홈 안착 xy {np.round((pf - live)[:2], 3).tolist()} 기울기 {tilt:.1f}° · 충돌 기록 {len(task.collisions)}건')

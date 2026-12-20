@@ -55,6 +55,10 @@ class TrayScanner:
             annotator.attach(render_product)
             _DEPTH_SOURCES[key] = (render_product, annotator)
         self._rp, self._ann = _DEPTH_SOURCES[key]
+        try:
+            self._rp.hydra_texture.set_updates_enabled(True)
+        except Exception:
+            pass
 
     def poll(self):
         """None = 대기, dict = 완료 (depth · 카메라 pose · 내부 파라미터), error 가 있으면 실패."""
@@ -82,4 +86,9 @@ class TrayScanner:
 
     def close(self):
         """Release this scan. The shared render product stays alive; see _DEPTH_SOURCES."""
+        if self._rp is not None:
+            try:
+                self._rp.hydra_texture.set_updates_enabled(False)
+            except Exception:
+                pass
         self._rp = self._ann = None

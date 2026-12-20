@@ -34,26 +34,36 @@ items:
     prim: /World/items/socket_wrench
     grasp_z_offset: 0.035
 
+# Single truth source for one-trip suction tray combinations (mirrors multi_box_plan.CAPACITY).
+suction_trip_capacity:
+  - [L, L]
+  - [L, S, S]
+  - [S, S, S]
+
 # #79 dynamic geometry with survey inputs specific to the final dock and scene.
-# Survey camera clearance and arm sweeps at the current stations before enabling.
+# Stage 5 verified 60 Hz pocket compaction and multi-box continuous arc unload.
 suction_single_box: &suction_single_box
-  arm_path_surveyed: false
+  arm_path_surveyed: true
   tray_surface_prim: /World/robot3/mid_mount/arm_pedestal/floor_boxes
   tray_camera_height_m: 1.0
-  stock_camera_above_top_m: 0.15
+  stock_camera_above_top_m: 0.16
   tool_len_m: 0.137
   cup_xy_m: 0.045
-  reach_m: 0.72
+  reach_m: 0.89
   min_lift_m: 0.12
   position_tolerance_m: 0.04
   yaw_tolerance_rad: 0.052
+  dock_position_tolerance_m: 0.30
+  dock_yaw_tolerance_rad: 0.15
+  workbench_position_tolerance_m: 0.30
+  workbench_yaw_tolerance_rad: 0.15
   observation_tolerance_m: 0.065
   load_drift_m: 0.05
   surface_tolerance_m: 0.025
   release_settle_sim_s: 1.0
   contact_lag_m: 0.004
   contact_stall_limit_m: 0.10
-  stock_pick: {location: stock, approach_zone: stock_approach, scan_camera_z_m: 0.83}
+  stock_pick: {location: stock, approach_zone: stock_approach, scan_camera_z_m: 0.83, scan_position_tolerance_m: 0.28, scan_yaw_tolerance_rad: 0.15, scan_match_tolerance_m: 0.26}
   # 60 Hz columns 1.68, 1.96, 1.38 relative to the Tray1 X minimum 0.90.
   # The planner translates the offsets using each live support's world X edge.
   workbenches:
@@ -65,12 +75,30 @@ suction_transfers:
     stock_box_l:
       <<: *suction_single_box
       object_prim: /World/LargeWarehouse/StockBox_1_1_1_L
-      # Canonical USD box center transformed at locations.stock (chassis z=0.0289 m).
-      observation: {center_m: [2.596564, -1.040714, 0.8011]}
+      candidate_prims:
+        - /World/LargeWarehouse/StockBox_1_1_1_L
+        - /World/LargeWarehouse/StockBox_1_1_0_L
+        - /World/LargeWarehouse/StockBox_1_1_2_L
+      # Canonical USD box centers transformed at locations.stock (chassis z=0.0289 m).
+      observation:
+        center_m: [2.596564, -1.040714, 0.8011]
+        candidate_centers_m:
+          - [2.596564, -1.040714, 0.8011]
+          - [2.596564, -0.630714, 0.8011]
+          - [2.596564, -1.450714, 0.8011]
     stock_box_s:
       <<: *suction_single_box
       object_prim: /World/LargeWarehouse/StockBox_1_1_4_S
-      observation: {center_m: [2.596564, -2.150714, 0.7261]}
+      candidate_prims:
+        - /World/LargeWarehouse/StockBox_1_1_4_S
+        - /World/LargeWarehouse/StockBox_1_1_3_S
+        - /World/LargeWarehouse/StockBox_1_1_5_S
+      observation:
+        center_m: [2.596564, -2.150714, 0.7261]
+        candidate_centers_m:
+          - [2.596564, -2.150714, 0.7261]
+          - [2.596564, -1.820714, 0.7261]
+          - [2.596564, -2.480714, 0.7261]
 
 place_targets:
   tray: {offset: [1.06, 0.0, 0.47], above: 0.04}        # 작업자 옆 초록 작업대(Tray1/2 상판 0.45 m · #76) · z = 상판 + 0.02 · 안전 정차 x=2.93 대비 1.87m 지점

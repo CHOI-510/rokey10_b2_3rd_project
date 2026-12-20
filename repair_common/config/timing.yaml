@@ -36,9 +36,11 @@ profiles:
       tf_age_s: 0.35
       scan_age_s: 0.35
       wall_age_s: 0.35
+      clock_skew_s: 0.05
       toolbox_scan_age_s: 0.75
       toolbox_scan_wait_s: 3.0
       pick_observation_age_s: 2.0
+      stock_observation_age_s: 20.0
     encounter:
       hold_s: 8.0
       yield_s: 18.0
@@ -54,28 +56,28 @@ profiles:
 
   gui_60hz:
     move_to:
-      action_s: 540.0
-      control_s: 600.0
-      accept_s: 5.0
+      action_s: 900.0
+      control_s: 960.0
+      accept_s: 15.0
       wait_stop_s: 50.0
     pick_place:
-      server_s: 420.0
-      control_s: 480.0
+      server_s: 600.0
+      control_s: 660.0
       stop_s: 180.0
       arm_wall_s: 170.0
       arm_sim_s: 20.0
-      toolbox_pick_wall_s: 420.0
+      toolbox_pick_wall_s: 600.0
     coop:
-      bridge_s: 900.0
-      nav_s: 420.0
-      control_s: 900.0
+      bridge_s: 1500.0
+      nav_s: 600.0
+      control_s: 1500.0
       stop_s: 45.0
       control_stop_s: 10.0
     vehicle:
       control_s: 360.0
       link_s: 360.0
       lift_s: 60.0
-      accept_s: 5.0
+      accept_s: 15.0
     pose_wait:
       attempts: 50
       delay_s: 0.1
@@ -84,9 +86,11 @@ profiles:
       tf_age_s: 0.35
       scan_age_s: 0.35
       wall_age_s: 2.0
+      clock_skew_s: 0.15
       toolbox_scan_age_s: 1.5
       toolbox_scan_wait_s: 6.0
       pick_observation_age_s: 2.0
+      stock_observation_age_s: 30.0
     encounter:
       hold_s: 25.0
       yield_s: 60.0
@@ -94,8 +98,8 @@ profiles:
       resume_s: 12.0
       abort_s: 4.0
     detect:
-      snapshot_s: 60.0
-      toolbox_stow_s: 45.0
-      stow_s: 30.0
-      control_default_s: 85.0
-      control_toolbox_s: 90.0
+      snapshot_s: 90.0
+      toolbox_stow_s: 60.0
+      stow_s: 60.0
+      control_default_s: 160.0
+      control_toolbox_s: 180.0

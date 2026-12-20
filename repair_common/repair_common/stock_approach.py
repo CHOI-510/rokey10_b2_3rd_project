@@ -23,3 +23,15 @@ def stock_retreat(dock):
     """#79 withdrawal target, with heading unchanged."""
     x, y, yaw = dock
     return (*offset_xy(x, y, yaw, -0.70), yaw)
+
+
+SUCTION_KIND = {'stock_box_l': 'L', 'stock_box_s': 'S'}
+
+
+def suction_fits_trip(items, capacity):
+    """Return True if all suction box items fit inside one trip template."""
+    kinds = [SUCTION_KIND.get(item, item) for item in items]
+    if not kinds or any(kind not in ('L', 'S') for kind in kinds):
+        return False
+    need_l, need_s = kinds.count('L'), kinds.count('S')
+    return any(need_l <= list(tpl).count('L') and need_s <= list(tpl).count('S') for tpl in capacity)

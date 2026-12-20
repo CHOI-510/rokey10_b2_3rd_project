@@ -30,6 +30,7 @@ from std_srvs.srv import SetBool, Trigger
 from repair_common import names
 from repair_common.config_loader import (ConfigLoader, active_robot_ids, load_capabilities, load_equipment, load_inventory,
                                          load_locations, load_cooperative_policy, load_robots, load_timing)
+from repair_common.stock_approach import suction_fits_trip
 
 from .allocator import Allocator
 from .battery_model import BatteryModel
@@ -271,17 +272,21 @@ class ControlNode(Node):
         with self.lock:
             off = [r for r in req.robot_ids if r and r not in self.robots]
             err = f'가동 중이 아닌 로봇 지정: {off}' if off else self._validate(items, workplace)
+            suction_batch = bool(items) and all(
+                self.locs['items'].get(item, {}).get('request_group') == 'suction_boxes' for item in items)
             requirements = []
+            requested_ids = list(req.robot_ids[:1]) if suction_batch else list(req.robot_ids)
             if not err:
-                requirements = [self.locs['items'][item].get('requires') for item in items]
-                for item, rid, requirement in zip(items, req.robot_ids, requirements):
+                requirements = (['suction'] if suction_batch
+                                else [self.locs['items'][item].get('requires') for item in items])
+                for item, rid, requirement in zip(items, requested_ids, requirements):
                     if rid and not self.allocator.matches(self.robots[rid], requirement):
                         err = f'{rid} 배정 불가: {item}에 {requirement} 필요'
                         break
             # 조건에 맞는 유휴 로봇이 없으면 입찰하지 않고 own (own 도 못 정하면 아래에서 거절)
             bid = bid and not err and bool(self.mover.eligible(requirements[0]))
             robots = None if err else [] if bid else self.allocator.pick(
-                self.robots, len(items), req.robot_ids, requirements)
+                self.robots, len(requirements), requested_ids, requirements)
             if not err and robots is None:
                 err = '배정 가능한 로봇 없음 (대기 중 · 배터리 기준 확인)'
             if err:
@@ -304,7 +309,8 @@ class ControlNode(Node):
                 pairs = f'{items[0]} → 외부 배정'
             else:
                 ScenarioRunner(self, task, robots).start()
-                pairs = ', '.join(f'{i}→{r.id}' for i, r in zip(items, robots))
+                pairs = (f'{", ".join(items)}→{robots[0].id}' if suction_batch
+                         else ', '.join(f'{i}→{r.id}' for i, r in zip(items, robots)))
         res.accepted, res.task_id, res.message = True, task.id, f'{task.id} 접수 · {pairs}'
         self.events.info(res.message, task_id=task.id)
         return res
@@ -329,7 +335,14 @@ class ControlNode(Node):
             return retail_error
         known = self.locs['items']
         groups = {known.get(item, {}).get('request_group') for item in items}
-        if len(items) > 1 and (None in groups or len(groups) != 1 or len(set(items)) != len(items)):
+        if 'retail_single' in groups and len(items) > 1:
+            return '진열물품은 한 번에 한 개씩만 요청할 수 있습니다.'
+        if groups == {'suction_boxes'}:
+            skills_cfg = ConfigLoader().load('manipulation/skills.yaml')
+            capacity = skills_cfg.get('suction_trip_capacity') or (('L', 'L'), ('L', 'S', 'S'), ('S', 'S', 'S'))
+            if not suction_fits_trip(items, capacity):
+                return '흡착 재고박스는 1회 적재 가능 조합(L×2, L×1+S×2, S×3)만 요청할 수 있습니다.'
+        elif len(items) > 1 and (None in groups or len(groups) != 1 or len(set(items)) != len(items)):
             return '공구상자 A/B만 함께 요청할 수 있습니다. 다른 품목은 한 번에 한 개씩 요청하세요.'
         for i in items:
             if i in known and not retail_supply.uses_retail_pickplace(self, i):

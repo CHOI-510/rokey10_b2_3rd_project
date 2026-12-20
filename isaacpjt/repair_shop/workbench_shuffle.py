@@ -22,7 +22,7 @@ MIN_TRANSLATION_M = 0.01
 MAX_LAYOUT_ATTEMPTS = 128
 
 
-def _plan(items, tray_lo, tray_hi):
+def _plan(items, tray_lo, tray_hi, *, station_xy=None, max_reach_m=None):
     rng = np.random.default_rng()
     for _ in range(MAX_LAYOUT_ATTEMPTS):
         layout = []
@@ -40,6 +40,9 @@ def _plan(items, tray_lo, tray_hi):
                 break
             xy = rng.uniform(xy_min, xy_max)
             if np.linalg.norm(xy - pos[:2]) < MIN_TRANSLATION_M:
+                break
+            if (station_xy is not None and max_reach_m is not None
+                    and math.hypot(float(xy[0]) - float(station_xy[0]), float(xy[1]) - float(station_xy[1])) > float(max_reach_m)):
                 break
             lower, upper = xy + lo, xy + hi
             if any(np.all(lower < other_hi + ITEM_CLEARANCE_M)
@@ -113,7 +116,7 @@ def _on_tray(stage, path, tray_lo, tray_hi):
     return prim, api, pose, points, lo, hi
 
 
-def _shuffle(tray_path, retail):
+def _shuffle(tray_path, retail, *, station_xy=None, max_reach_m=None):
     tray = _live_world_aabb(tray_path)
     if tray is None:
         raise ValueError('worker tray prim unavailable')
@@ -148,7 +151,7 @@ def _shuffle(tray_path, retail):
             continue
         _, api, pose, points, lo, hi = hit
         if (points is None or api.GetKinematicEnabledAttr().Get()
-                or np.any(lo[:2] < tray_lo[:2]) or np.any(hi[:2] > tray_hi[:2])):
+                or np.any(lo[:2] < tray_lo[:2] - 0.12) or np.any(hi[:2] > tray_hi[:2] + 0.12)):
             raise ValueError(f'item is fixed, overhangs, or has no mesh geometry: {path}')
         pos, quat = pose
         local_points = (points - pos) @ _quat_to_rotm(quat)
@@ -157,13 +160,15 @@ def _shuffle(tray_path, retail):
     if not items:
         return 0
     items.sort(key=lambda item: -np.prod(np.ptp(item[3][:, :2], axis=0)))
-    layout = _plan(items, tray_lo, tray_hi)
+    layout = _plan(items, tray_lo, tray_hi, station_xy=station_xy, max_reach_m=max_reach_m)
     applied = []
     try:
         for (path, new_pos, new_quat), (_, pos, quat, _) in zip(layout, items):
             body = SingleRigidPrim(path)
             body.initialize()
             applied.append((body, pos, quat))
+            body.set_linear_velocity(np.zeros(3))
+            body.set_angular_velocity(np.zeros(3))
             body.set_world_pose(position=new_pos, orientation=new_quat)
     except Exception:
         for body, pos, quat in reversed(applied):
@@ -177,16 +182,22 @@ class WorkbenchShuffle:
         self.world = world
         self.node = rclpy.create_node('isaac_workbench_shuffle')
         self.retail = load_config()
+        locs = load_common('locations.yaml')
+        obs = load_common('manipulation/observation_profiles.yaml')['profiles']['workbench_empty_slot']
+        reach_m = max(0.75, float(obs.get('reach_m', 1.15)) - 0.05)
         for workplace, tray in self.retail['worker_tray']['tray_prim_by_workplace'].items():
+            tray_loc = (locs.get('workplaces') or {}).get(workplace, {}).get('tray', '')
+            st = (locs.get('locations') or {}).get(tray_loc)
+            station_xy = (float(st['x']), float(st['y'])) if st else None
             name = f'{names.WORKBENCH_SHUFFLE_SERVICE}/{workplace}'
-            self.node.create_service(Trigger, name, partial(self._handle, tray))
+            self.node.create_service(Trigger, name, partial(self._handle, tray, station_xy, reach_m))
 
-    def _handle(self, tray, _request, response):
+    def _handle(self, tray, station_xy, reach_m, _request, response):
         if not self.world.is_playing():
             response.message = 'simulation is paused'
             return response
         try:
-            count = _shuffle(tray, self.retail)
+            count = _shuffle(tray, self.retail, station_xy=station_xy, max_reach_m=reach_m)
         except (ValueError, RuntimeError) as exc:
             response.message = str(exc)
             return response

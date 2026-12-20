@@ -49,6 +49,7 @@ class PickPlaceServer(Node):
         self.declare_parameter('observed_pick', False)
         self.declare_parameter('toolbox_seed_max_age_s', 0.0)
         self.declare_parameter('retail_observation_max_age_s', 0.0)   # 판매품: 관측 뒤 팔 접기까지 포함 (0 = 일반 제한)
+        self.declare_parameter('stock_observation_max_age_s', float(timing['sensor_freshness_s'].get('stock_observation_age_s', 20.0)))
         self.declare_parameter('max_pick_observation_age_s', float(timing['sensor_freshness_s']['pick_observation_age_s']))
         cb = ReentrantCallbackGroup()
         self._ids = itertools.count(1)
@@ -100,6 +101,8 @@ class PickPlaceServer(Node):
                 seed_max_age = self.get_parameter('toolbox_seed_max_age_s').value if g.item in ('toolbox_A', 'toolbox_B') else 0.0
                 if retail_pick:
                     seed_max_age = self.get_parameter('retail_observation_max_age_s').value
+                elif g.item in SUCTION_ITEMS:
+                    seed_max_age = self.get_parameter('stock_observation_max_age_s').value
                 if retail_pick or slot_pick or self.get_parameter('observed_pick').value or seed_max_age > 0 or g.item in SUCTION_ITEMS:
                     try:
                         body = observed_pick_command(
@@ -150,7 +153,7 @@ class PickPlaceServer(Node):
             elif g.mode == PickPlace.Goal.PLACE:
                 preset = g.preset or 'tray'
                 send = self._send_with_drive_held if g.item in SUCTION_ITEMS else self._send
-                if (preset == 'tray' and g.item in ('toolbox_A', 'toolbox_B')
+                if (preset in ('tray', 'rack') and g.item in ('toolbox_A', 'toolbox_B')
                         and self.get_parameter('toolbox_seed_max_age_s').value > 0):
                     send = self._send_with_drive_held
                 if preset.startswith('retail_place:'):
@@ -173,7 +176,8 @@ class PickPlaceServer(Node):
                     else:
                         ok, res.message = False, 'toolbox_batch_requires_pocket'
                 else:
-                    ok, res.message = send(gh, f'place {preset}')
+                    place_arg = f'tray:{g.item}' if g.item in SUCTION_ITEMS and preset == 'tray' else preset
+                    ok, res.message = send(gh, f'place {place_arg}')
             else:
                 ok, res.message = False, 'invalid_mode'
         finally:

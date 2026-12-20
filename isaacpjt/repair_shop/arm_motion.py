@@ -5,8 +5,9 @@ import numpy as np
 from arm_link import q_inv, q_mul, q_rot, world_pose
 from shop_config import robot_model
 
-# 전방 공구 테이블(0.80m) 및 후방 베이스 트레이(z≈0.31m) 시드 + 측면 수평 파지(드릴) 다중 시드 지원
+# 전방 공구 테이블(0.80m) 및 후방 베이스 트레이(z≈0.31m) 시드 + 측면 수평 파지(드릴) · 흡착 전방 하향 시드 지원
 _GRASP_SEED = np.deg2rad([22, -65, 68, 87, 90, -22])
+_SUCTION_FRONT_SEED = np.deg2rad([0, -65, 75, -100, -90, 0])
 _REAR_TRAY_SEED = np.deg2rad([160, -65, 95, 60, 90, 0])
 _SIDE_FRONT_SEED = np.deg2rad([20, -70, 95, -115, -90, 0])
 _SIDE_REAR_SEED = np.deg2rad([120, -70, 95, -115, -90, 0])
@@ -150,10 +151,11 @@ class ArmMotion:
         app_world = q_rot(quat, np.array([0.0, 0.0, 1.0]))
         is_side = abs(float(app_world[2])) < 0.55
 
+        front_seed = _SUCTION_FRONT_SEED if self.robot_cfg.get('hardware') == 'suction' else _GRASP_SEED
         if is_side:
             branch_seed = _SIDE_REAR_SEED if is_rear else _SIDE_FRONT_SEED
         else:
-            branch_seed = _REAR_TRAY_SEED if is_rear else _GRASP_SEED
+            branch_seed = _REAR_TRAY_SEED if is_rear else front_seed
         current_q = self._positions(self.arm)
         key = (tuple(np.round(pos, 3)), tuple(np.round(quat, 3)))
         seeds = []
@@ -173,9 +175,14 @@ class ArmMotion:
                 position_tolerance=0.003, orientation_tolerance=0.03,
             )
             if success and self._within_limits(self.arm, sol):
-                if is_side or float(np.sin(sol[4])) > 0.15 or target is None:
+                w2_pref = (
+                    float(np.sin(sol[4])) < -0.15
+                    if (self.robot_cfg.get('hardware') == 'suction' and not is_rear)
+                    else float(np.sin(sol[4])) > 0.15
+                )
+                if is_side or w2_pref or target is None:
                     target, ok = np.asarray(sol, dtype=float), True
-                    if is_side or float(np.sin(sol[4])) > 0.15:
+                    if is_side or w2_pref:
                         break
         if not ok:
             return 'fail'
@@ -183,6 +190,17 @@ class ArmMotion:
         self._ik_key = key
         self._command(self.arm, target)
         return 'running'
+
+    def track(self, pos, quat) -> str:
+        """사전 보간된 60Hz 목표 궤적의 매 프레임 자세를 직접 추종한다."""
+        return self.goto(pos, quat)
+
+    def hold_current(self):
+        """접촉 정지 시 현재 관절 각도를 그대로 유지한다."""
+        if not self._ready():
+            return
+        cur = self._positions(self.arm).astype(float).copy()
+        self.robot.set_dof_position_targets(cur, dof_indices=self.arm)
 
     def solve_ik(self, pos, quat) -> np.ndarray | None:
         """주어진 월드 TCP 목표(pos, quat)에 대해 현재 관절 자세를 우선 시드로 유효 IK 해를 반환한다."""
@@ -202,7 +220,8 @@ class ArmMotion:
         is_rear = rel_in_base[0] < -0.18
         app_world = q_rot(quat, np.array([0.0, 0.0, 1.0]))
         is_side = abs(float(app_world[2])) < 0.55
-        seed0 = (_SIDE_REAR_SEED if is_rear else _SIDE_FRONT_SEED) if is_side else (_REAR_TRAY_SEED if is_rear else _GRASP_SEED)
+        front_seed = _SUCTION_FRONT_SEED if self.robot_cfg.get('hardware') == 'suction' else _GRASP_SEED
+        seed0 = (_SIDE_REAR_SEED if is_rear else _SIDE_FRONT_SEED) if is_side else (_REAR_TRAY_SEED if is_rear else front_seed)
         cur_q = np.asarray(self._positions(self.arm), dtype=float)
         seeds = [cur_q]
         for w3_deg in (0.0, -45.0, 45.0, -90.0, 90.0, 180.0):
@@ -549,7 +568,8 @@ class SmoothArmMotion(ArmMotion):
             is_rear = rel_in_base[0] < -0.05
             app_world = q_rot(r, np.array([0.0, 0.0, 1.0]))
             is_side = abs(float(app_world[2])) < 0.55
-            branch_seed = (_SIDE_REAR_SEED if is_rear else _SIDE_FRONT_SEED) if is_side else (_REAR_TRAY_SEED if is_rear else _GRASP_SEED)
+            front_seed = _SUCTION_FRONT_SEED if self.robot_cfg.get('hardware') == 'suction' else _GRASP_SEED
+            branch_seed = (_SIDE_REAR_SEED if is_rear else _SIDE_FRONT_SEED) if is_side else (_REAR_TRAY_SEED if is_rear else front_seed)
             holding_phys = bool(self._gripping and not self.attach)
             seeds = (self._ik_prev,) if holding_phys else (self._ik_prev, branch_seed)
             ok_ik = False
@@ -580,6 +600,63 @@ class SmoothArmMotion(ArmMotion):
             dt_seg >= sg['T'] + 0.40 and pos_err < 0.022 and angle < np.deg2rad(7.0)
         )
         return 'done' if (dt_seg >= sg['T'] and arrived) else 'running'
+
+    def hold_current(self):
+        if not self._ready():
+            return
+        self._seg = None
+        self._interp = None
+        cur = self._positions(self.arm).astype(float).copy()
+        self._q_cmd = cur
+        self._ik_prev = cur.copy()
+        self.robot.set_dof_position_targets(cur, dof_indices=self.arm)
+
+    def track(self, pos, quat) -> str:
+        """_timed_path 및 StockRetreat 처럼 외부에서 이미 매 스텝 min-jerk 보간한 TCP 목표를 지연 없이 추종한다."""
+        if not self._ready():
+            return 'fail'
+        pos, quat = np.asarray(pos, dtype=float), np.asarray(quat, dtype=float)
+        if (pos.shape != (3,) or quat.shape != (4,) or not np.isfinite(pos).all()
+                or not np.isfinite(quat).all() or np.linalg.norm(quat) < 1e-9):
+            return 'fail'
+        quat = quat / np.linalg.norm(quat)
+        tcp = world_pose(self.robot_cfg['tcp_prim'])
+        base = world_pose(self.base)
+        if tcp is None or base is None:
+            return 'fail'
+
+        self._seg = None
+        self._interp = None
+        self.ik.set_robot_base_pose(*base)
+        q_ref = self._q_cmd.copy() if self._q_cmd is not None else self._positions(self.arm).astype(float).copy()
+
+        target, res = self._solve_local(q_ref, pos, quat)
+        if res[0] > 0.0015 or res[1] > 0.015 or not self._within_limits(self.arm, target):
+            target, res = self._solve_local(q_ref, pos, quat, iters=60, lam=0.08)
+        if res[0] > 0.002 or res[1] > 0.02 or not self._within_limits(self.arm, target):
+            tool_quat = q_mul(quat, q_inv(self.tcp_rotation))
+            tool_pos = pos - q_rot(tool_quat, self.tcp_offset)
+            sol, success = self.ik.compute_inverse_kinematics(
+                'tool0', tool_pos, tool_quat, warm_start=q_ref,
+                position_tolerance=0.002, orientation_tolerance=0.02,
+            )
+            if not success:
+                return 'fail'
+            sol_u = self._unwrap_near(np.asarray(sol, dtype=float), q_ref)
+            if not self._within_limits(self.arm, sol_u) or float(np.max(np.abs(sol_u - q_ref))) > np.deg2rad(25.0):
+                return 'fail'
+            target = sol_u
+
+        dt_phys = float(self.world.get_physics_dt() or (1.0 / 60.0))
+        max_step = 2.2 * dt_phys
+        cmd = q_ref + np.clip(np.asarray(target, dtype=float) - q_ref, -max_step, max_step)
+        self._q_cmd = cmd
+        self._ik_prev = cmd.copy()
+        self.robot.set_dof_position_targets(cmd, dof_indices=self.arm)
+
+        angle = 2.0 * np.arccos(np.clip(abs(float(np.dot(tcp[1], quat))), 0.0, 1.0))
+        pos_err = float(np.linalg.norm(tcp[0] - pos))
+        return 'done' if (pos_err < 0.006 and angle < np.deg2rad(3.5)) else 'running'
 
     def goto_joints(self, target_q) -> str:
         if not self._ready():

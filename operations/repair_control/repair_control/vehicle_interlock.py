@@ -263,8 +263,8 @@ def stage_before_regions(points_xy, regions, radius_m: float, margin_m: float = 
                 hi = mid
             else:
                 lo = mid
-        # Step back slightly from the numerical boundary to stay strictly outside.
-        t_stage = max(0.0, lo - min(0.05, 0.10 / max(seg_len, 1e-3)))
+        # Step back from the numerical boundary so Nav2 curvature/settling stays strictly outside.
+        t_stage = max(0.0, lo - min(0.08, 0.25 / max(seg_len, 1e-3)))
         while t_stage > 0.0:
             sx = a[0] + (b[0] - a[0]) * t_stage
             sy = a[1] + (b[1] - a[1]) * t_stage

@@ -38,6 +38,7 @@ class _TF:
 
 class _ServerHarness:
     _on_detect = DetectServer._on_detect
+    _device = DetectServer._device
 
     def __init__(self, *, predict_fn=None, weights='/models/legacy.pt', toolbox='', retail='', fallback='off'):
         self.values = {

@@ -12,14 +12,15 @@ from std_msgs.msg import String
 from std_srvs.srv import Empty, Trigger
 
 from repair_common import names
-from repair_common.config_loader import ConfigLoader
+from repair_common.config_loader import ConfigLoader, load_timing
 
 
 class RuntimePreflight:
     def __init__(self, node, robot, cb):
         config = ConfigLoader().load('safety/runtime_preflight.yaml')
+        wall_age = float(load_timing().get('sensor_freshness_s', {}).get('wall_age_s', 0.35))
         self.node, self.robot = node, robot
-        self.timeout = config['freshness_wall_s']
+        self.timeout = max(float(config['freshness_wall_s']), wall_age)
         self.max_variance = config['max_pose_xy_variance_m2']
         self.recovery_stop_speed = config['recovery_stop_speed_mps']
         self.recovery_stop_turn = config['recovery_stop_turn_radps']
@@ -167,6 +168,26 @@ class RuntimePreflight:
                 and now - self.amcl_sent >= refresh_period and self.amcl_update.service_is_ready()):
             self.amcl_sent = now
             self.amcl_pending = self.amcl_update.call_async(Empty.Request())
+
+    def refresh_drive_ready(self, wait_s: float = 0.8) -> bool:
+        """Synchronously refresh drive_ready on a worker thread right after MoveTo finishes."""
+        if not self.drive_client.service_is_ready():
+            return False
+        sent = time.monotonic()
+        fut = self.drive_client.call_async(Trigger.Request())
+        deadline = sent + max(0.1, wait_s)
+        while not fut.done() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        if not fut.done():
+            return False
+        try:
+            resp = fut.result()
+        except Exception:
+            return False
+        ok = bool(resp and resp.success)
+        self.drive = (ok, time.monotonic())
+        self.drive_reason = resp.message if resp else 'drive_ready refresh failed'
+        return ok
 
     def _poll(self):
         now = time.monotonic()

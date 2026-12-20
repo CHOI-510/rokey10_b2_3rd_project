@@ -106,6 +106,13 @@ def create_task(executor, cid, operation, item, pose, *, held=None, occupied_slo
         mobile = executor.link.node, {**profile.get('mobile_approach_defaults', {}), **setup}, place
         item = 'tray'
         args = (cid, operation, item, executor.motion, executor.rcfg, executor.cfg, held)
+    if (operation == 'place' and (item == 'rack' or item.startswith('rack_slot:'))
+            and executor.cfg.get('tray_profile') == 'pocket'
+            and held.get('item_id') in ('toolbox_A', 'toolbox_B')
+            and held.get('in_base_tray')):
+        from arm_skills.toolbox_return import ToolboxRackReturn
+
+        return ToolboxRackReturn(*args, cv_pose=pose)
     if (operation == 'place' and item == 'tray' and executor.cfg.get('tray_profile') == 'pocket'
             and executor.held.get('item_id') in ('toolbox_A', 'toolbox_B')
             and executor.held.get('in_base_tray')):

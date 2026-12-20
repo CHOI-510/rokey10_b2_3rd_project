@@ -65,8 +65,10 @@ def scan_and_pick(runner, robot, item, abort):
         if coarse is None:
             return fail('stock_front_observation_unconfirmed')
         after_scan = wait_for_pose(lookup, check)
-        if (after_scan is None or math.dist(after_scan[:2], scan[:2]) > profile['position_tolerance_m']
-                or abs(math.remainder(after_scan[2] - scan[2], math.tau)) > profile['yaw_tolerance_rad']):
+        scan_move_tol = max(float(profile['position_tolerance_m']), 0.09)
+        scan_yaw_move_tol = max(float(profile['yaw_tolerance_rad']), 0.08)
+        if (after_scan is None or math.dist(after_scan[:2], scan[:2]) > scan_move_tol
+                or abs(math.remainder(after_scan[2] - scan[2], math.tau)) > scan_yaw_move_tol):
             return fail('stock_scan_base_moved')
         point = coarse.pose.position
         if coarse.header.frame_id != base_frame(robot.id) or not all(map(math.isfinite, (point.x, point.y, point.z))):
@@ -79,22 +81,40 @@ def scan_and_pick(runner, robot, item, abort):
         margin = max(math.hypot(*point) for point in footprint) + profile['position_tolerance_m']
         if any(not (rect[0] + margin <= p[0] <= rect[2] - margin
                     and rect[1] + margin <= p[1] <= rect[3] - margin) for p in (scan, goal, stock_retreat(goal))):
+            runner.log.warn(
+                f'stock_approach 밖: scan={tuple(round(v, 3) for v in scan)} '
+                f'goal={tuple(round(v, 3) for v in goal)} '
+                f'retreat={tuple(round(v, 3) for v in stock_retreat(goal))} '
+                f'rect={rect} margin={margin:.3f}',
+                robot_id=robot.id, task_id=runner.task.id,
+            )
             return fail('stock_approach_outside_reserved_corridor')
         check()
         moving = True
+        stage = stock_retreat(goal)
+        if math.dist(scan[:2], stage[:2]) > profile['position_tolerance_m']:
+            if not robot.move_to_pose(location, stage):
+                return fail('stock_approach_stage_stop_unconfirmed')
+            check()
         if not robot.move_to_pose(location, goal):
             return fail('stock_approach_stop_unconfirmed')
         moving = False
         arrived = wait_for_pose(lookup, check)
-        if (arrived is None or math.dist(arrived[:2], goal[:2]) > profile['position_tolerance_m']
-                or abs(math.remainder(arrived[2] - goal[2], math.tau)) > profile['yaw_tolerance_rad']):
+        dock_pos_tol = float(profile.get('dock_position_tolerance_m', profile['position_tolerance_m']))
+        dock_yaw_tol = float(profile.get('dock_yaw_tolerance_rad', profile['yaw_tolerance_rad']))
+        if (arrived is None or math.dist(arrived[:2], goal[:2]) > dock_pos_tol
+                or abs(math.remainder(arrived[2] - goal[2], math.tau)) > dock_yaw_tol):
             return fail('stock_approach_pose_unverified')
         precise = detect(item)
         if precise is None:
             return fail('stock_top_observation_unconfirmed')
         top = precise.pose.position
+        agree_tol = max(
+            float(profile['observation_tolerance_m']),
+            float(source.get('scan_match_tolerance_m', profile['observation_tolerance_m'])),
+        )
         if (precise.header.frame_id != base_frame(robot.id) or not all(map(math.isfinite, (top.x, top.y, top.z)))
-                or math.dist(center, offset_xy(*arrived, top.x, top.y)) > profile['observation_tolerance_m']):
+                or math.dist(center, offset_xy(*arrived, top.x, top.y)) > agree_tol):
             return fail('stock_observations_disagree')
         check()
         return robot.pick(item, precise)

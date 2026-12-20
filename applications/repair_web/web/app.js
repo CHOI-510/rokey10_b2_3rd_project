@@ -236,16 +236,28 @@ function buildForms() {
 
   const robots = Object.keys(cfg.robots);
   const items = Object.entries(cfg.locations.items).filter(([, c]) => c.pick_from !== 'workplace' && !c.legacy && c.supply_skill !== 'coop_transport');   // 시험용(legacy) · 범퍼(운영 명령)는 목록 제외
+  const suctionMax = (id) => id === 'stock_box_l' ? 2 : 3;
   $('itemList').innerHTML = items.map(([id, c]) => `
     <label class="item" data-item="${esc(id)}">
       <input type="checkbox" value="${esc(id)}">
       <span class="n">${esc(c.name || id)}</span>
       <span class="s" data-stock="${esc(id)}">${esc(c.pick_from)}</span>
+      ${c.request_group === 'suction_boxes' ? `<input type="number" min="0" max="${suctionMax(id)}" value="0" data-qty="${esc(id)}" aria-label="${esc(c.name || id)} 수량" style="width:48px">` : ''}
       <select aria-label="${esc(c.name || id)} 로봇" data-robot="${esc(id)}">
         <option value="">자동</option>${robotsFor(c).map((r) => `<option value="${esc(r)}">${esc(cfg.robots[r].label || r)}</option>`).join('')}
       </select>
     </label>`).join('');
-  $('itemList').onchange = (e) => { const l = e.target.closest('.item'); if (l) l.classList.toggle('sel', l.querySelector('input').checked); renderOps(status || {}); };
+  $('itemList').onchange = (e) => {
+    const l = e.target.closest('.item');
+    if (l) {
+      const chk = l.querySelector('input[type="checkbox"]');
+      const qty = l.querySelector('input[data-qty]');
+      if (e.target === qty) chk.checked = Number(qty.value) > 0;
+      else if (qty) qty.value = chk.checked ? Math.max(1, Number(qty.value) || 0) : 0;
+      l.classList.toggle('sel', chk.checked);
+    }
+    renderOps(status || {});
+  };
 
   $('sumRobots').innerHTML = robots.map((r) => `<button type="button" data-r="${r}">${esc(cfg.robots[r].label || r)}</button>`).join('');
   $('sumRobots').onclick = (e) => { const b = e.target.closest('button'); if (b) { ui.summonRobot = b.dataset.r; markSeg(); } };
@@ -253,14 +265,22 @@ function buildForms() {
   markSeg();
 
   $('btnRequest').onclick = () => {
-    const checked = [...document.querySelectorAll('#itemList input:checked:not(:disabled)')].map((i) => i.value);
+    const checked = [...document.querySelectorAll('#itemList input[type="checkbox"]:checked:not(:disabled)')].map((i) => i.value);
     if (!checked.length) { toast('품목을 선택하세요'); return; }
     call('work', {
-      items: checked.map((item) => ({ item, count: 1 })),
+      items: checked.map((item) => {
+        const qty = document.querySelector(`input[data-qty="${item}"]`);
+        return { item, count: qty ? Math.max(1, Number(qty.value) || 1) : 1 };
+      }),
       workplace: ui.workplace,
       robot_ids: checked.map((i) => document.querySelector(`select[data-robot="${i}"]`).value),
     });
-    document.querySelectorAll('#itemList input:checked').forEach((i) => { i.checked = false; i.closest('.item').classList.remove('sel'); });
+    document.querySelectorAll('#itemList input[type="checkbox"]:checked').forEach((i) => {
+      i.checked = false;
+      const qty = document.querySelector(`input[data-qty="${i.value}"]`);
+      if (qty) qty.value = 0;
+      i.closest('.item').classList.remove('sel');
+    });
     renderOps(status || {});
   };
   $('btnSummon').onclick = () => {
@@ -527,8 +547,16 @@ function renderOps(s) {
   const unsupported = [];
   const handoffs = (s.sessions || []).find((session) => session.workplace === ui.workplace)?.handoffs || [];
   const canRecover = handoffs.length > 0;
-  const selected = [...document.querySelectorAll('#itemList input:checked')];
+  const SUCTION_CAP = [['L', 'L'], ['L', 'S', 'S'], ['S', 'S', 'S']];
+  const suctionFits = (lCount, sCount) => SUCTION_CAP.some((tpl) =>
+    lCount <= tpl.filter((x) => x === 'L').length && sCount <= tpl.filter((x) => x === 'S').length);
+  const selected = [...document.querySelectorAll('#itemList input[type="checkbox"]:checked')];
   const group = cfg.locations.items[selected[0]?.value]?.request_group;
+  const qtyOf = (id) => {
+    const el = document.querySelector(`input[data-qty="${id}"]`);
+    return el ? Math.max(0, Number(el.value) || 0) : 0;
+  };
+  const selL = qtyOf('stock_box_l'), selS = qtyOf('stock_box_s');
   document.querySelectorAll('#cmdBtns button').forEach((b) => {
     const need = OPS_BTN[+b.dataset.i][3], c = need && caps[need];
     const noRecovery = need === 'feature.cleanup' && !canRecover;
@@ -543,13 +571,30 @@ function renderOps(s) {
     const need = c.supply_skill === 'coop_transport' ? 'feature.cooperative_transport' : `skill.${c.supply_skill}`;
     const capability = caps[`supply.${l.dataset.item}`] || caps[need];
     const off = !!(capability && !capability.enabled);
-    const input = l.querySelector('input');
-    const compatible = !selected.length || input.checked || (group && group === c.request_group);
+    const input = l.querySelector('input[type="checkbox"]');
+    const qty = l.querySelector('input[data-qty]');
+    const isSuction = c.request_group === 'suction_boxes';
+    let compatible;
+    if (group === 'retail_single') compatible = input.checked;
+    else if (group === 'suction_boxes') {
+      const addL = l.dataset.item === 'stock_box_l' ? 1 : 0;
+      const addS = l.dataset.item === 'stock_box_s' ? 1 : 0;
+      compatible = isSuction && (input.checked || suctionFits(selL + addL, selS + addS));
+    } else compatible = !selected.length || input.checked || (group && group === c.request_group);
     input.disabled = off || !compatible;
     l.querySelector('select').disabled = input.disabled;
+    if (qty) {
+      qty.disabled = off || !!(selected.length && group !== 'suction_boxes');
+      const isL = l.dataset.item === 'stock_box_l';
+      const maxHere = Math.max(0, ...SUCTION_CAP
+        .filter((tpl) => (isL ? selS <= tpl.filter((x) => x === 'S').length : selL <= tpl.filter((x) => x === 'L').length))
+        .map((tpl) => tpl.filter((x) => x === (isL ? 'L' : 'S')).length));
+      qty.max = String(maxHere);
+      if (Number(qty.value) > maxHere) qty.value = maxHere;
+    }
     l.style.opacity = input.disabled ? 0.5 : 1;
     l.title = off ? (capability.reason || `실행부 미준비: ${c.supply_skill}`)
-      : (!compatible || !c.request_group ? '진열물품과 흡착 재고박스는 한 번에 한 개씩 요청하세요.' : '');
+      : (!compatible ? (isSuction ? '흡착 재고박스는 L×2, L×1+S×2, S×3 조합만 가능합니다.' : '진열물품은 한 번에 한 개씩 요청하세요.') : '');
   });
   const sess = (s.sessions || []).map((x) => `<div class="sess"><div class="t"><b>${esc(wpLabel(x.workplace))}</b>`
     + `<span class="badge" style="color:#1f5fbf;background:#1f5fbf1a">${esc(x.state)}</span>${x.maintenance_done ? '<span class="badge" style="color:#1e8a4c;background:#1e8a4c1a">정비 완료</span>' : ''}</div>`

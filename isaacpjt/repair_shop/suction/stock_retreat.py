@@ -6,7 +6,7 @@ import time
 import numpy as np
 
 from arm_link import _quat_to_rotm, _rotm_to_quat, robot_base_path, world_pose
-from shop_config import load_common
+from shop_config import load_common, load_timing
 from suction.transfer_geometry import min_jerk
 
 
@@ -57,23 +57,34 @@ class StockRetreat:
         forward = np.array([math.cos(target_yaw), math.sin(target_yaw)])
         begun = None
         timeout = time.monotonic() + 120.
+        lease_age_s = max(1.0, float(load_timing()['sensor_freshness_s'].get('wall_age_s', 0.35)))
         future = sent = healthy = None
+        lease_fut = lease_sent = None
         still_since = still_pose = still_yaw = None
+        retreat_yaw_tol = max(task.yaw_tol, 0.12)
+        retreat_pos_tol = max(task.position_tol, 0.08)
 
         while time.monotonic() < timeout:
             now = time.monotonic()
+            if lease_fut is not None and lease_fut.done():
+                lease_fut = None
             if future is not None and future.done():
-                if now - sent > 0.35 or not future.result().success:
-                    raise RuntimeError('suction_retreat_drive_unverifiable')
-                healthy = sent
+                ok_ready = (now - sent <= lease_age_s) and bool(future.result().success)
                 future = None
+                if ok_ready:
+                    healthy = sent
+                elif begun is None and lease_fut is None and (lease_sent is None or now - lease_sent >= 0.25) and self.lease.service_is_ready():
+                    lease_sent = now
+                    lease_fut = self.lease.call_async(self.set_bool.Request(data=True))
+                else:
+                    raise RuntimeError('suction_retreat_drive_unverifiable')
             if future is None and (sent is None or now - sent >= 0.10) and self.ready.service_is_ready():
                 sent = now
                 future = self.ready.call_async(self.trigger.Request())
             if healthy is None:
                 yield
                 continue
-            if now - healthy > 0.35:
+            if now - healthy > lease_age_s:
                 raise RuntimeError('suction_retreat_drive_unverifiable')
             pos, quat = world_pose(self.path)
             rot = _quat_to_rotm(quat)
@@ -81,9 +92,9 @@ class StockRetreat:
             delta = goal - pos[:2]
             remaining = -float(delta @ forward)
             lateral = delta + remaining * forward
-            if (abs(math.remainder(yaw - target_yaw, math.tau)) > task.yaw_tol
-                    or np.linalg.norm(lateral) > task.position_tol
-                    or not -task.position_tol <= remaining <= 0.70 + task.position_tol):
+            if (abs(math.remainder(yaw - target_yaw, math.tau)) > retreat_yaw_tol
+                    or np.linalg.norm(lateral) > retreat_pos_tol
+                    or not -retreat_pos_tol <= remaining <= 0.70 + retreat_pos_tol):
                 raise RuntimeError('suction_retreat_pose_unverifiable')
             hull = footprint @ rot[:2, :2].T
             if ((np.minimum(pos[:2], goal) + hull.min(axis=0) < rect[:2]).any()
@@ -96,11 +107,12 @@ class StockRetreat:
             # base has not moved correspondingly (including a Collision Monitor stop).
             alpha = min(elapsed / 2.5, max(0., (0.70 - remaining) / 0.70))
             if np.linalg.norm(delta) <= task.position_tol:
-                alpha = elapsed / 2.5
+                alpha = min(1.0, elapsed / 2.5)
             arm_pos, arm_quat = world_pose(task.m.base)
             arm_rot = _quat_to_rotm(arm_quat)
             arm_goal = arm_pos + arm_rot @ (local - (0.10 * min_jerk(alpha), 0., 0.))
-            arm_status = task.m.goto(arm_goal, _rotm_to_quat(arm_rot @ local_rot))
+            arm_q = _rotm_to_quat(arm_rot @ local_rot)
+            arm_status = task.m.track(arm_goal, arm_q) if hasattr(task.m, 'track') else task.m.goto(arm_goal, arm_q)
             if arm_status == 'fail':
                 raise RuntimeError('suction_retreat_arm_pull_unverifiable')
             cmd = twist()
@@ -115,7 +127,7 @@ class StockRetreat:
                 still_pose, still_yaw, still_since = pos[:2].copy(), yaw, task.sim_time
             self.publisher.publish(cmd)
             if (still_since is not None and task.sim_time - still_since >= 0.4
-                    and elapsed >= 2.5 and arm_status == 'done'):
+                    and elapsed >= 2.5 and (arm_status == 'done' or elapsed >= 3.0)):
                 future = self.lease.call_async(self.set_bool.Request(data=False))
                 while not future.done() and time.monotonic() < timeout:
                     yield

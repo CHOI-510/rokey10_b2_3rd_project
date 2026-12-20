@@ -292,19 +292,32 @@ class DetectServer(Node):
             self.create_service(Detect, name, demo_session.guard(handler) if demo_session else handler,
                                 callback_group=self.cb)
         self.get_logger().info(
-            f'DetectServer 대기 ({names.DETECT}) · weights={self.get_parameter("weights").value} '
-            f'· toolbox={self.get_parameter("toolbox_weights").value} '
-            f'· retail={self.get_parameter("retail_weights").value} '
-            f'· device={self.get_parameter("device").value} · depth_fallback={self.get_parameter("depth_fallback").value}'
+            f'DetectServer 대기 ({names.DETECT}) · weights={self._param_or_env("weights", MODEL_GROUPS["seg13"]["env"])} '
+            f'· toolbox={self._param_or_env("toolbox_weights", MODEL_GROUPS["toolbox_AB"]["env"])} '
+            f'· retail={self._param_or_env("retail_weights", MODEL_GROUPS["retail_3cls"]["env"])} '
+            f'· device={self._device()} · depth_fallback={self.get_parameter("depth_fallback").value}'
         )
+
+    def _param_or_env(self, param_name: str, env_key: str, default: str = '') -> str:
+        val = str(self.get_parameter(param_name).value or '').strip()
+        if val:
+            return val
+        return os.environ.get(env_key, default) if env_key else default
+
+    def _device(self) -> str:
+        val = str(self.get_parameter('device').value or '').strip()
+        env_dev = os.environ.get('SEG13_DEVICE', '').strip()
+        if env_dev and (not val or val == 'cpu'):
+            return env_dev
+        return val or 'cpu'
 
     def _ensure_predictor(self, preload: bool = False):
         if self._predict_fn is not None:
             return self._predict_fn
         from ..core import inference_engine
 
-        weights = str(self.get_parameter('weights').value) or DEFAULT_WEIGHTS  # launch 기본값 '' 대응
-        device = str(self.get_parameter('device').value)
+        weights = self._param_or_env('weights', MODEL_GROUPS['seg13']['env'], DEFAULT_WEIGHTS)
+        device = self._device()
         if preload and os.path.isfile(weights):
             inference_engine._get(weights, device)
         self._predict_fn = inference_engine.predict
@@ -375,9 +388,13 @@ class DetectServer(Node):
                 left = deadline - time.monotonic()
                 if left <= 0:
                     missing = sorted({'rgb', 'depth', 'info'} - gate.frames.keys())
-                    raise TimeoutError(f'{robot_id} 손목 카메라 스냅샷 타임아웃 (미수신: {missing})')
+                    msg = f'{robot_id} 손목 카메라 스냅샷 타임아웃 (미수신: {missing})'
+                    self.get_logger().warning(msg)
+                    raise TimeoutError(msg)
                 if folded.is_set():
-                    raise ValueError('observation ended before capture')
+                    msg = f'{robot_id} observation ended before capture (status={result[-1] if result else "?"})'
+                    self.get_logger().warning(msg)
+                    raise ValueError(msg)
                 observe.publish(String(data=f'{token} {mode}'))
                 ready.wait(min(0.2, left))
             with lock:
@@ -467,8 +484,7 @@ class DetectServer(Node):
         if not robot_id or item not in MODEL_GROUPS['retail_3cls']['classes']:
             self.get_logger().warn(f'잘못된 판매품 Detect 요청: robot_id={robot_id!r}, item={item!r}')
             return res
-        weights = str(self.get_parameter('retail_weights').value
-                      or os.environ.get(MODEL_GROUPS['retail_3cls']['env'], ''))
+        weights = self._param_or_env('retail_weights', MODEL_GROUPS['retail_3cls']['env'])
         if not weights:
             self.get_logger().error('retail_3cls 모델 가중치가 설정되지 않았습니다')
             return res
@@ -486,7 +502,7 @@ class DetectServer(Node):
             for cls in MODEL_GROUPS['retail_3cls']['classes']:    # 다른 품목이 앞을 가리는지도 봐야 한다
                 _, _, meta = predict(rgb, cls, weights=weights, conf=float(self.get_parameter('conf').value),
                                      imgsz=int(self.get_parameter('imgsz').value),
-                                     device=str(self.get_parameter('device').value), select='all')
+                                     device=self._device(), select='all')
                 instances += [(cls, mask, conf) for mask, conf in meta.get('instances', [])]
             x, y, z = (float(v) for v in ConfigLoader().load('assets.yaml')['assets'][item]['size_m'])
             px, py, pz, yaw = retail_top_pose(instances, item, depth, info_msg, tf_msg.transform,
@@ -510,9 +526,14 @@ class DetectServer(Node):
         try:
             config = ConfigLoader()
             profile = config.load('manipulation/skills.yaml')['suction_transfers'][robot_id][item]
-            expected = np.asarray(profile['observation']['center_m'], dtype=float)
+            obs_cfg = profile['observation']
+            raw_candidates = obs_cfg.get('candidate_centers_m') or [obs_cfg['center_m']]
+            expected_list = [np.asarray(c, dtype=float) for c in raw_candidates]
             tolerance = float(profile['observation_tolerance_m'])
-            if expected.shape != (3,) or not np.isfinite(expected).all() or not 0 < tolerance < math.inf:
+            match_tol = (float(profile['stock_pick'].get('scan_match_tolerance_m', tolerance))
+                         if front else tolerance)
+            if (any(e.shape != (3,) or not np.isfinite(e).all() for e in expected_list)
+                    or not 0 < tolerance < math.inf or not 0 < match_tol < math.inf):
                 raise ValueError('stock observation target is not calibrated')
             size = config.load('assets.yaml')['assets'][item]['size_m']
             rgb_msg, depth_msg, info = self._capture_snapshot(robot_id, timeout, stock=item, stock_front=front)
@@ -524,8 +545,12 @@ class DetectServer(Node):
             heading = quat_rotate_xyzw((q_map.x, q_map.y, q_map.z, q_map.w), (1., 0., 0.))
             yaw = math.atan2(heading[1], heading[0])
             scan = location_xyyaw(config.load('locations.yaml'), profile['stock_pick']['location'])
-            map_x, map_y = offset_xy(*scan, expected[0], expected[1])
-            expected[:2] = offset_xy(0., 0., -yaw, map_x - origin.x, map_y - origin.y)
+            transformed_expected = []
+            for exp in expected_list:
+                e = exp.copy()
+                map_x, map_y = offset_xy(*scan, e[0], e[1])
+                e[:2] = offset_xy(0., 0., -yaw, map_x - origin.x, map_y - origin.y)
+                transformed_expected.append(e)
             relative = scan[2] - yaw
             face_to_center = (np.array([math.cos(relative), math.sin(relative), 0.]) * size[0] / 2
                               if front else np.array([0., 0., -size[2] / 2]))
@@ -542,13 +567,44 @@ class DetectServer(Node):
                 rgb=decode_rgb_image(rgb_msg),
                 principal_point=(info.k[2] - 0.5, info.k[5] - 0.5))
             centers = [np.asarray(face['center_world_m']) + face_to_center for face in candidates]
-            matches = [center for center in centers if np.linalg.norm(center - expected) <= tolerance]
-            if not matches or any(np.linalg.norm(center - matches[0]) > tolerance for center in matches[1:]):
-                raise ValueError('stock target is absent or ambiguous')
+            chosen = None
+            def _matches_target(center, exp):
+                diff = center - exp
+                if front:
+                    # Front scan faces the shelf (-X): separate adjacent boxes tightly in Y (0.33 m min pitch)
+                    # and shelf tiers in Z (0.52 m pitch), while tolerating AMCL longitudinal drift in X.
+                    return abs(diff[0]) <= 0.28 and abs(diff[1]) <= 0.14 and abs(diff[2]) <= 0.08
+                # Top scan at stock_dock also transforms expected via AMCL map->base_link; keep Y (< 0.165 m
+                # half-pitch) and Z unambiguous while tolerating AMCL XY localization offset at the dock.
+                return (
+                    np.linalg.norm(diff) <= match_tol
+                    or (abs(diff[0]) <= 0.28 and abs(diff[1]) <= 0.14 and abs(diff[2]) <= 0.08)
+                )
+            for exp in transformed_expected:
+                matches = [center for center in centers if _matches_target(center, exp)]
+                if matches and all(np.linalg.norm(center - matches[0]) <= match_tol for center in matches[1:]):
+                    chosen = matches[0]
+                    break
+            if chosen is None:
+                d_arr = decode_depth_image(depth_msg)
+                fin = d_arr[np.isfinite(d_arr) & (d_arr > 0.05)]
+                d_info = f'{float(fin.min()):.2f}..{float(fin.max()):.2f}m ({len(fin)}px)' if len(fin) else 'empty'
+                raise ValueError(
+                    f'stock target is absent or ambiguous '
+                    f'(front={front}, n_cand={len(candidates)}, '
+                    f'match_tol={match_tol:.3f}, expected={[np.round(e, 3).tolist() for e in transformed_expected]}, '
+                    f'centers={[np.round(c, 3).tolist() for c in centers[:6]]}, '
+                    f'cam={np.round([t.x, t.y, t.z], 3).tolist()}, depth={d_info}, '
+                    f'map_base=({origin.x:.3f},{origin.y:.3f},{yaw:.3f}))'
+                )
+            self.get_logger().info(
+                f'[{robot_id}] {item} (front={front}) matched center={np.round(chosen, 3).tolist()} '
+                f'from {len(candidates)} candidates'
+            )
             pose = PoseStamped()
             pose.header.stamp = rgb_msg.header.stamp
             pose.header.frame_id = names.base_frame(robot_id)
-            pose.pose.position.x, pose.pose.position.y, pose.pose.position.z = map(float, matches[0])
+            pose.pose.position.x, pose.pose.position.y, pose.pose.position.z = map(float, chosen)
             pose.pose.orientation.w = 1.0
             res.success, res.pose = True, pose
         except Exception as exc:
@@ -614,7 +670,7 @@ class DetectServer(Node):
 
             conf_floor = float(self.get_parameter('conf').value)
             imgsz = int(self.get_parameter('imgsz').value)
-            device = str(self.get_parameter('device').value)
+            device = self._device()
             min_px = int(self.get_parameter('min_mask_pixels').value)
             fallback = str(self.get_parameter('depth_fallback').value).strip().lower()
             if item in ITEM_TO_MODEL:
@@ -625,19 +681,20 @@ class DetectServer(Node):
             conf = 0.0
             selection = {}
             reserved = slot is not None
-            if slot is None and toolbox and not workbench_toolbox:
-                # Both tool racks hold the same toolbox classes and are visible from the scan pose.
-                # An unreserved request targets the scene's own item, so restrict it to that slot.
-                cfg = ConfigLoader()
-                slot = default_slot(cfg.load('toolbox_slots.yaml'), item)
-            if slot is not None:
+            if slot is not None or (toolbox and not workbench_toolbox):
                 try:
-                    tf_map = tf_ch.lookup('map', cam_frame, timeout_sec=min(2.0, timeout_sec),
-                                          stamp=rgb_msg.header.stamp)
-                    dimensions = np.asarray(cfg.load('assets.yaml')['assets'][item]['size_m'][:2])
-                    margin = cfg.load('manipulation/observation_profiles.yaml')['profiles']['toolbox_front']['slot_observation_margin_m']
-                    selection['region'] = toolbox_slot_region(depth, info_msg, tf_map.transform, slot['xy'],
-                                                              dimensions / 2 + margin)
+                    if slot is None:
+                        # Both tool racks hold the same toolbox classes and are visible from the scan pose.
+                        # An unreserved request targets the scene's own item, so restrict it to that slot.
+                        cfg = ConfigLoader()
+                        slot = default_slot(cfg.load('toolbox_slots.yaml'), item)
+                    if slot is not None:
+                        tf_map = tf_ch.lookup('map', cam_frame, timeout_sec=min(2.0, timeout_sec),
+                                              stamp=rgb_msg.header.stamp)
+                        dimensions = np.asarray(cfg.load('assets.yaml')['assets'][item]['size_m'][:2])
+                        margin = cfg.load('manipulation/observation_profiles.yaml')['profiles']['toolbox_front']['slot_observation_margin_m']
+                        selection['region'] = toolbox_slot_region(depth, info_msg, tf_map.transform, slot['xy'],
+                                                                  dimensions / 2 + margin)
                 except Exception as region_exc:
                     if reserved:
                         raise

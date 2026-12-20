@@ -54,6 +54,7 @@ class WristCamBridge:
         self.scan_info = ros_node.create_publisher(CameraInfo, f'/{self.ns}/wrist_cam/toolbox_info', qos)
 
         self._rp = None
+        self._rp_enabled = False
         self._ann_rgb = None
         self._ann_depth = None
         self._height = 403
@@ -136,8 +137,31 @@ class WristCamBridge:
             or self.pub_info.get_subscription_count() > 0
         )
 
+    def set_render_enabled(self, enabled: bool):
+        if self._rp is None or self._rp_enabled == bool(enabled):
+            return
+        try:
+            self._rp.hydra_texture.set_updates_enabled(bool(enabled))
+            self._rp_enabled = bool(enabled)
+        except Exception:
+            pass
+
+    def sync_idle_power(self, arm_busy: bool):
+        if self._rp is None:
+            return
+        now = time.monotonic()
+        needed = (
+            bool(arm_busy)
+            or self.scan_id is not None
+            or now < self.scan_until
+            or now < self.observe_until
+            or self.has_subscribers()
+        )
+        self.set_render_enabled(needed)
+
     def prepare_capture(self) -> bool:
         if self._rp is not None:
+            self.set_render_enabled(True)
             return True
         import omni.replicator.core as rep
         import omni.usd
@@ -158,6 +182,7 @@ class WristCamBridge:
         self._cy = self._height / 2.0
 
         self._rp = rep.create.render_product(self.cam_prim, (self.width, self._height))
+        self._rp_enabled = True
         self._ann_rgb = rep.AnnotatorRegistry.get_annotator('rgb')
         self._ann_depth = rep.AnnotatorRegistry.get_annotator('distance_to_image_plane')
         self._ann_rgb.attach(self._rp)

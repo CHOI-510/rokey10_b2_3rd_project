@@ -77,7 +77,8 @@ class SessionManager:
         """인계 원장: 공급한 품목을 트레이에 두었다는 기록 (정리 때 대조)."""
         with self._lock:
             s = self._open(workplace)
-            for item, rid in zip(items, robot_ids):
+            rids = list(robot_ids) * len(items) if len(robot_ids) == 1 and len(items) > 1 else robot_ids
+            for item, rid in zip(items, rids):
                 s['ledger'].append({'item': item, 'task': task_id, 'robot': rid, 'status': 'open'})
                 db = getattr(self.node, 'db', None)
                 if db is not None:
@@ -337,9 +338,11 @@ class Ops:
                 n.events.warn(f'작업 거절: {err}', category='task')
                 return False, '', code, err
             item = items[0]
-            requirements = [n.locs['items'][name].get('requires') for name in items]
+            suction_batch = bool(items) and all(
+                n.locs['items'].get(name, {}).get('request_group') == 'suction_boxes' for name in items)
+            requirements = ['suction'] if suction_batch else [n.locs['items'][name].get('requires') for name in items]
             req = requirements[0]
-            if len(items) > 1:
+            if len(items) > 1 and not suction_batch:
                 if not self.slots:
                     return False, '', 'REJECTED', '이 명령은 작업 요청 화면에서 여러 공구상자를 접수하세요'
                 bid = False
@@ -347,7 +350,7 @@ class Ops:
                 if not robots:
                     return False, '', 'REJECTED', '공구상자 A/B 동시 공급에는 배정 가능한 로봇 2대가 필요합니다'
             else:
-                bid = self._bid(req, robot_ids)
+                bid = False if suction_batch else self._bid(req, robot_ids)
                 robots = [] if bid else self.pick(workplace, req, robot_ids[0] if robot_ids else None)
             slots = {}
             if self.slots:

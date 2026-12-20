@@ -224,3 +224,27 @@ def test_stage_geometry_and_corridor_serialization():
     res.finish_move('robot3', True)
     assert res.try_start_move('charge_A_wait', 'robot2', origin_loc='stock',
                               path_xy=[(-7.14, -1.54), (-8.5, -6.8)])
+
+
+def test_encounter_abort_triggers_staggered_backoff_and_succeeds_on_retry(monkeypatch):
+    from repair_control import reservations as res_mod
+
+    monkeypatch.setattr(res_mod, '_encounter_backoff_s', lambda robot, attempt: 0.05)
+    node = _TestNode(('robot3',))
+    r3 = node.robots['robot3']
+    attempts = {'n': 0}
+    orig_move_to = r3.move_to
+
+    def flaky_encounter_move(loc):
+        attempts['n'] += 1
+        if attempts['n'] == 1:
+            r3.last_message = 'No safe encounter maneuver'
+            return False
+        r3.last_message = ''
+        return orig_move_to(loc)
+
+    r3.move_to = flaky_encounter_move
+    assert go(node, r3, 'stock') is True
+    assert attempts['n'] == 2
+    assert r3.location == 'stock'
+    assert 'robot3' not in node.reservations.unconfirmed_moves

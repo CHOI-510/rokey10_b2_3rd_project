@@ -23,8 +23,10 @@ from repair_control.control_node import ControlNode
 from repair_database.db import RepairDB
 NS = types.SimpleNamespace
 n = fakes.FakeNode(db=RepairDB(':memory:'))
-n.real_mode, n.equipment = False, None
+n.capabilities.profile = 'fake_slots'
+n.real_mode, n.equipment, n.stock_validation = False, None, False
 n._validate = types.MethodType(ControlNode._validate, n)
+n.stock_supply_error = types.MethodType(ControlNode.stock_supply_error, n)
 got = []
 n.ops.bumper_request = lambda wp, ids: got.append((wp, ids)) or (True, 'T9', 'OK', 'ok')
 def ask(items, robots=()):
@@ -38,13 +40,28 @@ for bad in ([('front_bumper', 2)], [('front_bumper', 1), ('driver', 1)]):
 assert len(got) == 1 and not n.tasks.tasks
 r = ask([('driver', 1)])                                   # 폐기 품목은 거절
 assert r.accepted is False and not n.tasks.tasks, vars(r)
-for mixed in ([('toolbox_A', 1), ('stock_box_l', 1)], [('stock_box_l', 2)]):
-    r = ask(mixed)
-    assert r.accepted is False and '한 번에 한 개씩' in r.message and not n.tasks.tasks, vars(r)
-n.inventory.adjust('toolbox_A', 1)
-r = ask([('toolbox_A', 1)])                                # 일반 요청은 그대로
+r = ask([('toolbox_A', 1), ('stock_box_l', 1)])
+assert r.accepted is False and '공구상자 A/B만' in r.message and not n.tasks.tasks, vars(r)
+for bad_retail in ([('bulb_box', 2)], [('bulb_box', 1), ('engine_oil', 1)]):
+    r = ask(bad_retail)
+    assert r.accepted is False and ('한 개씩' in r.message or '1종씩' in r.message) and not n.tasks.tasks, vars(r)
+for bad_suction in ([('stock_box_l', 2), ('stock_box_s', 1)], [('stock_box_l', 3)], [('stock_box_s', 4)]):
+    r = ask(bad_suction)
+    assert r.accepted is False and '1회 적재 가능 조합' in r.message and not n.tasks.tasks, vars(r)
+n.inventory.adjust('stock_box_l', 2)
+n.inventory.adjust('stock_box_s', 2)
+r = ask([('stock_box_l', 1), ('stock_box_s', 2)])
 assert r.accepted and len(n.tasks.tasks) == 1, vars(r)
-assert fakes.wait_until(lambda: n.tasks.get(r.task_id).state == 2), n.tasks.get(r.task_id).step
+suction_task = n.tasks.get(r.task_id)
+assert suction_task.robot_ids == ['robot3'] and suction_task.items == ['stock_box_l', 'stock_box_s', 'stock_box_s'], suction_task
+assert fakes.wait_until(lambda: suction_task.state in (2, 3)), (suction_task.state, suction_task.step)
+if suction_task.state == 2:
+    suction_task.done_event.set()
+    assert fakes.wait_until(lambda: suction_task.state == 3), (suction_task.state, suction_task.step)
+n.inventory.adjust('toolbox_A', 1)
+r = ask([('toolbox_A', 1)], [])                             # 일반 요청은 그대로
+assert r.accepted and len(n.tasks.tasks) == 2, vars(r)
+assert fakes.wait_until(lambda: n.tasks.get(r.task_id).state in (2, 3)), n.tasks.get(r.task_id).step
 print('ENTRY_OK')
 '''
 
