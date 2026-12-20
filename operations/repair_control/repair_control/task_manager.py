@@ -32,6 +32,7 @@ class Step:
             'toolbox_batch_return': f'{self.target} 홈 재파지 · 정리대 원위치 반환',
             'toolbox_scan_pick': f'{self.target} 정면 스캔·접근·집기',
             'detect_pick': f'{self.target} 인식 · 집기',
+            'stock_pick': f'{self.target} 선반 관측 · 흡착 적재',
             'retail_pick': f'{self.target} 윗면 관측 · 집기',
             'retail_place': f'{self.target} 작업대 배치 ({self.arg})',
             'place': f'{self.target} 놓기 ({self.arg})',
@@ -57,6 +58,7 @@ class Task:
     task_type: str = 'SUPPLY'
     session_id: str = ''
     toolbox_slots: dict = field(default_factory=dict)
+    disposed_items: list = field(default_factory=list)
     bid_requires: str = ''     # RMF 입찰 하드웨어 조건 (작업유형 기준 · 비면 품목 requires)
 
     def finished(self) -> bool:
@@ -145,6 +147,21 @@ class TaskManager:
             Step('place', item, config['place_preset']),
             Step('park', park) if park else Step('home', robot.home),
         ]
+
+    def plan_suction_delivery(self, task: Task, items: list, robot) -> list:
+        """One-trip multi-box suction supply: pick L first (-Y packing), unload S first (LIFO +Y)."""
+        source = self.locs['items'][items[0]]['pick_from']
+        picks = sorted(items, key=lambda item: 0 if item == 'stock_box_l' else 1)
+        places = list(reversed(picks))
+        steps = []
+        for item in picks:
+            steps.append(Step('move', source))
+            steps.append(Step('stock_pick', item, source))
+        steps.append(Step('move', self.tray(task)))
+        for item in places:
+            steps.append(Step('place', item, self.locs['items'][item]['place_preset']))
+        steps.append(Step('home', robot.home))
+        return steps
 
     def plan_deliver_manip(self, task: Task, item: str, robot, park: str = None) -> list:
         """ManipTask 공급: 공급처 skill → 트레이 적재(table_place) → 작업장 대기 칸. (정리는 별도 명령)"""

@@ -113,28 +113,40 @@ def world_vel_to_wheel_rates(
     return twist_to_wheel_rates(vx_b, vy_b, wz_b)
 
 
+def _default_mecanum_params() -> Tuple[float, float, float]:
+    try:
+        from shop_config import load_motion
+        md = (load_motion().get('mecanum_drive') or {})
+        return (float(md.get('kp_xy', 0.95)), float(md.get('kp_yaw', 1.40)), float(md.get('min_speed_mps', 0.135)))
+    except Exception:  # noqa: BLE001
+        return (0.95, 1.40, 0.135)
+
+
 class MecanumFormationDriver:
-    """단일 Ridgeback 베이스를 목표 (x, y, yaw)로 구동하는 포화 비례 제어기."""
+    """단일 Ridgeback 베이스를 목표 (x, y, yaw)로 구동하는 포화 비례 제어기 (60Hz 정지마찰 데드존 보상 포함)."""
 
     def __init__(
         self,
         goal_xy: Tuple[float, float],
         goal_yaw: float,
-        kp_xy: float = 0.85,
-        kp_yaw: float = 1.4,
+        kp_xy: float = None,
+        kp_yaw: float = None,
         v_max: float = 0.35,
         w_max: float = 0.45,
         pos_tol_m: float = 0.025,
         yaw_tol_rad: float = math.radians(2.5),
+        min_speed_mps: float = None,
     ):
+        d_kxy, d_kyaw, d_vmin = _default_mecanum_params()
         self.goal_xy = np.asarray(goal_xy, dtype=float)
         self.goal_yaw = float(goal_yaw)
-        self.kp_xy = float(kp_xy)
-        self.kp_yaw = float(kp_yaw)
+        self.kp_xy = float(d_kxy if kp_xy is None else kp_xy)
+        self.kp_yaw = float(d_kyaw if kp_yaw is None else kp_yaw)
         self.v_max = float(v_max)
         self.w_max = float(w_max)
         self.pos_tol_m = float(pos_tol_m)
         self.yaw_tol_rad = float(yaw_tol_rad)
+        self.min_speed_mps = float(d_vmin if min_speed_mps is None else min_speed_mps)
 
     def compute(self, cur_xy: np.ndarray, cur_yaw: float) -> Tuple[np.ndarray, bool, float, float]:
         """현재 (x, y, yaw)에서 바퀴 목표 각속도(rad/s)와 도착 여부를 반환한다."""
@@ -147,7 +159,17 @@ class MecanumFormationDriver:
             return np.zeros(4, dtype=float), True, pos_err, yaw_err
 
         v_w = self.kp_xy * err_w
+        if pos_err > self.pos_tol_m and self.min_speed_mps > 0.0:
+            v_mag = float(np.linalg.norm(v_w))
+            if v_mag > 1e-9:
+                # 60Hz 메카넘 횡방향 롤러 정지마찰 임계값(실측 ≈0.084 m/s) 아래로 감쇠하면 멈추므로
+                # 허용 오차(pos_tol_m) 진입 직전까지 최소 속도(0.135 m/s = 스텝당 2.2mm)를 유지한다.
+                v_floor = min(self.v_max, self.min_speed_mps)
+                if v_mag < v_floor:
+                    v_w = v_w * (v_floor / v_mag)
         wz = self.kp_yaw * yaw_err
+        if abs(yaw_err) > self.yaw_tol_rad and 0.0 < abs(wz) < min(self.w_max, 0.10):
+            wz = math.copysign(min(self.w_max, 0.10), wz)
         wheels = world_vel_to_wheel_rates(v_w, wz, float(cur_yaw), v_max=self.v_max, w_max=self.w_max)
         return wheels, False, pos_err, yaw_err
 

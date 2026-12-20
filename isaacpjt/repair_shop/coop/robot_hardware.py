@@ -532,6 +532,33 @@ def install_suction_tool(stage, robot_prim: str, tool_len: float = 0.137, cup_xy
         tcp = UsdGeom.Xform.Define(stage, f'{robot_prim}/ur_tool0/suction_center')
         tcp.ClearXformOpOrder()
         tcp.AddTranslateOp().Set(Gf.Vec3d(0, 0, tool_len))
+        # 2F-140 비활성화 시 d455_bracket_joint 의 body0(gripper_robotiq_140_base_link)가 끊겨
+        # 손목 카메라가 바닥 아래로 추락하므로 suction_multibox.py(Gate 3) 와 동일하게
+        # gripper_robotiq_base_link 에 브래킷으로 재부착한다.
+        br_prim = stage.GetPrimAtPath(f'{robot_prim}/joints/d455_bracket_joint')
+        if br_prim and br_prim.IsValid():
+            br = UsdPhysics.FixedJoint(br_prim)
+            br.CreateBody0Rel().SetTargets([Sdf.Path(f'{robot_prim}/gripper_robotiq_base_link')])
+            br.CreateLocalRot0Attr(Gf.Quatf(0, 0, 0, 1))
+            br.CreateLocalPos0Attr(Gf.Vec3f(0.15, 0, 0))
+        mnt_prim = stage.GetPrimAtPath(f'{robot_prim}/joints/d455_mount_joint')
+        if mnt_prim and mnt_prim.IsValid():
+            UsdPhysics.FixedJoint(mnt_prim).CreateLocalRot0Attr(Gf.Quatf(0.9238795, 0, 0.3826834, 0))
+        br_vis_path = f'{robot_prim}/gripper_robotiq_base_link/SuctionCameraBracket'
+        if stage.GetPrimAtPath(f'{robot_prim}/gripper_robotiq_base_link').IsValid() and not stage.GetPrimAtPath(br_vis_path).IsValid():
+            bracket = UsdGeom.Cube.Define(stage, br_vis_path)
+            bracket.CreateSizeAttr(1.0)
+            bracket.AddTranslateOp().Set(Gf.Vec3d(0.075, 0, 0))
+            bracket.AddScaleOp().Set(Gf.Vec3f(0.15, 0.018, 0.012))
+            bracket.CreateDisplayColorAttr([Gf.Vec3f(0.25, 0.25, 0.27)])
+            UsdPhysics.CollisionAPI.Apply(bracket.GetPrim())
+        housing_path = f'{robot_prim}/d455_mount_link/WristD455/RSD455/CollisionHousing'
+        if stage.GetPrimAtPath(f'{robot_prim}/d455_mount_link/WristD455/RSD455').IsValid() and not stage.GetPrimAtPath(housing_path).IsValid():
+            housing = UsdGeom.Cube.Define(stage, housing_path)
+            housing.CreateSizeAttr(1.0)
+            housing.AddScaleOp().Set(Gf.Vec3f(0.0265, 0.1245, 0.0295))
+            housing.CreateVisibilityAttr().Set('invisible')
+            UsdPhysics.CollisionAPI.Apply(housing.GetPrim())
     return {'tool': f'{robot_prim}/ur_tool0/SuctionTool', 'tcp': f'{robot_prim}/ur_tool0/suction_center',
             'disabled_2f140_prims': len(off)}
 

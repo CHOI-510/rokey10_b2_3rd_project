@@ -36,15 +36,15 @@ items:
       approach_start_back_m: 2.40                 # 동반 접근 시작 이격 거리
     hardware:                                     # PR #35 매니퓰레이터 단일 로봇 하드웨어 사양과 100% 일치
       arm_raise_m: 0.25                           # UR10e 받침대 라이저 상향 높이 (+0.25 m)
-      pad_cap: taper                              # 공용 테이퍼 고무패드 (상단 2 mm -> 손끝 5 mm)
+      pad_cap: flat                               # 공용 2 mm 평면 고무패드 (motion.yaml 통일)
       cap_layer_m: 0.002
-      cap_taper_m: 0.003
+      cap_taper_m: 0.0
       mimic_freq: 25000.0                         # 2F-140 4절 링크 mimic 강성
       mimic_damping: 0.7                          # 2F-140 4절 링크 mimic 감쇠비
       pad_compliant_k: 0.0                        # 강체 패치 접촉(PhysX TorsionalPatchRadius 비틀림 마찰 100% 활성화 · PR #35 defaults 일치)
       pad_compliant_d: 0.0
     grasp:
-      gripper_open_inner_m: 0.1185                # 공용 테이퍼 고무패드(+5mmx2) 장착 시 실효 안쪽 개구 (128.5 -> 118.5 mm)
+      gripper_open_inner_m: 0.1245                # 공용 2 mm 평면 고무패드(+2mmx2) 장착 시 실효 안쪽 개구 (128.5 -> 124.5 mm)
       thickness_min_m: 0.020
       thickness_max_m: 0.048                      # 날개 중앙 평탄 수직벽 폭(~33 mm) 선택 상한
       pad_mu: 3.00                                # 고무 패드 정지·운동 마찰계수

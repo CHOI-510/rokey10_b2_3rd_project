@@ -265,6 +265,7 @@ def sequence(task):
     c_w = np.array(bp, float) + q_rot(bq, np.array([cx, cy, cz]))
     yaw_long = math.atan2(*(q_rot(yaw_quat(bq), np.array([math.cos(cyaw), math.sin(cyaw), 0.0]))[1::-1]))
     top_z = float(c_w[2])
+    prepare_items(stage, cfg_r)
     item_path, info = resolve_item_prim(stage, cfg_r, item_id, c_w, c_w[2] - rp.item_dims(item_id)[2])
     task.item_path = item_path
     rb_item = resolve_rigid_body_path(item_path)
@@ -288,8 +289,13 @@ def sequence(task):
     CF = task.contacts
     sim_t = task.sim_t
 
+    _w_obj = getattr(task, 'world', None)
+    _live = bool((getattr(task, 'cfg', {}) or {}).get('_live_timing', False))
+    _dt_tick = float((_w_obj.get_rendering_dt() if _live else _w_obj.get_physics_dt()) or (1.0 / 60.0)) if _w_obj is not None else (1.0 / 60.0)
+
     def frames(count=1):
-        for _ in range(count):
+        n_steps = 1 if count <= 1 else max(2, int(round((count / 240.0) / max(1e-4, _dt_tick))))
+        for _ in range(n_steps):
             yield
 
     def run(name, fn, timeout):
@@ -321,6 +327,61 @@ def sequence(task):
 
     if not (yield from run('open', lambda: motion.gripper(False), 10)):
         finish('gripper_open_failed')
+
+    # ── 원거리 관측 정차점(retail_shelf)에서 시작한 경우: 품목 앞 standoff 까지 메카넘 근접 주행 ──
+    base_path = robot_base_path(rcfg)
+    ap_cfg = cfg_r.get('approach') or {}
+    standoff = float((ap_cfg.get('standoff_by_level') or {}).get(info['level'], ap_cfg.get('standoff_m', 1.00)))
+    dist_xy = math.hypot(float(c_w[0]) - float(bp[0]), float(c_w[1]) - float(bp[1]))
+    retail_origin_goal = None
+    if dist_xy > standoff + 0.12:
+        from contextlib import nullcontext
+        from arm_link import _BASE_TRAY_VIA_Q, _live_world_aabb
+        from toolbox_grasp.mecanum_approach import approach_frames, exclusive_actuation
+        from toolbox_grasp.scan_geometry import approach_goal
+
+        rot0 = _quat_to_rotm(bq)
+        cur_yaw = math.atan2(rot0[1, 0], rot0[0, 0])
+        retail_origin_goal = (float(bp[0]), float(bp[1]), float(cur_yaw))
+        shelf_yaw = -math.pi / 2.0 if str(cfg_r['rack'].get('approach_side', '+y')) == '+y' else cur_yaw
+        goal = list(approach_goal(c_w, shelf_yaw, standoff))
+        fwd_shelf = np.array([math.cos(shelf_yaw), math.sin(shelf_yaw)])
+        box_base = _live_world_aabb(base_path)
+        if box_base is not None:
+            front_len = float(
+                max(np.dot(c, fwd_shelf) for c in [(x, y) for x in (box_base[0][0], box_base[1][0]) for y in (box_base[0][1], box_base[1][1])])
+                - np.dot(np.asarray(bp[:2]), fwd_shelf)
+            )
+            min_gap = float(ap_cfg.get('min_front_gap_m', 0.15))
+            shelf_front = float(np.dot(np.array([0.0, lv['front_y']]), fwd_shelf))
+            front_gap = (shelf_front - float(np.dot(np.asarray(goal[:2]), fwd_shelf))) - front_len
+            if front_gap < min_gap:
+                shift = (min_gap - front_gap) + 0.01
+                goal[0] -= float(fwd_shelf[0]) * shift
+                goal[1] -= float(fwd_shelf[1]) * shift
+        log(f'선반 근접 주행 시작: ({bp[0]:.2f},{bp[1]:.2f}) → ({goal[0]:.2f},{goal[1]:.2f}, yaw={math.degrees(goal[2]):.1f}°)')
+        if not (yield from run('drive_home', lambda: motion.goto_joints(_BASE_TRAY_VIA_Q), 30)):
+            finish('drive_home_failed')
+        graph_path = rcfg.get('graph', '')
+        graph = stage.GetPrimAtPath(graph_path) if graph_path else None
+        isolated = rcfg.get('standalone_laser_frame') and graph and not graph.IsActive()
+        ctx = nullcontext() if (isolated or not graph_path) else exclusive_actuation(stage, graph_path)
+        task.approaching = True
+        try:
+            with ctx:
+                yield
+                arrived, d_err, y_err = yield from approach_frames(
+                    motion, base_path, tuple(goal), lambda: sim_t[0],
+                    v_max=float(ap_cfg.get('v_max', 0.35)),
+                    pos_tol_m=float(ap_cfg.get('pos_tol_m', 0.04)),
+                )
+        finally:
+            task.approaching = False
+        log(f'선반 근접 주행 도착: arrived={arrived} err={d_err:.3f}m yaw={math.degrees(y_err):.1f}°')
+        if not arrived:
+            finish('approach_drive_timeout')
+        yield from frames(10)
+        bp, bq = world_pose(base_path)
 
     # ── 그리퍼 기하: 열린 폭 · 손 길이 ──
     gl, gr = pad_geometry(stage, rprim, 'left'), pad_geometry(stage, rprim, 'right')
@@ -444,7 +505,14 @@ def sequence(task):
                 curated_.append(sd_)
         dbg_ = {'lula': 0, 'ok': 0, 'lim': 0, 'sane': 0}
         seed_solutions.dbg = dbg_
+        _last_pump = [time.monotonic()]
         for k_ in range(int(g.get('lula_seeds', 120))):
+            if _w_obj is not None and hasattr(_w_obj, 'render') and time.monotonic() - _last_pump[0] > 0.04:
+                try:
+                    _w_obj.render()
+                except Exception:  # noqa: BLE001
+                    pass
+                _last_pump[0] = time.monotonic()
             if k_ < len(curated_):
                 warm = curated_[k_].copy()                                    # arm_motion.can_reach 가 쓰는 검증된 시드
             else:
@@ -501,6 +569,7 @@ def sequence(task):
 
     def plan_chain(poses, aw, theta_deg, q_start):
         """pre_out → … → out 까지 연속(앞 해를 시드) 관절해 열과 최소 간격. 분기 점프 · 관절 한계 · 간격 부족이면 None."""
+        cmodel.refresh_base()
         seeds_ = seed_solutions(*poses[0], theta_deg, q_start)
         diag = {'seeds': len(seeds_), 'chain_fail': 0, 'min_clr': math.inf, 'dbg': dict(getattr(seed_solutions, 'dbg', {}))}
         plan_chain.last = diag
@@ -508,7 +577,14 @@ def sequence(task):
         # 워셔액(C7, 진열대 오른쪽 끝)은 J3>0 가지가 운반 중 선반 판에 닿고, 엔진오일(C4)은 J3<=0 가지가 운반 시작 때 팔뚝이 쥔 병에 닿는다.
         q3_max = (g.get('q3_max_deg_by_item') or {}).get(item_id, g.get('q3_max_deg'))
         q3_min = (g.get('q3_min_deg_by_item') or {}).get(item_id, g.get('q3_min_deg'))
+        _last_cpump = [time.monotonic()]
         for q0 in seeds_[:int(g.get('ik_chains', 40))]:
+            if _w_obj is not None and hasattr(_w_obj, 'render') and time.monotonic() - _last_cpump[0] > 0.04:
+                try:
+                    _w_obj.render()
+                except Exception:  # noqa: BLE001
+                    pass
+                _last_cpump[0] = time.monotonic()
             if q3_max is not None and q0[2] > math.radians(float(q3_max)):
                 diag['elbow_skip'] = diag.get('elbow_skip', 0) + 1
                 continue
@@ -604,6 +680,7 @@ def sequence(task):
                 if motion.can_reach(*tl_tcp(P_pre_out, cand, th, s_, mid_open)):
                     break
             poses = [tl_tcp(P, cand, th, s_, mid_open) for P in (P_pre_out, P_pre, P_mid, P_open, P_lift, P_out)]
+            yield  # 다중 로봇 동시 주행 중 /clock 및 heartbeat 단절 방지
             t0_ = time.monotonic()
             res_ = plan_chain(poses, aw, deg, q_start)
             tried.append((round(math.degrees(cand)), deg, None if res_ is None else round(res_[1], 3), dict(plan_chain.last, min_clr=round(plan_chain.last['min_clr'], 3)), round(time.monotonic() - t0_, 1)))
@@ -626,10 +703,44 @@ def sequence(task):
     if bad:
         finish(f'approach_joint_jump {bad}')
 
-    # 검증된 관절해를 그대로 재생: 진열대 밖(pre_out) → 같은 높이로 수평 진입(pre) → 접근선을 따라 하강(mid, open)
-    for name, q_ in list(zip([f'pre_via{i}' for i in range(len(via_choice_))], via_choice_)) + list(zip(('pre_out', 'pre', 'down_mid', 'down'), Q_path[:4])):
-        if not (yield from run(name, lambda q_=q_: motion.goto_joints(q_), 30)):
-            finish(f'{name}_failed')
+    def run_joint_polyline(stage_name, q_waypoints, vmax_rad, min_T=1.0):
+        qs_ = [np.asarray(motion._positions(motion.arm), float)] + [np.asarray(w_, float) for w_ in q_waypoints]
+        segs_ = [float(np.max(np.abs(qs_[i + 1] - qs_[i]))) for i in range(len(qs_) - 1)]
+        L_ = sum(segs_)
+        if L_ > 1e-6:
+            T_ = max(float(min_T), 1.875 * L_ / max(0.1, float(vmax_rad)))
+            cum_ = np.concatenate([[0.0], np.cumsum(segs_)])
+            t0_ = sim_t[0]
+            while sim_t[0] - t0_ < T_:
+                if task.collisions:
+                    dump_links()
+                    finish(f'collision: {task.collisions[0]} (단계 {stage_name})')
+                u_ = (sim_t[0] - t0_) / T_
+                d_ = L_ * (u_ * u_ * u_ * (10.0 + u_ * (-15.0 + 6.0 * u_)))
+                i_ = min(max(int(np.searchsorted(cum_, d_, side='right')) - 1, 0), len(segs_) - 1)
+                f_ = 0.0 if segs_[i_] <= 1e-9 else (d_ - cum_[i_]) / segs_[i_]
+                q_cmd_ = qs_[i_] + (qs_[i_ + 1] - qs_[i_]) * min(max(f_, 0.0), 1.0)
+                motion._plan_to(q_cmd_)
+                motion._ik_prev = q_cmd_.copy()
+                yield
+        t1_ = sim_t[0]
+        while sim_t[0] - t1_ < 2.0 and float(np.max(np.abs(np.asarray(motion._positions(motion.arm), float) - qs_[-1]))) > math.radians(0.9):
+            if task.collisions:
+                dump_links()
+                finish(f'collision: {task.collisions[0]} (단계 {stage_name})')
+            motion._plan_to(qs_[-1])
+            motion._ik_prev = qs_[-1].copy()
+            yield
+        motion._seg = None
+
+    # 중간 경유점마다 급정지-재출발하면 모바일 베이스가 반동으로 휘청이므로,
+    # 1) 홈 → via → pre_out → pre 까지 하나의 연속 C2 5차 다항 궤적으로 부드럽게 뻗고,
+    # 2) pre 에서 잠깐 진동을 가라앉힌 뒤 pre → down_mid → down 을 한 번에 차분히 내려간다.
+    reach_spd = 0.85 * float(getattr(motion, 'empty_joint_speed', 0.72))
+    down_spd = float(getattr(motion, 'carry_joint_speed', 0.38))
+    yield from run_joint_polyline('approach_reach', list(via_choice_) + [Q_path[0], Q_path[1]], reach_spd, min_T=1.25)
+    yield from frames(36)
+    yield from run_joint_polyline('approach_down', [Q_path[2], Q_path[3]], down_spd, min_T=0.85)
     p0_item, _, _ = item_state()
     yield from frames(8)
 
@@ -747,6 +858,12 @@ def sequence(task):
     )
 
     def build_carry(q_begin, poses_try):
+        cmodel.refresh_base()
+        if _w_obj is not None and hasattr(_w_obj, 'render'):
+            try:
+                _w_obj.render()
+            except Exception:  # noqa: BLE001
+                pass
         qp_ = np.asarray(q_begin, float).copy()
         ch_ = [qp_.copy()]
         for pos_, quat_ in poses_try:
@@ -820,7 +937,7 @@ def sequence(task):
     if abs(z_carry - P_out[2]) > 0.005 or float(np.max(np.abs(chain[1] - q_meas))) > math.radians(2.0):
         if not (yield from run('carry_up', lambda: motion.goto_joints(chain[1]), 20)):
             finish('carry_up_failed')
-    vmax = 1.55
+    vmax = float(getattr(motion, 'orbit_joint_speed', 0.95))
     seg = [float(np.max(np.abs(chain[i + 1] - chain[i]))) for i in range(1, len(chain) - 1)]
     Ltot = sum(seg)
     if Ltot > 1e-6:
@@ -845,29 +962,45 @@ def sequence(task):
     if p_c[2] < z_carry - plan['grasp_h_m'] - 0.25:
         finish('dropped_during_carry')
 
-    # 쥔 품목 중심이 패드 중심과 다를 수 있다(CV 오차 · 미끄러짐) → 실측 어긋남만큼 손 목표를 보정해 품목 중심을 홈 중심에 맞춘다
-    p_item_c, _, _ = item_state()
+    # 쥔 품목 중심·높이가 패드 중심과 다를 수 있다(CV 오차 · 핑거 원호 하강 · 미세 미끄러짐) → 실측 어긋남만큼 xy와 높이를 모두 보정한다
+    origin_off = float(p0_item[2] - z_bottom)
+    p_item_c, _, tilt_orbit = item_state()
     pad_mid_now = 0.5 * (pad_center(gl) + pad_center(gr))
     held_off = np.array([p_item_c[0] - pad_mid_now[0], p_item_c[1] - pad_mid_now[1], 0.0])
-    log(f'쥔 품목 중심 − 패드 중심 (월드 xy) {np.round(held_off[:2], 3).tolist()} → 홈 위치 보정')
-    P_slot = P_slot - held_off
+    live_grasp_h = float(np.clip(
+        pad_mid_now[2] - (float(p_item_c[2]) - origin_off),
+        plan['grasp_h_m'] - 0.04,
+        plan['grasp_h_m'] + 0.05,
+    ))
+    log(f'쥔 품목 중심 − 패드 중심 (월드 xy) {np.round(held_off[:2], 3).tolist()} · 실측 파지높이 {live_grasp_h:.3f} m (계획 {plan["grasp_h_m"]:.3f} m, 공전후 기울기 {tilt_orbit:.1f}°) → 홈 위치 보정')
+    P_slot = np.array([sp[0] - held_off[0], sp[1] - held_off[1], sp[2] + live_grasp_h])
     off = [np.zeros(3)]
-    for name, P, to in (('slot_above', P_slot + np.array([0, 0, slot_depth + 0.05]), 20), ('slot_down', P_slot + np.array([0, 0, 0.005]), 8)):
+    for name, P, to in (('slot_above', P_slot + np.array([0, 0, slot_depth + 0.05]), 20), ('slot_down', P_slot + np.array([0, 0, 0.002]), 12)):
         started = [False]
 
-        def slot_fn(P=P, started=started):
+        def slot_fn(name=name, P=P, started=started):
             if not started[0]:                    # 홈 실시간 위치 보정은 단계 시작에 한 번 (toolbox 시험의 알려진 사항)
                 off[0] = np.array(world_pose(slots[slot_name])[0], float) - sp
                 off[0][2] = 0.0
                 started[0] = True
+            if name == 'slot_down':
+                p_now, _, _ = item_state()
+                bottom_z = float(p_now[2]) - origin_off
+                slot_z_now = float(world_pose(slots[slot_name])[0][2])
+                if bottom_z <= slot_z_now + 0.003:
+                    motion._plan_to(motion._positions(motion.arm))
+                    motion._seg = None
+                    log(f'{item_id}: spare 홈 바닥 접촉 감지 (바닥 z={bottom_z:.4f}, 홈 {slot_z_now:.4f})')
+                    return 'done'
             pos_, q_ = tl_tcp(P + off[0], psi0 + dphi + dyaw, theta, s_lean, mid_closed)
-            return motion.goto(pos_, q_)
+            c_spd = getattr(motion, 'touchdown_cart_speed', None) if name == 'slot_down' else None
+            return motion.goto(pos_, q_, cart_speed=c_spd)
 
         if not (yield from run(name, slot_fn, to)):
             finish(f'{name}_failed')
-        yield from frames(10)
+        yield from frames(24 if name == 'slot_above' else 12)
         p_c, _, t_c = item_state()
-        if p_c[2] < P[2] - plan['grasp_h_m'] - 0.25:
+        if p_c[2] < P[2] - live_grasp_h - 0.25:
             finish(f'dropped_during_{name}')
     yield from frames(10)
     sep_before = float(np.linalg.norm(pad_center(gr) - pad_center(gl)))
@@ -955,6 +1088,30 @@ def sequence(task):
         step_name = 'home' if idx_h == len(home_seq) - 1 else f'home_via{idx_h}'
         if not (yield from run(step_name, lambda q_h=q_h: motion.goto_joints(q_h), 40)):
             finish(f'{step_name}_failed')
+    if retail_origin_goal is not None:
+        from contextlib import nullcontext
+        from toolbox_grasp.mecanum_approach import approach_frames, exclusive_actuation
+
+        graph_path = rcfg.get('graph', '')
+        graph = stage.GetPrimAtPath(graph_path) if graph_path else None
+        isolated = rcfg.get('standalone_laser_frame') and graph and not graph.IsActive()
+        ctx = nullcontext() if (isolated or not graph_path) else exclusive_actuation(stage, graph_path)
+        log(f'선반 후퇴 복귀 시작: → ({retail_origin_goal[0]:.2f},{retail_origin_goal[1]:.2f})')
+        task.approaching = True
+        try:
+            with ctx:
+                yield
+                arrived_ret, d_ret, _ = yield from approach_frames(
+                    motion, base_path, retail_origin_goal, lambda: sim_t[0],
+                    v_max=float(ap_cfg.get('v_max', 0.35)),
+                    pos_tol_m=0.06,
+                )
+        finally:
+            task.approaching = False
+        log(f'선반 후퇴 복귀 완료: arrived={arrived_ret} err={d_ret:.3f}m')
+        if not arrived_ret:
+            finish('retreat_drive_timeout')
+        bp, bq = world_pose(base_path)
     base_inv = q_inv(yaw_quat(bq))
     task.held.update(item=item_path, item_rb=rb_item, item_id=item_id, in_base_tray=True, approach='top')
     log(f'{item_id}: spare 홈 안착 xy {np.round((pf - live)[:2], 3).tolist()} 기울기 {tilt:.1f}° · 충돌 기록 {len(task.collisions)}건')

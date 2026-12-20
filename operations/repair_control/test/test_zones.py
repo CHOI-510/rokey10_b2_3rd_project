@@ -3,9 +3,9 @@ import threading
 
 from fakes import _Log, wait_until
 from repair_interfaces.msg import BayState, EquipmentState
-from test_equipment import BAYS, FakeClient, FakeTasks
+from test_equipment import BAYS, FakeClient, FakeTasks, legacy_equipment_config
 
-from repair_common.config_loader import load_equipment, load_locations
+from repair_common.config_loader import load_locations
 from repair_control.equipment import EquipmentManager
 from repair_control.reservations import Reservations
 
@@ -36,7 +36,7 @@ def make(robots, hold=()):
     def factory(eid):
         made[eid] = FakeClient(hold=eid in hold)
         return made[eid]
-    m = EquipmentManager(node, load_equipment(), factory, BAYS)
+    m = EquipmentManager(node, legacy_equipment_config(), factory, BAYS)
     m.items['car_1'].position, m.items['car_2'].position = 'parking_1', 'parking_2'
     return m, made, node
 

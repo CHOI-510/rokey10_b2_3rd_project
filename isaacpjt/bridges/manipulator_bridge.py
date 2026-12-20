@@ -60,6 +60,8 @@ class SkillExecutor:
             'hardware': self.rcfg.get('hardware'), 'sim_time': self.world.current_time,
             'joints_rad': [], 'finger_rad': None, 'stowed': False,
             'busy': bool(self.homing or self.task or self.pending or self.coop_locked or self.observation.active),
+            'recovery_idle': not (self.suspended_task or self.toolbox_batch is not None),
+            'item_id': self.held.get('item_id', ''),
             'load': ('tray' if self.held.get('in_base_tray') else 'gripper') if self.held.get('item') else 'empty',
         }
         if self.toolbox_slots:

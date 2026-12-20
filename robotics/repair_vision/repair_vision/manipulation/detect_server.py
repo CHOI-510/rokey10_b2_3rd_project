@@ -29,8 +29,11 @@ from tf2_msgs.msg import TFMessage
 import tf2_ros
 
 from repair_common import names
-from repair_common.config_loader import ConfigLoader
+from repair_common.config_loader import ConfigLoader, load_timing, location_xyyaw
+from repair_common.stock_approach import offset_xy
 from repair_common.retail_geometry import choose_detection, fit_footprint
+from repair_common.stock_box_geometry import detect_horizontal_box
+from repair_common.toolbox_slots import default_slot
 from repair_common.toolbox_slots import slot_specs
 from ..core.frame_buffer import CaptureGate
 from ..core.model_catalog import ITEM_TO_MODEL, ITEM_TO_SEG13, MODEL_GROUPS, resolve_item_model
@@ -162,16 +165,27 @@ def retail_top_pose(instances, item, depth, info, transform, dims):
         points = np.column_stack(((xs[keep] + 0.5 - cx) * d / fx, (ys[keep] + 0.5 - cy) * d / fy, d)) @ matrix + origin
         detections.append({'class': cls, 'confidence': conf, 'world': np.median(points, axis=0).tolist()})
         clouds.append(points)
-    # 앞줄에 가려지지 않은 가장 가까운 대상 (로봇 = base_link 원점)
-    chosen = choose_detection(detections, item, (0.0, 0.0), min_conf=RETAIL_MIN_CONF, z_range=(-1.0, 2.0))
-    points = clouds[next(i for i, d in enumerate(detections) if d is chosen)]
-    top_z = float(np.percentile(points[:, 2], 98))
+    # 수평 선반 앞턱(높이 두께 < 3 cm) 오검출이 앞줄 가림으로 오판되지 않도록 먼저 제외
+    valid_pairs = [(d, p) for d, p in zip(detections, clouds)
+                   if float(np.percentile(p[:, 2], 98) - np.percentile(p[:, 2], 2)) >= 0.03]
+    if not valid_pairs:
+        raise ValueError('target not detected')
+    v_dets, v_clouds = [d for d, _ in valid_pairs], [p for _, p in valid_pairs]
     height = dims[2]
-    band = points[(points[:, 2] > top_z - 0.65 * height) & (points[:, 2] < top_z - 0.15 * height)]
-    if len(band) < RETAIL_MIN_BAND_POINTS:
-        raise ValueError('not enough points to fit the footprint')
-    fit = fit_footprint(band[:, :2], origin[:2], dims[:2])
-    return float(fit['center'][0]), float(fit['center'][1]), top_z, float(fit['yaw_long'])
+    last_err = None
+    for chosen in choose_detection(v_dets, item, (0.0, 0.0), min_conf=RETAIL_MIN_CONF, z_range=(-1.0, 2.0), return_all=True):
+        points = v_clouds[next(i for i, d in enumerate(v_dets) if d is chosen)]
+        top_z = float(np.percentile(points[:, 2], 98))
+        band = points[(points[:, 2] > top_z - 0.65 * height) & (points[:, 2] < top_z - 0.15 * height)]
+        if len(band) < RETAIL_MIN_BAND_POINTS:
+            last_err = ValueError('not enough points to fit the footprint')
+            continue
+        try:
+            fit = fit_footprint(band[:, :2], origin[:2], dims[:2])
+            return float(fit['center'][0]), float(fit['center'][1]), top_z, float(fit['yaw_long'])
+        except ValueError as exc:
+            last_err = exc
+    raise last_err or ValueError('not enough points to fit the footprint')
 
 
 def toolbox_slot_region(depth, info, transform, slot, half_extent):
@@ -251,7 +265,7 @@ class DetectServer(Node):
         self.declare_parameter('device', os.environ.get('SEG13_DEVICE', 'cpu'))
         self.declare_parameter('conf', 0.15)
         self.declare_parameter('imgsz', 640)
-        self.declare_parameter('snapshot_timeout', 28.0)
+        self.declare_parameter('snapshot_timeout', float(load_timing()['detect']['snapshot_s']))
         self.declare_parameter('min_mask_pixels', 25)
         self.declare_parameter('preload_model', False)
         # Depth 테이블탑 폴백: all = #43 동작(모델 없음 + YOLO 미검출 둘 다) · model_missing = 모델 없을 때만 · off = 품목 식별 필수
@@ -265,24 +279,45 @@ class DetectServer(Node):
         if self.get_parameter('preload_model').value and self._predict_fn is None:
             self._ensure_predictor(preload=True)
 
-        self.create_service(Detect, names.DETECT, self._on_detect, callback_group=self.cb)
-        self.create_service(Detect, names.DETECT_WORKBENCH_TOOLBOX, self._on_workbench_toolbox,
-                            callback_group=self.cb)
-        self.create_service(Detect, names.DETECT_RETAIL_TOP, self._on_retail_top, callback_group=self.cb)
+        demo_session = None
+        if os.environ.get('REPAIR_DEMO_VISION') == '1':
+            from .demo_session import DemoVisionSession
+
+            demo_session = DemoVisionSession(self)
+        for name, handler in (
+            (names.DETECT, self._on_detect),
+            (names.DETECT_WORKBENCH_TOOLBOX, self._on_workbench_toolbox),
+            (names.DETECT_RETAIL_TOP, self._on_retail_top),
+        ):
+            self.create_service(Detect, name, demo_session.guard(handler) if demo_session else handler,
+                                callback_group=self.cb)
         self.get_logger().info(
-            f'DetectServer 대기 ({names.DETECT}) · weights={self.get_parameter("weights").value} '
-            f'· toolbox={self.get_parameter("toolbox_weights").value} '
-            f'· retail={self.get_parameter("retail_weights").value} '
-            f'· device={self.get_parameter("device").value} · depth_fallback={self.get_parameter("depth_fallback").value}'
+            f'DetectServer 대기 ({names.DETECT}) · weights={self._param_or_env("weights", MODEL_GROUPS["seg13"]["env"])} '
+            f'· toolbox={self._param_or_env("toolbox_weights", MODEL_GROUPS["toolbox_AB"]["env"])} '
+            f'· retail={self._param_or_env("retail_weights", MODEL_GROUPS["retail_3cls"]["env"])} '
+            f'· device={self._device()} · depth_fallback={self.get_parameter("depth_fallback").value}'
         )
+
+    def _param_or_env(self, param_name: str, env_key: str, default: str = '') -> str:
+        val = str(self.get_parameter(param_name).value or '').strip()
+        if val:
+            return val
+        return os.environ.get(env_key, default) if env_key else default
+
+    def _device(self) -> str:
+        val = str(self.get_parameter('device').value or '').strip()
+        env_dev = os.environ.get('SEG13_DEVICE', '').strip()
+        if env_dev and (not val or val == 'cpu'):
+            return env_dev
+        return val or 'cpu'
 
     def _ensure_predictor(self, preload: bool = False):
         if self._predict_fn is not None:
             return self._predict_fn
         from ..core import inference_engine
 
-        weights = str(self.get_parameter('weights').value) or DEFAULT_WEIGHTS  # launch 기본값 '' 대응
-        device = str(self.get_parameter('device').value)
+        weights = self._param_or_env('weights', MODEL_GROUPS['seg13']['env'], DEFAULT_WEIGHTS)
+        device = self._device()
         if preload and os.path.isfile(weights):
             inference_engine._get(weights, device)
         self._predict_fn = inference_engine.predict
@@ -296,16 +331,16 @@ class DetectServer(Node):
                 self._tf_channels[robot_id] = ch
             return ch
 
-    def _capture_snapshot(self, robot_id: str, timeout_sec: float, toolbox=False, *, oblique=False, retail=False):
+    def _capture_snapshot(self, robot_id: str, timeout_sec: float, toolbox=False, *, oblique=False, retail=False, stock=None, stock_front=False):
         lock = self._get_tf_channel(robot_id).capture_lock
         if not lock.acquire(blocking=False):
             raise ValueError(f'{robot_id}: capture busy')
         try:
-            return self._capture_for_robot(robot_id, timeout_sec, toolbox, oblique=oblique, retail=retail)
+            return self._capture_for_robot(robot_id, timeout_sec, toolbox, oblique=oblique, retail=retail, stock=stock, stock_front=stock_front)
         finally:
             lock.release()
 
-    def _capture_for_robot(self, robot_id: str, timeout_sec: float, toolbox: bool, *, oblique=False, retail=False):
+    def _capture_for_robot(self, robot_id: str, timeout_sec: float, toolbox: bool, *, oblique=False, retail=False, stock=None, stock_front=False):
         """요청 시점에 /<robot_id>/wrist_cam/{rgb,depth,camera_info} 1세트를 수신하고 즉시 구독 해제."""
         request_ns = self.get_clock().now().nanoseconds
         if request_ns <= 0:
@@ -333,6 +368,8 @@ class DetectServer(Node):
         )
         token = uuid4().hex
         mode = 'retail' if retail else 'oblique' if oblique else ('scan' if toolbox else 'top')
+        if stock:
+            mode = f'{"stock_front" if stock_front else "stock"}:{stock}'
         folded = threading.Event()
         result = []
 
@@ -351,9 +388,13 @@ class DetectServer(Node):
                 left = deadline - time.monotonic()
                 if left <= 0:
                     missing = sorted({'rgb', 'depth', 'info'} - gate.frames.keys())
-                    raise TimeoutError(f'{robot_id} 손목 카메라 스냅샷 타임아웃 (미수신: {missing})')
+                    msg = f'{robot_id} 손목 카메라 스냅샷 타임아웃 (미수신: {missing})'
+                    self.get_logger().warning(msg)
+                    raise TimeoutError(msg)
                 if folded.is_set():
-                    raise ValueError('observation ended before capture')
+                    msg = f'{robot_id} observation ended before capture (status={result[-1] if result else "?"})'
+                    self.get_logger().warning(msg)
+                    raise ValueError(msg)
                 observe.publish(String(data=f'{token} {mode}'))
                 ready.wait(min(0.2, left))
             with lock:
@@ -364,7 +405,8 @@ class DetectServer(Node):
             self.destroy_subscription(sub_info)
             try:
                 observe.publish(String(data=f'{token} home'))
-                stow_timeout = 25.0 if toolbox else 15.0
+                detect_timing = load_timing()['detect']
+                stow_timeout = float(detect_timing['toolbox_stow_s'] if toolbox else detect_timing['stow_s'])
                 if not folded.wait(stow_timeout) or result[-1] != 'done':
                     raise TimeoutError('observation home unconfirmed')
             finally:
@@ -442,8 +484,7 @@ class DetectServer(Node):
         if not robot_id or item not in MODEL_GROUPS['retail_3cls']['classes']:
             self.get_logger().warn(f'잘못된 판매품 Detect 요청: robot_id={robot_id!r}, item={item!r}')
             return res
-        weights = str(self.get_parameter('retail_weights').value
-                      or os.environ.get(MODEL_GROUPS['retail_3cls']['env'], ''))
+        weights = self._param_or_env('retail_weights', MODEL_GROUPS['retail_3cls']['env'])
         if not weights:
             self.get_logger().error('retail_3cls 모델 가중치가 설정되지 않았습니다')
             return res
@@ -461,7 +502,7 @@ class DetectServer(Node):
             for cls in MODEL_GROUPS['retail_3cls']['classes']:    # 다른 품목이 앞을 가리는지도 봐야 한다
                 _, _, meta = predict(rgb, cls, weights=weights, conf=float(self.get_parameter('conf').value),
                                      imgsz=int(self.get_parameter('imgsz').value),
-                                     device=str(self.get_parameter('device').value), select='all')
+                                     device=self._device(), select='all')
                 instances += [(cls, mask, conf) for mask, conf in meta.get('instances', [])]
             x, y, z = (float(v) for v in ConfigLoader().load('assets.yaml')['assets'][item]['size_m'])
             px, py, pz, yaw = retail_top_pose(instances, item, depth, info_msg, tf_msg.transform,
@@ -479,6 +520,97 @@ class DetectServer(Node):
         self.get_logger().info(f'[{robot_id}] {item} 윗면 ({px:.3f}, {py:.3f}, {pz:.3f}) yaw={math.degrees(yaw):.1f}deg')
         return res
 
+    def _on_stock_box(self, robot_id, item, res, *, front=False):
+        """Match the surveyed stock target using RGB-D plane geometry in base_link."""
+        timeout = float(self.get_parameter('snapshot_timeout').value)
+        try:
+            config = ConfigLoader()
+            profile = config.load('manipulation/skills.yaml')['suction_transfers'][robot_id][item]
+            obs_cfg = profile['observation']
+            raw_candidates = obs_cfg.get('candidate_centers_m') or [obs_cfg['center_m']]
+            expected_list = [np.asarray(c, dtype=float) for c in raw_candidates]
+            tolerance = float(profile['observation_tolerance_m'])
+            match_tol = (float(profile['stock_pick'].get('scan_match_tolerance_m', tolerance))
+                         if front else tolerance)
+            if (any(e.shape != (3,) or not np.isfinite(e).all() for e in expected_list)
+                    or not 0 < tolerance < math.inf or not 0 < match_tol < math.inf):
+                raise ValueError('stock observation target is not calibrated')
+            size = config.load('assets.yaml')['assets'][item]['size_m']
+            rgb_msg, depth_msg, info = self._capture_snapshot(robot_id, timeout, stock=item, stock_front=front)
+            tf = self._get_tf_channel(robot_id)
+            map_base = tf.lookup('map', 'base_link', timeout_sec=min(2.0, timeout),
+                                 stamp=rgb_msg.header.stamp).transform
+            origin = map_base.translation
+            q_map = map_base.rotation
+            heading = quat_rotate_xyzw((q_map.x, q_map.y, q_map.z, q_map.w), (1., 0., 0.))
+            yaw = math.atan2(heading[1], heading[0])
+            scan = location_xyyaw(config.load('locations.yaml'), profile['stock_pick']['location'])
+            transformed_expected = []
+            for exp in expected_list:
+                e = exp.copy()
+                map_x, map_y = offset_xy(*scan, e[0], e[1])
+                e[:2] = offset_xy(0., 0., -yaw, map_x - origin.x, map_y - origin.y)
+                transformed_expected.append(e)
+            relative = scan[2] - yaw
+            face_to_center = (np.array([math.cos(relative), math.sin(relative), 0.]) * size[0] / 2
+                              if front else np.array([0., 0., -size[2] / 2]))
+            frame = info.header.frame_id or depth_msg.header.frame_id
+            transform = self._get_tf_channel(robot_id).lookup(
+                'base_link', frame, timeout_sec=min(2.0, timeout), stamp=rgb_msg.header.stamp).transform
+            t, q = transform.translation, transform.rotation
+            optical_q = (q.x, q.y, q.z, q.w)
+            # USD camera coordinates are right/up/back. ROS optical coordinates are right/down/forward.
+            rotation = np.column_stack([quat_rotate_xyzw(optical_q, axis) for axis in np.diag([1., -1., -1.])])
+            candidates = detect_horizontal_box(
+                decode_depth_image(depth_msg), (t.x, t.y, t.z), rotation, info.k[0], info.k[4],
+                size[1:] if front else size, tolerance=tolerance, plane_axis=0 if front else 2,
+                rgb=decode_rgb_image(rgb_msg),
+                principal_point=(info.k[2] - 0.5, info.k[5] - 0.5))
+            centers = [np.asarray(face['center_world_m']) + face_to_center for face in candidates]
+            chosen = None
+            def _matches_target(center, exp):
+                diff = center - exp
+                if front:
+                    # Front scan faces the shelf (-X): separate adjacent boxes tightly in Y (0.33 m min pitch)
+                    # and shelf tiers in Z (0.52 m pitch), while tolerating AMCL longitudinal drift in X.
+                    return abs(diff[0]) <= 0.28 and abs(diff[1]) <= 0.14 and abs(diff[2]) <= 0.08
+                # Top scan at stock_dock also transforms expected via AMCL map->base_link; keep Y (< 0.165 m
+                # half-pitch) and Z unambiguous while tolerating AMCL XY localization offset at the dock.
+                return (
+                    np.linalg.norm(diff) <= match_tol
+                    or (abs(diff[0]) <= 0.28 and abs(diff[1]) <= 0.14 and abs(diff[2]) <= 0.08)
+                )
+            for exp in transformed_expected:
+                matches = [center for center in centers if _matches_target(center, exp)]
+                if matches and all(np.linalg.norm(center - matches[0]) <= match_tol for center in matches[1:]):
+                    chosen = matches[0]
+                    break
+            if chosen is None:
+                d_arr = decode_depth_image(depth_msg)
+                fin = d_arr[np.isfinite(d_arr) & (d_arr > 0.05)]
+                d_info = f'{float(fin.min()):.2f}..{float(fin.max()):.2f}m ({len(fin)}px)' if len(fin) else 'empty'
+                raise ValueError(
+                    f'stock target is absent or ambiguous '
+                    f'(front={front}, n_cand={len(candidates)}, '
+                    f'match_tol={match_tol:.3f}, expected={[np.round(e, 3).tolist() for e in transformed_expected]}, '
+                    f'centers={[np.round(c, 3).tolist() for c in centers[:6]]}, '
+                    f'cam={np.round([t.x, t.y, t.z], 3).tolist()}, depth={d_info}, '
+                    f'map_base=({origin.x:.3f},{origin.y:.3f},{yaw:.3f}))'
+                )
+            self.get_logger().info(
+                f'[{robot_id}] {item} (front={front}) matched center={np.round(chosen, 3).tolist()} '
+                f'from {len(candidates)} candidates'
+            )
+            pose = PoseStamped()
+            pose.header.stamp = rgb_msg.header.stamp
+            pose.header.frame_id = names.base_frame(robot_id)
+            pose.pose.position.x, pose.pose.position.y, pose.pose.position.z = map(float, chosen)
+            pose.pose.orientation.w = 1.0
+            res.success, res.pose = True, pose
+        except Exception as exc:
+            self.get_logger().warn(f'[{robot_id}] {item}: RGB-D stock detection failed: {exc}')
+        return res
+
     def _on_detect(self, req, res, *, workbench_toolbox=False):
         robot_id = (req.robot_id or '').strip()
         item, sep, slot_id = (req.item or '').strip().partition(':')
@@ -486,6 +618,11 @@ class DetectServer(Node):
         if not robot_id or not item:
             self.get_logger().warn(f'잘못된 Detect 요청: robot_id={robot_id!r}, item={item!r}')
             return res
+
+        if item in ('stock_box_s', 'stock_box_l'):
+            if workbench_toolbox or (sep and slot_id != 'scan'):
+                return res
+            return self._on_stock_box(robot_id, item, res, front=bool(sep))
 
         slot = None
         if sep:
@@ -533,7 +670,7 @@ class DetectServer(Node):
 
             conf_floor = float(self.get_parameter('conf').value)
             imgsz = int(self.get_parameter('imgsz').value)
-            device = str(self.get_parameter('device').value)
+            device = self._device()
             min_px = int(self.get_parameter('min_mask_pixels').value)
             fallback = str(self.get_parameter('depth_fallback').value).strip().lower()
             if item in ITEM_TO_MODEL:
@@ -543,13 +680,26 @@ class DetectServer(Node):
             mask = None
             conf = 0.0
             selection = {}
-            if slot is not None:
-                tf_map = tf_ch.lookup('map', cam_frame, timeout_sec=min(2.0, timeout_sec),
-                                      stamp=rgb_msg.header.stamp)
-                dimensions = np.asarray(cfg.load('assets.yaml')['assets'][item]['size_m'][:2])
-                margin = cfg.load('manipulation/observation_profiles.yaml')['profiles']['toolbox_front']['slot_observation_margin_m']
-                selection['region'] = toolbox_slot_region(depth, info_msg, tf_map.transform, slot['xy'],
-                                                          dimensions / 2 + margin)
+            reserved = slot is not None
+            if slot is not None or (toolbox and not workbench_toolbox):
+                try:
+                    if slot is None:
+                        # Both tool racks hold the same toolbox classes and are visible from the scan pose.
+                        # An unreserved request targets the scene's own item, so restrict it to that slot.
+                        cfg = ConfigLoader()
+                        slot = default_slot(cfg.load('toolbox_slots.yaml'), item)
+                    if slot is not None:
+                        tf_map = tf_ch.lookup('map', cam_frame, timeout_sec=min(2.0, timeout_sec),
+                                              stamp=rgb_msg.header.stamp)
+                        dimensions = np.asarray(cfg.load('assets.yaml')['assets'][item]['size_m'][:2])
+                        margin = cfg.load('manipulation/observation_profiles.yaml')['profiles']['toolbox_front']['slot_observation_margin_m']
+                        selection['region'] = toolbox_slot_region(depth, info_msg, tf_map.transform, slot['xy'],
+                                                                  dimensions / 2 + margin)
+                except Exception as region_exc:
+                    if reserved:
+                        raise
+                    self.get_logger().warn(
+                        f'[{robot_id}] {item}: 기본 슬롯 영역 계산 실패({region_exc}) → 영역 제한 없이 검출')
             try:
                 predict_fn = self._ensure_predictor()
                 mask_pred, conf, _meta = predict_fn(

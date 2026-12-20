@@ -10,7 +10,10 @@
 원칙: 기능 노드끼리는 직접 통신하지 않는다. 모든 흐름은 여기를 거친다.
 """
 import functools
+import os
+from pathlib import Path
 import threading
+import time
 import traceback
 
 import rclpy
@@ -26,7 +29,8 @@ from std_srvs.srv import SetBool, Trigger
 
 from repair_common import names
 from repair_common.config_loader import (ConfigLoader, active_robot_ids, load_capabilities, load_equipment, load_inventory,
-                                         load_locations, load_cooperative_policy, load_robots)
+                                         load_locations, load_cooperative_policy, load_robots, load_timing)
+from repair_common.stock_approach import suction_fits_trip
 
 from .allocator import Allocator
 from .battery_model import BatteryModel
@@ -39,6 +43,7 @@ from .scenarios import retail_supply
 from .events import EventLog
 from .inventory import Inventory
 from .move_backend import BACKENDS
+from .operator_recovery import OperatorRecoveries
 from .ops import Ops, SessionManager
 from .reservations import Reservations
 from .scenario_fsm import ScenarioRunner
@@ -52,6 +57,13 @@ def safe(handler):
     @functools.wraps(handler)
     def wrapper(self, req, res):
         try:
+            session = getattr(self, 'demo_session', None)
+            if session is not None and not (handler.__name__ == 'on_estop' and req.data):
+                if not self._demo_admission_open():
+                    res.message = '시연 초기화 중 · 관제 Ready 대기'
+                    if hasattr(res, 'code'):
+                        res.code = 'DEMO_NOT_READY'
+                    return res
             return handler(self, req, res)
         except Exception as ex:
             self.get_logger().error(f'{handler.__name__} 예외: {ex}\n{traceback.format_exc()}')
@@ -69,6 +81,11 @@ class ControlNode(Node):
         self.lock = threading.RLock()
         self.estop = False
         self.estop_generation = 0
+        self.operator_recoveries = OperatorRecoveries(self)
+        demo_session = os.environ.get('REPAIR_DEMO_SESSION')
+        self.demo_session = Path(demo_session) if demo_session else None
+        self.demo_distributed = os.environ.get('REPAIR_DEMO_DISTRIBUTED') == '1'
+        self._demo_ready_announced = False
 
         self._db_error_told = False
         self.db, db_warning = open_db(self.declare_parameter('db_path', default_path()).value,
@@ -87,13 +104,15 @@ class ControlNode(Node):
         if cooperative and not db_warning and self.db.path != ':memory:':
             self.cooperative_client = ActionClient(
                 self, CooperativeTransport, names.COOPERATIVE_TRANSPORT, callback_group=self.cb)
-        self.cooperative_timeout = self.declare_parameter('cooperative_timeout', 300.0).value
-        self.cooperative_stop_timeout = self.declare_parameter('cooperative_stop_timeout', 5.0).value
+        coop_timing = load_timing()['coop']
+        self.cooperative_timeout = self.declare_parameter('cooperative_timeout', float(coop_timing['control_s'])).value
+        self.cooperative_stop_timeout = self.declare_parameter('cooperative_stop_timeout', float(coop_timing['control_stop_s'])).value
         orphans = self.db.abort_unfinished()            # 지난 실행에서 끝나지 않은 작업 → 취소로 닫음
         if orphans:
             self.events.warn(f'관제 재시작 · 미완료 작업 {len(orphans)}건 취소 처리 ({", ".join(orphans)}) · '
                              '트레이 · 로봇 위치 · 재고를 확인하세요')
         self.capabilities = Capabilities(load_capabilities(), str(self.declare_parameter('capabilities_profile', 'real').value))
+        self.stock_validation = self.declare_parameter('stock_validation', False).value
         self.real_mode = bool(self.declare_parameter('real_mode', False).value)    # True 면 provisional 장소 이동 거절
         apply_demo = bool(self.declare_parameter('apply_demo_inventory', False).value)
         self.toolbox_batch_cleanup = self.declare_parameter('toolbox_batch_cleanup', False).value
@@ -113,6 +132,9 @@ class ControlNode(Node):
         factories = {**BACKENDS, **({backend_factory.name: backend_factory} if backend_factory else {})}
         if move_backend not in factories:
             raise RuntimeError(f'이동 backend를 사용할 수 없음: {move_backend}')
+        if self.stock_validation and (self.real_mode or self.capabilities.profile.startswith('fake')
+                                      or move_backend != 'reservations'):
+            raise RuntimeError('stock_validation requires simulated reservations operation')
         factory = factories[move_backend]
         if getattr(factory, 'requires_explicit_robots', False) and not active:
             raise RuntimeError(f'{move_backend}: robots:= 지정이 필요합니다')
@@ -143,7 +165,7 @@ class ControlNode(Node):
         self.demo_inventory = load_inventory().get('demo') or {}
         if apply_demo:
             self._apply_demo()
-        self.reservations = Reservations(self.locs.get('zones'))
+        self.reservations = Reservations(self.locs.get('zones'), self.locs.get('corridors'))
         for r in self.robots.values():
             self.reservations.try_acquire(r.home, r.id)
         self.mover = factory(self)
@@ -151,9 +173,7 @@ class ControlNode(Node):
             self, load_equipment(), lambda eid: EquipmentClient(self, eid, self.cb),
             bays={wp: c['lift'] for wp, c in self.locs['workplaces'].items() if c.get('lift')})
         self.monitor = StatusMonitor(self, self.cb)
-        staged_profile = self.capabilities.profile == 'real' or (
-            self.capabilities.profile == 'isaac_slots' and self.toolbox_direct_approach)
-        if self.toolbox_staged and staged_profile and move_backend == 'reservations':
+        if move_backend == 'reservations' and not self.capabilities.profile.startswith('fake'):
             from .toolbox_pose import ToolboxPose
             self.toolbox_pose = ToolboxPose(self, self.cb)
 
@@ -163,12 +183,50 @@ class ControlNode(Node):
         self.create_service(Summon, names.SUMMON, self.on_summon, callback_group=self.cb)
         self.create_service(InventoryAdjust, names.INVENTORY_ADJUST, self.on_inventory_adjust, callback_group=self.cb)
         self.create_service(OpsCommand, names.OPS_COMMAND, self.on_ops_command, callback_group=self.cb)
+        self.create_service(OpsCommand, names.OPERATOR_RECOVERY, self.on_operator_recovery, callback_group=self.cb)
         self.create_service(Trigger, names.INVENTORY_APPLY_DEMO, self.on_apply_demo, callback_group=self.cb)
         self.create_service(SetBool, names.ESTOP, self.on_estop, callback_group=self.cb)
         self.create_service(EquipmentCommand, names.EQUIPMENT_COMMAND, self.on_equipment, callback_group=self.cb)
 
+        if self.demo_session is not None:
+            self.create_timer(0.5, self._publish_demo_ready)
+            self.events.info('시연 초기화 · 로봇 및 장비 Ready 대기')
+
         self.events.info(f'관제 시작 · 로봇 {len(self.robots)}대({",".join(self.robots)}) · 장비 {len(self.equipment.items)}대 · '
                          f'이동 {self.mover.name} · DB {self.db.path}')
+
+    def _demo_admission_open(self):
+        session = self.demo_session
+        if (session / 'stopped').exists() or not (session / 'ready').is_file():
+            return False
+        if not self.demo_distributed:
+            return True
+        from repair_common.demo_session import LEASE_SECONDS
+        try:
+            age = time.time() - (session / 'admit').stat().st_mtime
+        except OSError:
+            return False
+        return 0 <= age < LEASE_SECONDS
+
+    def _publish_demo_ready(self):
+        session = self.demo_session
+        if (session / 'stopped').exists() or self.db_warning:
+            return
+        if (session / 'ready').exists():
+            if not self._demo_ready_announced and self._demo_admission_open():
+                self._demo_ready_announced = True
+                self.events.info('시연 Ready · 작업 접수 가능')
+            return
+        if not self.robots or any(
+            getattr(robot, 'runtime_preflight', None) is None or robot.runtime_preflight.reasons()
+            for robot in self.robots.values()
+        ):
+            return
+        if any(not equipment.client.ready() for equipment in self.equipment.items.values()):
+            return
+        if self.cooperative_client is not None and not self.cooperative_client.server_is_ready():
+            return
+        (session / 'ready').touch()
 
     def _apply_demo(self):
         """시연 재고 반영 (명시 요청 때만) · 바뀐 품목마다 이벤트."""
@@ -182,6 +240,7 @@ class ControlNode(Node):
             self.events.info(f'시연 재고 반영 {item}: {old} → {new}', category='inventory')
         return changes
 
+    @safe
     def on_apply_demo(self, req, res):
         with self.lock:
             changes = self._apply_demo()
@@ -213,17 +272,21 @@ class ControlNode(Node):
         with self.lock:
             off = [r for r in req.robot_ids if r and r not in self.robots]
             err = f'가동 중이 아닌 로봇 지정: {off}' if off else self._validate(items, workplace)
+            suction_batch = bool(items) and all(
+                self.locs['items'].get(item, {}).get('request_group') == 'suction_boxes' for item in items)
             requirements = []
+            requested_ids = list(req.robot_ids[:1]) if suction_batch else list(req.robot_ids)
             if not err:
-                requirements = [self.locs['items'][item].get('requires') for item in items]
-                for item, rid, requirement in zip(items, req.robot_ids, requirements):
+                requirements = (['suction'] if suction_batch
+                                else [self.locs['items'][item].get('requires') for item in items])
+                for item, rid, requirement in zip(items, requested_ids, requirements):
                     if rid and not self.allocator.matches(self.robots[rid], requirement):
                         err = f'{rid} 배정 불가: {item}에 {requirement} 필요'
                         break
             # 조건에 맞는 유휴 로봇이 없으면 입찰하지 않고 own (own 도 못 정하면 아래에서 거절)
             bid = bid and not err and bool(self.mover.eligible(requirements[0]))
             robots = None if err else [] if bid else self.allocator.pick(
-                self.robots, len(items), req.robot_ids, requirements)
+                self.robots, len(requirements), requested_ids, requirements)
             if not err and robots is None:
                 err = '배정 가능한 로봇 없음 (대기 중 · 배터리 기준 확인)'
             if err:
@@ -246,10 +309,22 @@ class ControlNode(Node):
                 pairs = f'{items[0]} → 외부 배정'
             else:
                 ScenarioRunner(self, task, robots).start()
-                pairs = ', '.join(f'{i}→{r.id}' for i, r in zip(items, robots))
+                pairs = (f'{", ".join(items)}→{robots[0].id}' if suction_batch
+                         else ', '.join(f'{i}→{r.id}' for i, r in zip(items, robots)))
         res.accepted, res.task_id, res.message = True, task.id, f'{task.id} 접수 · {pairs}'
         self.events.info(res.message, task_id=task.id)
         return res
+
+    def stock_supply_error(self, item):
+        spec = self.locs['items'][item]
+        if why := self.capabilities.check_item_supply(spec, item_id=item):
+            return why
+        if self.stock_validation or self.capabilities.profile.startswith('fake'):
+            return None
+        profiles = ConfigLoader().load('manipulation/skills.yaml')['suction_transfers']
+        if not any(profiles.get(rid, {}).get(item, {}).get('arm_path_surveyed') is True for rid in self.robots):
+            return 'UNSUPPORTED: 미검증 흡착 경로는 시뮬레이션 stock_validation이 필요합니다'
+        return None
 
     def _validate(self, items, workplace, allow_session=False):
         if not items:
@@ -259,9 +334,21 @@ class ControlNode(Node):
         if retail_error := retail_supply.request_error(self, items):
             return retail_error
         known = self.locs['items']
+        groups = {known.get(item, {}).get('request_group') for item in items}
+        if 'retail_single' in groups and len(items) > 1:
+            return '진열물품은 한 번에 한 개씩만 요청할 수 있습니다.'
+        if groups == {'suction_boxes'}:
+            skills_cfg = ConfigLoader().load('manipulation/skills.yaml')
+            capacity = skills_cfg.get('suction_trip_capacity') or (('L', 'L'), ('L', 'S', 'S'), ('S', 'S', 'S'))
+            if not suction_fits_trip(items, capacity):
+                return '흡착 재고박스는 1회 적재 가능 조합(L×2, L×1+S×2, S×3)만 요청할 수 있습니다.'
+        elif len(items) > 1 and (None in groups or len(groups) != 1 or len(set(items)) != len(items)):
+            return '공구상자 A/B만 함께 요청할 수 있습니다. 다른 품목은 한 번에 한 개씩 요청하세요.'
         for i in items:
             if i in known and not retail_supply.uses_retail_pickplace(self, i):
-                why = self.capabilities.check_item_supply(known[i]) if known[i].get('supply_skill') else None
+                skill = known[i].get('supply_skill')
+                why = (self.stock_supply_error(i) if skill == 'stock_pick'
+                       else self.capabilities.check_item_supply(known[i], item_id=i) if skill else None)
                 if why:
                     return why                      # 배정 · 이동 · 재고 차감 전에 거절
         for i in items:
@@ -392,6 +479,15 @@ class ControlNode(Node):
             req.command, req.workplace, list(req.items), list(req.robot_ids), req.params)
         return res
 
+    @safe
+    def on_operator_recovery(self, req, res):
+        if len(req.robot_ids) != 1 or len(req.items) != 1:
+            res.code, res.message = 'INVALID', '로봇 및 복구 토큰 1개가 필요합니다'
+            return res
+        res.accepted, res.task_id, res.code, res.message = self.operator_recoveries.decide(
+            req.robot_ids[0], req.items[0], req.command, req.params == 'confirmed')
+        return res
+
     def notify_low_stock(self, items):
         """접수로 재고가 min 이하가 되면 알림 (GUI · 웹 로그 · 재고 표시)."""
         for item in set(items):
@@ -424,8 +520,9 @@ class ControlNode(Node):
             for r in self.robots.values():
                 r.set_estop(self.estop)
             if self.estop:
+                demo_stop = self.demo_session is not None and (self.demo_session / 'stopped').exists()
                 for task in self.tasks.tasks.values():
-                    if task.items == [names.FRONT_BUMPER] and not task.finished():
+                    if (demo_stop or task.items == [names.FRONT_BUMPER]) and not task.finished():
                         task.cancel_event.set()
                 self.equipment.estop()
         res.success = True
@@ -438,7 +535,8 @@ class ControlNode(Node):
     def on_equipment(self, req, res):
         res.accepted, res.message = self.equipment.command(req.equipment_id, req.operation, req.target)
         if not res.accepted:
-            self.events.warn(f'장비 명령 거절: {res.message}')
+            self.events.warn(f'장비 {req.equipment_id} {req.operation} {req.target} 거절 · {res.message}',
+                             category='equipment')
         return res
 
 

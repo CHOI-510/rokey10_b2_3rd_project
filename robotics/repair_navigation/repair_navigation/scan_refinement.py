@@ -65,7 +65,7 @@ class ScanRefinement:
             raise RuntimeError(f"Too few scan-to-map correspondences: {sum(mask)}/{len(mask)}")
         matched = points[mask]
         fitted = least_squares(lambda delta: distances(delta, matched), np.zeros(3),
-                               bounds=([-.18, -.18, -.10], [.18, .18, .10]),
+                               bounds=([-.30, -.30, -.14], [.30, .30, .14]),
                                loss="soft_l1", f_scale=.045, max_nfev=45)
         scales = np.array((1., 1., 1./max(np.median(ranges[mask]), 1.)))
         spectrum = np.linalg.svd(fitted.jac * scales, compute_uv=False)

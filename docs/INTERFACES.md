@@ -12,7 +12,10 @@
 | `/robot/summon` | Summon | GUI·웹·CLI → 관제 / 로봇 ID, 장소 이름 → 수락, 메시지 |
 | `/inventory/adjust` | InventoryAdjust | GUI·웹·CLI → 관제 / 품목, 증감량 → 수락, 수량, 메시지 |
 | `/control/estop` | std_srvs/SetBool | GUI·웹·CLI → 관제 / 정지 설정 → 결과, 메시지 |
-| `/control/status` | SystemStatus | 관제 → GUI·웹·CLI / 로봇, 작업, 장소, 재고, 이벤트 및 정지 상태 |
+| `/control/status` | SystemStatus | 관제 → GUI·웹·CLI / 로봇, 작업, 장소, 재고, 이벤트, 정지 상태 및 작업자 복구 |
+| `/control/operator_recovery` | OpsCommand | GUI·웹 → 관제 / 대기 중인 팔 작업의 작업자 확인 응답 |
+| `/sim/workbench_shuffle/<workplace>` | std_srvs/Trigger | 관제 → Isaac / 등록된 공구상자 회수 전 작업대 재배치 |
+| `/<차량>/vehicle_routes` | std_msgs/String | Isaac → 관제 / 차량 치수·진입 및 이탈 경로, 이동 인터록의 입력 |
 | `/robotN/move_to` | MoveTo | 관제 또는 선택 RMF adapter → 주행 / map 기준 x·y(m), yaw(rad), mode → success |
 | `/robotN/pick_place` | PickPlace | 관제 → 팔 / PICK=0(품목, PoseStamped), PLACE=1(품목, preset) → success, message (취소면 `stopped` = 접힘까지 확인 · `stop_unconfirmed` · `stop_home_failed`, 접기 실패는 `home_failed`) |
 | `/cooperative_transport` | CooperativeTransport | 관제 → 협동 브리지 / 작업 ID, 두 로봇 ID, 픽업·수령·복귀 장소 → 수행 결과와 로봇별 정지 확인 |

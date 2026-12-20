@@ -46,7 +46,7 @@ def test_unsupported_in_real_profile_rejected_before_stock_or_robot():
     assert node.inventory.items['bulb_box']['count'] == 3
     assert all(r.state == RobotState.CHARGING and not r.log for r in node.robots.values())
     ok, _, code, _ = node.ops.command('CLEANUP', WP)
-    assert not ok and code == 'UNSUPPORTED'
+    assert not ok and code == 'REJECTED'
     ok, _, code, _ = node.ops.command('ASSIST', WP, ['WASHER_REFILL'])
     assert not ok and code == 'UNSUPPORTED'
 
@@ -112,58 +112,58 @@ def _supply_then_cleanup_node(item):
     return node
 
 
-def test_cleanup_sends_found_items_to_cleanup_to_and_confirms_no_items():
+def test_cleanup_consumables_only_closes_worker_disposed_without_robot():
     node = _supply_then_cleanup_node('bulb_box')
     robot = node.sessions.waiting(WP)[0]
-    robot.script['table_scan'] = [('OK', ['bulb_box'], True)]            # 다음 재확인은 NO_ITEMS
+    before_log = list(robot.log)
     count = node.inventory.items['bulb_box']['count']
     ok, tid, _, msg = node.ops.command('CLEANUP', WP)
-    assert ok and finished(node, tid) and node.tasks.get(tid).state == TaskState.SUCCESS, msg
-    skills = [e[1] for e in robot.log if e[0] == 'manip']
-    assert skills[-4:] == ['table_scan', 'cleanup_pick', 'drop', 'table_scan'][:4] or 'drop' in skills
-    assert ('move', 'waste') in robot.log
-    assert node.inventory.items['bulb_box']['count'] == count          # waste 품목은 put 없음
-    assert node.sessions.open_items(WP) == [] and robot.state == RobotState.CHARGING
-
-
-def test_staged_toolbox_mode_does_not_intercept_retail_cleanup(monkeypatch):
-    monkeypatch.setattr('repair_control.ops.supports_toolbox_cleanup', lambda node: True)
-    node = _supply_then_cleanup_node('bulb_box')
-    robot = node.sessions.waiting(WP)[0]
-    robot.script['table_scan'] = [('OK', ['bulb_box'], True)]
-    ok, tid, _, msg = node.ops.command('CLEANUP', WP)
-    assert ok and finished(node, tid) and node.tasks.get(tid).state == TaskState.SUCCESS, msg
-    assert ('move', 'waste') in robot.log
+    assert ok and tid == '' and '작업자 폐기 완료' in msg
+    assert robot.log == before_log                                      # 로봇 출동 없음
+    assert node.inventory.items['bulb_box']['count'] == count           # 소모품은 재고 복원 없음
     assert node.sessions.open_items(WP) == []
+    sid = node.sessions.get(WP)['id']
+    assert any(h['kind'] == 'worker_disposed' and h['item'] == 'bulb_box' for h in node.db.handoffs(sid))
+
+
+def test_cleanup_mixed_lift_disposes_consumables_and_recovers_only_toolboxes():
+    node = make()
+    node.inventory.adjust('bulb_box', 2)
+    node.inventory.adjust('toolbox_A', 2)
+    assert finished(node, request(node, 'bulb_box'))
+    assert finished(node, request(node, 'toolbox_A'))
+    bulb_before = node.inventory.items['bulb_box']['count']
+    box_before = node.inventory.items['toolbox_A']['count']
+
+    ok, tid, _, msg = node.ops.command('CLEANUP', WP)
+    assert ok and tid and finished(node, tid) and node.tasks.get(tid).state == TaskState.SUCCESS, msg
+    assert node.tasks.get(tid).items == ['toolbox_A']
+    assert node.inventory.items['bulb_box']['count'] == bulb_before
+    assert node.inventory.items['toolbox_A']['count'] == box_before + 1
+    assert node.sessions.open_items(WP) == []
+    sid = node.sessions.get(WP)['id']
+    handoffs = {(h['kind'], h['item']) for h in node.db.handoffs(sid)}
+    assert ('worker_disposed', 'bulb_box') in handoffs and ('cleanup', 'toolbox_A') in handoffs
 
 
 def test_cleanup_toolbox_goes_back_to_rack_and_adds_stock():
     node = _supply_then_cleanup_node('toolbox_A')
     robot = node.sessions.waiting(WP)[0]
-    robot.script['table_scan'] = [('OK', ['toolbox_A'], True)]
     count = node.inventory.items['toolbox_A']['count']
     ok, tid, _, _ = node.ops.command('CLEANUP', WP)
     assert ok and finished(node, tid) and node.tasks.get(tid).state == TaskState.SUCCESS
     assert ('move', 'tool_rack') in robot.log and node.inventory.items['toolbox_A']['count'] == count + 1
 
 
-def test_cleanup_recognition_failure_is_not_success():
-    node = _supply_then_cleanup_node('bulb_box')
-    node.sessions.waiting(WP)[0].script['table_scan'] = [('FAILED', [], True)]
+def test_cleanup_toolbox_pick_failure_marks_task_failed():
+    node = _supply_then_cleanup_node('toolbox_A')
+    node.detector.fail_items.add('toolbox_A')
     ok, tid, _, _ = node.ops.command('CLEANUP', WP)
     assert ok and finished(node, tid) and node.tasks.get(tid).state == TaskState.FAILED
-    assert '인식 실패' in node.tasks.get(tid).step
-
-
-def test_cleanup_ledger_mismatch_alerts_and_empty_tray_is_success():
-    node = _supply_then_cleanup_node('bulb_box')                         # 원장 [bulb_box] · 트레이는 비어 있음(NO_ITEMS)
-    ok, tid, _, _ = node.ops.command('CLEANUP', WP)
-    assert ok and finished(node, tid) and node.tasks.get(tid).state == TaskState.SUCCESS
-    assert any('인계 원장 불일치' in m for m in node._log.lines)
 
 
 def test_cleanup_never_assigns_suction_robot():
-    node = make()
+    node = _supply_then_cleanup_node('toolbox_A')
     for r in node.robots.values():
         if r.hardware == 'gripper':
             r.state = RobotState.FAILED
@@ -372,7 +372,7 @@ def test_fake_slots_release_after_unreached_rack():
     assert not node.ops.slot_owners
 
 
-def test_fake_slots_stock_supply_uses_suction_pickplace_and_gripper_cleanup():
+def test_fake_slots_stock_supply_uses_suction_pickplace_and_worker_disposed_cleanup():
     for item in ('stock_box_s', 'stock_box_l'):
         node = make(profile='fake_slots')
         node.inventory.adjust(item, 2)
@@ -380,10 +380,7 @@ def test_fake_slots_stock_supply_uses_suction_pickplace_and_gripper_cleanup():
         assert finished(node, tid) and node.tasks.get(tid).state == TaskState.SUCCESS
         suction = next(r for r in node.robots.values() if r.hardware == 'suction')
         assert ('pick', item) in suction.log and ('place', item, 'tray') in suction.log
-        grippers = [r for r in node.robots.values() if r.hardware == 'gripper']
-        for robot in grippers:
-            robot.script['table_scan'] = [('OK', [item], True)]
-        ok, tid, _, msg = node.ops.command('CLEANUP', WP)
-        assert ok and finished(node, tid) and node.tasks.get(tid).state == TaskState.SUCCESS, msg
-        assert any(('manip', 'drop', item, 'waste') in r.log for r in grippers)
+        ok, ctid, _, msg = node.ops.command('CLEANUP', WP)
+        assert ok and ctid == '' and '작업자 폐기 완료' in msg
         assert node.inventory.items[item]['count'] == 1
+        assert node.sessions.open_items(WP) == []

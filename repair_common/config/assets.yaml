@@ -39,8 +39,8 @@ assets:
   socket_wrench: {external: seg13, file: socket_wrench.usda, size_m: [0.16, 0.035, 0.025], mass_kg: 0.25, target_max_len: 0.16, yup_to_zup: true}
 
 scene_assets:
-  repair_shop: {file: environment/repair_shop/environment_setting_robot1_nav_05.usd, verification: UNVERIFIED, source_commit: 104117589c7d33556b7a2017ec86843304a1951f, sha256: f95150930873c1f162b86ff7f8a0511dd28be666a5ea37d3c5c7565dc49d1fc3}
-  shop_design: {file: environment/repair_shop/shop_design.usda, verification: UNVERIFIED, source_commit: 0942dd033219e08521f3b4e57fdbff97889ec73a, sha256: 0cf102af81d6ea62e09d66b3b425071434eadd254fe7890141bd10a49cf66e4e}
+  repair_shop: {file: environment/repair_shop/environment_setting_robot1_nav_05.usd, verification: UNVERIFIED, source_commit: 104117589c7d33556b7a2017ec86843304a1951f, sha256: 09f32fdc06eab623cfbf19db78d0a5bae058d61079b583f861b2e97614b060c4}
+  shop_design: {file: environment/repair_shop/shop_design.usda, verification: UNVERIFIED, source_commit: 0942dd033219e08521f3b4e57fdbff97889ec73a, sha256: f24d4706a0f2aed03b939447c1654b231dcc75db45ce4c629d0f68a4a6750e5d}
   pedestal_gripper: {file: robots/mobile_manipulator/tray/pedestal_gripper.usda, verification: UNVERIFIED, source_commit: ddb9538db2e6072fd13756b64babbc5c5bfc2dd5, sha256: 29154d26ba981d163bdcdf15ed24d40fe4fea121d42a7b93815e173dfdc900d5}
   pedestal_suction: {file: robots/mobile_manipulator/tray/pedestal_suction.usda, verification: UNVERIFIED, source_commit: ddb9538db2e6072fd13756b64babbc5c5bfc2dd5, sha256: 699c160c6c5b26f8bbd4dae63b1a0520cdb098c53931be732dbb6a1b6f07ef1f}
   lift_demo: {file: equipment/lift/repair_world_12.11.usd, verification: UNVERIFIED, source_commit: 2f114a3b8af5e4c4c4ae175ef7785a3927a32476, sha256: af520a43e2289615ddbb68b6e1569d791a68f453c0736f808b9111f26047968b}

@@ -1,4 +1,5 @@
 cooperative:
+  use_nav2: true    # Stage 6/7: Nav2 집결 → 60 Hz 폐쇄사슬 대형 운반 → Nav2 #143 충전소 복귀
   stages: {leader: coop_stage_leader, follower: coop_stage_follower}   # locations.yaml · 실행기 BUMPER_STAGE_* 와 같은 좌표
   # 작업별 stage · route_zones (provisional · 위 stages/route_zones 는 BUMPER_SUPPLY 기본값으로 유지)
   #   route_zones: 작업장별 잠글 구역 (locations.yaml zones) · 잠그기 전에 구역 안 로봇은 refuge 로 대피
@@ -7,7 +8,5 @@ cooperative:
                       pickup: coop_stage_leader,
                       receiving: {lift_1: lift_1_tray, lift_2: lift_2_tray},
                       route_zones: {lift_1: [bumper_route_west, bumper_route_road, bumper_route_rack]}}   # lift_2 전체 운반 폭 미검증 · 출발 금지
-    BUMPER_DISPOSE: {stages: {leader: bumper_rack_park_1, follower: bumper_rack_park_2},   # 폐범퍼 행선(쓰레기통 · 밖) 미정 · 거치대에서 집결
-                      route_zones: {lift_1: [bumper_route_rack, waste_route], lift_2: [bumper_route_rack, waste_route]}}
     ASSIST:         {stages: {leader: lift_1_wait, follower: lift_2_wait}, route_zones: {}}   # leader=gripper · follower=suction · 전용 집결 자리 없이 정비구역 대기 자리
   route_zones: []     # 운반 경로 구역 (locations.yaml zones 이름) · rect 좌표가 정해지면 zones 에 추가하고 여기 이름만 넣는다

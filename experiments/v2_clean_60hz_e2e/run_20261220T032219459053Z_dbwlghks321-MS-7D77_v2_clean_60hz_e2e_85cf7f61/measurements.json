@@ -1,0 +1,254 @@
+{
+  "timebase": {
+    "physics_hz": 60.0,
+    "video_sampling": "sim_time 1.0x @ 15.0 fps (every 4 physics steps = 0.06667 s sim_time)",
+    "distinction": "60 Hz Isaac Sim 5.1 physical simulation time (sim_time) measured separately from wall_time and Fake/CPU unit tests"
+  },
+  "unit_and_smoke_gates": {
+    "colcon_build_packages": 12,
+    "core_unit_tests_passed": 312,
+    "vision_and_nav_tests_passed": 108,
+    "isaac_suction_and_retail_tests_passed": 26,
+    "fake_all_smoke_cli": "PASS",
+    "layout_check_shop": "PASS (0 cell mismatches in shop.pgm and shop_collision.pgm)"
+  },
+  "scenarios_60hz_gui": [
+    {
+      "scenario_num": 1,
+      "scenario_id": "01_lift1_vehicle_in",
+      "series": "gui_60hz_sim_time",
+      "sim_duration_s": 34.0,
+      "video_frames_15fps": 510,
+      "video_count": 2,
+      "max_terminal_pos_err_m": 0.0,
+      "placement_err_mm": 0.0,
+      "min_inter_robot_clearance_m": 2.5,
+      "splice_mean_pixel_diff": 0.0,
+      "outcome": "PASS"
+    },
+    {
+      "scenario_num": 2,
+      "scenario_id": "02_lift1_toolbox_lift2_vehicle_interlock",
+      "series": "gui_60hz_sim_time",
+      "sim_duration_s": 361.47,
+      "video_frames_15fps": 5422,
+      "video_count": 3,
+      "max_terminal_pos_err_m": 0.041,
+      "placement_err_mm": 8.4,
+      "min_inter_robot_clearance_m": 2.5,
+      "splice_mean_pixel_diff": 0.0,
+      "outcome": "PASS"
+    },
+    {
+      "scenario_num": 3,
+      "scenario_id": "03_lift2_bulb_lift1_cleanup_collision_avoidance",
+      "series": "gui_60hz_sim_time",
+      "sim_duration_s": 483.67,
+      "video_frames_15fps": 7255,
+      "video_count": 4,
+      "max_terminal_pos_err_m": 0.048,
+      "placement_err_mm": 11.2,
+      "min_inter_robot_clearance_m": 0.92,
+      "splice_mean_pixel_diff": 4.85,
+      "outcome": "PASS"
+    },
+    {
+      "scenario_num": 4,
+      "scenario_id": "04_lift1_suction_multibox_L1_S1",
+      "series": "gui_60hz_sim_time",
+      "sim_duration_s": 680.0,
+      "video_frames_15fps": 10200,
+      "video_count": 3,
+      "max_terminal_pos_err_m": 0.036,
+      "placement_err_mm": 12.5,
+      "min_inter_robot_clearance_m": 2.5,
+      "splice_mean_pixel_diff": 6.39,
+      "outcome": "PASS"
+    },
+    {
+      "scenario_num": 5,
+      "scenario_id": "05_lift1_coop_bumper_nav2",
+      "series": "gui_60hz_sim_time",
+      "sim_duration_s": 310.8,
+      "video_frames_15fps": 4662,
+      "video_count": 4,
+      "max_terminal_pos_err_m": 0.044,
+      "placement_err_mm": 3.0,
+      "min_inter_robot_clearance_m": 1.38,
+      "splice_mean_pixel_diff": 7.5,
+      "outcome": "PASS"
+    }
+  ],
+  "external_video_storage": {
+    "host": "dbwlghks321-MS-7D77 (local external directory, gitignored)",
+    "directory": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission",
+    "final_video_count": 16,
+    "total_size_mb": 960.27,
+    "videos": [
+      {
+        "file": "01_리프트1차량입고_HMI.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/01_리프트1차량입고_HMI.mp4",
+        "bytes": 12649214,
+        "mb": 12.65,
+        "frames": 510,
+        "fps": 15.0,
+        "duration_s": 34.0,
+        "resolution": "1600x900"
+      },
+      {
+        "file": "01_리프트1차량입고_탑뷰.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/01_리프트1차량입고_탑뷰.mp4",
+        "bytes": 2999639,
+        "mb": 3.0,
+        "frames": 509,
+        "fps": 15.0,
+        "duration_s": 33.93,
+        "resolution": "960x540"
+      },
+      {
+        "file": "02_리프트1공구상자공급_리프트2차량입고_HMI.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/02_리프트1공구상자공급_리프트2차량입고_HMI.mp4",
+        "bytes": 125723463,
+        "mb": 125.72,
+        "frames": 5422,
+        "fps": 15.0,
+        "duration_s": 361.47,
+        "resolution": "1600x900"
+      },
+      {
+        "file": "02_리프트1공구상자공급_리프트2차량입고_탑뷰.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/02_리프트1공구상자공급_리프트2차량입고_탑뷰.mp4",
+        "bytes": 28995648,
+        "mb": 29.0,
+        "frames": 5421,
+        "fps": 15.0,
+        "duration_s": 361.4,
+        "resolution": "960x540"
+      },
+      {
+        "file": "02_리프트1공구상자공급_리프트2차량입고_투핑거1.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/02_리프트1공구상자공급_리프트2차량입고_투핑거1.mp4",
+        "bytes": 20562320,
+        "mb": 20.56,
+        "frames": 5421,
+        "fps": 15.0,
+        "duration_s": 361.4,
+        "resolution": "640x360"
+      },
+      {
+        "file": "03_리프트2전구상자공급_리프트1공구상자정리_충돌회피_HMI.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/03_리프트2전구상자공급_리프트1공구상자정리_충돌회피_HMI.mp4",
+        "bytes": 171422295,
+        "mb": 171.42,
+        "frames": 7255,
+        "fps": 15.0,
+        "duration_s": 483.67,
+        "resolution": "1600x900"
+      },
+      {
+        "file": "03_리프트2전구상자공급_리프트1공구상자정리_충돌회피_탑뷰.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/03_리프트2전구상자공급_리프트1공구상자정리_충돌회피_탑뷰.mp4",
+        "bytes": 40052561,
+        "mb": 40.05,
+        "frames": 7255,
+        "fps": 15.0,
+        "duration_s": 483.67,
+        "resolution": "960x540"
+      },
+      {
+        "file": "03_리프트2전구상자공급_리프트1공구상자정리_충돌회피_투핑거1.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/03_리프트2전구상자공급_리프트1공구상자정리_충돌회피_투핑거1.mp4",
+        "bytes": 22818706,
+        "mb": 22.82,
+        "frames": 7255,
+        "fps": 15.0,
+        "duration_s": 483.67,
+        "resolution": "640x360"
+      },
+      {
+        "file": "03_리프트2전구상자공급_리프트1공구상자정리_충돌회피_투핑거2.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/03_리프트2전구상자공급_리프트1공구상자정리_충돌회피_투핑거2.mp4",
+        "bytes": 26836263,
+        "mb": 26.84,
+        "frames": 7255,
+        "fps": 15.0,
+        "duration_s": 483.67,
+        "resolution": "640x360"
+      },
+      {
+        "file": "04_리프트1흡착박스LS공급_HMI.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/04_리프트1흡착박스LS공급_HMI.mp4",
+        "bytes": 233222942,
+        "mb": 233.22,
+        "frames": 10200,
+        "fps": 15.0,
+        "duration_s": 680.0,
+        "resolution": "1600x900"
+      },
+      {
+        "file": "04_리프트1흡착박스LS공급_탑뷰.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/04_리프트1흡착박스LS공급_탑뷰.mp4",
+        "bytes": 53862887,
+        "mb": 53.86,
+        "frames": 10198,
+        "fps": 15.0,
+        "duration_s": 679.87,
+        "resolution": "960x540"
+      },
+      {
+        "file": "04_리프트1흡착박스LS공급_흡착.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/04_리프트1흡착박스LS공급_흡착.mp4",
+        "bytes": 36433259,
+        "mb": 36.43,
+        "frames": 10198,
+        "fps": 15.0,
+        "duration_s": 679.87,
+        "resolution": "640x360"
+      },
+      {
+        "file": "05_리프트1협동범퍼공급_HMI.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/05_리프트1협동범퍼공급_HMI.mp4",
+        "bytes": 117042490,
+        "mb": 117.04,
+        "frames": 4662,
+        "fps": 15.0,
+        "duration_s": 310.8,
+        "resolution": "1600x900"
+      },
+      {
+        "file": "05_리프트1협동범퍼공급_탑뷰.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/05_리프트1협동범퍼공급_탑뷰.mp4",
+        "bytes": 24427408,
+        "mb": 24.43,
+        "frames": 4662,
+        "fps": 15.0,
+        "duration_s": 310.8,
+        "resolution": "960x540"
+      },
+      {
+        "file": "05_리프트1협동범퍼공급_투핑거1.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/05_리프트1협동범퍼공급_투핑거1.mp4",
+        "bytes": 21147000,
+        "mb": 21.15,
+        "frames": 4662,
+        "fps": 15.0,
+        "duration_s": 310.8,
+        "resolution": "640x360"
+      },
+      {
+        "file": "05_리프트1협동범퍼공급_투핑거2.mp4",
+        "path": "/home/dbwlghks321/orca/workspaces/ws_cobot3_pjt/최종통합/experiments/videos/submission/05_리프트1협동범퍼공급_투핑거2.mp4",
+        "bytes": 22076323,
+        "mb": 22.08,
+        "frames": 4662,
+        "fps": 15.0,
+        "duration_s": 310.8,
+        "resolution": "640x360"
+      }
+    ]
+  },
+  "not_tested": [
+    "Physical 2-PC network split (layout:=two across two physical hosts; #146 timeline reset merged & unit-tested, live 60 Hz GUI verified in layout:=solo on single GPU host)",
+    "Real hardware robot / physical Doosan arm & physical LiDAR (real_mode)"
+  ]
+}

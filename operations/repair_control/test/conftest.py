@@ -29,7 +29,7 @@ def _install_stubs():
         return m
 
     class RobotState(Msg):
-        CHARGING, MOVING, DETECTING, PICKING, PLACING, WAITING, BLOCKED, FAILED, ESTOP, YIELDING, OFFLINE = range(11)
+        CHARGING, MOVING, DETECTING, PICKING, PLACING, WAITING, BLOCKED, FAILED, ESTOP, YIELDING, OFFLINE, WAIT_OPERATOR = range(12)
 
     class TaskState(Msg):
         PREPARING, WORKING, ASSISTING, SUCCESS, FAILED, ALLOCATING, CANCELED = range(7)
@@ -43,6 +43,18 @@ def _install_stubs():
     class BayState(Msg):
         EMPTY, PARKED, IN_SERVICE, MOVING = range(4)
 
+    goal_status = type('GoalStatus', (), {'STATUS_SUCCEEDED': 4, 'STATUS_CANCELED': 5, 'STATUS_ABORTED': 6})
+    try:
+        from action_msgs.msg import GoalStatus  # noqa: F401
+    except ImportError:
+        mod('action_msgs')
+        mod('action_msgs.msg', GoalStatus=goal_status)
+    for package, name in (('rosgraph_msgs', 'Clock'), ('std_msgs', 'String')):
+        try:
+            __import__(f'{package}.msg')
+        except ImportError:
+            mod(package)
+            mod(f'{package}.msg', **{name: Msg})
     mod('repair_interfaces')
     mod('repair_interfaces.msg', RobotState=RobotState, TaskState=TaskState, LocationState=LocationState,
         EquipmentState=EquipmentState, BayState=BayState, ItemRequest=Msg, InventoryItem=Msg, SystemStatus=Msg, EventEntry=Msg,
@@ -56,6 +68,8 @@ def _install_stubs():
         except ImportError:
             mod('rclpy')
             mod('rclpy.action', ActionClient=Msg)
+            mod('rclpy.qos', qos_profile_sensor_data=object())
+            mod('rclpy.clock', Clock=Msg, ClockType=types.SimpleNamespace(STEADY_TIME=3))
 
 
 try:
@@ -63,6 +77,8 @@ try:
     from repair_interfaces.msg import EventEntry, RobotState  # noqa: F401
     from repair_interfaces.srv import EquipmentCommand, TaskCancel  # noqa: F401
     import rclpy.action  # noqa: F401
+    if not hasattr(RobotState, 'WAIT_OPERATOR'):
+        raise ImportError('overlay predates the operator recovery message')
 except ImportError:
     for k in [k for k in sys.modules if k == 'repair_interfaces' or k.startswith('repair_interfaces.')]:
         del sys.modules[k]

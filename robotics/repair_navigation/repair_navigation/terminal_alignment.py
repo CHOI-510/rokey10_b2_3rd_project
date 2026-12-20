@@ -14,6 +14,8 @@ from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
 from tf2_ros import Buffer, TransformException, TransformListener
 
+from repair_common.config_loader import load_timing
+
 
 POSITION_TOLERANCE_M = .10
 HEADING_TOLERANCE_RAD = math.radians(3.)
@@ -43,6 +45,7 @@ class TerminalAlignment:
         self.scans = deque(maxlen=6)
         self.refiner = None
         self.scan_solution = None
+        self._timing_cache = None
         if self.refine:
             node.create_subscription(LaserScan, "scan", self.receive_scan, qos_profile_sensor_data)
             node.create_subscription(
@@ -78,16 +81,38 @@ class TerminalAlignment:
             self.node.get_logger().warning(str(error))
         self.scan_solution = None
 
-    def estimated_pose(self):
+    def _limits(self):
+        cached = getattr(self, '_timing_cache', None)
+        if cached is None:
+            timing = load_timing()
+            fresh = timing['sensor_freshness_s']
+            cached = (
+                float(fresh['tf_age_s']),
+                float(fresh['scan_age_s']),
+                float(timing['move_to']['wait_stop_s']),
+            )
+            self._timing_cache = cached
+        return cached
+
+    def _wall_limit(self) -> float:
+        cached = getattr(self, '_wall_limit_cache', None)
+        if cached is None:
+            fresh = load_timing()['sensor_freshness_s']
+            cached = max(float(fresh['scan_age_s']), float(fresh.get('wall_age_s', fresh['scan_age_s'])))
+            self._wall_limit_cache = cached
+        return cached
+
+    def estimated_pose(self, refine: bool = True):
         def vector(transform):
             return np.array((transform.translation.x, transform.translation.y, yaw(transform.rotation)))
 
+        tf_age_s, scan_age_s, _ = self._limits()
         latest_tf = self.buffer.lookup_transform("map", "base_link", Time())
         stamp = Time.from_msg(latest_tf.header.stamp).nanoseconds
-        if abs(self.node.get_clock().now().nanoseconds - stamp) > MAX_SAMPLE_AGE_NS:
+        if abs(self.node.get_clock().now().nanoseconds - stamp) > int(tf_age_s * 1e9):
             raise RuntimeError("Terminal pose TF is stale")
         latest = vector(latest_tf.transform)
-        if not self.refine:
+        if not (self.refine and refine):
             return latest
         from .scan_refinement import rotation
 
@@ -95,7 +120,8 @@ class TerminalAlignment:
         scan = next((sample for sample in reversed(tuple(self.scans))
                      if Time.from_msg(sample[1].header.stamp).nanoseconds <= tf_time), None)
         refiner = self.refiner
-        if scan is None or refiner is None or time.monotonic()-scan[0] > .35:
+        wall_age_s = self._wall_limit()
+        if scan is None or refiner is None or time.monotonic()-scan[0] > wall_age_s:
             raise RuntimeError("No fresh scan or static map for terminal registration")
         if self.scan_solution is None or self.scan_solution[0] != scan[0]:
             when = Time.from_msg(scan[1].header.stamp)
@@ -110,7 +136,10 @@ class TerminalAlignment:
 
     def wait_until_stopped(self, goal, check=None):
         """Confirm fresh odometry hold after Nav2 arrival without map-pose correction."""
-        deadline = time.monotonic() + 16.0
+        tf_age_s, scan_age_s, wait_stop_s = self._limits()
+        wall_age_s = self._wall_limit()
+        max_age_ns = int(tf_age_s * 1e9)
+        deadline = time.monotonic() + wait_stop_s
         first = last_stamp = None
         while rclpy.ok() and time.monotonic() < deadline:
             if check is not None:
@@ -124,10 +153,10 @@ class TerminalAlignment:
                 received, stamp, motion, pose = measurement
                 speed = math.hypot(motion.linear.x, motion.linear.y)
                 turn_rate = abs(motion.angular.z)
-                if (time.monotonic()-received <= .35 and abs(clock-stamp) <= MAX_SAMPLE_AGE_NS
+                if (time.monotonic()-received <= wall_age_s and abs(clock-stamp) <= max_age_ns
                         and all(map(math.isfinite, (*pose, speed, turn_rate)))
                         and speed <= STOP_SPEED_LIMIT_MPS and turn_rate <= STOP_TURN_LIMIT_RADPS):
-                    if (first is None or not 0 <= stamp-last_stamp <= MAX_SAMPLE_AGE_NS
+                    if (first is None or not 0 <= stamp-last_stamp <= max_age_ns
                             or math.dist(pose[:2], first[1][:2]) > STOP_DRIFT_M
                             or abs(math.remainder(pose[2]-first[1][2], math.tau)) > STOP_DRIFT_RAD):
                         first = max(clock, stamp), pose
@@ -142,7 +171,10 @@ class TerminalAlignment:
         raise RuntimeError("MoveTo WAIT could not verify a continuous odometry stop")
 
     def settle(self, goal, target, check=None):
-        deadline = time.monotonic() + (45.0 if self.terminal_timeout_sim else 16.0)
+        tf_age_s, scan_age_s, wait_stop_s = self._limits()
+        wall_age_s = self._wall_limit()
+        max_age_ns = int(tf_age_s * 1e9)
+        deadline = time.monotonic() + (45.0 if self.terminal_timeout_sim else wait_stop_s)
         sim_started = self.node.get_clock().now().nanoseconds
         stable_since = None
         previous_stable_stamp = None
@@ -164,11 +196,11 @@ class TerminalAlignment:
             if clock != last_clock:
                 last_clock, clock_seen = clock, time.monotonic()
             measurement = self.odom
-            if (time.monotonic()-clock_seen > .35 or measurement is None
-                    or time.monotonic()-measurement[0] > .35):
+            if (time.monotonic()-clock_seen > wall_age_s or measurement is None
+                    or time.monotonic()-measurement[0] > wall_age_s):
                 raise RuntimeError("Terminal correction lost the clock or filtered odometry")
             stamp, motion, odom_pose = measurement[1:]
-            if abs(clock - stamp) > MAX_SAMPLE_AGE_NS:
+            if abs(clock - stamp) > max_age_ns:
                 raise RuntimeError("Filtered odometry stamp is stale")
             speed = math.hypot(motion.linear.x, motion.linear.y)
             turn_rate = abs(motion.angular.z)
@@ -180,8 +212,8 @@ class TerminalAlignment:
                 stable_since = previous_stable_stamp = None
                 stable_poses.clear()
                 invalid_since = time.monotonic() if invalid_since is None else invalid_since
-                if time.monotonic()-invalid_since > .35:
-                    raise RuntimeError(f"Terminal pose unavailable for 0.35 seconds: {error}") from error
+                if time.monotonic()-invalid_since > wall_age_s:
+                    raise RuntimeError(f"Terminal pose unavailable for {wall_age_s:g} seconds: {error}") from error
                 time.sleep(.05)
                 continue
             invalid_since = None
@@ -214,7 +246,7 @@ class TerminalAlignment:
                 # A fresh speed sample alone cannot establish a stop. Track
                 # displacement from the first stationary sample as well.
                 if (stable_since is None or previous_stable_stamp is None
-                        or not 0 <= stamp - previous_stable_stamp <= MAX_SAMPLE_AGE_NS or drifted):
+                        or not 0 <= stamp - previous_stable_stamp <= max_age_ns or drifted):
                     stable_since = clock
                     stable_poses.clear()
                 if not stable_poses or stamp != previous_stable_stamp:

@@ -11,13 +11,14 @@
 import threading
 import time
 
+from action_msgs.msg import GoalStatus
 from rclpy.action import ActionClient
 from repair_interfaces.action import ManipTask, MoveTo, PickPlace
 from repair_interfaces.msg import RobotState
 from repair_interfaces.srv import Detect
 
 from repair_common import names
-from repair_common.config_loader import location_xyyaw
+from repair_common.config_loader import load_timing, location_xyyaw
 
 
 def cancel_late_goal(fut):
@@ -71,6 +72,8 @@ class RobotHandle:
         self.runtime_preflight = None
         self.arm_safe = True              # 마지막 팔 동작 뒤 팔이 접혀 있다고 확인됐는지 (아니면 주행 금지)
         self.last_message = ''
+        self.vehicle_preempted = False
+        self.recovery_terminal = False
         self._pre_estop = None
         self.control_override = ''     # QUARANTINED | COOPERATIVE … (관제가 명시한 제어권 · 비면 상태에서 유도)
         self.role = ''
@@ -122,7 +125,14 @@ class RobotHandle:
         return 'wrist_cam' if self.state in self.MANIP_STATES else ''
 
     # ── 명령 (블로킹)
-    def move_to(self, location: str, timeout: float = 300.0) -> bool:
+    def move_to(self, location: str, timeout: float | None = None) -> bool:
+        return self.move_to_pose(location, location_xyyaw(self.locs, location), timeout)
+
+    def move_to_pose(self, location: str, pose, timeout: float | None = None, *, mode: str = '') -> bool:
+        # The caller must hold the reservation for this pose's operating area.
+        if timeout is None:
+            timeout = float(load_timing()['move_to']['control_s'])
+        self.last_message = 'not_sent'
         if self.control_override in ('MANIPULATION', 'QUARANTINED'):    # 베이스 명령 상호 배제
             self.node.events.error(f'{location} 이동 거부 · 제어권 {self.control_override}', robot_id=self.id,
                                    category='control')
@@ -130,18 +140,24 @@ class RobotHandle:
         if not self.arm_safe:                            # 팔이 펴진 채일 수 있음 → 주행 거부 (작업자 확인 후 소환으로 해제)
             self.node.events.error(f'{location} 이동 거부 · 팔 상태 확인 필요', robot_id=self.id)
             return False
-        x, y, yaw = location_xyyaw(self.locs, location)
+        x, y, yaw = pose
         goal = MoveTo.Goal()
         goal.x, goal.y, goal.yaw = x, y, yaw
+        if mode:
+            goal.mode = mode
         self.target = location
         self.state = RobotState.MOVING
         ok = self._run(self._move, self._move_name, goal, timeout)
         self.target = ''
         if ok:
             self.location = location
+        if self.runtime_preflight is not None and hasattr(self.runtime_preflight, 'refresh_drive_ready'):
+            self.runtime_preflight.refresh_drive_ready()
         return ok
 
-    def pick(self, item: str, pose, timeout: float = 270.0, *, toolbox_approach=False, toolbox_batch=False, toolbox_slot=None, retail=False) -> bool:
+    def pick(self, item: str, pose, timeout: float | None = None, *, toolbox_approach=False, toolbox_batch=False, toolbox_slot=None, retail=False) -> bool:
+        if timeout is None:
+            timeout = float(load_timing()['pick_place']['control_s'])
         goal = PickPlace.Goal()
         goal.mode = PickPlace.Goal.PICK
         goal.item = item
@@ -158,7 +174,9 @@ class RobotHandle:
         self.state = RobotState.PICKING
         return self._arm(goal, timeout)
 
-    def place(self, item: str, preset: str, timeout: float = 270.0) -> bool:
+    def place(self, item: str, preset: str, timeout: float | None = None) -> bool:
+        if timeout is None:
+            timeout = float(load_timing()['pick_place']['control_s'])
         goal = PickPlace.Goal()
         goal.mode = PickPlace.Goal.PLACE
         goal.item = item
@@ -167,12 +185,13 @@ class RobotHandle:
         return self._arm(goal, timeout)
 
     STATE_OF_SKILL = {'table_scan': RobotState.DETECTING, 'rack_pick': RobotState.PICKING,
-                      'shelf_search_pick': RobotState.PICKING, 'stock_pick': RobotState.PICKING,
-                      'cleanup_pick': RobotState.PICKING}
+                      'shelf_search_pick': RobotState.PICKING, 'stock_pick': RobotState.PICKING}
 
     def manip(self, skill: str, item: str = '', location: str = '', params: str = '', task_id: str = '',
-              timeout: float = 270.0):
+              timeout: float | None = None):
         """ManipTask 1건 (블로킹) → (code, items, stopped, message). 서버가 없으면 UNSUPPORTED (움직이지 않음)."""
+        if timeout is None:
+            timeout = float(load_timing()['pick_place']['control_s'])
         if not self._manip.server_is_ready():
             return 'UNSUPPORTED', [], True, 'manip_task 서버 없음'
         goal = ManipTask.Goal(task_id=task_id, skill=skill, item=item, location=location, params=params)
@@ -205,6 +224,15 @@ class RobotHandle:
             self.node.events.error(f'팔 상태 확인 필요 ({self.last_message}) · 주행 안 함', robot_id=self.id)
         return ok
 
+    def recovery_idle(self):
+        with self._goal_lock:
+            return not self._sending and self._goal is None
+
+    def preempt_for_vehicle(self):
+        """차량 동선 진입 직전 안전 정지를 위해 현재 주행을 일시 중단 표시 후 취소."""
+        self.vehicle_preempted = True
+        self.cancel()
+
     def cancel(self):
         with self._goal_lock:
             gh = self._goal
@@ -229,11 +257,15 @@ class RobotHandle:
         else:
             self.state = idle
 
-    def _run(self, client, name, goal, timeout, accept_timeout: float = 5.0) -> bool:
+    def _run(self, client, name, goal, timeout, accept_timeout: float | None = None) -> bool:
+        if accept_timeout is None:
+            accept_timeout = float(load_timing()['move_to']['accept_s'])
         log = self.node.events
         with self._goal_lock:
             self._sending, self._cancel_pending = True, False
         self.last_message = 'not_sent'
+        self.vehicle_preempted = False
+        self.recovery_terminal = False
         # 위 줄 '전에' 들어온 취소 · 비상정지는 cancel() 이 무시했으므로 여기서 직접 확인.
         # (관제는 취소 플래그 · estop 을 먼저 세우고 cancel() 을 부른다 → 둘 중 하나에서 반드시 잡힘)
         guard = self.guard
@@ -271,6 +303,13 @@ class RobotHandle:
             if pending and res.result.success:
                 self.last_message = 'cancel_outcome_unconfirmed'
                 return False
+            self.recovery_terminal = (
+                client in (self._pp, self._manip)
+                and res.status == GoalStatus.STATUS_ABORTED and not res.result.success
+                and not self.arm_uncertain(self.last_message)
+                and not self.last_message.startswith(('busy', 'unsupported', 'stopped', 'canceled', 'goal_'))
+                and 'unavailable' not in self.last_message
+            )
             return bool(res.result.success) and not pending
         finally:
             with self._goal_lock:
@@ -286,11 +325,16 @@ class DetectClient:
         self.workbench_toolbox = node.create_client(Detect, names.DETECT_WORKBENCH_TOOLBOX, callback_group=cb)
         self.retail_top = node.create_client(Detect, names.DETECT_RETAIL_TOP, callback_group=cb)
 
-    def detect(self, robot_id: str, item: str, timeout: float = 55.0, *, workbench_toolbox=False, retail_top=False):
+    def detect(self, robot_id: str, item: str, timeout: float | None = None, *, workbench_toolbox=False, retail_top=False):
         """성공하면 PoseStamped (robotN/base_link 기준), 실패하면 None.
 
-        timeout 은 detect_server 의 snapshot_timeout(28 s) + 관측 자세 이동보다 길어야 한다."""
+        timeout 은 detect_server 의 snapshot_timeout + 관측 자세 이동보다 길어야 한다."""
+        if timeout is None:
+            timeout = float(load_timing()['detect']['control_default_s'])
         cli = self.retail_top if retail_top else self.workbench_toolbox if workbench_toolbox else self.cli
+        robot = self.node.robots.get(robot_id)
+        if robot is not None:
+            robot.recovery_terminal = False
         if not cli.wait_for_service(timeout_sec=3.0):
             self.node.events.error(f'{cli.srv_name} 서버 없음', robot_id=robot_id)
             return None
@@ -299,5 +343,8 @@ class DetectClient:
         req.item = item
         res = wait_future(cli.call_async(req), timeout)
         if res is None or not res.success:
+            if robot is not None and res is not None:
+                robot.recovery_terminal = True
+                robot.last_message = '객체 검출 실패 응답'
             return None
         return res.pose

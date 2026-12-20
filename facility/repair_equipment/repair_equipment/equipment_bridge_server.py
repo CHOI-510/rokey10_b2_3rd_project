@@ -29,7 +29,7 @@ from repair_interfaces.action import EquipmentTask
 from std_msgs.msg import String
 
 from repair_common import names
-from repair_common.config_loader import load_equipment
+from repair_common.config_loader import load_equipment, load_timing
 
 
 class EquipmentBridge(Node):
@@ -37,12 +37,19 @@ class EquipmentBridge(Node):
         super().__init__('equipment_bridge_server')
         self.eid = self.get_namespace().strip('/')
         equipment = load_equipment()
+        timing = load_timing()
         cfg = (equipment.get('equipment') or {}).get(self.eid)
         if cfg is None:
             raise ValueError(f'equipment.yaml 에 없는 장비 namespace: {self.eid}')
         self.ops = {op: list(t or []) for op, t in (cfg.get('ops') or {}).items()}
         # Allow the physical deadline to expire and its final result to reach ROS.
-        minimum_timeout = float(equipment['vehicle_execution_timeout_s']) + 5.0 if cfg['kind'] == 'vehicle' else 0.0
+        vehicle_timing = timing.get('vehicle') or {}
+        vehicle_budget_s = max(
+            float(equipment['vehicle_execution_timeout_s']),
+            float(vehicle_timing.get('control_s', 0.0)),
+            float(vehicle_timing.get('link_s', 0.0)),
+        )
+        minimum_timeout = vehicle_budget_s + 5.0 if cfg['kind'] == 'vehicle' else 0.0
         self.declare_parameter('timeout', minimum_timeout or 120.0)
         self.minimum_timeout = minimum_timeout
         cb = ReentrantCallbackGroup()

@@ -37,8 +37,8 @@ scan_pose: {tilt_deg: 0.0, cam_height_m: 1.05, forward_m: 0.30}
 approach:
   standoff_by_level: {0: 1.0, 1: 1.0, 2: 0.9}   # 층(index)별 차체-품목 거리. 없으면 standoff_m
   standoff_m: 1.00          # 로봇 차체 중심 ↔ 품목 중심 앞뒤 거리 (공구상자와 같은 값)
-  v_max: 0.60
-  w_max: 0.85
+  v_max: 0.40               # manipulation/motion.yaml shelf_approach 기준과 통일
+  w_max: 0.55
   pos_tol_m: 0.04
   drive_timeout_s: 90
   # 진열대 앞 가장자리와 차체 앞면 사이 최소 여유 (이보다 가까우면 주행 거부)
@@ -57,7 +57,8 @@ vision:
 grasp:
   # 닫힌 패드 중심 높이 = 품목 바닥 + frac × 높이. 윗면에서 pad_top_margin 보다 가까우면 윗면 아래로 내린다.
   height_frac: 0.60
-  height_frac_by_item: {engine_oil: 0.72, washer_fluid: 0.76}   # 손바닥이 병 윗면에 닿지 않게 윗쪽을 잡는다 (캐니스터 0.258 m)
+  height_frac_by_item: {bulb_box: 0.85, engine_oil: 0.72, washer_fluid: 0.76}   # 100 mm 전구박스 원거리(0.81m) 차체·팔 중력 처짐(~30mm) 보정해 실물 중앙 파지 + 선반 바닥 스침 방지
+  grasp_top_margin_by_item: {bulb_box: -0.020}
   pad_half_len_m: 0.030             # 패드 길이 절반 (실행 때 패드 충돌 상자에서 읽은 값으로 덮어쓴다)
   hand_radius_margin_m: 0.07        # 손목 · 카메라 마운트 반지름 여유 (손 윗끝 = 가장 높은 링크 원점 + 이 값)
   # 링크 캡슐 반지름(m): 후보 자세마다 FK 로 팔뚝~그리퍼를 캡슐로 만들어 위 · 아래 판과 간격을 잰다 (실측 충돌 로그로 정함)

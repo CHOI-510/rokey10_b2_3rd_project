@@ -95,6 +95,15 @@ def load_inventory() -> dict:
     return _load('inventory.yaml')
 
 
+def load_demo_inventory() -> dict:
+    """Use the configured demo counts with ordinary metadata and defaults."""
+    config = load_inventory()
+    inventory = config['inventory']
+    demo = config['demo']
+    return {'inventory': {item: {**entry, **demo.get(item, {})}
+                          for item, entry in inventory.items()}}
+
+
 def load_equipment() -> dict:
     """equipment (리프트 · 차량 수동 조작)"""
     return _load('equipment.yaml')
@@ -128,6 +137,16 @@ def active_robot_ids(robots_cfg: dict) -> list:
 def load_cooperative_policy() -> dict:
     """cooperative_policy.yaml (RMF · 협동 stage · route_zones)"""
     return _load('cooperative_policy.yaml')
+
+
+def load_timing(profile: str | None = None) -> dict:
+    """timing.yaml 에서 실행 프로파일(realtime / gui_60hz)에 맞는 타임아웃 · 신선도 설정을 읽는다."""
+    data = _load('timing.yaml')
+    selected = profile or os.environ.get('REPAIR_TIMING_PROFILE', '').strip() or data['default_profile']
+    profiles = data['profiles']
+    if selected not in profiles:
+        raise ValueError(f'Unknown timing profile {selected!r}; expected one of {sorted(profiles)}')
+    return profiles[selected]
 
 
 def bumper_route_zones(policy, locations, pickup, receiving, *, workplace=None):

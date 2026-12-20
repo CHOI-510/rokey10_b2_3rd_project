@@ -43,7 +43,7 @@ class Evacuation:
             return False, f'{r.holding} 파지 · 유지 중'
         if r.state in (RobotState.PICKING, RobotState.PLACING, RobotState.DETECTING):
             return False, '팔 동작 중'
-        if r.state in (RobotState.ESTOP, RobotState.FAILED, RobotState.OFFLINE):
+        if r.state in (RobotState.ESTOP, RobotState.FAILED, RobotState.OFFLINE, RobotState.WAIT_OPERATOR):
             return False, '정지 · 고장 상태'
         if not r.arm_safe:
             return False, '팔 상태 확인 필요'
@@ -59,7 +59,16 @@ class Evacuation:
         here = (r.x, r.y) if hasattr(r, 'x') else location_xyyaw(self.node.locs, r.location)[:2]
         free = [n for n in self.refuges() if res.owner.get(n) in (None, r.id) and not self._in_zones(n, zones)]
         free.sort(key=lambda n: math.dist(here, location_xyyaw(self.node.locs, n)[:2]))
-        return free[0] if free else None
+        if free:
+            return free[0]
+        # The robot's own mapped charging berth can serve as the refuge when
+        # both dedicated refuges lie within the active route.
+        home = r.home
+        can_go = getattr(self.node.mover, 'can_go', None)
+        if (res.owner.get(home) in (None, r.id) and not self._in_zones(home, zones)
+                and (can_go is None or can_go(home))):
+            return home
+        return None
 
     def _in_zones(self, place, zones):
         """장소가 잠글 구역에 드는가 (이름 목록 또는 좌표). 좌표만 겹쳐도 그리로 대피시키면 바로 잠금이 거절된다."""

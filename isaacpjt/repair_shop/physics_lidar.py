@@ -50,6 +50,27 @@ class PhysicsLidar:
         cross = edges[:, 0] * offsets[..., 1] - edges[:, 1] * offsets[..., 0]
         return bool(np.all(cross >= 0) or np.all(cross <= 0))
 
+    def _footprint_exits(self, origin):
+        """Distance along each beam from the sensor to the footprint boundary.
+
+        A return at or before this distance lies inside the footprint, which replaces one
+        polygon test per hit with a float comparison. Returns None when that shortcut does not
+        hold (sensor outside the footprint, or a footprint that is not strictly convex).
+        """
+        start = self.footprint
+        edge = np.roll(start, -1, axis=0) - start
+        following = np.roll(edge, -1, axis=0)
+        turn = edge[:, 0] * following[:, 1] - edge[:, 1] * following[:, 0]
+        offset = np.asarray(origin, dtype=float) - start
+        side = edge[:, 0] * offset[:, 1] - edge[:, 1] * offset[:, 0]
+        if not ((np.all(turn > 0) or np.all(turn < 0)) and (np.all(side > 0) or np.all(side < 0))):
+            return None
+        beams = np.asarray(self.DIRECTIONS, dtype=float)
+        closing = beams[:, None, 0] * edge[None, :, 1] - beams[:, None, 1] * edge[None, :, 0]
+        with np.errstate(divide='ignore', invalid='ignore'):
+            along = side[None, :] / closing
+        return np.where(along > 0, along, np.inf).min(axis=1)
+
     def _seated_bodies(self, chassis_position, axes):
         if self.arm is None or self.arm.cfg.get('tray_profile') != 'pocket':
             return set()
@@ -82,7 +103,6 @@ class PhysicsLidar:
         axis_x = q_rot(chassis_pose[1], [1.0, 0.0, 0.0])
         axis_y = q_rot(chassis_pose[1], [0.0, 1.0, 0.0])
         axes = np.column_stack((axis_x, axis_y))
-        seated = self._seated_bodies(chassis_pose[0], axes)
         sensor_xy = (sensor_pose[0] - chassis_pose[0]) @ axes
         msg = LaserScan()
         msg.header.frame_id = self.frame
@@ -97,20 +117,26 @@ class PhysicsLidar:
 
         ranges = []
         own_prefix = f'{self.root}/'
-        for x, y in self.DIRECTIONS:
+        exits = self._footprint_exits(sensor_xy)
+        for index, (x, y) in enumerate(self.DIRECTIONS):
             direction = Gf.Vec3f(*(x * axis_x + y * axis_y))
             distance = math.inf
+            footprint_exit = None if exits is None else float(exits[index])
 
             def record(hit):
                 nonlocal distance
+                hit_distance = hit.distance
+                if hit_distance >= distance or hit_distance < self.RANGE_MIN:
+                    return True
+                # Ignore all returns inside the robot footprint.
+                if footprint_exit is not None:
+                    if hit_distance <= footprint_exit:
+                        return True
+                elif self._inside_footprint(sensor_xy + hit_distance * np.array([x, y])):
+                    return True
                 hit_path = str(hit.rigid_body)
-                is_self = hit_path == self.root or hit_path.startswith(own_prefix)
-                if hit_path in seated:
-                    # Only the in-footprint return from this verified load belongs to the robot.
-                    # Keep raycast_all traversing the ray to find the next, external surface.
-                    is_self = self._inside_footprint(sensor_xy + hit.distance * np.array([x, y]))
-                if not is_self and hit.distance >= self.RANGE_MIN:
-                    distance = min(distance, hit.distance)
+                if hit_path != self.root and not hit_path.startswith(own_prefix):
+                    distance = hit_distance
                 return True
 
             self.query.raycast_all(origin, direction, self.RANGE_MAX, record)

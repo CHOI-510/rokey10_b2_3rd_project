@@ -1,9 +1,11 @@
 """로봇 위치 구독 · 배터리 갱신 · SystemStatus 발행 (2 Hz) · 통계는 5초마다 DB 에서."""
+import json
 import math
 import time
 
 from geometry_msgs.msg import PoseWithCovarianceStamped
 from repair_interfaces.msg import Capability, EventEntry, LocationState, RobotState, SystemStatus
+from std_msgs.msg import String
 
 from repair_common import names
 
@@ -20,6 +22,7 @@ class StatusMonitor:
         self.node = node
         self.period = period
         self.pub = node.create_publisher(SystemStatus, names.SYSTEM_STATUS, 10)
+        self.priority_pub = node.create_publisher(String, '/control/encounter_priorities', 10)
         for rid, r in node.robots.items():
             node.create_subscription(
                 PoseWithCovarianceStamped, names.ns(rid, names.ROBOT_POSE),
@@ -33,6 +36,13 @@ class StatusMonitor:
         p = msg.pose.pose
         robot.x, robot.y = p.position.x, p.position.y
         robot.yaw = yaw_from_quat(p.orientation)
+        q = p.orientation
+        stamp = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
+        pose = (p.position.x, p.position.y, yaw_from_quat(q))
+        valid = (msg.header.frame_id == 'map' and stamp > 0
+                 and all(math.isfinite(v) for v in (*pose, q.x, q.y, q.z, q.w))
+                 and abs(q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w - 1.0) < 0.01)
+        robot.map_pose_sample = (time.monotonic(), stamp, *pose) if valid else None
 
     def _tick(self):
         n = self.node
@@ -47,6 +57,9 @@ class StatusMonitor:
         msg.estop = n.estop
         msg.robots = [r.to_msg() for r in n.robots.values()]
         msg.tasks = n.tasks.to_msgs()
+        recoveries = getattr(n, 'operator_recoveries', None)
+        if recoveries is not None:
+            msg.operator_recoveries = recoveries.snapshot()
         msg.locations = self._locations()
         msg.inventory = n.inventory.to_msgs()
         msg.equipment = n.equipment.to_msgs()
@@ -72,10 +85,15 @@ class StatusMonitor:
                     why = retail_supply.request_error(n, [item])
                     msg.capabilities.append(Capability(
                         name=f'supply.{item}', enabled=why is None, reason=why or ''))
+            for item, spec in n.locs['items'].items():
+                if spec.get('supply_skill') == 'stock_pick':
+                    why = n.stock_supply_error(item)
+                    msg.capabilities.append(Capability(
+                        name=f'supply.{item}', enabled=why is None, reason=why or ''))
             coop = getattr(n, 'cooperative_client', None)
             if coop is None or not coop.server_is_ready():
                 for capability in msg.capabilities:
-                    if capability.name in ('feature.cooperative_transport', 'feature.bumper_dispose'):
+                    if capability.name == 'feature.cooperative_transport':
                         capability.enabled = False
                         capability.reason = '협동 실행기 사용 불가'
         msg.events = [EventEntry(stamp=float(e['ts']), level=e['level'], robot_id=e['robot_id'] or '',
@@ -89,6 +107,14 @@ class StatusMonitor:
             msg.success_rate = float(st['success_rate'])
             msg.avg_task_sec = float(st['avg_total_sec'])
         self.pub.publish(msg)
+        priorities = {
+            r.id: (3 if (r.role in ('leader', 'follower') or r.control_override == 'COOPERATIVE')
+                   else 2 if getattr(r, 'holding', '')
+                   else 1 if (r.task_id and getattr(r, 'target', '') != r.home)
+                   else 0)
+            for r in n.robots.values()
+        }
+        self.priority_pub.publish(String(data=json.dumps(priorities)))
 
     def _sense_nav_camera(self, caps):
         """주행 카메라 토픽에 발행자가 보이면 nav_camera 활성으로 표시 (구독하지 않음 · 대역폭 0)."""

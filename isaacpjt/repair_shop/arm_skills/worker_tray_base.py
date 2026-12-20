@@ -6,7 +6,7 @@ import time
 import numpy as np
 
 from arm_link import _quat_to_rotm, _stage, robot_base_path, world_pose
-from shop_config import load_common, location
+from shop_config import load_common, load_timing, location
 from toolbox_grasp.mecanum_approach import approach_frames, exclusive_actuation
 
 
@@ -94,6 +94,9 @@ class WorkerTrayBase:
             raise RuntimeError('worker_tray_mobile_load_unverifiable')
         if item and task._check_toolbox_regrasp() != 'done':
             raise RuntimeError('worker_tray_mobile_load_unverifiable')
+        freshness = load_timing()['sensor_freshness_s']
+        wall_age_s = max(0.35, float(freshness.get('wall_age_s', 0.35)))
+        scan_age_s = max(0.35, float(freshness.get('scan_age_s', 0.35)))
         initial_load = self._load(item) if item else None
         latest = gate_future = gate_stamp = None
         start = time.monotonic()
@@ -104,14 +107,14 @@ class WorkerTrayBase:
             nonlocal gate_future, gate_stamp, sent
             now = time.monotonic()
             if gate_future is not None and gate_future.done():
-                if now - sent > 0.35 or not gate_future.result().success:
+                if now - sent > wall_age_s or not gate_future.result().success:
                     raise RuntimeError('worker_tray_mobile_drive_gate_unverifiable')
                 gate_stamp = sent
                 gate_future = None
             if gate_future is None and (gate_stamp is None or now - sent >= 0.1) and gate.service_is_ready():
                 sent = now
                 gate_future = gate.call_async(Trigger.Request())
-            return gate_stamp is not None and now - gate_stamp <= 0.35
+            return gate_stamp is not None and now - gate_stamp <= wall_age_s
 
         def receive(scan):
             nonlocal latest
@@ -131,11 +134,11 @@ class WorkerTrayBase:
             yaw = math.atan2(rotation[1, 0], rotation[0, 0])
             if abs(math.remainder(yaw - self.yaw, math.tau)) > self.yaw_tol:
                 raise RuntimeError('worker_tray_mobile_heading_unverifiable')
-            if latest is None or time.monotonic() - latest[1] > 0.35:
+            if latest is None or time.monotonic() - latest[1] > wall_age_s:
                 raise RuntimeError('worker_tray_mobile_scan_stale_unverifiable')
             scan = latest[0]
             stamp = scan.header.stamp.sec + scan.header.stamp.nanosec / 1e9
-            if scan.header.frame_id != 'laser' or not 0 <= task._mobile_sim_time - stamp <= 0.35:
+            if scan.header.frame_id != 'laser' or not 0 <= task._mobile_sim_time - stamp <= scan_age_s:
                 raise RuntimeError('worker_tray_mobile_scan_stale_unverifiable')
             laser_pose = world_pose(laser)
             if laser_pose is None:

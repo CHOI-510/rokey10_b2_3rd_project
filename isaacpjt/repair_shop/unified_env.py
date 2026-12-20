@@ -53,6 +53,17 @@ OFFICIAL_ARM_DRIVES = {
     'ur_wrist_3_joint': (238.061279296875, 0.007935375906527042, 56.0),
 }
 
+# 60Hz(dt=1/60s)에서는 240Hz 기준 과강성·저감쇠(elbow 471k, wrist_1 182k, ζ=0.005)가
+# maxForce(56 N·m) bang-bang 포화 진동과 하강 중 역방향 손목 튕김을 일으키므로 (60/240)^2 스케일 및 감쇠를 적용한다.
+OFFICIAL_ARM_DRIVES_60HZ = {
+    'ur_shoulder_pan_joint': (17226.220703125, 45.0, 330.0),
+    'ur_shoulder_lift_joint': (21281.20703125, 55.0, 330.0),
+    'ur_elbow_joint': (29443.423828125, 40.0, 150.0),
+    'ur_wrist_1_joint': (11413.6748046875, 18.0, 56.0),
+    'ur_wrist_2_joint': (4802.0947265625, 12.0, 56.0),
+    'ur_wrist_3_joint': (1200.0, 4.0, 56.0),
+}
+
 INITIAL_HOME_DEG = (0.0, -95.0, 130.0, 55.0, 90.0, 0.0)
 
 
@@ -120,16 +131,59 @@ def ensure_front_arm_usd(base_usd_path: str, arm_forward: float = 0.25, *, versi
     return str(front_usd)
 
 
+def condition_mecanum_base_60hz(stage: Usd.Stage, robot_prim: str, physics_hz: float = 60.0):
+    """60Hz 물리 주기에서 Ridgeback 48개 경량(70g) 메카넘 롤러의 관성비(71만:1)·접촉여유(2mm)·앞차축 유격(±5°)으로 인한 주행 덜컹거림을 완화한다."""
+    if float(physics_hz) > 90.0:
+        return
+    with Usd.EditContext(stage, stage.GetSessionLayer()):
+        ch = stage.GetPrimAtPath(f'{robot_prim}/chassis_link')
+        if ch and ch.IsValid():
+            ap_pos = ch.GetAttribute('physxArticulation:solverPositionIterationCount')
+            ap_vel = ch.GetAttribute('physxArticulation:solverVelocityIterationCount')
+            if ap_pos and ap_pos.IsValid():
+                ap_pos.Set(64)
+            if ap_vel and ap_vel.IsValid():
+                ap_vel.Set(4)
+        rk = stage.GetPrimAtPath(f'{robot_prim}/joints/front_rocker')
+        if rk and rk.IsValid():
+            for attr_nm, val in (
+                ('physics:lowerLimit', -0.05),
+                ('physics:upperLimit', 0.05),
+                ('drive:angular:physics:stiffness', 5000.0),
+                ('drive:angular:physics:damping', 500.0),
+            ):
+                at = rk.GetAttribute(attr_nm)
+                if at and at.IsValid():
+                    at.Set(float(val))
+        rollers = stage.GetPrimAtPath(f'{robot_prim}/Rollers')
+        if rollers and rollers.IsValid():
+            for rbody in rollers.GetChildren():
+                if rbody.HasAPI(UsdPhysics.MassAPI):
+                    m_at = rbody.GetAttribute('physics:mass')
+                    i_at = rbody.GetAttribute('physics:diagonalInertia')
+                    if m_at and m_at.IsValid():
+                        m_at.Set(0.55)
+                    if i_at and i_at.IsValid():
+                        i_at.Set(Gf.Vec3f(0.0006, 0.0008, 0.0008))
+                mesh_col = stage.GetPrimAtPath(f'{rbody.GetPath()}/Collider')
+                if mesh_col and mesh_col.IsValid():
+                    co = mesh_col.GetAttribute('physxCollision:contactOffset')
+                    if co and co.IsValid():
+                        co.Set(0.012)
+
+
 def configure_robot_drives(
     stage: Usd.Stage,
     robot_prim: str,
     finger_stiff: float = 1500.0,
     finger_damp: float = 12.0,
     finger_max_f: float = 55.0,
+    physics_hz: float = 60.0,
 ):
-    """UR10e 공식 팔 게인, 초기 홈 관절 상태(start_home), 2F-140 force drive를 세션 레이어에 적용한다."""
+    """UR10e 공식 팔 게인(60Hz 감쇠 보정 지원), 초기 홈 관절 상태(start_home), 2F-140 force drive를 세션 레이어에 적용한다."""
+    arm_drives = OFFICIAL_ARM_DRIVES_60HZ if float(physics_hz) <= 90.0 else OFFICIAL_ARM_DRIVES
     with Usd.EditContext(stage, stage.GetSessionLayer()):
-        for (jname, (stiff, damp, max_f)), home_deg in zip(OFFICIAL_ARM_DRIVES.items(), INITIAL_HOME_DEG):
+        for (jname, (stiff, damp, max_f)), home_deg in zip(arm_drives.items(), INITIAL_HOME_DEG):
             jp = stage.GetPrimAtPath(f'{robot_prim}/joints/{jname}')
             if jp and jp.IsValid():
                 d = UsdPhysics.DriveAPI.Apply(jp, 'angular')
@@ -866,7 +920,8 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
                 for body in Usd.PrimRange(stage.GetPrimAtPath(rprim)):
                     if body.HasAPI(UsdPhysics.RigidBodyAPI) and body.GetName().startswith(('ur_', 'gripper_', 'd455_')):
                         PhysxSchema.PhysxRigidBodyAPI.Apply(body).CreateEnableSpeculativeCCDAttr().Set(True)
-        configure_robot_drives(stage, rprim, finger_max_f=finger_max_f)
+        condition_mecanum_base_60hz(stage, rprim, physics_hz=float(cfg.get('physics_hz', 60.0)))
+        configure_robot_drives(stage, rprim, finger_max_f=finger_max_f, physics_hz=float(cfg.get('physics_hz', 60.0)))
         if ped and (ped.get('pedestal') or {}).get('slots'):                   # 일체형 트레이: 첫 홈을 기본 놓는 곳으로
             slots = ped['pedestal']['slots']
             default_slot = robot_hardware.POCKET['default_slots'][kind]
@@ -977,6 +1032,37 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
         if hcfg.get('enabled', False):
             bumper_info['handles'] = attach_bumper_transport_handles(
                 stage, bcfg.get('bumper_prim', '/World/coop_bumper'), bumper_info['rb_prim'], hcfg)
+        reserve_infos = {}
+        for rkey, rstand in (bcfg.get('reserve_stands') or {}).items():
+            rs_yaw = float(rstand.get('station_yaw_deg', p_yaw))
+            v_rs = np.array([math.cos(math.radians(rs_yaw)), math.sin(math.radians(rs_yaw))], float)
+            rs_center = np.asarray(rstand['xy'], float)[:2] - 0.075 * v_rs
+            rs_stand_info = build_pickup_bumper_stand(
+                stage,
+                prim_root=rstand['stand_prim'],
+                stand_xy=(float(rs_center[0]), float(rs_center[1])),
+                stand_z=float(rstand.get('top_z', 0.25)),
+                station_yaw_deg=rs_yaw,
+            )
+            rs_stand_info['bumper_target_xy'] = [float(rstand['xy'][0]), float(rstand['xy'][1])]
+            rs_bumper_prim = rstand['bumper_prim']
+            rs_bumper_info = spawn_dynamic_item(
+                stage=stage,
+                prim_path=rs_bumper_prim,
+                usd_spec=bumper['usd'],
+                xy=tuple(rstand['xy']),
+                support_top_z=float(rstand.get('top_z', 0.25)) + 0.005,
+                yaw_deg=rs_yaw - 180.0,
+                mass_kg=float(bumper['mass_kg']),
+                fallback_size=tuple(bumper['fallback_size']),
+                asset_required=True,
+                fallback_color=(0.22, 0.26, 0.34),
+                custom_data={'coop:required_robots': 2, 'coop:item_class': 'front_bumper', 'coop:reserve_row': str(rkey)},
+            )
+            if hcfg.get('enabled', False):
+                rs_bumper_info['handles'] = attach_bumper_transport_handles(
+                    stage, rs_bumper_prim, rs_bumper_info['rb_prim'], hcfg)
+            reserve_infos[rkey] = {'stand': rs_stand_info, 'bumper': rs_bumper_info}
         recv_infos = {}
         for key, rspec in (bcfg.get('receiving_stands') or {}).items():
             r_yaw = float(rspec.get('station_yaw_deg', 90.0))
@@ -993,6 +1079,7 @@ def setup_unified_scene(stage: Usd.Stage, cfg: dict) -> dict:
         summary['bumper'] = {
             'pickup_stand': p_info,
             'bumper': bumper_info,
+            'reserve_rows': reserve_infos,
             'receiving_stands': recv_infos,
         }
 
@@ -1043,8 +1130,13 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
         if rcfg.get('hardware', 'gripper') == 'suction':
             reqs += [f'{rp}/ur_tool0/SuctionTool', f'{rp}/ur_tool0/suction_center']
         else:
-            reqs += [f'{rp}/gripper_left_inner_finger_pad/collisions/rubber_cap_taper',
-                     f'{rp}/gripper_right_inner_finger_pad/collisions/rubber_cap_taper']
+            pad_cap_kind = (ucfg.get('robot_hardware') or {}).get('pad_cap', 'flat')
+            if pad_cap_kind == 'taper':
+                reqs += [f'{rp}/gripper_left_inner_finger_pad/collisions/rubber_cap_taper',
+                         f'{rp}/gripper_right_inner_finger_pad/collisions/rubber_cap_taper']
+            elif pad_cap_kind == 'flat':
+                reqs += [f'{rp}/gripper_left_inner_finger_pad/collisions/rubber_cap_layer',
+                         f'{rp}/gripper_right_inner_finger_pad/collisions/rubber_cap_layer']
         for req_sub in reqs:
             if not stage.GetPrimAtPath(req_sub).IsValid():
                 errors.append(f'[{rn}] 필수 하드웨어 prim 누락: {req_sub}')
@@ -1081,6 +1173,15 @@ def verify_unified_stage(stage: Usd.Stage, cfg: dict) -> dict:
     equip_lifts = [k for k, v in (cfg.get('equipment') or {}).items() if v.get('kind') == 'lift']
     if len(recv_stands) != len(equip_lifts):
         errors.append(f'수령 거치대 개수({len(recv_stands)}) != 차량 리프트 개수({len(equip_lifts)})')
+    for rm_path in (ucfg.get('remove_prims') or []):
+        rm_prim = stage.GetPrimAtPath(str(rm_path))
+        if rm_prim and rm_prim.IsValid() and rm_prim.IsActive():
+            errors.append(f'비활성화 대상 prim 활성 상태 잔존: {rm_path}')
+    for rkey, rstand in (bcfg.get('reserve_stands') or {}).items():
+        for req_p in (rstand['stand_prim'], rstand['bumper_prim']):
+            rp_ = stage.GetPrimAtPath(req_p)
+            if not rp_ or not rp_.IsValid():
+                errors.append(f'예비 범퍼 행 [{rkey}] prim 누락: {req_p}')
 
     def min_clearance_2d(xy_min, xy_max, skip_names=()):
         best = (float('inf'), '')

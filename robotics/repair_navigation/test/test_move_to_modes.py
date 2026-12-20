@@ -20,6 +20,7 @@ def test_modes_share_nav2_and_gate(monkeypatch, mode, completion):
     robot.node = robot
     robot._encounter = None
     robot._local_escape = None
+    robot._alignment.estimated_pose.return_value = (0.0, 0.0, 0.0)
     robot.get_clock().now().to_msg.return_value = Time()
     robot._gate.require_healthy = Mock()
     goal = Mock(is_cancel_requested=False)
@@ -76,3 +77,71 @@ def test_wait_uses_fresh_continuous_odom_without_scan(monkeypatch, scenario, exp
         alignment.wait_until_stopped(goal)
         assert tick / 1e9 == expected
     alignment.stop.assert_called()
+
+
+def test_charge_route_uses_central_freshness_budget(monkeypatch):
+    from geometry_msgs.msg import PoseStamped
+    from repair_navigation import charge_return
+
+    monkeypatch.setenv('REPAIR_TIMING_PROFILE', 'gui_60hz')
+    node = SimpleNamespace(
+        get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=5_000_000_000)),
+        get_logger=lambda: SimpleNamespace(warning=lambda *_args, **_kwargs: None),
+    )
+    dest = PoseStamped()
+    route = charge_return.ChargeRoute(node, [(12.69, 0.05, 0.0)], dest, 'charge_return.xml', radius=0.65)
+
+    def make_feedback(sec, nanosec, x, y):
+        pose = PoseStamped()
+        pose.header.frame_id = 'map'
+        pose.header.stamp.sec = sec
+        pose.header.stamp.nanosec = nanosec
+        pose.pose.position.x = x
+        pose.pose.position.y = y
+        return SimpleNamespace(feedback=SimpleNamespace(current_pose=pose))
+
+    # Stale beyond gui_60hz 2.0s budget is rejected.
+    route.feedback(make_feedback(2, 500_000_000, 12.69, 0.05))
+    assert not route.passed()
+
+    # Sample with 0.8s TF lag is accepted under gui_60hz budget (and nav2 transform_tolerance).
+    route.feedback(make_feedback(4, 200_000_000, 12.69, 0.05))
+    assert route.passed()
+
+
+def test_charge_return_stages_at_wait_and_restores_forward_controller(monkeypatch):
+    robot = Mock()
+    robot.node = robot
+    robot._encounter = None
+    robot._local_escape = None
+    robot._alignment.estimated_pose.return_value = (-7.15, -1.54, 3.14)
+    robot.get_clock().now().to_msg.return_value = Time()
+    robot._gate.require_healthy = Mock()
+    selected = []
+    robot._select_controller = selected.append
+    goal = Mock(is_cancel_requested=False)
+    goal.request = MoveTo.Goal(x=-3.5, y=-8.4, yaw=1.571, mode='FINAL')
+    staged = []
+    monkeypatch.setattr(
+        move_to_server,
+        '_approach_single_pose',
+        lambda _srv, _gh, wp_goal, *_args: staged.append(
+            (wp_goal.pose.pose.position.x, wp_goal.pose.pose.position.y)
+        ),
+    )
+    route_calls = []
+    robot._run_waypoint_leg = lambda _gh, _g, wps, *_args: route_calls.append(list(wps))
+    assert move_to_server.MoveToServer._execute(robot, goal).success
+    assert staged == [(-3.5, -6.8)]
+    assert len(route_calls) == 1
+    assert selected == ['FollowPathReverse', 'FollowPath']
+
+
+def test_charger_departure_adds_straight_out_wait_waypoint():
+    from repair_common.config_loader import load_locations
+    from repair_navigation import charge_return
+
+    target = SimpleNamespace(x=4.80, y=-5.60, yaw=-1.571)
+    waypoints, is_charge = charge_return.route_waypoints(target, (-6.00, -8.40, 1.571), load_locations())
+    assert not is_charge
+    assert waypoints == [(-6.0, -6.8, 1.571)]

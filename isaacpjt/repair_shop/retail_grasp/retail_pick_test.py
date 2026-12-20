@@ -47,6 +47,9 @@ ap.add_argument('--scan-pose', type=float, nargs=3, metavar=('TILT_DEG', 'CAM_H'
 ap.add_argument('--no-close-scan', action='store_true')
 ap.add_argument('--shot-camera', action='store_true', help='GUI 뷰포트를 진열대/작업자 트레이 추적 카메라로 전환 (화면 녹화용)')
 ap.add_argument('--no-place', action='store_true', help='spare 홈까지만 (작업자 트레이 단계 생략)')
+ap.add_argument('--no-tray-scan', action='store_true', help='작업자 트레이 빈 자리 깊이 스캔(PR #114) 비활성화')
+ap.add_argument('--preoccupy-tray', choices=['none', 'front'], default='none',
+                help='front: 작업자 트레이 로봇 쪽 기본 자리에 공구상자 장애물을 미리 올려 빈 자리 스캔 회피를 검증')
 ap.add_argument('--scan-only', action='store_true', help='스캔 · 검출 · 위치 추정까지만 (주행 · 파지 없음)')
 ap.add_argument('--timeout', type=float, default=600.0, help='전체 시뮬 시간 상한 (s)')
 args, kit_args = ap.parse_known_args()
@@ -187,11 +190,11 @@ result['row'] = row_info
 made = rr.prepare_items(stage, cfg_r)
 if made:
     log(f'정적 큐브 {len(made)}개를 세션 레이어에서 강체로 변경 (전구박스)')
-motion = SmoothArmMotion(world, rcfg, cfg, empty_cart_speed=0.78, carry_cart_speed=0.32, ang_speed=1.65, empty_joint_speed=2.10, carry_joint_speed=0.72)
+motion = SmoothArmMotion(world, rcfg, cfg)
 motion.attach_physics(world)
 world.reset()
 RP = rcfg['prim']
-PHYS_DT = 1.0 / 240.0
+PHYS_DT = float(world.get_physics_dt() or (1.0 / 60.0))
 _gui_n = [0]
 
 
@@ -200,7 +203,8 @@ def step(n=1, render=None):
         if args.gui and render is None:
             world.step(render=False)
             _gui_n[0] += 1
-            if _gui_n[0] % 12 == 0:
+            _gui_every = max(1, int(round(0.033 / max(1e-4, PHYS_DT))))
+            if _gui_n[0] % _gui_every == 0:
                 world.render()
         else:
             world.step(render=bool(args.gui) if render is None else render)
@@ -310,7 +314,8 @@ def detect_and_fit(tag, expect_xy=None):
     det_dir = OUT / f'{tag}_detections'
     try:
         records = rs.run_inference(args.vision_python, args.vision_weights, OUT / f'{tag}_rgb.png', det_dir,
-                                   confidence=float(cfg_r['vision']['confidence']) * 0.5)
+                                   confidence=float(cfg_r['vision']['confidence']) * 0.5,
+                                   pump_fn=(world.render if args.gui else None))
     except Exception as exc:  # noqa: BLE001
         log(f'추론 오류: {exc} {getattr(exc, "stderr", "")}')
         finish('scan_inference_error')
@@ -329,21 +334,45 @@ def detect_and_fit(tag, expect_xy=None):
     z_lo = min(l['top'] for l in lv_ok)
     z_hi = max(l['top'] for l in lv_ok) + H + 0.05
     base_xy = np.asarray(world_pose(robot_base_path(rcfg))[0][:2])
-    ref_xy = base_xy if expect_xy is None else np.asarray(expect_xy)
+    # 선반 앞턱 평면(수직 몸통 점 부족) 오검출이 실제 품목을 가리거나 선택되지 않도록 먼저 제외
+    valid_cands = []
+    for r_, p_ in cands:
+        zb_r = max((l['top'] for l in lv_ok if l['top'] <= r_['world'][2] + 0.02), default=z_lo)
+        h_r = rp.item_dims(r_['class'])[2] if r_['class'] in ('bulb_box', 'engine_oil', 'washer_fluid') else H
+        band_r = p_[(p_[:, 2] > zb_r + 0.30 * h_r) & (p_[:, 2] < zb_r + 0.90 * h_r)]
+        if len(band_r) < 20:
+            log(f'  [{tag}] 선반 모서리/평면 오검출 제외 {r_["class"]} conf={r_["confidence"]:.2f} (수직 점 {len(band_r)}개)')
+            continue
+        valid_cands.append((r_, p_))
     try:
-        sel = rp.choose_detection([r for r, _ in cands], args.item, ref_xy, min_conf=float(cfg_r['vision']['confidence']),
-                                  z_range=(z_lo, z_hi), lateral_m=float(cfg_r['rack'].get('block_lateral_m', 0.12)))
+        # 앞줄 가림 판정(blocked_by_front)은 항상 실제 로봇 위치(base_xy) 기준 시선으로 계산해야 앞·뒷줄 상호 오차단이 생기지 않는다
+        ranked = rp.choose_detection([r for r, _ in valid_cands], args.item, base_xy, min_conf=float(cfg_r['vision']['confidence']),
+                                     z_range=(z_lo, z_hi), lateral_m=float(cfg_r['rack'].get('block_lateral_m', 0.12)),
+                                     return_all=True)
     except ValueError:
         finish(f'{tag}_target_not_detected')
-    pts = next(p for r, p in cands if r is sel)
-    zb = max((l['top'] for l in lv_ok if l['top'] <= sel['world'][2]), default=z_lo)   # 검출이 놓인 층의 바닥
-    band = pts[(pts[:, 2] > zb + 0.35 * H) & (pts[:, 2] < zb + 0.85 * H)]
-    if len(band) < 30:
+    if expect_xy is not None:
+        exp_xy = np.asarray(expect_xy, float)[:2]
+        ranked.sort(key=lambda d: float(np.linalg.norm(np.asarray(d['world'][:2]) - exp_xy)))
+    out = None
+    for sel in ranked:
+        pts = next(p for r, p in valid_cands if r is sel)
+        zb = max((l['top'] for l in lv_ok if l['top'] <= sel['world'][2] + 0.02), default=z_lo)
+        band = pts[(pts[:, 2] > zb + 0.35 * H) & (pts[:, 2] < zb + 0.85 * H)]
+        if len(band) < 30:
+            log(f'  [{tag}] 후보 {np.round(sel["world"], 2).tolist()} 상부 띠 점 부족 ({len(band)}개) → 다음 후보 시도')
+            continue
+        try:
+            fit = rp.fit_footprint(band[:, :2], cp[:2], (L, W))
+        except ValueError as exc:
+            log(f'  [{tag}] 후보 발자국 맞춤 실패 ({exc}) → 다음 후보 시도')
+            continue
+        top_z = float(np.percentile(pts[:, 2], 98))
+        out = {'sel': sel, 'center': fit['center'], 'yaw_long': fit['yaw_long'], 'residual_m': fit['residual_m'],
+               'top_z': top_z, 'shelf_z': zb, 'n_band': int(len(band)), 'cam_xy': cp[:2]}
+        break
+    if out is None:
         finish(f'{tag}_not_enough_points_in_band')
-    fit = rp.fit_footprint(band[:, :2], cp[:2], (L, W))
-    top_z = float(np.percentile(pts[:, 2], 98))
-    out = {'sel': sel, 'center': fit['center'], 'yaw_long': fit['yaw_long'], 'residual_m': fit['residual_m'],
-           'top_z': top_z, 'shelf_z': zb, 'n_band': int(len(band)), 'cam_xy': cp[:2]}
     log(f'[{tag}] 선택 {sel["class"]} conf {sel["confidence"]:.2f} · 중심 {np.round(fit["center"], 3).tolist()} · '
         f'긴변 yaw {math.degrees(fit["yaw_long"]):.0f}° · 맞춤 잔차 {fit["residual_m"] * 1000:.1f} mm · 윗면 z {top_z:.3f}')
     return out
@@ -463,17 +492,18 @@ step(16)
 fit = far
 if cfg_r['vision']['close_scan'] and not args.no_close_scan:
     z_mid = far['shelf_z'] + 0.5 * H
-    cam_h = float(np.clip(z_mid + 0.35, 0.60, 1.20))
-    tilt = math.degrees(math.atan2(cam_h - z_mid, float(cfg_r['vision']['close_scan_dist_m'])))
+    # 카메라를 너무 높이(1.20 m) 올리면 팔뚝(ur_forearm_link)이 렌즈 중앙을 가로막으므로 시야가 트인 정면 높이(0.95~1.06 m)로 관측
+    cam_h = float(np.clip(z_mid + 0.08, 0.95, 1.06))
+    tilt = float(np.clip(math.degrees(math.atan2(cam_h - z_mid, float(cfg_r['vision']['close_scan_dist_m']))), 3.0, 12.0))
     try:
-        q_close = rs.observe_joints(motion, rcfg, cam_path, tilt_deg=max(8.0, tilt), cam_height=cam_h)
+        q_close = rs.observe_joints(motion, rcfg, cam_path, tilt_deg=tilt, cam_height=cam_h)
         if not run('close_scan_pose', lambda: motion.goto_joints(q_close), 25):
             raise ValueError('close_scan_pose_unreachable')
         step(30)
         fit = detect_and_fit('close', expect_xy=far['center'])
         report_gt('close', fit)
-        if np.linalg.norm(fit['center'] - far['center']) > 0.15:
-            log('WARN 근접 재관측 중심이 원거리 추정과 15 cm 넘게 다름 → 원거리 값 사용')
+        if np.linalg.norm(fit['center'] - far['center']) > 0.15 or abs(fit['top_z'] - (fit['shelf_z'] + H)) > 0.09:
+            log('WARN 근접 재관측 중심/높이가 원거리 추정과 크게 다름 → 원거리 값 사용')
             fit = far
     except (ValueError, SystemExit) as exc:
         log(f'WARN 근접 재관측 생략: {exc}')
@@ -545,15 +575,33 @@ set_world_pose(held['item_rb'], np.array([new_item_xy[0], new_item_xy[1], ip[2]]
 motion.robot.set_dof_positions(q_dof_)
 motion.robot.set_dof_position_targets(q_dof_)
 motion.robot.set_dof_velocities(np.zeros((1, len(names))))
-step(24)
+step(max(4, int(round(0.10 / PHYS_DT))))
 motion.reset_interpolation()
-step(8)
+step(max(2, int(round(0.04 / PHYS_DT))))
 _p2_ = motion.robot.get_world_poses()[0]
 _p2_ = np.asarray(_p2_.numpy() if hasattr(_p2_, 'numpy') else _p2_, float).reshape(-1, 3)[0]
 _it_ = world_pose(held['item_rb'])[0]
 log(f'[진단] 순간이동 후 팔 관절(°) {np.round(np.rad2deg(motion._positions(motion.arm))).astype(int).tolist()} · 루트 {np.round(_p2_, 3).tolist()} · 품목 {np.round(_it_, 3).tolist()}')
-cfg['arm'].setdefault('tray_scan', True)
+cfg['arm']['tray_scan'] = not bool(args.no_tray_scan)
 from retail_grasp import retail_place as rpl  # noqa: E402
+
+if args.preoccupy_tray == 'front':
+    from shop_config import asset_path as _asset_path
+    from unified_env import spawn_dynamic_item as _spawn_dyn
+    _tb_pre = _live_world_aabb(tray_prim)
+    if _tb_pre is not None:
+        _yaw_loc = float(loc['yaw'])
+        _fwd_loc = np.array([math.cos(_yaw_loc), math.sin(_yaw_loc)])
+        _ctr_pre = 0.5 * (np.asarray(_tb_pre[0][:2]) + np.asarray(_tb_pre[1][:2]))
+        _half_pre = 0.5 * (np.asarray(_tb_pre[1][:2]) - np.asarray(_tb_pre[0][:2]))
+        _hfwd_pre = float(abs(_fwd_loc[0]) * _half_pre[0] + abs(_fwd_loc[1]) * _half_pre[1])
+        _obst_xy = _ctr_pre - _fwd_loc * max(0.0, _hfwd_pre - float(st.get('near_edge_inset_m', 0.16)))
+        _obst_prim = '/World/items/tray_preoccupy_toolbox_A'
+        _spawn_dyn(stage, _obst_prim, str(_asset_path('toolbox_A')),
+                   (float(_obst_xy[0]), float(_obst_xy[1])), float(_tb_pre[1][2]), yaw_deg=0.0, mass_kg=1.2)
+        step(20)
+        result['stages']['preoccupy_tray'] = {'prim': _obst_prim, 'xy': _obst_xy.tolist()}
+        log(f'작업자 트레이 선점 장애물 배치: {_obst_prim} @ {np.round(_obst_xy, 3).tolist()}')
 
 pt = rpl.RetailTrayPlace('retail-2', 'place', st.get('preset', 'tray'), motion, rcfg, cfg, held,
                          tray_prim=tray_prim, world=world, camera=None, config=cfg_r, cam_path=cam_path)
@@ -572,15 +620,30 @@ while not pt.done and sim_t[0] - t_pl < 300:
     pt.step(sim_t[0])
     if pt.obs_request and pt.obs_result is None:                     # CV 관측 요청 처리 (관제에서는 ROS 비전 노드가 맡는 자리)
         req = pt.obs_request
-        _, depth_t, Rc_t, cp_t = shoot('tray')
-        pts_t = rs.depth_world_points(depth_t, fx, fy, 320., 240., Rc_t, cp_t)
-        try:
-            fit_t = rp.fit_tray_item(pts_t, req['surface_z'], req['region_center_xy'], req['region_half_xy'], min_height_m=req.get('min_height_m', 0.02))
-            pt.obs_result = {'center_xy': np.asarray(fit_t['center_xy']), 'yaw_long': fit_t['yaw_long'], 'top_z': fit_t['top_z']}
-            result['stages']['tray_cv'] = {k: (np.asarray(v).tolist() if hasattr(v, '__len__') else v) for k, v in fit_t.items()}
-        except ValueError as exc:
-            log(f'트레이 CV 실패: {exc}')
-            pt.obs_result = {}
+        if req.get('name') == 'worker_tray_scan':
+            _, depth_w, Rc_w_usd, cp_w = shoot('worker_tray_scan')
+            Rc_w_cv = Rc_w_usd @ np.diag([1.0, -1.0, -1.0])
+            try:
+                pt.obs_result = rpl.occupancy_from_camera(
+                    depth_w, fx, fy, cp_w, Rc_w_cv,
+                    tray_bounds=req['tray_bounds'],
+                    surface_z=req['surface_z'],
+                    cx=320.0, cy=240.0,
+                    min_height_m=req.get('min_height_m', 0.02),
+                )
+            except ValueError as exc:
+                log(f'작업자 트레이 깊이 스캔 실패: {exc}')
+                pt.obs_result = {}
+        else:
+            _, depth_t, Rc_t, cp_t = shoot('tray')
+            pts_t = rs.depth_world_points(depth_t, fx, fy, 320., 240., Rc_t, cp_t)
+            try:
+                fit_t = rp.fit_tray_item(pts_t, req['surface_z'], req['region_center_xy'], req['region_half_xy'], min_height_m=req.get('min_height_m', 0.02))
+                pt.obs_result = {'center_xy': np.asarray(fit_t['center_xy']), 'yaw_long': fit_t['yaw_long'], 'top_z': fit_t['top_z']}
+                result['stages']['tray_cv'] = {k: (np.asarray(v).tolist() if hasattr(v, '__len__') else v) for k, v in fit_t.items()}
+            except ValueError as exc:
+                log(f'트레이 CV 실패: {exc}')
+                pt.obs_result = {}
         pt.obs_result = pt.obs_result or {}
 result['stages']['place'] = {'ok': bool(pt.ok), 'reason': pt.reason, 'sim_s': round(sim_t[0] - t_pl, 2), 'info': pt.place_info, 'collisions': list(pt.collisions)}
 log(f'place(작업자 트레이) 종료 ok={pt.ok} reason={pt.reason!r} · {sim_t[0] - t_pl:.1f}s · 충돌 {pt.collisions[:3]}')

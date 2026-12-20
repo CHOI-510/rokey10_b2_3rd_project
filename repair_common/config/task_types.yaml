@@ -6,7 +6,6 @@ task_types:
   SUPPLY:         {robots: 1, hw: [item.requires],                   rmf_bid: true,  command: REQUEST}
   CLEANUP:        {robots: 1, hw: [item.cleanup_requires],           rmf_bid: true,  command: CLEANUP, feature: cleanup}
   BUMPER_SUPPLY:  {robots: 2, hw: [gripper, gripper],                rmf_bid: false, command: REQUEST, feature: cooperative_transport, route_zones: true}
-  BUMPER_DISPOSE: {robots: 2, hw: [gripper, gripper],                rmf_bid: false, command: CLEANUP, feature: bumper_dispose, route_zones: true}
   ASSIST:         {robots: 2, hw: [gripper, suction],                rmf_bid: false, command: ASSIST, feature: assist}
 # 명령 → 작업 유형 · ASSIST 변형
 commands: [SUMMON, REQUEST, WAIT, CLEANUP, ASSIST, RETURN_HOME]

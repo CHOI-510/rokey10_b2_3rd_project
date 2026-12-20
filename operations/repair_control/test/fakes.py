@@ -47,6 +47,7 @@ class FakeRobot:
         self.yield_req = False
         self.in_step = False
         self.holding = ''
+        self.last_message = ''
         self.role = ''
         self.session_id = ''
         self.script = {}                 # skill → [(code, items, stopped)] 순서대로 소비
@@ -112,7 +113,7 @@ class _Detector:
         self.fail_items = set(fail_items)
         self.retail_top_calls = []
 
-    def detect(self, robot_id, item, *, retail_top=False):
+    def detect(self, robot_id, item, *, retail_top=False, workbench_toolbox=False):
         if retail_top:
             self.retail_top_calls.append(item)
         return None if item in self.fail_items else 'POSE'

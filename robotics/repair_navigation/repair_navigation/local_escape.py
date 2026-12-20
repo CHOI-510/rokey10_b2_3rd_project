@@ -10,12 +10,14 @@ from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import Twist
 from nav2_msgs.msg import CollisionMonitorState
 from nav2_msgs.srv import GetCostmap
-from nav2_msgs.action import ComputePathToPose
+from nav2_msgs.action import ComputePathToPose, NavigateToPose
 from rclpy.action import ActionClient
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
 from tf2_ros import TransformException
+
+from repair_common.config_loader import load_timing
 
 from .encounter_geometry import CostGrid, Rectangle, _sweep
 from .terminal_alignment import yaw
@@ -38,9 +40,10 @@ def require_protected_body(bounds):
 
 
 class LocalEscape:
-    def __init__(self, node, alignment, gate, nav, wait_result, authorize, callback_group):
+    def __init__(self, node, alignment, gate, nav, wait_result, authorize, callback_group, front_extension=0.0):
         self.node, self.alignment, self.gate = node, alignment, gate
         self.nav, self.wait_result, self.authorize = nav, wait_result, authorize
+        self.front_extension = front_extension
         self.pending = None
         self.path_client = ActionClient(
             node, ComputePathToPose, 'compute_path_to_pose', callback_group=callback_group
@@ -50,15 +53,28 @@ class LocalEscape:
         self.grid_request = None
         self.grid_requested_at = 0.
         self.publisher = node.create_publisher(Twist, 'cmd_vel_escape', 1)
-        node.create_subscription(LaserScan, 'scan', self._scan, qos_profile_sensor_data)
-        self.grid_client = node.create_client(GetCostmap, 'local_costmap/get_costmap')
-        node.create_subscription(CollisionMonitorState, 'collision_monitor_state', self._monitor, 10)
+        node.create_subscription(
+            LaserScan, 'scan', self._scan, qos_profile_sensor_data, callback_group=callback_group)
+        self.grid_client = node.create_client(
+            GetCostmap, 'local_costmap/get_costmap', callback_group=callback_group)
+        node.create_subscription(
+            CollisionMonitorState, 'collision_monitor_state', self._monitor, 10, callback_group=callback_group)
 
     def _scan(self, message):
         self.scans.append((time.monotonic(), message))
 
+    def _wall_age_s(self, base: float = 0.35) -> float:
+        return max(base, float(load_timing().get('sensor_freshness_s', {}).get('wall_age_s', base)))
+
+    def _clock_skew_s(self) -> float:
+        return max(0.0, float(load_timing().get('sensor_freshness_s', {}).get('clock_skew_s', 0.0)))
+
+    def _accept_s(self) -> float:
+        return max(5.0, float(load_timing().get('move_to', {}).get('accept_s', 5.0)))
+
     def _update_grid(self):
         now = time.monotonic()
+        wall_age = self._wall_age_s(0.35)
         request = self.grid_request
         if request is not None:
             if request.done():
@@ -68,9 +84,9 @@ class LocalEscape:
                 except Exception as error:
                     self.grid = None
                     raise RuntimeError('Local costmap request failed') from error
-                if response is not None and now - self.grid_requested_at <= .35:
+                if response is not None and now - self.grid_requested_at <= wall_age:
                     self.grid = self.grid_requested_at, response.map
-            elif now - self.grid_requested_at >= .35:
+            elif now - self.grid_requested_at >= wall_age:
                 self.grid_client.remove_pending_request(request)
                 self.grid_request = self.grid = None
         if (self.grid_request is None and now - self.grid_requested_at >= .20
@@ -89,17 +105,18 @@ class LocalEscape:
             raise RuntimeError('Local escape requires both collision monitors and the normal Stop state')
 
     def _fresh(self, sample, age):
-        if sample is None or time.monotonic() - sample[0] > age:
+        if sample is None or time.monotonic() - sample[0] > self._wall_age_s(age):
             return False
         stamp = Time.from_msg(sample[1].header.stamp).nanoseconds
-        return 0 < stamp and abs(self.node.get_clock().now().nanoseconds - stamp) <= age * 1e9
+        return 0 < stamp and abs(self.node.get_clock().now().nanoseconds - stamp) <= (age + self._clock_skew_s()) * 1e9
 
     def _stopped(self):
         sample = self.alignment.odom
-        return bool(sample and time.monotonic() - sample[0] <= .35
-                    and abs(self.node.get_clock().now().nanoseconds - sample[1]) <= 350_000_000
-                    and math.hypot(sample[2].linear.x, sample[2].linear.y) <= .015
-                    and abs(sample[2].angular.z) <= .03)
+        sim_tol_ns = int((0.35 + self._clock_skew_s()) * 1e9)
+        return bool(sample and time.monotonic() - sample[0] <= self._wall_age_s(0.35)
+                    and abs(self.node.get_clock().now().nanoseconds - sample[1]) <= sim_tol_ns
+                    and math.hypot(sample[2].linear.x, sample[2].linear.y) <= .03
+                    and abs(sample[2].angular.z) <= .06)
 
     def _snapshot(self, after_scan_ns=0, after_grid_wall=0.):
         self._update_grid()
@@ -164,7 +181,7 @@ class LocalEscape:
         dx, dy = direction
         # Preserve the normal Stop envelope on the advancing face. The
         # receding front face retains the body and the original rear margin.
-        front = .66 if not any(direction) else .56
+        front = (.66 if not any(direction) else .56) + self.front_extension
         rear = .56 if dx == 0 else .66
         shift = (front - rear) / 2
         rect = Rectangle(x + shift * math.cos(angle), y + shift * math.sin(angle), angle,
@@ -198,7 +215,8 @@ class LocalEscape:
     def _stop_and_wait(self, parent, check):
         self.gate.hold_for_escape()
         self.publisher.publish(Twist())
-        until = time.monotonic() + 4.
+        wait_s = max(4., float(load_timing().get('move_to', {}).get('wait_stop_s', 16.0)) * 0.5)
+        until = time.monotonic() + wait_s
         stopped_since = None
         while rclpy.ok() and not parent.is_cancel_requested and time.monotonic() < until:
             check()
@@ -289,7 +307,7 @@ class LocalEscape:
     def _fresh_surroundings(self, parent, check, deadline):
         wall = time.monotonic()
         stamp = self.node.get_clock().now().nanoseconds
-        until = min(deadline, wall + 5.)
+        until = min(deadline, wall + max(5., self._wall_age_s(0.35) * 7.5))
 
         self.node.get_logger().info('RESCAN: started')
 
@@ -334,7 +352,7 @@ class LocalEscape:
 
         submission = self.path_client.send_goal_async(request)
         handle = self.wait_result(
-            submission, parent, min(5., remaining), check
+            submission, parent, min(self._accept_s(), remaining), check
         )
 
         if not handle.accepted:
@@ -348,7 +366,7 @@ class LocalEscape:
                 return None
 
             response = self.wait_result(
-                future, parent, min(5., remaining), check
+                future, parent, min(self._accept_s(), remaining), check
             )
 
             valid = (
@@ -395,11 +413,13 @@ class LocalEscape:
         def clear_at(px, py):
             # 기존 Stop 영역 유지
             # 전방 0.66m / 후방 0.56m / 좌우 0.50m
-            cx = px + .05 * fx
-            cy = py + .05 * fy
+            offset = .05 + self.front_extension / 2
+            half_length = .61 + self.front_extension / 2
+            cx = px + offset * fx
+            cy = py + offset * fy
 
             rect = Rectangle(
-                cx, cy, angle, .61, .50
+                cx, cy, angle, half_length, .50
             )
 
             if not grid.clear(rect):
@@ -410,7 +430,7 @@ class LocalEscape:
                 forward = dx * fx + dy * fy
                 lateral = -dx * fy + dy * fx
 
-                if abs(forward) <= .61 and abs(lateral) <= .50:
+                if abs(forward) <= half_length and abs(lateral) <= .50:
                     return False
 
             return True
@@ -544,7 +564,7 @@ class LocalEscape:
 
     def approach(self, parent, goal, check):
         self._require_monitor_connections()
-        deadline = time.monotonic() + 240.
+        deadline = time.monotonic() + float(load_timing()['move_to']['action_s'])
         resumed_after = 0.
         while rclpy.ok() and not parent.is_cancel_requested and time.monotonic() < deadline:
             self.pending = self.nav.send_goal_async(goal)
@@ -590,3 +610,52 @@ class LocalEscape:
             )
             goal.pose.header.stamp = self.node.get_clock().now().to_msg()
         raise RuntimeError('Local escape approach deadline expired')
+
+    def approach_through(self, parent, client, route, check):
+        """Resume a charging route with all waypoints not observed as passed."""
+        self._require_monitor_connections()
+        deadline = time.monotonic() + float(load_timing()['move_to']['action_s'])
+        resumed_after = 0.
+        while rclpy.ok() and not parent.is_cancel_requested and time.monotonic() < deadline:
+            self.pending = client.send_goal_async(route.goal(), feedback_callback=route.feedback)
+            handle = self.wait_result(self.pending, parent, 5., check)
+            if not handle.accepted:
+                self.pending = None
+                raise RuntimeError('Nav2 rejected charging route')
+            result = handle.get_result_async()
+            held_on_completion = bool(resumed_after and result.done())
+            if resumed_after and not held_on_completion:
+                check()
+                if parent.is_cancel_requested or time.monotonic() >= deadline:
+                    raise RuntimeError('Charging route canceled or timed out')
+                self._require_monitor_connections()
+                self.gate.finish_escape()
+            while not result.done() and not self._blocked(resumed_after):
+                check()
+                self._require_monitor_connections()
+                if parent.is_cancel_requested or time.monotonic() >= deadline:
+                    raise RuntimeError('Charging route canceled or timed out')
+                time.sleep(.02)
+            if result.done():
+                self.pending = None
+                check()
+                if parent.is_cancel_requested:
+                    raise RuntimeError('Charging route canceled')
+                if result.result().status != GoalStatus.STATUS_SUCCEEDED:
+                    raise RuntimeError('Charging route failed before local escape')
+                if not route.passed():
+                    raise RuntimeError('Charging waypoint passage was not observed')
+                if held_on_completion:
+                    self.gate.finish_escape()
+                return
+            self.gate.hold_for_escape()
+            handle.cancel_goal_async()
+            end = self.wait_result(result, parent, 10., check)
+            if end.status not in (GoalStatus.STATUS_CANCELED, GoalStatus.STATUS_ABORTED,
+                                  GoalStatus.STATUS_SUCCEEDED):
+                raise RuntimeError('Charging route cancellation not confirmed')
+            self.pending = None
+            next_goal = NavigateToPose.Goal()
+            next_goal.pose = route.next_pose()
+            resumed_after = self._resume(parent, check, min(deadline, time.monotonic() + 30.), next_goal)
+        raise RuntimeError('Charging route deadline expired')

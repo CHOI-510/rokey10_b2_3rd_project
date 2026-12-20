@@ -3,7 +3,10 @@ from __future__ import annotations
 
 from collections import Counter
 from typing import Protocol
-from multi_box_plan import plan_batches, plan_compaction
+if __package__:
+    from .multi_box_plan import plan_batches, plan_compaction
+else:
+    from multi_box_plan import plan_batches, plan_compaction
 
 
 class WorkflowError(RuntimeError):
@@ -32,7 +35,7 @@ def _scan(backend, expected):
     return observed
 
 
-def _gap_moves(plan, observed, gap_tol_m):
+def gap_moves(plan, observed, gap_tol_m):
     """Keep only moves that close a gap on the -Y (packed) side. A box already at or past its
     target on -Y is touching the wall / neighbor; moving it toward +Y (the empty side) is wrong."""
     by_id = {b['id']: b for b in observed}
@@ -52,10 +55,10 @@ def compact_for_incoming(backend, expected: list[str], incoming_id: str, kind: s
     for _ in range(8):
         observed = _scan(backend, expected)
         plan = plan_compaction(observed, (incoming_id, kind), position_tolerance_m=0.0)
-        moves = _gap_moves(plan, observed, tight_gap if committed else loose_gap)
+        moves = gap_moves(plan, observed, tight_gap if committed else loose_gap)
         if moves and not committed:
             committed = True
-            moves = _gap_moves(plan, observed, tight_gap)
+            moves = gap_moves(plan, observed, tight_gap)
         pending = [m for m in moves if m['id'] not in moved]
         if not pending:
             return plan['incoming']

@@ -133,12 +133,13 @@ def _sweep(rect, forward, lateral):
     return sweep, Rectangle(x, y, rect.yaw, rect.half_length, rect.half_width)
 
 
-def choose_lateral_yield(first, second, grid, *, margin, max_shift) -> Optional[YieldManeuver]:
+def choose_lateral_yield(first, second, grid, *, margin, max_shift, priorities=None) -> Optional[YieldManeuver]:
     """Choose a straight lateral move that leaves a full corridor for the peer.
 
     The caller must establish an encounter and stop both robots before using
     the result. A candidate needs both a clear swept footprint and a clear
-    passing corridor at the prospective stopped pose.
+    passing corridor at the prospective stopped pose. When both robots can
+    yield, the lower-priority robot (smaller value in priorities) yields first.
     """
     if first.robot_id == second.robot_id or margin < 0 or max_shift <= 0 or grid.resolution <= 0:
         raise ValueError('Expected distinct robots and valid clearance limits')
@@ -166,13 +167,21 @@ def choose_lateral_yield(first, second, grid, *, margin, max_shift) -> Optional[
                 if not parked.intersects(pass_sweep):
                     feasible.append((distance, parked))
             if feasible:
-                closest, parked = feasible[0]
+                min_d = feasible[0][0]
+                pick_idx = next(
+                    (i for i, (d, _) in enumerate(feasible) if d - min_d >= 0.14),
+                    len(feasible) - 1,
+                )
+                closest, parked = feasible[pick_idx]
                 usable = feasible[-1][0]
                 candidates.append((usable, closest, YieldManeuver(
                     mover.robot_id, peer.robot_id, side, parked.x, parked.y, parked.yaw, usable)))
     if not candidates:
         return None
-    return min(candidates, key=lambda item: (-item[0], item[2].robot_id, item[1], item[2].motion))[2]
+    pri = priorities or {}
+    return min(candidates, key=lambda item: (
+        pri.get(item[2].robot_id, 0), -item[0], item[2].robot_id, item[1], item[2].motion
+    ))[2]
 
 
 def safe_retreat(robot, peer, grid, *, margin, distance) -> Optional[YieldManeuver]:

@@ -1,0 +1,10 @@
+string token
+string task_id
+string robot_id
+string item
+string stage
+string location
+string reason
+string instruction
+bool manual_allowed
+bool retry_allowed

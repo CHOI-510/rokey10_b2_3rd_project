@@ -10,6 +10,7 @@ EquipmentState[] equipment   # 리프트 · 차량 (equipment.yaml 순서)
 BayState[] bays              # 정비구역별 차량 · 리프트 · 작업
 SessionState[] sessions      # 작업장 세션
 QueueEntry[] queue           # 로봇 부족 대기열
+OperatorRecovery[] operator_recoveries
 Capability[] capabilities    # 실행부 기능 준비 여부
 string[] zone_locks          # "구역=보유자" (차량 · 범퍼 · ASSIST 구역 잠금)
 string[] evacuations         # "로봇: 원래자리 → 대피처 (작업)" 대피 중

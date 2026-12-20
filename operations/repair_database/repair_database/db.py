@@ -226,6 +226,29 @@ class RepairDB:
                               for r in self._all('SELECT * FROM inventory ORDER BY item')
                               if r['item'] in (yaml_cfg.get('inventory') or {})}}
 
+    def reset_simulation_records(self, yaml_cfg: dict):
+        """Reset simulation data atomically after all writers have stopped.
+
+        The caller must quiesce control, equipment and optional RMF writers first.
+        This method does not stop workers or reset their in-memory state.
+        """
+        inventory = yaml_cfg.get('inventory')
+        if not isinstance(inventory, dict) or not inventory:
+            raise ValueError('simulation reset requires non-empty initial inventory')
+        now = time.time()
+        rows = [(item, spec.get('location', ''), int(spec['count']),
+                 int(spec.get('min', 0)), now) for item, spec in inventory.items()]
+        tables = ('task_items', 'task_robots', 'task_steps', 'waits', 'handoffs',
+                  'toolbox_reservations', 'sessions', 'equipment_log', 'events', 'tasks',
+                  'inventory')
+        with self.transaction():
+            for table in tables:
+                self._exec(f'DELETE FROM {table}')
+            for table in ('rmf_execution_grants', 'rmf_requests'):
+                if self._all("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table,)):
+                    self._exec(f'DELETE FROM {table}')
+            self._con.executemany('INSERT INTO inventory VALUES (?,?,?,?,?)', rows)
+
     @_record
     def save_inventory(self, item: str, count: int):
         self._exec('UPDATE inventory SET count=?, updated_at=? WHERE item=?', (int(count), time.time(), item))
@@ -298,7 +321,7 @@ class RepairDB:
             for tid in ids:
                 self._exec("UPDATE tasks SET state='CANCELED', finished_at=?, note=? WHERE task_id=?", (now, note, tid))
                 self._exec("UPDATE waits SET ended_at=?, outcome='aborted' WHERE task_id=? AND ended_at IS NULL", (now, tid))
-            if restock:                                   # 폐기(BUMPER_DISPOSE)는 접수 때 재고를 빼지 않았다
+            if restock:
                 n = sum(1 for t in taken if t != 'BUMPER_DISPOSE')
                 self._exec('UPDATE inventory SET count=count+?, updated_at=? WHERE item=?', (n, now, item))
         return ids

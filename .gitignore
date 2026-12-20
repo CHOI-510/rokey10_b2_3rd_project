@@ -21,7 +21,11 @@ repair_vision/models/*
 *.db
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 rosbag*/
+/experiments/videos/
 
 # 각자 PC 설정
 .vscode/

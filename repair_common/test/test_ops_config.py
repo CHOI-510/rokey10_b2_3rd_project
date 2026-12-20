@@ -33,7 +33,11 @@ def test_operating_items_are_consistent():
     inv = _y(COMMON / 'inventory.yaml')
     for name in ('toolbox_A', 'toolbox_B', 'bulb_box', 'engine_oil', 'washer_fluid', 'stock_box_s', 'stock_box_l', 'front_bumper'):
         item = locs['items'][name]
-        assert item['supply_skill'] and item['cleanup_requires'] == 'gripper' and item['cleanup_to'] in places
+        assert item['supply_skill']
+        if name in ('toolbox_A', 'toolbox_B'):
+            assert item['cleanup_requires'] == 'gripper' and item['cleanup_to'] == 'tool_rack'
+        else:
+            assert item.get('cleanup_policy') == 'worker_disposed' and 'cleanup_to' not in item
         assert item['pick_from'] in places and name in inv['demo']
     assert locs['items']['stock_box_s']['requires'] == 'suction'
     assert {i['requires'] for n, i in locs['items'].items() if n.startswith(('toolbox', 'bulb', 'engine', 'washer'))} == {'gripper'}

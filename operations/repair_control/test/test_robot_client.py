@@ -116,7 +116,7 @@ def test_arm_not_confirmed_folded_blocks_driving(robot, monkeypatch):
     def result(msg):
         gh = GH()
         gh.get_result_async = lambda: Fut(types.SimpleNamespace(
-            result=types.SimpleNamespace(success=False, message=msg)), 0.0)
+            status=6, result=types.SimpleNamespace(success=False, message=msg)), 0.0)
         return gh
     robot._pp.send_goal_async = lambda g: Fut(result('stop_home_failed'), 0.0)
     assert robot.place('driver', 'tray') is False
@@ -157,6 +157,7 @@ def test_detect_waits_longer_than_snapshot_timeout(monkeypatch):
     monkeypatch.setattr(clients, 'wait_future', lambda fut, timeout: waited.append(timeout))
     monkeypatch.setattr(clients, 'Detect', types.SimpleNamespace(Request=types.SimpleNamespace))
     d = object.__new__(clients.DetectClient)
+    d.node = types.SimpleNamespace(robots={})
     d.cli = types.SimpleNamespace(wait_for_service=lambda timeout_sec: True, call_async=lambda req: None)
     assert d.detect('robot1', 'driver') is None and waited == [55.0]
 
@@ -171,6 +172,7 @@ def test_detect_client_preserves_item_request_and_returns_only_success_pose(monk
     monkeypatch.setattr(clients, 'Detect', types.SimpleNamespace(Request=types.SimpleNamespace))
     monkeypatch.setattr(clients, 'wait_future', lambda future, timeout: future)
     d = object.__new__(clients.DetectClient)
+    d.node = types.SimpleNamespace(robots={})
     d.cli = types.SimpleNamespace(
         wait_for_service=lambda timeout_sec: True,
         call_async=lambda req: (sent.append(req), response)[1],

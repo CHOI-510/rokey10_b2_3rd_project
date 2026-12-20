@@ -8,6 +8,10 @@ from __future__ import annotations
 import numpy as np
 
 WARMUP_FRAMES = 12
+# Depth render products stay alive for the whole session, one per camera and width. Destroying one
+# while the simulation runs breaks every Replicator annotator read and camera created afterwards
+# (Isaac Sim 5.1), so the next robot's wrist camera never delivers a frame.
+_DEPTH_SOURCES = {}
 _CV_FROM_USD = np.diag([1.0, -1.0, -1.0])      # USD 카메라(-z 전방, +y 위) → OpenCV(+z 전방, +y 아래)
 
 
@@ -44,9 +48,17 @@ class TrayScanner:
         vap = float(cam.GetVerticalApertureAttr().Get())
         self.height = max(1, int(round(self.width * vap / max(hap, 1e-6))))
         self.fx = self.width * f_mm / max(hap, 1e-6)
-        self._rp = rep.create.render_product(self.cam_prim, (self.width, self.height))
-        self._ann = rep.AnnotatorRegistry.get_annotator('distance_to_image_plane')
-        self._ann.attach(self._rp)
+        key = (self.cam_prim, self.width, self.height)
+        if key not in _DEPTH_SOURCES:
+            render_product = rep.create.render_product(self.cam_prim, (self.width, self.height))
+            annotator = rep.AnnotatorRegistry.get_annotator('distance_to_image_plane')
+            annotator.attach(render_product)
+            _DEPTH_SOURCES[key] = (render_product, annotator)
+        self._rp, self._ann = _DEPTH_SOURCES[key]
+        try:
+            self._rp.hydra_texture.set_updates_enabled(True)
+        except Exception:
+            pass
 
     def poll(self):
         """None = 대기, dict = 완료 (depth · 카메라 pose · 내부 파라미터), error 가 있으면 실패."""
@@ -73,11 +85,10 @@ class TrayScanner:
                 'camera_rotation': quat_to_rotm(pose[1]) @ _CV_FROM_USD, 'fx': self.fx, 'fy': self.fx}
 
     def close(self):
-        try:
-            if self._ann is not None:
-                self._ann.detach()
-            if self._rp is not None:
-                self._rp.destroy()
-        except Exception:      # 정리 실패는 스캔 결과에 영향 없음
-            pass
+        """Release this scan. The shared render product stays alive; see _DEPTH_SOURCES."""
+        if self._rp is not None:
+            try:
+                self._rp.hydra_texture.set_updates_enabled(False)
+            except Exception:
+                pass
         self._rp = self._ann = None

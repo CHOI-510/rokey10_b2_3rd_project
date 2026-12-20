@@ -13,6 +13,7 @@
 import argparse
 import json
 import math
+import os
 import sys
 from contextlib import ExitStack
 from importlib.util import find_spec
@@ -38,6 +39,8 @@ parser.add_argument('--tray-profile', choices=('pocket',))
 parser.add_argument('--robots', help='Comma-separated robot names from sim_config.yaml')
 parser.add_argument('--navigation-robots',
                     help='Comma-separated subset of spawned robots with navigation enabled')
+parser.add_argument('--stock-validation', action='store_true',
+                    help='Exercise unsurveyed stock paths in Isaac with runtime safety checks active')
 parser.add_argument('--sensor-odom', action='store_true',
                     help='Use Isaac wheel and IMU inputs with ROS sensor_odom:=true')
 parser.add_argument('--sensor-config', help='YAML mapping robot names to verified SensorInput arguments')
@@ -48,16 +51,23 @@ parser.add_argument('--physics-lidar-noise-sigma', type=float, default=0.0,
                     help='Gaussian distance noise sigma in meters (PhysX lidar only; default: 0)')
 parser.add_argument('--play-on-start', action='store_true',
                     help='Start the timeline after scene initialization (automated validation)')
-parser.add_argument('--no-worker-walk', action='store_true', help='Disable worker walking without removing workers')
+parser.add_argument('--worker-walk', action=argparse.BooleanOptionalAction, default=None,
+                    help='Enable the Worker1 walking routine (default: stationary workers)')
 parser.add_argument('--no-cctv', action='store_true', help='Skip surveillance cameras for a sensor-only run')
 parser.add_argument('--no-render', action='store_true',
                     help='Skip RTX rendering steps for high-speed headless physics integration tests')
+parser.add_argument('--render-every', type=int, default=1, metavar='N',
+                    help='Render one of every N physics steps; cameras and scene ROS graphs follow the rendered rate')
 parser.add_argument('--sim-telemetry-file', default='',
                     help='Optional JSON path to periodically dump live item/bumper/robot poses for automated checks')
+parser.add_argument('--video-recorder', action='store_true',
+                    help='Enable offscreen TopView + wall-safe follow-cam recording controlled via /sim/record_cmd')
 args, kit_args = parser.parse_known_args()
 # tee 로 받으면 stdout 이 블록 버퍼라 Isaac 종료 때 마지막 로그가 사라진다 → 줄 단위로 내보냄
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(line_buffering=True)
+if args.render_every < 1:
+    parser.error('--render-every must be at least 1')
 if not (0.0 <= args.physics_lidar_noise_sigma < float('inf')):
     parser.error('--physics-lidar-noise-sigma must be finite and non-negative')
 if args.physics_lidar_noise_sigma and not args.physics_lidar:
@@ -72,6 +82,24 @@ if args.retail_tray_demo:
     args.robots = 'robot1'
     args.play_on_start = True
 cfg = load_config('stable' if args.retail_tray_demo else args.tray_profile)
+from simulation.core.physics_config import simulation_rates
+try:
+    physics_hz, rendering_hz = simulation_rates(cfg)
+except (KeyError, TypeError, ValueError) as exc:
+    parser.error(str(exc))
+# Keep the Kit frame cap aligned with the configured rendering rate.
+if not args.no_render:
+    kit_args = [arg for arg in kit_args if not arg.startswith((
+        '--/app/runLoops/main/rateLimitFrequency=',
+        '--/app/runLoops/main/rateLimitEnabled='))]
+    kit_args.extend(['--/app/runLoops/main/rateLimitEnabled=true',
+                     f'--/app/runLoops/main/rateLimitFrequency={rendering_hz:g}'])
+if args.stock_validation and (args.retail_tray_demo or args.skill_plan or args.scene_usd or args.no_render
+                              or cfg.get('tray_profile') != 'pocket'):
+    parser.error('--stock-validation requires the rendered Common scene and Pocket tray')
+cfg['stock_validation'] = args.stock_validation
+if args.stock_validation:
+    print('[stock] Isaac validation mode enabled; surveyed status is unchanged', flush=True)
 if args.retail_tray_demo:
     from shop_config import location
 
@@ -125,8 +153,10 @@ if args.skill_plan:
 
 if args.retail_tray_demo:
     navigation_robots = set()
-if args.no_worker_walk or standalone is not None or args.retail_tray_demo:
+if standalone is not None or args.retail_tray_demo:
     cfg.setdefault('worker_walk', {})['enabled'] = False
+elif args.worker_walk is not None:
+    cfg.setdefault('worker_walk', {})['enabled'] = args.worker_walk
 
 cfg['require_selected_robots'] = args.robots is not None or args.sensor_odom
 if args.sensor_odom:
@@ -181,8 +211,12 @@ except BaseException:
 
 
 def main(resources):
+    cfg['_live_timing'] = True
     cfg['physics_lidar'] = args.physics_lidar
     world = spawn_world(cfg)                 # 환경 · 로봇 · 품목 (spawn_from_config: false 면 env_usd 만)
+    render_period = 8 if args.no_render else args.render_every
+    print(f'[run_sim] physics={1.0 / world.get_physics_dt():g}Hz '
+          f'rendering={1.0 / world.get_rendering_dt() / render_period:g}Hz', flush=True)
     if args.retail_tray_demo:
         from isaacsim.core.utils.stage import get_current_stage
         from retail_tray_demo import prepare
@@ -191,6 +225,16 @@ def main(resources):
         if color_view is not None:
             resources.callback(color_view.destroy)
     worker_runner = None
+    if standalone is None and not args.retail_tray_demo:
+        from isaacsim.core.utils.stage import get_current_stage
+        from worker_motion import ensure_person_obstacle
+
+        stage = get_current_stage()
+        people = list(cfg.get('worker_obstacle_prims', []))
+        if (cfg.get('customer') or {}).get('enabled', False):
+            people.append(cfg['customer']['prim'])
+        for person in people:
+            ensure_person_obstacle(stage, person)
     worker_cfg = cfg.get('worker_walk', {})
     if worker_cfg.get('enabled', False):
         from isaacsim.core.utils.stage import get_current_stage
@@ -307,6 +351,24 @@ def main(resources):
             arm.toolbox_camera = wcam
         resources.callback(wcam.close)
 
+    from shop_config import names
+
+    shuffle = None
+    if (os.environ.get(names.WORKBENCH_SHUFFLE_ENV, '1') == '1'
+            and standalone is None and not args.retail_tray_demo):
+        from workbench_shuffle import WorkbenchShuffle
+
+        shuffle = WorkbenchShuffle(world)
+        resources.callback(shuffle.close)
+
+    video_recorder = None
+    if not args.no_render and args.video_recorder and standalone is None:
+        from video_recorder import SimVideoRecorder
+
+        video_recorder = SimVideoRecorder(world, cfg, [r['name'] for r in cfg['robots']])
+        resources.callback(video_recorder.close)
+        simulation_app.update()
+
     clock_pub = None
     if args.live_exchange or args.retail_tray_demo:
         from rosgraph_msgs.msg import Clock
@@ -354,9 +416,11 @@ def main(resources):
     if equip_cfg and standalone is None:     # 리프트 · 차량 명령 수신 (/<장비>/equip_cmd)
         from equipment_link import EquipmentRunner
         for eid, ec in equip_cfg.items():
-            runner = EquipmentRunner(eid, ec)
+            route_data = cfg.get('vehicle_guide_route_data') if eid == 'car_1' else None
+            runner = EquipmentRunner(eid, ec, route_data=route_data)
             resources.callback(runner.link.close)
             equipment.append(runner)
+    nav_rgb_bridges = []
     if args.nav_camera or args.nav_camera_depth:
         if args.no_render:
             print('[run_sim] Front D455 RGB/RGB-D unavailable: --no-render disables camera rendering', flush=True)
@@ -364,12 +428,45 @@ def main(resources):
             try:
                 from nav_camera import enable_rgb
 
-                depth_nodes = {arm.rcfg['name']: arm.link.node for arm in arms} if args.nav_camera_depth else None
-                enable_rgb(cfg['robots'], load_config(), depth_nodes=depth_nodes)
+                arm_nodes = {arm.rcfg['name']: arm.link.node for arm in arms}
+                depth_nodes = arm_nodes if args.nav_camera_depth else None
+                nav_rgb_bridges = enable_rgb(
+                    cfg['robots'], load_config(), depth_nodes=depth_nodes,
+                    rgb_nodes=None if args.nav_camera_depth else arm_nodes,
+                    render_every=args.render_every,
+                ) or []
             except Exception as exc:
                 print(f'[run_sim] Front camera setup failed: {exc}', flush=True)
 
     print(f'[run_sim] 로봇 {[r["name"] for r in cfg["robots"]]} · grasp_mode={cfg.get("grasp_mode", "attach")}')
+
+    demo_session = os.environ.get('REPAIR_DEMO_SESSION')
+    demo_subscription = None
+    demo_restarting = False
+    demo_stopped = False
+    if demo_session:
+        import omni.timeline
+
+        session = Path(demo_session)
+        demo_played = False
+
+        def demo_timeline_event(event):
+            nonlocal demo_played, demo_stopped, demo_restarting
+            if event.type == int(omni.timeline.TimelineEventType.STOP) and demo_played and not demo_stopped:
+                demo_stopped = True
+                (session / 'stopped').touch()
+            elif event.type == int(omni.timeline.TimelineEventType.PLAY):
+                if demo_stopped:
+                    demo_restarting = True
+                    (session / 'restart').touch()
+                elif not demo_played:
+                    demo_played = True
+                    (session / 'playing').touch()
+
+        timeline = omni.timeline.get_timeline_interface()
+        demo_subscription = timeline.get_timeline_event_stream().create_subscription_to_pop(
+            demo_timeline_event, name='repair_demo_timeline')
+        resources.callback(demo_subscription.unsubscribe)
 
     if args.play_on_start or standalone is not None:
         world.play()
@@ -407,7 +504,15 @@ def main(resources):
         telemetry_items['coop_bumper'] = (
             ((cfg.get('unified_env') or {}).get('bumper_transport') or {}).get('bumper_rb_prim')
             or '/World/coop_bumper')
-    for _ in simulation_steps(simulation_app, world, no_render=args.no_render):
+    from simulation.core.loop_profile import loop_profile
+
+    profile = loop_profile()
+    for step in simulation_steps(simulation_app, world, no_render=args.no_render, render_every=args.render_every):
+        profile.mark('render_step' if step % render_period == 0 else 'physics_step')
+        if demo_restarting:
+            return
+        if demo_stopped:
+            continue
         wall = time.monotonic()
         if wall >= next_gt_pose:
             next_gt_pose = wall + 0.04
@@ -451,7 +556,6 @@ def main(resources):
                 tmp_p = f'{args.sim_telemetry_file}.tmp'
                 with open(tmp_p, 'w', encoding='utf-8') as tf:
                     json.dump(snap, tf)
-                import os
                 os.replace(tmp_p, args.sim_telemetry_file)
             except Exception:  # noqa: BLE001
                 pass
@@ -462,6 +566,7 @@ def main(resources):
                 for arm, publisher in arm_health:
                     publisher.publish(String(data=json.dumps(arm.readiness())))
             next_heartbeat = wall + 0.2
+        profile.mark('publish')
         if world.is_playing():
             if clock_pub:
                 clock = Clock()
@@ -473,6 +578,13 @@ def main(resources):
             for a in arms:
                 try:
                     a.step()
+                    cam = getattr(a, 'cam', None)
+                    if cam is not None and hasattr(cam, 'sync_idle_power'):
+                        cam.sync_idle_power(bool(
+                            getattr(a, 'task', None) is not None
+                            or getattr(a, 'homing', False)
+                            or getattr(a, 'coop_locked', False)
+                        ))
                 except Exception:                     # 진단: 팔 루프 예외가 조용히 묻히지 않게
                     import traceback
                     print(f'[run_sim] {a.rcfg["name"]} 팔 step 예외', flush=True)
@@ -483,9 +595,18 @@ def main(resources):
                 retail_camera.publish_preview(world.current_time)
             if standalone is not None and standalone.step(arms[0]):
                 return
+            profile.mark('arms')
             for lidar in lidars:
                 lidar.step(world.current_time)
+            profile.mark('lidar')
+        if shuffle is not None:
+            shuffle.step()
         sim_time = world.current_time if world.is_playing() else None
+        is_rendered = (step % render_period == 0)
+        for nb in nav_rgb_bridges:
+            nb.step(sim_time, rendered=is_rendered)
+        if video_recorder is not None:
+            video_recorder.step(sim_time, rendered=is_rendered)
         for e in equipment:
             e.step(sim_time)
         if worker_runner is not None:
@@ -496,6 +617,8 @@ def main(resources):
                 for runner in equipment
             )
             worker_runner.step(sim_time, vehicle_busy)
+        profile.mark('equipment')
+        profile.frame(float(world.current_time))
 
 
 if __name__ == '__main__':

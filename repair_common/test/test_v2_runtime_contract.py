@@ -81,7 +81,7 @@ def test_operating_bumper_routes_reject_unverified_and_unknown_destinations():
     with pytest.raises(ValueError, match='잠금 구역 미검증'):
         bumper_route_zones(policy, locations, 'coop_stage_leader', 'lift_2_tray')
     with pytest.raises(ValueError, match='미등록 범퍼 수령'):
-        bumper_route_zones(policy, locations, 'coop_stage_leader', 'waste')
+        bumper_route_zones(policy, locations, 'coop_stage_leader', 'unknown_target')
     with pytest.raises(ValueError, match='작업장과 다름'):
         bumper_route_zones(policy, locations, 'coop_stage_leader', 'lift_1_tray', workplace='lift_2')
     with pytest.raises(ValueError, match='미등록 범퍼 픽업'):
