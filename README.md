@@ -147,7 +147,54 @@ flowchart LR
 <a id="flow"></a>
 ## 4. 🔄 작업 흐름과 안전 처리 (Logic Flow)
 
-### 4-1. 기본 작업 사이클
+### 4-1. 전체 알고리즘 플로우차트
+
+```mermaid
+flowchart TD
+  START(["요청 접수<br/>GUI · 작업자 웹 · CLI"]) --> PRE{"사전 검증 게이트<br/>ESTOP 아님 · capabilities 허용<br/>재고 · 단회 수량 제한 충족?"}
+  PRE -->|미충족| REJECT(["요청 거절 / 대기열<br/>UNSUPPORTED · 재고 부족"])
+  PRE -->|통과| TYPE{"요청 유형"}
+
+  %% 1. 장비 제어 (차량 입출고 · 리프트)
+  TYPE -->|장비 제어<br/>차량 · 리프트| EQ_ZONE["차량 경로 구역 계산<br/>(entrance · route · arc · lane)"]
+  EQ_ZONE --> EQ_SAFE{"구역 내 · 진입 예정<br/>로봇 존재?"}
+  EQ_SAFE -->|있음| EQ_EVAC["자동 대피 (refuge_*) · YIELDING<br/>차량 활성 구역(+0.75 m) 앞 정지 인터록"]
+  EQ_EVAC --> EQ_LOCK["구역 잠금<br/>(RMF 시 lane_ack 확인)"]
+  EQ_SAFE -->|없음| EQ_LOCK
+  EQ_LOCK --> EQ_RUN["장비 액션 실행<br/>(/car_N · /lift_N)"]
+  EQ_RUN --> EQ_DONE(["구역 잠금 해제 · 로봇 재개"])
+
+  %% 2. 단일 로봇 공급 (투핑거 / 흡착)
+  TYPE -->|단일 공급<br/>공구 · 소모품 · 재고박스| ALLOC{"로봇 배정<br/>requires = hardware<br/>CHARGING · 배터리 충족?"}
+  ALLOC -->|가용 로봇 없음| WAIT_Q["대기열 대기 (ALLOCATING)"]
+  WAIT_Q --> ALLOC
+  ALLOC -->|배정 완료| NAV_PICK["픽업 지점 이동<br/>(장소 예약 / RMF · Nav2 충돌 회피)"]
+  NAV_PICK --> PICK_KIND{"장착 · 품목 분기"}
+  PICK_KIND -->|투핑거 robot1·2| GRIP_PICK["비전 인식 · 파지<br/>rack_pick / shelf_search_pick"]
+  PICK_KIND -->|흡착 robot3| SUC_PICK["정면 · 상단 RGB-D 스캔<br/>stock_pick (최대 L+S 다중 포켓 적재)"]
+  GRIP_PICK --> STOP_GATE{"팔 정지 확인<br/>stopped == True?"}
+  SUC_PICK --> STOP_GATE
+  STOP_GATE -->|미확인 · 결과 불확실| QUAR(["주행 금지 · 로봇 격리<br/>(QUARANTINED → 관리자 RELEASE)"])
+  STOP_GATE -->|정지 확인| NAV_TRAY["작업대 이동 (lift_N_tray)<br/>하역 (PLACE)"]
+  NAV_TRAY --> ASSIST["정비사 작업 대기 (ASSISTING)<br/>대기 칸 WAITING 또는 복귀"]
+  ASSIST --> DONE_REQ["정비 완료 (/work/done)"]
+  DONE_REQ --> CLEAN_TYPE{"회수 품목 판별"}
+  CLEAN_TYPE -->|공구상자| RETURN_TOOL["공구상자 회수 → 공구정리대 반환"]
+  CLEAN_TYPE -->|소모품 · 재고박스| WORKER_DISP["작업자 처리 (worker_disposed)"]
+  RETURN_TOOL --> CHARGE_END(["충전소 복귀 (CHARGING)"])
+  WORKER_DISP --> CHARGE_END
+
+  %% 3. 2대 협동 범퍼 운반
+  TYPE -->|2대 협동<br/>앞 범퍼| COOP_ALLOC["그리퍼 로봇 2대 배정<br/>(robot1 + robot2)"]
+  COOP_ALLOC --> COOP_STAGE["Nav2 집결 (use_nav2: true)<br/>coop_stage_leader · follower"]
+  COOP_STAGE --> COOP_LOCK["운반 경로 구역 잠금"]
+  COOP_LOCK --> COOP_EXEC["AI · 마커 인식 → 60 Hz 폐쇄사슬<br/>협동 파지 · 운반 → 거치대 안착"]
+  COOP_EXEC --> COOP_STOP{"양쪽 퇴각 · 정지 확인<br/>위치 재동기화 성공?"}
+  COOP_STOP -->|실패 · 불확실| QUAR
+  COOP_STOP -->|성공| COOP_RET(["구역 해제 · 주 통로 분리 경유<br/>시차 충전소 복귀 (charge_A · B)"])
+```
+
+### 4-2. 기본 작업 사이클
 
 ```mermaid
 sequenceDiagram
@@ -182,7 +229,7 @@ sequenceDiagram
 
 정비구역마다 진행 중 작업은 한 건이고, 대기 칸이 모자라면 그 로봇은 운반 뒤 복귀하고 회수는 다시 배정합니다. 실행부가 아직 지원하지 않는 스킬 · 기능은 `capabilities.yaml` 에서 꺼 두면 관제가 배정 · 이동 · 재고 차감 전에 `UNSUPPORTED` 로 거절합니다. 현재 실기(`real`) 프로필은 `rack_pick` · `stock_pick` · 협동 운반만 켜져 있고, 판매대 탐색 · 정리 · ASSIST · 범퍼 폐기 · 자동 대피는 관제 구현을 마친 뒤 실행부 연결을 기다리는 상태입니다 (fake 프로필은 전부 켜짐).
 
-### 4-2. 장비 동선 잠금과 자동 대피
+### 4-3. 장비 동선 잠금과 자동 대피
 
 차량은 Nav2 없이 정해진 경로로 달리고 로봇을 피하지 않으므로, **동선 안전은 관제 책임**입니다.
 
@@ -193,11 +240,11 @@ sequenceDiagram
 
 팔을 들고 있거나 격리된 로봇처럼 옮길 수 없으면 명령을 거절하고 "어느 로봇을 옮겨 주세요"를 띄웁니다. 자동 대피는 `capabilities.yaml` `features.evacuation` 으로 켜며(fake 프로필은 켜짐), 꺼져 있으면 2단계 대신 거절 팝업으로 동작합니다.
 
-### 4-3. 2대 협동 범퍼 운반
+### 4-4. 2대 협동 범퍼 운반
 
 관제(또는 RMF L3-C)가 그리퍼 로봇 2대를 배정해 범퍼 보관대 앞 집결 자리(`coop_stage_leader` · `follower`)로 보내고, 경로 구역(서쪽 통로 · 큰 길 · 거치대)을 잠근 뒤 협동 실행기에 넘깁니다. 실행기는 AI 범퍼 포착 → 마커 인식 파지 → 옆걸음 운반 → 공용 거치대 안착을 수행하고, 관제는 두 로봇의 정지 확인 · 위치 재동기화로 끝을 처리합니다.
 
-### 4-4. 실패 처리 원칙
+### 4-5. 실패 처리 원칙
 
 | 상황 | 처리 |
 |---|---|
