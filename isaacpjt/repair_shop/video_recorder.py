@@ -331,6 +331,8 @@ class SimVideoRecorder:
             return
         files = []
         frames = dict(self._active['frames'])
+        label = str(self._active.get('label', 'validation')).strip().replace('/', '_').replace(' ', '_')
+        ts = int(time.time())
         for key in self._active['active_keys']:
             cam = self._cameras[key]
             self._set_rp_enabled(cam['rp'], False)
@@ -349,6 +351,11 @@ class SimVideoRecorder:
                         final_path.unlink()
                     os.replace(tmp_path, final_path)
                     files.append(str(final_path))
+                elif final_path is not None and frames.get(key, 0) > 0:
+                    view_label = TOP_VIEW_LABEL if key == 'top_view' else ROBOT_VIEW_LABELS.get(key, key)
+                    partial_path = final_path.parent / f'미완료_{label}_{view_label}_{ts}.mp4'
+                    os.replace(tmp_path, partial_path)
+                    files.append(str(partial_path))
                 else:
                     tmp_path.unlink(missing_ok=True)
         self._active = None

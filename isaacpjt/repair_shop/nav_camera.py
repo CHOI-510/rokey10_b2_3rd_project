@@ -44,6 +44,7 @@ def _publish_rgb(stage, robot, source_scene, source_robot, depth_node=None, *, f
             if not UsdGeom.Camera.Get(stage, camera):
                 raise RuntimeError(f"Front D455 color prim is unavailable at {camera}")
 
+            nav_w, nav_h = (640, 480) if depth_node is not None else (360, 226)
             keys = og.Controller.Keys
             og.Controller.edit(
                 {"graph_path": graph, "evaluator_name": "execution"},
@@ -55,8 +56,8 @@ def _publish_rgb(stage, robot, source_scene, source_robot, depth_node=None, *, f
                     ],
                     keys.SET_VALUES: [
                         ("Render.inputs:cameraPrim", camera),
-                        ("Render.inputs:width", 640),
-                        ("Render.inputs:height", 480),
+                        ("Render.inputs:width", nav_w),
+                        ("Render.inputs:height", nav_h),
                         ("RGB.inputs:nodeNamespace", f"/{name}"),
                         ("RGB.inputs:topicName", _IMAGE_SUFFIX),
                         ("RGB.inputs:frameId", "nav_camera_optical_frame"),
@@ -129,7 +130,79 @@ def _publish_depth(stage, robot, camera, graph, node, *, frame_skip=11):
     publisher.publish(TFMessage(transforms=[transform]))
 
 
-def enable_rgb(robots, original_config, *, depth_nodes=None, render_every=1):
+class _OnDemandNavRgb:
+    """Subscriber-gated Front D455 RGB publisher (pauses Hydra rendering while robot is idle)."""
+
+    def __init__(self, stage, robot, source_scene, source_robot, ros_node, *, rate_hz=4.0, res=(360, 226)):
+        import numpy as np
+        import omni.replicator.core as rep
+        from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+        from sensor_msgs.msg import Image
+
+        self._np = np
+        self._Image = Image
+        self.name = robot["name"]
+        self.period_sim = 1.0 / max(1.0, float(rate_hz))
+        self._last_sim = -1e9
+        self._enabled = False
+
+        with Usd.EditContext(stage, stage.GetSessionLayer()):
+            restore_front_d455(stage, robot, source_scene, source_robot)
+            camera = robot["prim"] + _FRONT + _COLOR
+            if not UsdGeom.Camera.Get(stage, camera):
+                raise RuntimeError(f"Front D455 color prim is unavailable at {camera}")
+
+        qos = QoSProfile(
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.VOLATILE,
+            history=HistoryPolicy.KEEP_LAST,
+            depth=2,
+        )
+        self.pub = ros_node.create_publisher(Image, f"/{self.name}/{_IMAGE_SUFFIX}", qos)
+        self._rp = rep.create.render_product(camera, res)
+        self._ann = rep.AnnotatorRegistry.get_annotator("rgb")
+        self._ann.attach(self._rp)
+        self._set_enabled(False)
+
+    def _set_enabled(self, flag: bool):
+        try:
+            self._rp.hydra_texture.set_updates_enabled(bool(flag))
+            self._enabled = bool(flag)
+        except Exception:
+            pass
+
+    def step(self, sim_time, *, rendered: bool):
+        want = self.pub.get_subscription_count() > 0
+        if want != self._enabled:
+            self._set_enabled(want)
+            if want:
+                return
+        if not want or not rendered or sim_time is None:
+            return
+        if sim_time >= self._last_sim and (sim_time - self._last_sim) < self.period_sim:
+            return
+        raw = self._ann.get_data()
+        if raw is None:
+            return
+        arr = self._np.asarray(raw)
+        if arr.ndim != 3 or arr.shape[2] < 3 or arr.size == 0:
+            return
+        rgb = self._np.ascontiguousarray(arr[:, :, :3], dtype=self._np.uint8)
+        h, w = rgb.shape[:2]
+        sec = int(max(0.0, float(sim_time)))
+        nsec = int((max(0.0, float(sim_time)) - sec) * 1e9)
+        msg = self._Image()
+        msg.header.stamp.sec = sec
+        msg.header.stamp.nanosec = nsec
+        msg.header.frame_id = "nav_camera_optical_frame"
+        msg.height, msg.width = h, w
+        msg.encoding, msg.step = "rgb8", w * 3
+        msg.data = rgb.tobytes()
+        self.pub.publish(msg)
+        self._last_sim = float(sim_time)
+
+
+def enable_rgb(robots, original_config, *, depth_nodes=None, rgb_nodes=None, render_every=1):
     stage = omni.usd.get_context().get_stage()
     from shop_config import scene_path
     rendering_hz = float(original_config['rendering_hz']) / max(1, int(render_every))
@@ -141,11 +214,19 @@ def enable_rgb(robots, original_config, *, depth_nodes=None, render_every=1):
     source_robot = next(
         robot["prim"] for robot in original_config["robots"] if robot["name"] == "robot1"
     )
+    bridges = []
     for robot in robots:
         try:
+            if depth_nodes is None and rgb_nodes is not None and robot["name"] in rgb_nodes:
+                bridges.append(_OnDemandNavRgb(
+                    stage, robot, source_scene, source_robot, rgb_nodes[robot["name"]],
+                    rate_hz=max(camera_hz, 4.0),
+                ))
+                continue
             depth_node = None if depth_nodes is None else depth_nodes.get(robot["name"])
             if depth_nodes is not None and depth_node is None:
                 carb.log_warn(f"Front D455 RGB-D unavailable for {robot['name']}: missing ROS node for optical TF")
             _publish_rgb(stage, robot, source_scene, source_robot, depth_node, frame_skip=frame_skip)
         except Exception as exc:
             carb.log_warn(f"Front camera unavailable for {robot['name']}: {exc}")
+    return bridges

@@ -209,6 +209,19 @@ def main():
         os.environ['REPAIR_TIMING_PROFILE'] = args.timing_profile
     elif args.command == 'sim' or (args.command == 'system' and not getattr(args, 'fake', False)):
         os.environ.setdefault('REPAIR_TIMING_PROFILE', 'gui_60hz')
+    if (args.command == 'vision' or (args.command == 'system' and not getattr(args, 'fake', False))):
+        default_vision_py = Path.home() / '3rd_project_ws/envs/seg13/bin/python'
+        if 'REPAIR_VISION_PYTHON' not in os.environ and default_vision_py.is_file():
+            os.environ['REPAIR_VISION_PYTHON'] = str(default_vision_py)
+        weights_dir = Path.home() / 'Downloads/shop_sets_weights_v2'
+        tb_w = weights_dir / 'toolbox_AB_seg_v2_best.pt'
+        rt_w = weights_dir / 'retail_3cls_seg_v2_best.pt'
+        if 'REPAIR_TOOLBOX_WEIGHTS' not in os.environ and tb_w.is_file():
+            os.environ['REPAIR_TOOLBOX_WEIGHTS'] = str(tb_w)
+        if 'REPAIR_RETAIL_WEIGHTS' not in os.environ and rt_w.is_file():
+            os.environ['REPAIR_RETAIL_WEIGHTS'] = str(rt_w)
+        if 'SEG13_DEVICE' not in os.environ and Path('/dev/nvidia0').exists():
+            os.environ['SEG13_DEVICE'] = 'cuda:0'
     if getattr(args, 'headless', False):
         isaac_args.append('--headless')
     if getattr(args, 'video_recorder', False):

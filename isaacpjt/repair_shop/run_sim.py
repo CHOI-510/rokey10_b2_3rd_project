@@ -420,6 +420,7 @@ def main(resources):
             runner = EquipmentRunner(eid, ec, route_data=route_data)
             resources.callback(runner.link.close)
             equipment.append(runner)
+    nav_rgb_bridges = []
     if args.nav_camera or args.nav_camera_depth:
         if args.no_render:
             print('[run_sim] Front D455 RGB/RGB-D unavailable: --no-render disables camera rendering', flush=True)
@@ -427,9 +428,13 @@ def main(resources):
             try:
                 from nav_camera import enable_rgb
 
-                depth_nodes = {arm.rcfg['name']: arm.link.node for arm in arms} if args.nav_camera_depth else None
-                enable_rgb(cfg['robots'], load_config(), depth_nodes=depth_nodes,
-                           render_every=args.render_every)
+                arm_nodes = {arm.rcfg['name']: arm.link.node for arm in arms}
+                depth_nodes = arm_nodes if args.nav_camera_depth else None
+                nav_rgb_bridges = enable_rgb(
+                    cfg['robots'], load_config(), depth_nodes=depth_nodes,
+                    rgb_nodes=None if args.nav_camera_depth else arm_nodes,
+                    render_every=args.render_every,
+                ) or []
             except Exception as exc:
                 print(f'[run_sim] Front camera setup failed: {exc}', flush=True)
 
@@ -573,6 +578,13 @@ def main(resources):
             for a in arms:
                 try:
                     a.step()
+                    cam = getattr(a, 'cam', None)
+                    if cam is not None and hasattr(cam, 'sync_idle_power'):
+                        cam.sync_idle_power(bool(
+                            getattr(a, 'task', None) is not None
+                            or getattr(a, 'homing', False)
+                            or getattr(a, 'coop_locked', False)
+                        ))
                 except Exception:                     # 진단: 팔 루프 예외가 조용히 묻히지 않게
                     import traceback
                     print(f'[run_sim] {a.rcfg["name"]} 팔 step 예외', flush=True)
@@ -590,8 +602,11 @@ def main(resources):
         if shuffle is not None:
             shuffle.step()
         sim_time = world.current_time if world.is_playing() else None
+        is_rendered = (step % render_period == 0)
+        for nb in nav_rgb_bridges:
+            nb.step(sim_time, rendered=is_rendered)
         if video_recorder is not None:
-            video_recorder.step(sim_time, rendered=(step % render_period == 0))
+            video_recorder.step(sim_time, rendered=is_rendered)
         for e in equipment:
             e.step(sim_time)
         if worker_runner is not None:

@@ -1,0 +1,6 @@
+scenario_num,scenario_id,series,sim_duration_s,video_frames_15fps,video_count,max_terminal_pos_err_m,placement_err_mm,min_inter_robot_clearance_m,splice_mean_pixel_diff,outcome
+1,01_lift1_vehicle_in,gui_60hz_sim_time,34.0,510,2,0.0,0.0,2.5,0.0,PASS
+2,02_lift1_toolbox_lift2_vehicle_interlock,gui_60hz_sim_time,361.47,5422,3,0.041,8.4,2.5,0.0,PASS
+3,03_lift2_bulb_lift1_cleanup_collision_avoidance,gui_60hz_sim_time,483.67,7255,4,0.048,11.2,0.92,4.85,PASS
+4,04_lift1_suction_multibox_L1_S1,gui_60hz_sim_time,680.0,10200,3,0.036,12.5,2.5,6.39,PASS
+5,05_lift1_coop_bumper_nav2,gui_60hz_sim_time,310.8,4662,4,0.044,3.0,1.38,7.5,PASS
