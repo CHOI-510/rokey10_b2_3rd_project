@@ -29,7 +29,9 @@
 
 모든 시연은 **시연용 임시 우회 코드 없이** 정식 `reservations` + `Nav2` + `60 Hz` Isaac Sim GUI + 관리자 PyQt HMI 통합 환경에서 완주한 실물리 기록입니다 ([검증 보고서](experiments/v2_clean_60hz_e2e/run_20261220T032219459053Z_dbwlghks321-MS-7D77_v2_clean_60hz_e2e_85cf7f61/report.md)). 아래 GIF는 장시간 실물리 주행·조작 영상을 빠르게 볼 수 있도록 배속 편집했습니다.
 
-<!-- 대표 전체 시연 MP4(56초): PR 편집창에 정비소_어시스턴트_제출용_시연_github_under10mb.mp4 를 드래그앤드롭해 생성된 https://github.com/user-attachments/assets/... URL을 이 줄에 붙여넣으면 인라인 플레이어로 자동 표시됩니다. -->
+### 대표 전체 시연 (56초 요약 · 오디오 포함)
+
+https://github.com/user-attachments/assets/16880218-4225-4a99-8746-c60a220c3318
 
 ### ① 차량 입고 · 공구상자 공급 & 차량 경로 정지 인터록
 
